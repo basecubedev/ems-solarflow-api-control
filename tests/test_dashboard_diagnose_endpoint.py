@@ -10,6 +10,7 @@ import zipfile
 
 import pytest
 
+import dashboard.server as server_module
 from dashboard.auth import write_password_file
 from ems import diagnostics
 from test_dashboard_server import (
@@ -455,3 +456,34 @@ def test_support_bundle_rejects_non_get(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_failed_diagnosis_answers_once_the_single_flight_lock_is_free(tmp_path, monkeypatch):
+    """The protected interleaving: a client reads the failure of a diagnosis or
+    support bundle and asks again at once. The failure left while the lock was
+    still held, so that request could meet diagnose_busy."""
+
+    server, base_url = diag_server(tmp_path)
+
+    def fail(_args):
+        raise RuntimeError("probe gone")
+
+    answers = []
+    send_json = server_module.DashboardRequestHandler._send_json
+
+    def recording_send_json(self, payload, status=200, headers=None):
+        answers.append((status, self.server.diagnose_lock.locked()))
+        send_json(self, payload, status=status, headers=headers)
+
+    monkeypatch.setattr(diagnostics, "run_install_diagnosis", fail)
+    monkeypatch.setattr(diagnostics, "run_diagnosis", fail)
+    try:
+        cookie, _ = login(base_url)
+        monkeypatch.setattr(server_module.DashboardRequestHandler, "_send_json", recording_send_json)
+        read_response(f"{base_url}/api/diagnose?profile=install", headers={"Cookie": cookie})
+        read_response(f"{base_url}/api/diagnose/support-bundle", headers={"Cookie": cookie})
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert answers == [(500, False), (500, False)]

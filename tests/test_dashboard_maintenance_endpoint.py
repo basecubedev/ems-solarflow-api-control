@@ -1342,3 +1342,49 @@ def test_a_restore_takes_back_the_runtime_state_the_ems_uses_for_a_config_withou
 
     assert "runtime-state.json" in sources
     assert "data/runtime-state.json" not in sources
+
+
+def test_a_maintenance_answer_leaves_once_the_single_flight_lock_is_free(tmp_path, monkeypatch):
+    """The protected interleaving: a client reads the answer to a maintenance
+    request and posts its next one at once. A refusal or a failure left while
+    the lock was still held, so that next request could meet maintenance_busy
+    (main's CI, test_restore_bundled_influxdb_uses_mocked_runners)."""
+
+    server, base_url = maint_server(tmp_path, monkeypatch)
+    outcomes = iter(
+        [
+            maintenance.MaintenanceError("confirm", status=400, code="confirmation_required"),
+            RuntimeError("disk gone"),
+            None,
+        ]
+    )
+
+    def restore(*_args, **_kwargs):
+        outcome = next(outcomes)
+        if outcome is not None:
+            raise outcome
+        return {"ok": True}
+
+    answers = []
+    send_json = server_module.DashboardRequestHandler._send_json
+
+    def recording_send_json(self, payload, status=200, headers=None):
+        answers.append((status, self.server.maintenance_lock.locked()))
+        send_json(self, payload, status=status, headers=headers)
+
+    monkeypatch.setattr(maintenance, "restore", restore)
+    try:
+        cookie, csrf = login(base_url)
+        monkeypatch.setattr(server_module.DashboardRequestHandler, "_send_json", recording_send_json)
+        for _ in range(3):
+            json_response(
+                f"{base_url}/api/maintenance/backups/restore",
+                method="POST",
+                payload={"file": "backup.tar.gz"},
+                headers={"Cookie": cookie, "X-CSRF-Token": csrf},
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert answers == [(400, False), (500, False), (200, False)]
