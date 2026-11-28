@@ -4251,7 +4251,9 @@ class AdminHandler(BaseHTTPRequestHandler):
         writer of the compose file can undo its line. Entering is counted under
         the gate's lock, which is the lock an InfluxDB job starts under, so a
         writer that is still between its checks and its own durable claim
-        holds the job off too. Yields whether the write may go on.
+        holds the job off too. Yields whether the write may go on. The write's
+        answer leaves once it has left the gate, so a client that starts an
+        InfluxDB job as soon as it reads the answer is not told a writer runs.
         """
 
         gate = self.server.container_write_gate
@@ -4266,10 +4268,11 @@ class AdminHandler(BaseHTTPRequestHandler):
             )
             yield False
             return
-        try:
-            yield True
-        finally:
-            gate.leave()
+        with self._answers_held():
+            try:
+                yield True
+            finally:
+                gate.leave()
 
     def _admin_update_running(self):
         """Whether an Admin replacement was started and is not seen finished; unreadable counts as running."""
@@ -5571,7 +5574,9 @@ class AdminHandler(BaseHTTPRequestHandler):
         claim is still held lets the client's next Setup step meet
         ``setup_operation_in_progress`` although this one is over, so a step
         answers only once its claim is given up: a refusal as well as a result.
-        Inside an outer hold the answers wait for the outer one.
+        A container writer's answer waits the same way until it has left the
+        container write gate. Inside an outer hold the answers wait for the
+        outer one.
         """
         outer = self._held_answers
         held = []
@@ -8555,19 +8560,12 @@ class ContainerWriteGate:
     """The lock an InfluxDB job starts under, and how many container writers are inside it."""
 
     def __init__(self):
-        self.lock = threading.Condition()
+        self.lock = threading.RLock()
         self.entered = 0
 
     def leave(self):
         with self.lock:
             self.entered -= 1
-            self.lock.notify_all()
-
-    def wait_until_empty(self, timeout):
-        """Whether every admitted writer has left within ``timeout`` seconds."""
-
-        with self.lock:
-            return self.lock.wait_for(lambda: self.entered == 0, timeout)
 
 
 _INFLUX_UPGRADE_BUSY = (
