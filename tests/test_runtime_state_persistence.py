@@ -333,7 +333,7 @@ def test_a_change_waits_a_bounded_time_for_a_stalled_writer_then_says_it_is_busy
     before = path.read_bytes()
     with open(tmp_path / "runtime-state.json.lock", "a") as stalled:
         fcntl.flock(stalled, fcntl.LOCK_EX)
-        with pytest.raises(ValueError, match="busy: another process holds its lock"):
+        with pytest.raises(ValueError, match="busy: another process or thread holds its lock"):
             state.update_section("system", {"enabled": False})
 
     assert path.read_bytes() == before
