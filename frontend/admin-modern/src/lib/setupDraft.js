@@ -654,6 +654,12 @@ export function storableFeatures(features, catalog) {
   return Object.fromEntries(Object.entries(features || {}).filter(([path]) => !secret.has(path)));
 }
 
+/** Whether a draft holds what only the page remembers, the broker's password or a secret value, which a reload would lose. */
+export function heldInMemory(features, catalog, brokerPassword = "") {
+  const values = features && typeof features === "object" ? features : {};
+  return Boolean(brokerPassword) || Object.keys(values).length !== Object.keys(storableFeatures(values, catalog)).length;
+}
+
 // --- hand-entered MQTT ---------------------------------------------------------
 
 /** The broker form for the preview: nothing when it is empty; the password only from memory. */

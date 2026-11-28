@@ -13,6 +13,7 @@
   import { fileActionKey, stepView } from "../lib/backups.js";
   import { errorKey, errorView } from "../lib/errors.js";
   import { href } from "../app/router.svelte.js";
+  import { holdReload } from "../../../shared/state/build.svelte.js";
 
   /**
    * One restore, from preview to result. Nothing is written until the
@@ -32,6 +33,8 @@
   let plan = $state.raw(null);
   let previewing = $state(false);
   let error = $state.raw(null);
+
+  $effect(() => holdReload(() => Boolean(password || plan || previewing)));
   let refused = $state.raw(null);
   let confirming = $state(false);
   let region = $state();

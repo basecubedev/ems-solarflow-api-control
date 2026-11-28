@@ -11,6 +11,7 @@
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { auth, authorizedSend, operatorGet } from "../state/auth.svelte.js";
   import { errorText } from "../lib/errors.js";
+  import { holdReload } from "../../../shared/state/build.svelte.js";
 
   const BACKUP_TYPES = ["config", "databases", "influxdb"];
   const FILE_KINDS = ["config", "runtime_state", "dashboard_auth", "sqlite", "influxdb"];
@@ -26,6 +27,8 @@
   let restorePassword = $state("");
   let plan = $state.raw(null);
   let confirm = $state({ open: false, kind: "" });
+
+  $effect(() => holdReload(() => Boolean(restorePassword || plan || running)));
   const f = $derived(fmt());
 
   const BROKER_WORDS = {

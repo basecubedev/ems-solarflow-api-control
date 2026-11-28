@@ -4,6 +4,7 @@ import { adminDownloadFile, adminGet, adminSend } from "./auth.svelte.js";
 import { setup, goTo, rejoin, setPreviewId, workflowRefused } from "./setup.svelte.js";
 import { moveSource, setupDiscovery, toggleSource } from "./setupDiscovery.svelte.js";
 import { saveBlob } from "../../../shared/lib/download.js";
+import { holdReload } from "../../../shared/state/build.svelte.js";
 import { observationKey } from "../lib/discovery.js";
 import {
   BRIDGE_KEYS,
@@ -51,6 +52,7 @@ import {
   serializeSelection,
   setDeviceField,
   storableFeatures,
+  heldInMemory,
   storeEnvelope,
   supportedGridMeters,
   syncGridFeatures,
@@ -162,6 +164,8 @@ class SetupDraft {
 }
 
 export const setupDraft = new SetupDraft();
+
+holdReload(() => heldInMemory(setupDraft.draft?.features, setupDraft.catalog, setupDraft.brokerPassword));
 
 function save() {
   const { draft } = setupDraft;

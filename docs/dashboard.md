@@ -27,7 +27,14 @@ page is the reference for what they show, how they are configured and the API
 behind them. The previous Classic dashboard has been removed; `/classic/` and
 `/modern/`, earlier addresses, redirect to `/`. A browser too old for the
 dashboard (no Popover API: before Chrome or Edge 114, Firefox 125 or Safari 17)
-is sent to `/unsupported.html`, which says so.
+is sent to `/unsupported.html`, which says so. A page left open across an
+update reads `/build.json` again every ten seconds and whenever its tab comes
+back into view or gets the focus; once it names another build, the page loads
+again by itself, or, while a dialog is open, a field holds the cursor, a
+schedule rule is being written or a restore is being prepared, shows **New
+version** in the top bar, which reloads at once when clicked, and loads again
+by itself once that is over. A build file that does not answer at first is read
+again until it names the page's own build.
 
 ![The dashboard's Overview page: the status tiles, the live energy flow, the batteries, active rules, today's energy by the hour and the power chart](assets/preview-aggregated.jpg)
 

@@ -5,6 +5,7 @@
   import BrandMark from "../ui/BrandMark.svelte";
   import { t } from "../i18n/i18n.svelte.js";
   import { useShell } from "./context.js";
+  import { build } from "../state/build.svelte.js";
 
   /** status: the app's own pills, between the page title and the session. */
   let { status } = $props();
@@ -33,6 +34,9 @@
     </div>
   </div>
   <div class="topbar-right">
+    {#if build.newer && build.waiting}
+      <button class="pill update" type="button" onclick={() => globalThis.location.reload()} title={t("update.text")} data-testid="update-notice"><Icon name="refresh-cw" size="sm" />{t("update.title")}</button>
+    {/if}
     {@render status?.()}
     {#if session.pill !== false}<span class="pill hide-sm" data-testid="session-state"><Icon name={session.icon} size="sm" />{session.label}</span>{/if}
     {#if session.authenticated}
@@ -46,3 +50,8 @@
     </button>
   </div>
 </header>
+
+<style>
+  .update { cursor: pointer; font: inherit; font-size: 12.5px; color: var(--m-text); border-color: color-mix(in srgb, var(--output) 45%, var(--m-line)); }
+  .update:hover { background: color-mix(in srgb, var(--output) 8%, var(--m-surface-1)); }
+</style>

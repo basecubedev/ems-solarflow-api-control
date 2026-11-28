@@ -15,6 +15,7 @@
     valueLimit, whenParts, offsetText, shiftDate, daysBetween,
   } from "../lib/schedule.js";
   import { gridTargetMeaning, gridTargetParts, gridTargetValue } from "../lib/gridTarget.js";
+  import { holdReload } from "../../../shared/state/build.svelte.js";
 
   const TONES = { waiting: "c-ok", paused: "c-idle", orphaned: "c-warn", refused: "c-warn", finished: "c-idle", broken: "c-fault" };
   const KNOWN_ACTIONS = ["total_output_limit", "device_output_limit", "device_discharge", "pv_priority", "offgrid_socket", "charge_from_grid", "surplus_charging", "device_surplus_charging", "winter_mode", "ems_control", "device_control", "light", "fan", "buzzer", "auto_heat", "minimum_output_limit", "grid_target_discharge", "grid_target_charge"];
@@ -30,6 +31,8 @@
   let deleting = $state(null);
   let previewTimer = null;
   let previewSequence = 0;
+
+  $effect(() => holdReload(() => draft !== null || saving));
   let directions = $state({});
 
   const f = $derived(fmt());
