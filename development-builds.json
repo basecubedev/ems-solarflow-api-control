@@ -1,6 +1,21 @@
 {
   "builds": [
     {
+      "admin_digest": "sha256:5b175df462ac5b54cc030c96e591935e264c3c0ef53dd4e970135897812b3d72",
+      "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-battery-diagnosis-telemetry-bc8348a4f4-0e6183c-46157540985-1",
+      "build_id": "dev-feat-battery-diagnosis-telemetry-bc8348a4f4-0e6183c-46157540985-1",
+      "channel": "development",
+      "created_at": "2026-11-28T15:12:22Z",
+      "display_name": "Feature feat-battery-diagnosis-telemetry",
+      "ems_digest": "sha256:18b1afbfcc190bd095259211d3ab9474474a00dfaec9e02c7ed8c1232fb7c730",
+      "ems_image": "ghcr.io/basecubedev/ems-solarflow-api-control:dev-feat-battery-diagnosis-telemetry-bc8348a4f4-0e6183c-46157540985-1",
+      "installable": true,
+      "revision": "0e6183c8dd70ecbfb5f08ba7fcb43876157915e6",
+      "run_attempt": 1,
+      "run_id": "46157540985",
+      "tag": "dev-feat-battery-diagnosis-telemetry-bc8348a4f4-0e6183c-46157540985-1"
+    },
+    {
       "admin_digest": "sha256:79fd428413b5c8fef0fe4968347a40203b8256ba2c65268094fde099ca6c713f",
       "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-battery-diagnosis-telemetry-bc8348a4f4-c948763-46126729994-1",
       "build_id": "dev-feat-battery-diagnosis-telemetry-bc8348a4f4-c948763-46126729994-1",
