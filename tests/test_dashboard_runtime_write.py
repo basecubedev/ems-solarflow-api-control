@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -281,7 +282,21 @@ def test_runtime_write_limit_fallback_is_conservative():
     assert limits["fallback_device_max_power"] == default_runtime_config()["system"]["max_device_power"]
 
 
-def test_runtime_state_dashboard_updates_are_thread_safe(tmp_path):
+def test_runtime_state_dashboard_updates_are_thread_safe(tmp_path, monkeypatch):
+    """The protected interleaving: eight dashboard threads write the same
+    section at the same instant, ten times over; no write is refused or
+    fails, the file stays a valid state, and the file and the memory end on
+    the same written value.
+
+    The threads queue on the file's flock, which they poll rather than wait
+    for in turn, so on a slow runner one thread could wait longer than a
+    strict write's two seconds and be refused as busy (main's CI). That bound
+    is not what this test measures, so it is lifted here, for the barrier as
+    well; a write refused behind another process's lock has its own tests."""
+
+    bound = 60.0
+    writers, rounds = 8, 10
+    monkeypatch.setattr("ems.runtime_state.LOCK_TIMEOUT_SECONDS", bound)
     path = tmp_path / "runtime-state.json"
     runtime_state = RuntimeState(
         str(path),
@@ -299,15 +314,20 @@ def test_runtime_state_dashboard_updates_are_thread_safe(tmp_path):
     runtime_state.load_or_create()
     context = build_validation_context(runtime_state=runtime_state)
 
+    values = range(100, 100 + 10 * writers * rounds, 10)
+    together = threading.Barrier(writers)
+
     def update(value):
+        together.wait(timeout=bound)
         apply_system_update(runtime_state, {"max_total_power": value}, context, source="dashboard")
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        list(pool.map(update, range(100, 900, 10)))
+    with ThreadPoolExecutor(max_workers=writers) as pool:
+        list(pool.map(update, values))
 
     payload = json.loads(path.read_text())
     assert isinstance(payload["system"]["max_total_power"], int)
-    assert 100 <= payload["system"]["max_total_power"] < 900
+    assert payload["system"]["max_total_power"] in values
+    assert runtime_state.data["system"]["max_total_power"] == payload["system"]["max_total_power"]
 
 
 def test_a_configured_limit_above_5000_w_is_the_limit(tmp_path):
