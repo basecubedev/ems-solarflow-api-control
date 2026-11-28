@@ -44,6 +44,13 @@ export const SHARED_STRINGS = {
     "Version, code source et licences de ce qui compose cette page",
   ),
 
+  "update.title": s("New version", "Neue Version", "Nieuwe versie", "Nouvelle version"),
+  "update.text": s(
+    "A new version is installed. Click to reload now; the page also reloads by itself once nothing is being edited.",
+    "Eine neue Version ist installiert. Klicken lädt jetzt neu; die Seite lädt sich auch selbst neu, sobald nichts mehr bearbeitet wird.",
+    "Er is een nieuwe versie geïnstalleerd. Klik om nu opnieuw te laden; de pagina laadt ook zelf opnieuw zodra er niets meer bewerkt wordt.",
+    "Une nouvelle version est installée. Cliquez pour recharger maintenant ; la page se recharge aussi d’elle-même dès que plus rien n’est en cours de modification.",
+  ),
   "about.title": s("About", "Über", "Over", "À propos"),
   "about.version": s("Version", "Version", "Versie", "Version"),
   "about.revision": s("Commit", "Commit", "Commit", "Commit"),

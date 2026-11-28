@@ -248,3 +248,13 @@ test("an inverter an OpenDTU reads is no Setup candidate: Setup adds Zendure inv
   const zendure = { observation_id: "obs:v1:zen", ip: "192.168.1.20", api_family: "zendure_local_http", role_suggestion: "inverter", serial_number: "SN1" };
   assert.deepEqual(planCandidates([opendtu, zendure], []).observations.map((entry) => entry.observation_id), ["obs:v1:zen"]);
 });
+
+test("a draft holds what a reload would lose only while it has the broker's password or a secret value", async () => {
+  const { heldInMemory } = await import("../src/lib/setupDraft.js");
+  const catalog = { sections: [{ fields: [{ path: "tibber.token", secret: true }, { path: "winter.enabled" }] }] };
+  assert.equal(heldInMemory({ "winter.enabled": true }, catalog), false);
+  assert.equal(heldInMemory({ "winter.enabled": true, "tibber.token": "abc" }, catalog), true);
+  assert.equal(heldInMemory({}, catalog, "broker-secret"), true);
+  assert.equal(heldInMemory(null, null), false);
+  assert.equal(heldInMemory(undefined, catalog, ""), false);
+});

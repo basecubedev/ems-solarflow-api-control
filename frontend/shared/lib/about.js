@@ -84,6 +84,17 @@ export function buildFacts(value) {
 }
 
 /**
+ * What tells one build of an image from the next: everything its build file
+ * names, or nothing for a file that names nothing, which no later build can
+ * be told apart from.
+ */
+export function buildKey(value) {
+  if (!value || typeof value !== "object") return "";
+  const parts = ["version", "revision", "build_id", "build_serial", "channel"].map((key) => String(value[key] ?? "").trim());
+  return parts.some(Boolean) ? parts.join("|") : "";
+}
+
+/**
  * The line that names the running build where the menu ends: a release by its
  * version; a build of ``latest``, which is always called latest, also by its
  * build number and short commit, so two of them can be told apart; a feature

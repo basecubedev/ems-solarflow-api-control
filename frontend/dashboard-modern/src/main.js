@@ -11,6 +11,7 @@ import { startLive } from "./state/live.svelte.js";
 import { setConsoleRecord } from "./state/console.svelte.js";
 import { loadAuth, watchActivity, watchSession } from "./state/auth.svelte.js";
 import { watchHash } from "./app/router.svelte.js";
+import { watchBuild } from "../../shared/state/build.svelte.js";
 
 applyDocumentPrefs();
 watchSystemMotion();
@@ -43,6 +44,7 @@ async function boot() {
   watchSession();
   watchActivity();
   startLive(config);
+  watchBuild();
   mount(App, { target });
 }
 

@@ -1076,6 +1076,104 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
   });
 });
 
+test.describe("Modern Admin: a page an update made out of date", { tag: ["@smoke"] }, () => {
+  const first = { version: "dev-feat-reload", revision: "a".repeat(40), build_id: "1", build_serial: 1, channel: "dev" };
+  const next = { ...first, revision: "b".repeat(40), build_id: "2" };
+  const WAIT_MS = 1_000;
+  type Served = { build: object };
+
+  async function onOldBuild(page: Page, seedAdminScenario: (scenario: string) => Promise<void>): Promise<Served> {
+    const current: Served = { build: first };
+    await page.route("**/build.json", (route) => route.fulfill({ json: current.build, headers: { "cache-control": "no-store" } }));
+    await page.clock.install();
+    await seededAt(page, seedAdminScenario, "#/settings");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    return current;
+  }
+
+  async function paused(page: Page) {
+    await page.evaluate(() => {
+      (globalThis as { oldPage?: boolean }).oldPage = true;
+    });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
+  }
+
+  async function stillOldAfter(page: Page, ms: number) {
+    await page.clock.runFor(ms);
+    return page.evaluate(() => (globalThis as { oldPage?: boolean }).oldPage === true);
+  }
+
+  async function editedSettings(page: Page) {
+    await page.locator('[data-section="winter"]').getByRole("switch", { name: "Winter mode on or off" }).click();
+    await expect(page.getByTestId("change-count")).toHaveText("1 unsaved change");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  }
+
+  async function newBuildSeen(page: Page, current: Served) {
+    current.build = next;
+    await Promise.all([page.waitForResponse("**/build.json"), page.evaluate(() => globalThis.dispatchEvent(new Event("focus")))]);
+    await expect(page.locator("header.topbar").getByTestId("update-notice")).toHaveText("New version");
+  }
+
+  test("a click on New version in the top bar loads again at once while settings hold unsaved changes", async ({ page, seedAdminScenario }) => {
+    const current = await onOldBuild(page, seedAdminScenario);
+    await editedSettings(page);
+    await paused(page);
+    await newBuildSeen(page, current);
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+    await Promise.all([page.waitForEvent("load"), page.getByTestId("update-notice").click()]);
+    await expect(page.getByTestId("nav-version")).toHaveText(/bbbbbbb$/);
+    await expect(page.getByTestId("change-count")).toHaveText("1 unsaved change");
+  });
+
+  test("waits while settings hold unsaved changes, says so, and loads again once they are gone", async ({ page, seedAdminScenario }) => {
+    const current = await onOldBuild(page, seedAdminScenario);
+    await editedSettings(page);
+    await paused(page);
+    await newBuildSeen(page, current);
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+    await Promise.all([
+      page.waitForEvent("load"),
+      (async () => {
+        await page.getByTestId("discard").click();
+        await page.clock.runFor(WAIT_MS);
+      })(),
+    ]);
+    await expect(page.getByTestId("nav-version")).toHaveText(/bbbbbbb$/);
+    await expect(page.getByTestId("update-notice")).toHaveCount(0);
+  });
+
+  test("waits while a restore is being prepared, and loads again once the panel is closed", async ({ page, seedAdminScenario }) => {
+    const current: Served = { build: first };
+    await page.route("**/build.json", (route) => route.fulfill({ json: current.build, headers: { "cache-control": "no-store" } }));
+    await page.clock.install();
+    await seededAt(page, seedAdminScenario, "#/backups");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    const names = page.getByTestId("backup-list").locator(".name");
+    await expect(page.getByTestId("create-backup")).toBeEnabled();
+    const before = new Set(await names.allTextContents());
+    await page.locator('[data-scope="config"]').click();
+    await page.getByTestId("create-backup").click();
+    await expect(names).toHaveCount(before.size + 1);
+    const created = (await names.allTextContents()).find((name) => !before.has(name)) as string;
+    await page.getByTestId("backup-list").locator("li").filter({ hasText: created }).getByTestId("restore-open").click();
+    await expect(page.getByTestId("restore-summary")).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await paused(page);
+    await newBuildSeen(page, current);
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+
+    await Promise.all([
+      page.waitForEvent("load"),
+      (async () => {
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await page.clock.runFor(WAIT_MS);
+      })(),
+    ]);
+    await expect(page.getByTestId("nav-version")).toHaveText(/bbbbbbb$/);
+  });
+});
+
 test.describe("Modern Admin: older MQTT setup", { tag: ["@smoke"] }, () => {
   test("the migration is reviewed and applied here, without showing a secret", async ({ page, seedAdminScenario }) => {
     await openModern(page);

@@ -1340,3 +1340,157 @@ test.describe("Modern dashboard: About & licenses", () => {
     await expect(notices.locator("details[open] pre")).toContainText("Leon Sorokin");
   });
 });
+
+test.describe("Modern dashboard: a page an update made out of date @smoke", () => {
+  const FIRST = { version: "dev-feat-reload", revision: "a".repeat(40), build_id: "1", build_serial: 1, channel: "dev" };
+  const NEXT = { ...FIRST, revision: "b".repeat(40), build_id: "2" };
+  const WAIT_MS = 1_000;
+
+  async function served(page, first: object | null = FIRST) {
+    const current: { build: object | null } = { build: first };
+    await page.route("**/build.json", (route) =>
+      current.build === null ? route.fulfill({ status: 503, body: "" }) : route.fulfill({ json: current.build, headers: { "cache-control": "no-store" } }),
+    );
+    await page.clock.install();
+    return current;
+  }
+
+  async function paused(page) {
+    await page.evaluate(() => {
+      globalThis.oldPage = true;
+    });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
+  }
+
+  async function checked(page) {
+    await Promise.all([page.waitForResponse("**/build.json"), page.evaluate(() => globalThis.dispatchEvent(new Event("focus")))]);
+    await page.evaluate(() => new Promise((resolve) => queueMicrotask(() => resolve(null))));
+  }
+
+  async function stillOldAfter(page, ms: number) {
+    await page.clock.runFor(ms);
+    return page.evaluate(() => globalThis.oldPage === true);
+  }
+
+  async function reloadedBy(page, step: () => Promise<unknown>) {
+    await Promise.all([page.waitForEvent("load"), step()]);
+    await expect(page.getByTestId("nav-version")).toHaveText(/bbbbbbb$/);
+    expect(await page.evaluate(() => globalThis.oldPage === true)).toBe(false);
+  }
+
+  test("loads again at once when the build changed while nothing is being edited, and not while it is the same", async ({ page }) => {
+    const current = await served(page);
+    await openModern(page, "#/overview");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    await paused(page);
+    await checked(page);
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+
+    current.build = NEXT;
+    await reloadedBy(page, () => page.evaluate(() => globalThis.dispatchEvent(new Event("focus"))));
+    await expect(page.getByTestId("update-notice")).toHaveCount(0);
+  });
+
+  test("waits while a field is open, says so in the top bar, and loads again once the field is left", async ({ page }) => {
+    const current = await served(page);
+    await openModern(page, "#/analytics");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    const field = page.locator('input[type="datetime-local"]').first();
+    await field.focus();
+    await paused(page);
+
+    current.build = NEXT;
+    await checked(page);
+    const notice = page.locator("header.topbar").getByTestId("update-notice");
+    await expect(notice).toHaveText("New version");
+    await expect(notice).toHaveAttribute("title", /A new version is installed/);
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+    await expect(field).toBeFocused();
+
+    await reloadedBy(page, async () => {
+      await field.blur();
+      await page.clock.runFor(WAIT_MS);
+    });
+  });
+
+  test("waits while a schedule rule is being written, though no field holds the cursor, and loads again once it is cancelled", async ({ page }) => {
+    await page.route("**/api/auth/status", (route) => route.fulfill({ json: SIGNED_IN }));
+    const current = await served(page);
+    await openModern(page, "#/schedule");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    await page.getByRole("button", { name: "New rule" }).click();
+    await page.getByLabel("Name").fill("Evening cap");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await paused(page);
+
+    current.build = NEXT;
+    await checked(page);
+    await expect(page.getByTestId("update-notice")).toBeVisible();
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+    await expect(page.getByLabel("Name")).toHaveValue("Evening cap");
+
+    await reloadedBy(page, async () => {
+      await page.getByRole("button", { name: "Cancel" }).click();
+      await page.clock.runFor(WAIT_MS);
+    });
+  });
+
+  test("waits while a restore is being prepared with a password, and loads again once the password is gone", async ({ page }) => {
+    await page.route("**/api/auth/status", (route) => route.fulfill({ json: SIGNED_IN }));
+    const current = await served(page);
+    await openModern(page, "#/maintenance");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    const password = page.getByLabel("Password (encrypted backups only)");
+    await password.fill("backup-secret");
+    await password.blur();
+    await paused(page);
+
+    current.build = NEXT;
+    await checked(page);
+    await expect(page.getByTestId("update-notice")).toBeVisible();
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+
+    await reloadedBy(page, async () => {
+      await password.fill("");
+      await password.blur();
+      await page.clock.runFor(WAIT_MS);
+    });
+  });
+
+  test("a build file that did not answer at first is read again, and the build it then names is the page's own", async ({ page }) => {
+    const current = await served(page, null);
+    await openModern(page, "#/overview");
+    await expect(page.getByTestId("nav-version")).toHaveCount(0);
+    await paused(page);
+    current.build = FIRST;
+    await checked(page);
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+
+    current.build = NEXT;
+    await reloadedBy(page, () => page.evaluate(() => globalThis.dispatchEvent(new Event("focus"))));
+  });
+
+  test("a build file that later names nothing or does not answer leaves the page as it is", async ({ page }) => {
+    const current = await served(page);
+    await openModern(page, "#/overview");
+    await expect(page.getByTestId("nav-version")).toHaveText(/aaaaaaa$/);
+    await paused(page);
+    for (const build of [{}, null]) {
+      current.build = build;
+      await checked(page);
+      expect(await stillOldAfter(page, 3 * WAIT_MS)).toBe(true);
+    }
+    await expect(page.getByTestId("update-notice")).toHaveCount(0);
+  });
+
+  test("a build file that names no build never reloads the page", async ({ page }) => {
+    const current = await served(page, {});
+    await openModern(page, "#/overview");
+    await paused(page);
+    current.build = NEXT;
+    await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
+    expect(await stillOldAfter(page, 3 * 10_000)).toBe(true);
+    await expect(page.getByTestId("update-notice")).toHaveCount(0);
+  });
+});

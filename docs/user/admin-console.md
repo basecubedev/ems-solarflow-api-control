@@ -113,6 +113,16 @@ the menu says one waits. Choosing a version checks it at once in a card right be
 confirmation starts it, and the page follows it to **Update complete**. See
 [Guided Upgrade](admin/guided-upgrade.md).
 
+A page left open across an update would still run the version it was opened
+with, while each page it opens after comes from the new one. The console's
+pages come from the Admin console itself, so only an update of the console
+makes them out of date, and a page then loads again within a minute, whatever
+is being edited. Unsaved settings survive that, except the passwords in them;
+a field being typed in, an open dialog, a schedule rule being written, a
+restore being prepared or a password typed in the guided setup do not. If the
+page notices the new version while such an edit is open, it shows **New
+version** in the top bar for those seconds; a click loads it again at once.
+
 ### Settings & devices
 
 ![Settings and devices on the Features tab: the tabs Features, Add-ons, Safety, Expert, Devices and Customized, Search settings, and the features with Winter mode opened](../assets/screenshots/admin/admin-settings-features.png)

@@ -11,6 +11,7 @@ import {
   REPOSITORY,
   SUPPORTED_SETUPS,
   buildFacts,
+  buildKey,
   knownRevision,
   noticeEntries,
   sourceLinks,
@@ -112,4 +113,17 @@ test("the device report opens the repository's issue form and the setups link th
   const page = SUPPORTED_SETUPS.slice(site.length);
   assert.match(page, /\.html$/);
   assert.ok(existsSync(join(ROOT, "docs", page.replace(/\.html$/, ".md"))));
+});
+
+test("a build is told from the next by everything its file names, and a build that names nothing by nothing", () => {
+  const first = { version: "dev-feat-x", revision: "0e6183c8d", build_id: "41", build_serial: 7, channel: "dev" };
+  assert.equal(buildKey(first), "dev-feat-x|0e6183c8d|41|7|dev");
+  assert.notEqual(buildKey({ ...first, revision: "ddc0cd519" }), buildKey(first));
+  assert.notEqual(buildKey({ ...first, build_serial: 8 }), buildKey(first));
+  assert.notEqual(buildKey({ ...first, build_id: "42" }), buildKey(first));
+  assert.equal(buildKey({ ...first, extra: "ignored" }), buildKey(first));
+  assert.equal(buildKey({}), "");
+  assert.equal(buildKey({ version: " ", revision: "" }), "");
+  assert.equal(buildKey(null), "");
+  assert.equal(buildKey("v1"), "");
 });
