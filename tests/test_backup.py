@@ -1712,7 +1712,7 @@ def test_a_restore_writes_the_runtime_state_under_its_lock(tmp_path, monkeypatch
 
     with open(f"{runtime}.lock", "a") as holder:
         fcntl.flock(holder, fcntl.LOCK_EX)
-        with pytest.raises(backup.BackupError, match="another process holds its lock"):
+        with pytest.raises(backup.BackupError, match="another process or thread holds its lock"):
             backup.restore_backup(path, base_dir=base, on_conflict="replace")
 
     assert runtime.read_text() == '{"runtime": "since"}\n'

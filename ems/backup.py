@@ -1835,7 +1835,7 @@ def _restore_runtime_state(target, data):
         with exclusive_file_lock(f"{target}.lock", STARTUP_LOCK_TIMEOUT_SECONDS):
             _atomic_write(target, data)
     except FileLockTimeout as exc:
-        raise BackupError(f"restore could not write {target}: another process holds its lock") from exc
+        raise BackupError(f"restore could not write {target}: another process or thread holds its lock") from exc
 
 
 def _atomic_write(target, data):

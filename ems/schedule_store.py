@@ -103,7 +103,7 @@ class ScheduleStore:
                 stack.enter_context(exclusive_file_lock(f"{self.path}.lock"))
             except FileLockTimeout as exc:
                 raise ScheduleStoreError(
-                    f"schedules {self.path} are busy: another process holds their lock"
+                    f"schedules {self.path} are busy: another process or thread holds their lock"
                 ) from exc
             stack.enter_context(self.lock)
             yield

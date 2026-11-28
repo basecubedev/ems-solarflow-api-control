@@ -1414,12 +1414,15 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             report = runner(self._diagnose_args())
             report["profile"] = profile
             redacted = diagnostics.diagnose_redact_report_for_http(report)
+            failed = False
         except Exception:
             logging.exception("dashboard_diagnose_failed profile=%s", profile)
-            self._send_json({"error": "diagnose_failed"}, status=500)
-            return
+            failed = True
         finally:
             self.server.diagnose_lock.release()
+        if failed:
+            self._send_json({"error": "diagnose_failed"}, status=500)
+            return
 
         # The diagnostics redactor retains secret-shaped fields with an
         # explicit ``<redacted>`` value; preserve that stable schema while the
@@ -1468,10 +1471,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             )
             with open(tmp_path, "rb") as f:
                 body = f.read()
+            failed = False
         except Exception:
             logging.exception("dashboard_support_bundle_failed")
-            self._send_json({"error": "support_bundle_failed"}, status=500)
-            return
+            failed = True
         finally:
             self.server.diagnose_lock.release()
             if tmp_path and os.path.exists(tmp_path):
@@ -1479,6 +1482,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                     os.remove(tmp_path)
                 except OSError:
                     pass
+        if failed:
+            self._send_json({"error": "support_bundle_failed"}, status=500)
+            return
 
         timestamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         filename = f"ems-support-{timestamp}.zip"
@@ -1789,7 +1795,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         """Run a maintenance op under the single-flight lock and serialise JSON.
 
         ``run()`` returns the success payload or raises ``MaintenanceError`` for
-        a clean user-facing failure; any other exception becomes a 500.
+        a clean user-facing failure; any other exception becomes a 500. Every
+        answer leaves after the lock is released, so a client that asks again
+        as soon as it reads one is not told the operation is still busy.
         """
         from dashboard import maintenance
 
@@ -1797,17 +1805,15 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "maintenance_busy"}, status=429)
             return
         try:
-            result = run()
+            payload, status = run(), 200
         except maintenance.MaintenanceError as exc:
-            self._send_json({"error": exc.code, "message": str(exc)}, status=exc.status)
-            return
+            payload, status = {"error": exc.code, "message": str(exc)}, exc.status
         except Exception as exc:  # noqa: BLE001 - surface a clean 500 to the UI
             logging.exception("dashboard_maintenance_failed code=%s", error_code)
-            self._send_json({"error": error_code, "message": str(exc)}, status=500)
-            return
+            payload, status = {"error": error_code, "message": str(exc)}, 500
         finally:
             self.server.maintenance_lock.release()
-        self._send_json(result)
+        self._send_json(payload, status=status)
 
     def _maintenance_write_body(self):
         """Shared write-auth + JSON body parse for maintenance POSTs.

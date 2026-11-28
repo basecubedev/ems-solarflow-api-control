@@ -64,7 +64,7 @@ def exclusive_file_lock(path, timeout=None):
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise FileLockTimeout(f"{path} is held by another process") from None
+                    raise FileLockTimeout(f"{path} is held by another process or thread") from None
                 time.sleep(0.02)
             except OSError as exc:
                 _lock_unavailable(path, exc)

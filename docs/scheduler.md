@@ -235,7 +235,7 @@ The scheduler does not run in simulation or replay.
 | `schedule_window_closed` | a window whose rule went away was ended with its end value |
 | `schedule_zone_unsupported` | `TZ` is a POSIX rule string; nothing fires |
 | `schedule_rule_orphaned` | the rule's device is not in config |
-| `schedule_rename_deferred` | a device renamed in config could not be followed yet, as another process held the schedules lock; it is tried again within a minute |
+| `schedule_rename_deferred` | a device renamed in config could not be followed yet, as another process or thread held the schedules lock; it is tried again within a minute |
 | `schedule_clock_untrusted` | the clock cannot be right; nothing fires |
 | `schedule_store_load_error` | `schedules.json` cannot be read; nothing starts, a window already running still ends at its time |
 | `schedule_tick_failed` | the scheduler failed in a cycle; the cycle ran on. Logged once per failure |

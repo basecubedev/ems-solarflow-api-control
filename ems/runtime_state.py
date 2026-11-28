@@ -584,7 +584,7 @@ class RuntimeState:
             except FileLockTimeout as exc:
                 if strict:
                     raise ValueError(
-                        f"runtime state {self.path} is busy: another process holds its lock"
+                        f"runtime state {self.path} is busy: another process or thread holds its lock"
                     ) from exc
                 log_event(logging.WARNING, "runtime_state_lock_busy", path=self.path)
             self._held.depth = 1

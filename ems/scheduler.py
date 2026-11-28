@@ -763,7 +763,7 @@ class Scheduler:
                revision=None):
         """Apply one action's value in one runtime write and record it.
 
-        True when written; BUSY when another process held the runtime state,
+        True when written; BUSY when another process or thread held the runtime state,
         so the rest of this cycle's points wait for the next one; FAILED when
         the write failed and is tried again; False when it was refused.
         A failure is reported once per ``report_as``, by default the switch

@@ -8,7 +8,7 @@ import time
 import pytest
 
 from admin import container_actions
-from admin.server import create_server
+from admin.server import AdminHandler, create_server
 from tests.admin_auth_helpers import authenticate
 from tests.admin_auth_helpers import request as _request
 from tests.helpers.system_alignment import SetupReadySystemAlignment
@@ -300,16 +300,35 @@ def test_a_refused_container_writer_leaves_the_gate_count_alone(served_server):
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/admin/maintenance/upgrade/execute", "/api/admin/maintenance/admin-update/execute", "/api/setup/deployment/start"],
+    [
+        "/api/admin/system-alignment/resume",
+        "/api/admin/system-alignment/return-to-running-build",
+        "/api/admin/maintenance/upgrade/execute",
+        "/api/admin/maintenance/admin-update/execute",
+        "/api/setup/system-build/update-admin",
+        "/api/setup/deployment/prepare",
+        "/api/setup/deployment/start",
+    ],
 )
-def test_an_admitted_container_writer_gives_its_place_back(served_server, path):
-    """Whatever the writer answers, it leaves the gate as it found it; an InfluxDB job can start after it."""
+def test_an_admitted_container_writer_answers_once_it_has_left_the_gate(served_server, monkeypatch, path):
+    """Interleaving: a client reads a container writer's answer and starts an
+    InfluxDB job at once. The answer left while the writer was still counted
+    in the gate, so that job could be refused as busy; whatever the writer
+    answers, it has left the gate when the answer is sent."""
 
     service, base, srv = served_server
+    counted = []
+    send_response = AdminHandler.send_response
 
-    request(f"{base}{path}", method="POST", body={})
+    def recording_send_response(self, code, message=None):
+        counted.append(srv.container_write_gate.entered)
+        send_response(self, code, message)
 
-    assert srv.container_write_gate.wait_until_empty(10), "an admitted writer kept its place in the gate"
+    with monkeypatch.context() as patch:
+        patch.setattr(AdminHandler, "send_response", recording_send_response)
+        request(f"{base}{path}", method="POST", body={})
+
+    assert counted == [0], "the answer left while the writer was still in the gate"
     status, started = request(f"{base}{UPGRADE}", method="POST", body={"confirm": True, "target_image": NEW})
     assert status == 202
     service.release.set()
