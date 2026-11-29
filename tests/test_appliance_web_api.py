@@ -768,13 +768,13 @@ def test_security_headers_are_present(signed_in):
     assert headers["Cache-Control"] == "no-store"
 
 
-def test_static_assets_are_an_explicit_allowlist(signed_in):
+def test_only_the_console_s_build_is_served(signed_in):
     _, _, client = signed_in
-    assert client.get("/classic/app.js")[0] == 200
-    assert client.get("/classic/styles.css")[0] == 200
+    assert client.get("/assets/appliance.js")[0] == 200
+    assert client.get("/classic/app.js")[0] == 404
     assert client.get("/classic/web.py")[0] == 404
     assert client.get("/classic/../appliance/web.py")[0] == 404
-    assert client.get("/classic/../../etc/passwd")[0] == 404
+    assert client.get("/../../etc/passwd")[0] == 404
 
 
 def test_the_index_page_is_served_without_authentication(appliance):

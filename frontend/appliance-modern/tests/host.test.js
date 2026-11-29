@@ -62,7 +62,7 @@ test("the OS verdict puts a doubt before the counts, and a stale index after sec
   assert.equal(systemVerdict({}, []).key, "updates.os.unknown");
 });
 
-test("sizes and durations read the way Classic reads them", () => {
+test("sizes and durations read in whole units", () => {
   assert.deepEqual(gigabytes(141999), { value: 139, digits: 0 });
   assert.deepEqual(gigabytes(2048), { value: 2, digits: 1 });
   assert.equal(gigabytes(0), null);
@@ -107,7 +107,7 @@ test("the index age reads the same on every page: its age, unknown beside known 
   assert.equal(indexAgeWords({}), null);
 });
 
-test("a plan reads in Classic's order, hides the seal in Basic and leaves objects to their blocks", () => {
+test("a plan reads what happens before the image, hides the seal in Basic and leaves objects to their blocks", () => {
   const plan = { authority: "abc", target_tag: "v1", type: "admin.install", blockers: [{ code: "x" }], novel_field: "y", target: { admin_version: "v1" } };
   assert.deepEqual(planFields(plan, false).map((field) => field.key), ["type", "target_tag", "novel_field"]);
   assert.deepEqual(planFields(plan, true).map((field) => field.key), ["type", "target_tag", "authority", "novel_field"]);

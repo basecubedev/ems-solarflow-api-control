@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * The plans the pages ask for, one builder each where more than one page asks
- * for the same one. The bodies are exactly what Classic sends to the same
- * endpoints (appliance/static/app.js); only names cross the wire.
+ * for the same one; only names cross the wire.
  */
 
 /** The channels an EMS Admin install can name instead of an exact release. */

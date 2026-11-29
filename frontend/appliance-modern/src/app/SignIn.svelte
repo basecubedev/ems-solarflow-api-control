@@ -6,7 +6,7 @@
   import Segmented from "../../../shared/ui/Segmented.svelte";
   import AboutDialog from "../../../shared/widgets/AboutDialog.svelte";
   import { t, say, langOf } from "../i18n/i18n.svelte.js";
-  import { prefs, setPref, LANGUAGES, chooseClassic } from "../state/prefs.svelte.js";
+  import { prefs, setPref, LANGUAGES } from "../state/prefs.svelte.js";
   import { session, createPassword, loadSession, login } from "../state/session.svelte.js";
   import { errorWords } from "../lib/errors.js";
 
@@ -94,7 +94,6 @@
 
     <div class="foot">
       <Segmented options={languages} value={prefs.lang} label={t("appearance.language")} onchange={(value) => setPref("lang", value)} />
-      <button class="link" type="button" onclick={() => chooseClassic()} data-testid="sign-in-classic"><Icon name="arrow-left-right" size="sm" />{t("nav.classic")}</button>
       <button class="link" type="button" onclick={() => (aboutOpen = true)} data-testid="sign-in-about"><Icon name="info" size="sm" />{t("nav.about")}</button>
     </div>
   </div>

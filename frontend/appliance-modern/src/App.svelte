@@ -24,7 +24,7 @@
   import { pageSet } from "./app/pages.js";
   import { nav, router } from "./app/router.svelte.js";
   import { t } from "./i18n/i18n.svelte.js";
-  import { prefs, chooseClassic, welcome } from "./state/prefs.svelte.js";
+  import { prefs, welcome } from "./state/prefs.svelte.js";
   import { session, logout } from "./state/session.svelte.js";
   import { host, ensure, pollWhile, refresh, resetHost, stopPolling } from "./state/host.svelte.js";
   import { actions, forgetPlan } from "./state/actions.svelte.js";
@@ -43,7 +43,6 @@
 
   const openedBare = bareAddress(globalThis.location?.hash);
   let welcomed = false;
-  let leaving = false;
   let landed = $state(false);
 
   /**
@@ -52,7 +51,7 @@
    * choice "on" needs no answer from the host; "off" waits for a status that
    * says whether anything is installed, however many reads fail first. The
    * landing replaces the address, so Back leaves the console, and never pulls
-   * back a reader who already left for Classic or picked a page.
+   * back a reader who already picked a page.
    * ``data-landed`` on the app says the choice is made.
    */
   $effect(() => {
@@ -62,7 +61,7 @@
     if (openedBare && choice === "off" && !installationRead(status)) return;
     untrack(() => {
       welcomed = true;
-      if (openedBare && !leaving && bareAddress(globalThis.location.hash) && opensOnAssistant(status, choice)) globalThis.location.replace(nav.href("assistant"));
+      if (openedBare && bareAddress(globalThis.location.hash) && opensOnAssistant(status, choice)) globalThis.location.replace(nav.href("assistant"));
       landed = true;
     });
   });
@@ -94,8 +93,8 @@
   });
 
   /**
-   * A page change moves focus to the new page, as Classic's moves it to the
-   * page heading: the link that was pressed is gone with the page it was on.
+   * A page change moves focus to the new page: the link that was pressed is
+   * gone with the page it was on.
    * A page picked from the phone's More sheet waits for the sheet to close,
    * because the page behind a modal cannot take focus and the closing sheet
    * hands focus back to the More button.
@@ -168,10 +167,6 @@
       pill: false,
       signIn: () => {},
       signOut: logout,
-    },
-    classic: () => {
-      leaving = true;
-      chooseClassic();
     },
     get links() {
       return admin ? [{ href: admin, icon: "external-link", label: "nav.openAdmin", testid: "open-admin", external: true }] : [];

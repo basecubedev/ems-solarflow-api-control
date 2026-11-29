@@ -2,9 +2,7 @@
 
 Documentation screenshots of the Appliance Manager, embedded from the
 step-by-step guides in [docs/user/appliance/](../../../user/appliance/). Every
-one shows the current (Modern) console at the appliance's address; the
-deprecated Classic console at `/classic/` is not documented with screenshots
-any more.
+one shows the console at the appliance's address.
 
 Generated, never hand-edited. Each image is written by one Playwright spec,
 `tests/e2e-appliance/capture-docs.spec.ts`, against the deterministic test
@@ -32,7 +30,7 @@ ahead of a clean-tree check -- can never overwrite them.
 | `appliance-assistant` | Assistant on an installed appliance — Set up the EMS next with Open EMS Admin, the seven tasks | [assistant.md](../../../user/appliance/assistant.md) |
 | `appliance-overview` | Overview — the verdict with what needs attention, the six tiles, the quick actions | [overview.md](../../../user/appliance/overview.md) |
 | `appliance-overview-phone` | Overview on a phone (390×844), with the bar at the bottom | [appearance.md](../../../user/appliance/appearance.md) |
-| `appliance-phone-more` | The More sheet on a phone: other pages, Quick settings, Open EMS Admin, Classic switch | [appearance.md](../../../user/appliance/appearance.md) |
+| `appliance-phone-more` | The More sheet on a phone: other pages, Quick settings, Open EMS Admin, About & licenses, the bar's pages | [appearance.md](../../../user/appliance/appearance.md) |
 | `appliance-admin-install` | EMS Admin on a fresh card — Install EMS Admin, the version choice | [first-start.md](../../../user/appliance/first-start.md) |
 | `appliance-updates` | Updates — the three cards, the Manager package, EMS Admin versions, the operating system | [updates.md](../../../user/appliance/updates.md) |
 | `appliance-update-plan` | Updates — the plan for the security updates, waiting for Install | [updates.md](../../../user/appliance/updates.md) |

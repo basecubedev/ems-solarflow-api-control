@@ -115,19 +115,18 @@ def test_the_health_level_is_the_worst_finding_rather_than_a_second_judgement(tm
 def test_every_finding_points_at_a_page_the_manager_actually_has(tmp_path):
     """A destination the navigation does not have is not a next step.
 
-    The section is a routing hint, so its vocabulary is the manager's own view
-    ids; app.js is where those are declared and therefore what this reads.
+    The section is a routing hint, so its vocabulary is the console's own page
+    ids, declared in ``frontend/appliance-modern/src/app/pages.js``.
     """
 
     import re
     from pathlib import Path
 
-    app = (Path(__file__).resolve().parents[1] / "appliance" / "static" / "app.js").read_text(
+    pages = (Path(__file__).resolve().parents[1] / "frontend" / "appliance-modern" / "src" / "app" / "pages.js").read_text(
         encoding="utf-8"
     )
-    declared = app.split("var VIEWS = [", 1)[1].split("];", 1)[0]
-    views = set(re.findall(r'id:\s*"([a-z-]+)"', declared))
-    assert views, "the VIEWS table changed shape; this test can no longer read it"
+    views = set(re.findall(r'\{ id: "([a-z-]+)", icon:', pages))
+    assert views, "the page table changed shape; this test can no longer read it"
 
     for finding in every_finding(tmp_path):
         assert finding["section"] in views, f"{finding['code']} points at {finding['section']}"

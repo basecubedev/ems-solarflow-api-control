@@ -252,33 +252,6 @@ def test_the_state_reaches_the_console_through_the_status_payload():
     assert '"rescue"' in status
 
 
-def test_the_console_distinguishes_every_state_the_backend_can_prove():
-    """Including the one that is not an answer.
-
-    Rendering "could not read" as "changed" would tell an owner their appliance
-    is safer than this code can see.
-    """
-
-    app = (ROOT / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
-    section = app.split("function rescueState(rescue) {", 1)[1].split("\n  }", 1)[0]
-
-    assert "not present" in section
-    assert "unknown" in section
-    assert "shipped password" in section
-    assert "changed" in section
-    assert "password_is_default === null" in section, "unreadable is its own state"
-
-
-def test_the_console_offers_the_change_and_does_not_demand_it():
-    app = (ROOT / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
-    section = app.split("function rescueState(rescue) {", 1)[1].split("\n  }", 1)[0]
-
-    assert "sudo passwd " in section
-    assert "public knowledge" in section
-    # No button, no plan, no operation: the appliance never changes it for you.
-    assert "planOperation" not in section
-
-
 def test_the_password_is_not_the_account_name():
     """Equal would put the password into every payload that names the account.
 
@@ -322,14 +295,6 @@ def test_a_locked_account_with_a_real_hash_still_has_a_password(tmp_path):
     state = rescue_account.state(root)
 
     assert state.password_set is True
-
-
-def test_the_console_names_an_account_with_no_password(tmp_path):
-    source = (
-        Path(__file__).resolve().parents[1] / "appliance" / "static" / "app.js"
-    ).read_text(encoding="utf-8")
-
-    assert "password_set" in source, "the console cannot distinguish a state it never reads"
 
 
 def rescue_helper_run(
@@ -519,22 +484,6 @@ def test_the_check_asks_for_exactly_what_the_policy_writes():
     assert "pubkeyauthentication" not in dict(RESCUE_REFUSED_METHODS)
 
 
-def test_the_console_names_the_state_the_daemon_reported():
-    """Four answers, and the alarming one comes before the password verdict."""
-
-    app = (ROOT / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
-    section = app.split("function rescueState(rescue) {", 1)[1].split("\n  }", 1)[0]
-    card = app.split("function rescueCard() {", 1)[1].split("\n  }", 1)[0]
-
-    assert 'state === "accepted"' in section
-    assert section.index('"accepted"') < section.index("password_is_default"), (
-        "a password sshd accepts from the network is reported before whether it is the shipped one"
-    )
-    assert "SSH password" in card
-    for state in ("refused", "accepted", "unknown", "absent"):
-        assert f'"{state}"' in app.split("function rescueSshLabel(", 1)[1].split("\n  }", 1)[0]
-
-
 # --- set once, then left alone ------------------------------------------------
 
 
@@ -612,3 +561,44 @@ def test_the_marker_lives_where_the_package_keeps_its_state():
     assert isinstance(paths, AppliancePaths)
     assert f"${{EMS_APPLIANCE_STATE_DIR:-{DEFAULT_STATE_DIR}}}" in helper
     assert f'$STATE_DIR/{relative.as_posix()}' in helper
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="node is required to evaluate the console's rule")
+def test_the_console_reads_the_states_the_backend_reports_under_their_names():
+    """The console's words follow the backend's own ``to_dict()``, not a copy of its field names.
+
+    An emptied password field is ``password_set`` false with nothing to compare;
+    it once came out as "unknown" because the console checked the comparison
+    first. A renamed field would turn it back into "unknown" without a test
+    that feeds the real payload through the console's rule.
+    """
+
+    import json
+    import shutil
+    import subprocess
+
+    from appliance.rescue_account import RescueState
+
+    states = [
+        RescueState(present=True, password_set=False, shell="/bin/bash", uid=1001).to_dict(),
+        RescueState(present=True, unreadable="shadow unreadable").to_dict(),
+        RescueState(present=True, password_set=True, password_is_default=None, shell="/bin/bash", uid=1001).to_dict(),
+        RescueState(present=True, password_set=True, password_is_default=True, shell="/bin/bash", uid=1001).to_dict(),
+        RescueState(present=True, password_set=True, password_is_default=False, shell="/bin/bash", uid=1001).to_dict(),
+        RescueState(present=False).to_dict(),
+    ]
+    module = (ROOT / "frontend" / "appliance-modern" / "src" / "lib" / "access.js").as_uri()
+    script = f"import {{ rescueState }} from {json.dumps(module)};\nconsole.log(JSON.stringify({json.dumps(states)}.map((rescue) => rescueState(rescue).key)));\n"
+    result = subprocess.run(
+        [shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True, timeout=120
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout.strip().splitlines()[-1]) == [
+        "rescue.noPassword",
+        "rescue.unknown",
+        "rescue.unknown",
+        "rescue.shipped",
+        "rescue.changed",
+        "rescue.absent",
+    ]

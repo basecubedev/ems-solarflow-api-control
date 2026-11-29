@@ -42,22 +42,16 @@ async function settled(page: Page) {
   await expect(page.getByTestId("operation-banner")).toHaveAttribute("data-state", "succeeded", { timeout: 20_000 });
 }
 
-test.describe("Modern at the root, the deprecated Classic at /classic/", () => {
-  test("the address opens Modern, Classic is one click away and not remembered, old addresses keep working", async ({ page }) => {
+test.describe("the console at the root", () => {
+  test("the address opens the console, and the removed Classic page and old addresses answer nothing", async ({ page, request }) => {
     await page.goto("/");
     await expect(page.getByTestId("sign-in-screen")).toBeVisible();
-
-    await page.getByTestId("sign-in-classic").click();
-    await expect(page).toHaveURL(/\/classic\/$/);
-    await expect(page.locator("#gate")).toBeVisible();
-    await expect(page.locator("#classic-notice")).toBeVisible();
-    await page.goto("/");
-    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
-
+    await expect(page.getByTestId("sign-in-classic")).toHaveCount(0);
+    for (const path of ["/classic/", "/classic/app.js", "/modern/"]) {
+      expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(404);
+    }
     await page.goto("/?ui=classic");
-    await expect(page).toHaveURL(/\/classic\/\?ui=classic$/);
-    await page.goto("/modern/");
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/\?ui=classic$/);
     await expect(page.getByTestId("sign-in-screen")).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem("ems-appliance-ui"))).toBeNull();
   });
@@ -148,7 +142,7 @@ test.describe("the assistant", () => {
   });
 });
 
-test.describe("signing in", () => {
+test.describe("signing in @smoke", () => {
   test("the first start creates the password, and a mismatch is refused", async ({ page }) => {
     await page.goto("/");
     await page.locator("#appliance-password").fill("one-secret");
@@ -205,7 +199,7 @@ test.describe("the overview", () => {
     await expect(page.getByTestId("package-table")).toContainText("openssl");
   });
 
-  test("a page opened from a link takes the focus, as Classic moves it to the page", async ({ page }) => {
+  test("a page opened from a link takes the focus", async ({ page }) => {
     await createPassword(page);
     await page.locator('[data-code="security_updates_pending"]').getByTestId("finding-open-updates").focus();
     await page.keyboard.press("Enter");
@@ -408,7 +402,7 @@ test.describe("the overview", () => {
   });
 });
 
-test.describe("plan, confirm, follow, acknowledge", () => {
+test.describe("plan, confirm, follow, acknowledge @authority", () => {
   test("a restart shows its plan, runs, and stays until it is acknowledged", async ({ page }) => {
     await createPassword(page);
     await page.getByTestId("quick-restart-admin").click();
@@ -509,7 +503,7 @@ test.describe("plan, confirm, follow, acknowledge", () => {
   });
 });
 
-test.describe("updates", () => {
+test.describe("updates @smoke", () => {
   test("the latest stable versions are one click from their plans", async ({ page, request }) => {
     await resetAppliance(request, { manager_index: true, manager_package_kept: true });
     await createPassword(page);
@@ -711,7 +705,7 @@ test.describe("updates", () => {
   });
 });
 
-test.describe("EMS Admin", () => {
+test.describe("EMS Admin @authority", () => {
   test("another EMS Admin version is chosen on the EMS Admin page itself", async ({ page }) => {
     await createPassword(page);
     await open(page, "admin");
@@ -1298,6 +1292,349 @@ test.describe("on a phone", () => {
     expect(mark && chevron).toBeTruthy();
     const apart = mark!.x + mark!.width <= chevron!.x || chevron!.x + chevron!.width <= mark!.x || mark!.y + mark!.height <= chevron!.y || chevron!.y + chevron!.height <= mark!.y;
     expect(apart).toBe(true);
+  });
+});
+
+test.describe("what the removed Classic console's suite proved", () => {
+  async function expert(page: Page) {
+    await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
+  }
+
+  async function exactTag(page: Page, tag: string) {
+    await expert(page);
+    await open(page, "updates");
+    await page.getByTestId("install-channel").selectOption("exact");
+    await page.getByTestId("install-tag").fill(tag);
+  }
+
+  function holdRequests(page: Page, pattern: string) {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const seen = { count: 0 };
+    const routed = page.route(pattern, async (route) => {
+      seen.count += 1;
+      await gate;
+      await route.continue();
+    });
+    return routed.then(() => ({ release, seen }));
+  }
+
+  test("a short password is accepted, because the length is the owner's", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#appliance-password").fill("x");
+    await page.locator("#appliance-password-confirm").fill("x");
+    await page.getByTestId("sign-in-submit").click();
+    await expect(page.locator(".app[data-landed]")).toBeVisible();
+  });
+
+  test("creating the password holds its button and sends one request", async ({ page }) => {
+    await page.goto("/");
+    const held = await holdRequests(page, "**/api/session/setup");
+    await page.locator("#appliance-password").fill(PASSWORD);
+    await page.locator("#appliance-password-confirm").fill(PASSWORD);
+    const submit = page.getByTestId("sign-in-submit");
+    await Promise.all([page.waitForRequest((sent) => sent.url().includes("/api/session/setup")), submit.click()]);
+    await expect(submit).toHaveAttribute("aria-busy", "true");
+    await expect(submit).toBeDisabled();
+    await page.locator("#appliance-password-confirm").press("Enter");
+    held.release();
+    await expect(page.locator(".app[data-landed]")).toBeVisible();
+    expect(held.seen.count).toBe(1);
+  });
+
+  test("Confirm holds itself and Cancel until the appliance answers, and a refusal gives both back", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "admin");
+    await page.getByTestId("admin-restart").click();
+    await expect(page.getByTestId("plan-dialog")).toBeVisible();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let seen = 0;
+    await page.route("**/api/operations/confirm", async (route) => {
+      seen += 1;
+      await gate;
+      await route.fulfill({ status: 409, json: { error: "operation_not_confirmable", message: "this plan can no longer be confirmed" } });
+    });
+    const confirm = page.getByTestId("plan-confirm");
+    const cancel = page.getByTestId("plan-cancel");
+    await Promise.all([page.waitForRequest((sent) => sent.url().includes("/api/operations/confirm")), confirm.click()]);
+    await expect(confirm).toHaveAttribute("aria-busy", "true");
+    await expect(confirm).toBeDisabled();
+    await expect(cancel).toBeDisabled();
+    await confirm.press("Enter");
+    release();
+    await expect(page.getByTestId("plan-error")).toContainText("can no longer be confirmed");
+    await expect(confirm).toBeEnabled();
+    await expect(confirm).not.toHaveAttribute("aria-busy", "true");
+    await expect(cancel).toBeEnabled();
+    expect(seen).toBe(1);
+  });
+
+  test("changing the password holds its button and sends one request", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "settings");
+    const held = await holdRequests(page, "**/api/settings/password");
+    await page.getByTestId("pw-current").fill(PASSWORD);
+    await page.getByTestId("pw-new").fill("a-second-appliance-secret");
+    await page.getByTestId("pw-confirm").fill("a-second-appliance-secret");
+    const submit = page.getByTestId("pw-submit");
+    await Promise.all([page.waitForRequest((sent) => sent.url().includes("/api/settings/password")), submit.click()]);
+    await expect(submit).toHaveAttribute("aria-busy", "true");
+    await expect(submit).toBeDisabled();
+    await page.getByTestId("pw-confirm").press("Enter");
+    held.release();
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible({ timeout: 15_000 });
+    expect(held.seen.count).toBe(1);
+  });
+
+  test("Basic hides the image and the exact tag, Expert shows the digest", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "admin");
+    await expect(page.getByTestId("admin-version")).toBeVisible();
+    await expect(page.getByTestId("admin-image")).toHaveCount(0);
+    await open(page, "updates");
+    await expect(page.getByTestId("install-channel").locator('option[value="exact"]')).toHaveCount(0);
+    await expert(page);
+    await open(page, "admin");
+    await expect(page.getByTestId("admin-image")).toContainText("sha256:");
+  });
+
+  test("an install plan reads what happens before the image, with its immutable reference, inside the dialog", async ({ page }) => {
+    await createPassword(page);
+    await exactTag(page, "v1.1.0");
+    await page.getByTestId("install-plan").click();
+    const dialog = page.getByTestId("plan-dialog");
+    await expect(dialog).toContainText("v1.1.0");
+    await expect(dialog).toContainText("@sha256:");
+    const body = await dialog.innerText();
+    expect(body.indexOf("v1.1.0")).toBeLessThan(body.indexOf("@sha256:"));
+    const width = await dialog.evaluate((node) => ({ box: node.clientWidth, content: node.scrollWidth }));
+    expect(width.content).toBeLessThanOrEqual(width.box);
+    await expect(page.getByTestId("plan-confirm")).toBeInViewport();
+    await page.getByTestId("plan-cancel").click();
+    await expect(page.getByTestId("update-summary-admin")).toContainText("v1.0.0");
+  });
+
+  test("an unknown tag and a digest that cannot be resolved are refused and change nothing", async ({ page, request }) => {
+    await createPassword(page);
+    await exactTag(page, "v9.9.9");
+    await page.getByTestId("install-plan").click();
+    await expect(page.getByTestId("action-notice")).toContainText("v9.9.9");
+    await expect(page.getByTestId("plan-dialog")).toBeHidden();
+    await resetAppliance(request, { break_digest: true });
+    await createPassword(page);
+    await exactTag(page, "v1.1.0");
+    await page.getByTestId("install-plan").click();
+    await expect(page.getByTestId("action-notice")).toContainText("digest");
+    await expect(page.getByTestId("plan-dialog")).toBeHidden();
+    await expect(page.getByTestId("update-summary-admin")).toContainText("v1.0.0");
+  });
+
+  test("a first installation picks a version from the list and creates the deployment", async ({ page, request }) => {
+    await resetAppliance(request, { never_installed: true });
+    await createPassword(page);
+    await open(page, "admin");
+    await expect(page.getByTestId("admin-repair-stage")).toHaveCount(0);
+    await expect(page.getByTestId("admin-rollback-stage")).toHaveCount(0);
+    await page.getByTestId("install-channel").selectOption("tag:v1.0.0");
+    const plan = page.waitForRequest((sent) => sent.url().includes("/api/admin/plan-install"));
+    await page.getByTestId("admin-bootstrap-plan").click();
+    expect((await plan).postDataJSON()).toMatchObject({ channel: "exact", tag: "v1.0.0" });
+    await expect(page.getByTestId("plan-creates-deployment")).toContainText("docker-compose.admin.yml");
+  });
+
+  test("a host that refuses candidates still lists them, refused with the reason", async ({ page, request }) => {
+    await resetAppliance(request, { refuse_prereleases: true });
+    await createPassword(page);
+    await open(page, "updates");
+    const candidate = page.getByTestId("install-channel").locator('option[value="tag:v1.2.0-rc1"]');
+    await expect(candidate).toBeDisabled();
+    await expect(candidate).toContainText("pre-releases are not enabled on this appliance");
+    await expect(page.getByTestId("install-channel").locator('option[value="tag:v1.1.0"]')).toBeEnabled();
+  });
+
+  test("rollback names the known-good version before it is planned", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "admin");
+    await expect(page.getByTestId("admin-known-good")).toContainText("v0.9.0");
+  });
+
+  test("a repair lists its findings first, and one that cannot fix anything says what to do by hand", async ({ page, request }) => {
+    await resetAppliance(request, { break_compose: true });
+    await createPassword(page);
+    await open(page, "admin");
+    await page.getByTestId("admin-repair").click();
+    await expect(page.getByTestId("repair-findings")).toContainText("docker daemon");
+    await confirmPlan(page);
+    const banner = page.getByTestId("operation-banner");
+    await expect(banner).not.toHaveAttribute("data-state", "running", { timeout: 20_000 });
+    await expect(banner).not.toHaveAttribute("data-state", "succeeded");
+    await expect(page.getByTestId("manual-actions")).toContainText("install-admin-console.sh");
+  });
+
+  test("a port check that could not run is not shown as passed", async ({ page, request }) => {
+    await resetAppliance(request, { port_check_broken: true });
+    await createPassword(page);
+    await open(page, "admin");
+    await page.getByTestId("admin-repair").click();
+    const row = page.getByTestId("repair-findings").locator("tr", { hasText: "admin port" });
+    await expect(row.locator(".status")).toHaveClass(/c-warn/);
+  });
+
+  test("a waiting plan survives a reload and holds the other changes back", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "admin");
+    await page.getByTestId("admin-restart").click();
+    await expect(page.getByTestId("plan-dialog")).toBeVisible();
+    await page.reload();
+    await expect(page.locator(".app[data-landed]")).toBeVisible();
+    await expect(page.getByTestId("operation-banner")).toHaveAttribute("data-state", "awaiting_confirmation");
+    await open(page, "admin");
+    await expect(page.getByTestId("admin-stop")).toBeDisabled();
+  });
+
+  test("Updates explains the major OS upgrade and what recovery is", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "updates");
+    await expect(page.locator("main")).toContainText("flash the new supported appliance image");
+    await expect(page.getByTestId("updates-recovery")).toContainText("patched in place");
+  });
+
+  test("Access says password login stays off and backups are SFTP only, read-only, without a shell", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "access");
+    await expect(page.getByTestId("ssh-service")).toContainText("No");
+    await expect(page.getByTestId("backup-example").first()).toContainText("sftp -r");
+    await expect(page.locator("main")).not.toContainText("rsync -a");
+    await expect(page.getByTestId("backup-paths")).toContainText("Read-only");
+    await expect(page.getByTestId("backup-account")).toContainText("SFTP");
+  });
+
+  test("an export sshd does not confine and an export source it refused are said on the export card", async ({ page, request }) => {
+    await resetAppliance(request, { forwarding_allowed: true });
+    await createPassword(page);
+    await open(page, "access");
+    await expect(page.getByTestId("backup-export")).toContainText("Not confined");
+    await expect(page.getByTestId("backup-export")).toContainText("allowtcpforwarding");
+    await resetAppliance(request, { export_source_rejected: true });
+    await createPassword(page);
+    await expert(page);
+    await open(page, "access");
+    await expect(page.getByTestId("backup-export")).toContainText("failed");
+    await expect(page.getByTestId("backup-export")).toContainText("symlink");
+  });
+
+  test("a degraded audit trail is stated, a healthy one shows no warning", async ({ page, request }) => {
+    await resetAppliance(request, { agent_offline: true });
+    await createPassword(page);
+    await expect(page.locator('.finding[data-code="security_audit_degraded"]')).toBeVisible();
+    await open(page, "settings");
+    await expect(page.getByTestId("settings-audit")).toContainText("agent_unavailable");
+    await resetAppliance(request, {});
+    await createPassword(page);
+    await expect(page.locator('.finding[data-code="security_audit_degraded"]')).toHaveCount(0);
+    await open(page, "settings");
+    await expect(page.getByTestId("settings-audit")).toContainText("Recorded events");
+    await expect(page.getByTestId("settings-audit")).not.toContainText("agent_unavailable");
+  });
+
+  test("a host without Docker is not shown as a failure", async ({ page, request }) => {
+    await resetAppliance(request, { docker_missing: true });
+    await createPassword(page);
+    await expect(page.getByTestId("card-docker")).toContainText("Docker is not installed");
+    const card = page.locator("section.card", { has: page.getByTestId("card-docker") });
+    await expect(card.locator(".card-head .status")).not.toHaveClass(/c-idle/);
+    await expect(card.locator(".card-head .status")).not.toHaveClass(/c-fault/);
+  });
+
+  test("a log stays free of secrets and the support archive says what it leaves out", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "diagnostics");
+    await page.getByTestId("log-load").click();
+    await expect(page.getByTestId("log-output")).toBeVisible();
+    await expect(page.getByTestId("log-output")).not.toContainText("supersecret");
+    await expect(page.getByTestId("diag-support")).toContainText("Passwords");
+  });
+
+  test("Settings shows the web port and the image the appliance reports", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "settings");
+    const settings = await (await page.request.get("/api/settings")).json();
+    await expect(page.getByTestId("settings-appliance")).toContainText(String(settings.web_port));
+    await expect(page.getByTestId("settings-updates")).toContainText("ghcr.io/basecubedev/ems-solarflow-admin");
+  });
+
+  test("a quiet appliance keeps no Manager package to go back to and says it has no package index", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "updates");
+    await expect(page.getByTestId("manager-plan-revert")).toBeDisabled();
+    await expect(page.getByTestId("manager-sources-unconfigured")).toContainText("manager_index_url");
+  });
+
+  test("the rescue account's changed and absent states are said, with nothing to press", async ({ page, request }) => {
+    await createPassword(page);
+    await open(page, "access");
+    await expect(page.getByTestId("rescue-account").locator("button")).toHaveCount(0);
+    await resetAppliance(request, { rescue_password_changed: true });
+    await createPassword(page);
+    await open(page, "access");
+    await expect(page.getByTestId("rescue-account")).toContainText("no longer the shipped one");
+    await resetAppliance(request, { rescue_account_absent: true });
+    await createPassword(page);
+    await open(page, "access");
+    await expect(page.getByTestId("rescue-account")).toContainText("has no rescue account");
+  });
+
+  test("the latest stable EMS Admin is planned as its exact tag, and the overview and Admin lead to Updates", async ({ page }) => {
+    await createPassword(page);
+    await page.getByTestId("quick-open-updates").click();
+    await onPage(page, "updates");
+    const plan = page.waitForRequest((sent) => sent.url().includes("/api/admin/plan-install"));
+    await page.getByTestId("update-admin-latest").click();
+    expect((await plan).postDataJSON()).toMatchObject({ channel: "exact", tag: "v1.1.0" });
+    await page.getByTestId("plan-cancel").click();
+    await expert(page);
+    await open(page, "admin");
+    await page.getByTestId("admin-open-updates").click();
+    await onPage(page, "updates");
+  });
+
+  test("a confirmation dialog takes the focus, and a cancelled restart shows no reconnect screen", async ({ page }) => {
+    await createPassword(page);
+    await page.getByTestId("quick-reboot").click();
+    await expect(page.getByTestId("plan-dialog")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest("dialog[open]")))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("plan-dialog")).toBeHidden();
+    await expect(page.getByTestId("reconnect-screen")).toBeHidden();
+  });
+
+  test("the appearance chosen in the menu is kept across a reload and on the sign-in screen", async ({ page, context }) => {
+    await createPassword(page);
+    await page.getByTestId("appearance-button").click();
+    await page.getByRole("button", { name: "Midnight" }).click();
+    await page.getByRole("button", { name: "Compact" }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-m-theme", "midnight");
+    await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+    await context.clearCookies();
+    await page.reload();
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-m-theme", "midnight");
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 780 } });
+
+    test("no page scrolls sideways", async ({ page }) => {
+      await createPassword(page);
+      const shown = { overview: "overview-verdict", updates: "update-summary-admin", admin: "admin-version", network: "network-hostname", access: "ssh-service", diagnostics: "diag-support", settings: "settings-appliance" };
+      for (const [id, testid] of Object.entries(shown)) {
+        await page.evaluate((hash) => (globalThis.location.hash = hash), `#/${id}`);
+        await expect(page.getByTestId(testid)).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), id).toBeTruthy();
+      }
+    });
   });
 });
 

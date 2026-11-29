@@ -98,15 +98,9 @@ for file in "$ROOT"/appliance/*.py; do
     install -m 0644 "$file" "$STAGE/usr/lib/ems-appliance-manager/appliance/"
 done
 install -d "$STAGE/usr/lib/ems-appliance-manager/appliance/static"
-for file in "$ROOT"/appliance/static/*; do
-    if [ -d "$file" ]; then
-        continue
-    fi
-    install -m 0644 "$file" "$STAGE/usr/lib/ems-appliance-manager/appliance/static/"
-done
-# The Modern console is a committed build (frontend/appliance-modern/), a tree
-# rather than a flat set of files. Classic sends a browser to it by default, so
-# a package without it would open on a 404; it is required, not optional.
+# The console is a committed build (frontend/appliance-modern/), a tree rather
+# than a flat set of files. A package without it would open on a 404; it is
+# required, not optional.
 [ -f "$ROOT/appliance/static/modern/index.html" ] || {
     echo "build-deb: appliance/static/modern is missing; run npm run build:appliance-modern" >&2
     exit 1

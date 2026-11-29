@@ -367,9 +367,9 @@ There is no unauthenticated network password-reset endpoint. Recovery is
 Every API response carries `Cache-Control: no-store`,
 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
 `Referrer-Policy: no-referrer` and a Content-Security-Policy with
-`default-src 'self'` and `frame-ancestors 'none'`. Static assets are three named
-Classic files plus every `.html`, `.js`, `.css`, `.json`, `.woff2` and
-`.LICENSE` file under `static/modern`; a traversal attempt returns `404`.
+`default-src 'self'` and `frame-ancestors 'none'`. Static assets are every
+`.html`, `.js`, `.css`, `.json`, `.woff2` and `.LICENSE` file under
+`static/modern`; a traversal attempt returns `404`.
 
 ## Secret handling
 
