@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 basecubedev -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script>
+  import { untrack } from "svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { prefs } from "../state/prefs.svelte.js";
   import Icon from "../../../shared/ui/Icon.svelte";
@@ -37,6 +38,13 @@
    * without data as it marks a gap. ``busy``
    * lays a Loading pill over the plot, or over its empty frame, while a page
    * reads new data for it, taking no room, so nothing around the chart moves.
+   * Charts under one ``sync`` key show the same moment under the cursor, but only the chart
+   * dragged across draws the selection and zooms; a chart given
+   * ``follow`` takes the window ``{start, end}`` the page last heard from
+   * ``onzoom``, or null for the way back, so charts drawn one over the other
+   * zoom together; one without it keeps its own. ``alignPercent`` keeps the
+   * room a percent scale takes on the right free, so a chart drawn under one
+   * with that scale ends its time axis where that one does.
    */
   let {
     series,
@@ -53,6 +61,9 @@
     busy = false,
     stacked = false,
     unit = "W",
+    sync = "",
+    follow = undefined,
+    alignPercent = false,
   } = $props();
 
   let host = $state();
@@ -198,7 +209,7 @@
     applyZoom(next);
   }
 
-  function resetZoom() {
+  function resetZoom(heard = true) {
     dropPending();
     zoomWindow = null;
     viewWindow = null;
@@ -206,7 +217,22 @@
     const stamps = prepared.time;
     const span = xRange ? [xRange[0], xRange[1]] : stamps.length ? [stamps[0], stamps[stamps.length - 1]] : null;
     if (chart && span) chart.setScale("x", { min: span[0], max: span[1] });
-    onzoom?.(null);
+    if (heard) onzoom?.(null);
+  }
+
+  /** Takes the window a chart beside this one zoomed to, or its way back, without telling ``onzoom`` again. */
+  function followZoom(window) {
+    if (!window) {
+      if (zoomed) resetZoom(false);
+      return;
+    }
+    const next = { min: window.start, max: window.end };
+    if (zoomWindow && Math.abs(zoomWindow.min - next.min) <= 1 && Math.abs(zoomWindow.max - next.max) <= 1) return;
+    dropPending();
+    zoomWindow = next;
+    viewWindow = next;
+    zoomed = true;
+    chart?.setScale("x", next);
   }
 
   /** How far out the chart may zoom: its fixed range, else the bounds it was given, else its loaded data. */
@@ -390,9 +416,9 @@
       {
         width: host.clientWidth || 600,
         height,
-        padding: [8, (u) => Math.max(0, tickPad(u.scales.x.min, u.scales.x.max) - (percent ? PERCENT_AXIS_PX : 0)), 0, 0],
+        padding: [8, (u) => (percent ? Math.max(0, tickPad(u.scales.x.min, u.scales.x.max) - PERCENT_AXIS_PX) : Math.max(tickPad(u.scales.x.min, u.scales.x.max), alignPercent ? PERCENT_AXIS_PX : 0)), 0, 0],
         legend: { show: false },
-        cursor: { y: false, drag: { x: true, y: false, setScale: false }, points: { size: 7, width: 2 } },
+        cursor: { y: false, drag: { x: true, y: false, setScale: false }, points: { size: 7, width: 2 }, ...(sync ? { sync: { key: sync, filters: { pub: (type) => type === "mousemove" } } } : {}) },
         scales: {
           x: {
             time: true,
@@ -447,7 +473,7 @@
   }
 
   $effect(() => {
-    const next = [series.map((s) => `${s.id}=${s.token}`).join(","), stacked, unit, prefs.theme, prefs.lang, height].join("|");
+    const next = [series.map((s) => `${s.id}=${s.token}`).join(","), stacked, unit, prefs.theme, prefs.lang, height, alignPercent].join("|");
     const reach = `${scope}|${xRange ? xRange.join("-") : ""}`;
     if (zoomScope !== null && reach !== zoomScope) {
       zoomWindow = null;
@@ -462,6 +488,11 @@
     } else {
       chart.setData([prepared.time, ...plotted]);
     }
+  });
+
+  $effect(() => {
+    const window = follow;
+    if (window !== undefined) untrack(() => followZoom(window));
   });
 
   $effect(() => {
@@ -514,7 +545,7 @@
     {/each}
     <span class="zoom">
       {#if zoomed}
-        <button class="btn secondary small" type="button" onclick={resetZoom} data-testid="chart-zoom-reset">{t("chart.zoomReset")}</button>
+        <button class="btn secondary small" type="button" onclick={() => resetZoom()} data-testid="chart-zoom-reset">{t("chart.zoomReset")}</button>
         <button class="icon-btn small" type="button" onclick={() => panByStep(-1)} disabled={atEdge.start} aria-label={t("chart.panEarlier")} title={t("chart.panEarlier")} data-testid="chart-pan-earlier"><Icon name="chevron-left" size="sm" /></button>
         <button class="icon-btn small" type="button" onclick={() => panByStep(1)} disabled={atEdge.end} aria-label={t("chart.panLater")} title={t("chart.panLater")} data-testid="chart-pan-later"><Icon name="chevron-right" size="sm" /></button>
       {:else}
