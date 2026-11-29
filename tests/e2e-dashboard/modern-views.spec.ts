@@ -761,7 +761,7 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect(chart.locator(".u-axis"), "the overlay reads on the packs' own percent axis, not a second one").toHaveCount(2);
   });
 
-  test("the batteries view's states stay folded with a summary; Expert adds the limits, the winter overlays and what the EMS decided", async ({ page }) => {
+  test("the batteries view's states open at first and fold to a summary; Expert adds the limits, the winter overlays and what the EMS decided", async ({ page }) => {
     await shapeLive(page, withCells);
     await cellSeries(page, "/api/analytics/series");
     await openModern(page, "#/analytics");
@@ -769,11 +769,15 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await oneDevice(page);
     const states = page.getByTestId("battery-states");
     const fold = states.getByRole("button", { name: "States" });
+    const lanes = states.getByTestId("state-lanes").locator("[data-lane]");
+    await expect(fold).toHaveAttribute("aria-expanded", "true");
+    await expect(lanes).toHaveText([/^Heating.*1 min on$/]);
+    await expect(states.locator(".card-summary")).toHaveCount(0);
+    await fold.click();
     await expect(fold).toHaveAttribute("aria-expanded", "false");
     await expect(states.locator(".card-summary")).toHaveText("Heating 1 min");
     await expect(states.getByTestId("state-lanes")).toBeHidden();
     await fold.click();
-    const lanes = states.getByTestId("state-lanes").locator("[data-lane]");
     await expect(lanes).toHaveText([/^Heating.*1 min on$/]);
 
     const detail = page.getByRole("group", { name: "Detail" });
@@ -825,7 +829,6 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect(page.getByRole("group", { name: "Overlays" })).toHaveCount(0);
     const states = page.getByTestId("battery-states");
     await expect(states.locator(".card-sub").first()).toHaveText("As the device reports them, and what the EMS decided");
-    await states.getByRole("button", { name: "States" }).click();
     await expect(states.locator("[data-lane] .source")).toHaveText(["Device", "EMS", "EMS"]);
     await expect(states.getByTestId("state-lanes")).toMatchAriaSnapshot(`
       - list "States":
@@ -878,7 +881,6 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     const temperature = page.getByRole("region", { name: "Temperature", exact: true });
     const states = page.getByTestId("battery-states");
     await expect(power.locator(".legend-item")).toHaveCount(7);
-    await states.getByRole("button", { name: "States" }).click();
     await expect(states.locator("[data-lane]")).toHaveCount(3);
     const plot = power.locator(".u-over");
     const tracks = states.locator("[data-lane] .track");
@@ -968,7 +970,6 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect(temperature.locator(".u-over")).toBeVisible();
     await expect(page.getByTestId("analytics-chart").locator(".u-over")).toHaveCount(0);
     const states = page.getByTestId("battery-states");
-    await states.getByRole("button", { name: "States" }).click();
     await expect(states.locator("[data-lane]")).toHaveCount(3);
     const misplaced = async () => {
       const chart = await temperature.locator(".u-over").boundingBox();
@@ -1013,7 +1014,7 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect(page.getByTestId("analytics-power-kpi").locator(".kpi-value")).toHaveText([/^\d+(\.\d+)?\s?kWh$/, /^\d+(\.\d+)?\s?kWh$/]);
     await expect(page.getByTestId("analytics-power-kpi").locator(".kpi-value").first()).not.toHaveText(/^0(\.0)?\s?kWh$/);
     const states = page.getByTestId("battery-states");
-    await states.getByRole("button", { name: "States" }).click();
+    await expect(states.getByTestId("state-lanes")).toBeVisible();
     await expect(states.locator("[data-lane] .name")).toHaveText([/^Heating · WR1/, /^Heating · WR2/]);
 
     const measures = page.getByRole("group", { name: "Measure" });

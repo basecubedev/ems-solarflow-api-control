@@ -268,7 +268,6 @@ test.describe("EMS Dashboard documentation captures @docs", () => {
     await expect(page.getByTestId("analytics-chart").locator(".legend-item")).toHaveCount(2);
     await waitForChart(page);
     const states = page.getByTestId("battery-states");
-    await states.getByRole("button", { name: "States" }).click();
     await expect(states.getByTestId("state-lanes").locator("[data-lane]")).toHaveCount(2);
     await scrollTo(page, page.getByTestId("analytics-view-block"), 12);
     await shoot(page, "dashboard-analytics-batteries");
@@ -283,7 +282,6 @@ test.describe("EMS Dashboard documentation captures @docs", () => {
     await expect(page.getByRole("region", { name: "Temperature", exact: true }).locator(".legend-item")).toHaveCount(3);
     await waitForChart(page);
     const states = page.getByTestId("battery-states");
-    await states.getByRole("button", { name: "States" }).click();
     await expect(states.getByTestId("state-lanes").locator("[data-lane]")).toHaveCount(3);
     await scrollTo(page, page.getByTestId("analytics-view-block"), 12);
     await shoot(page, "dashboard-analytics-batteries-winter");

@@ -309,9 +309,9 @@ reports its packs, and **Power** goes back to all of them.
   target**, the minimum state of charge [winter mode](../../winter-mode.md)
   plans while it is on, both on the percent scale on the right. **Winter**
   draws all three anyway and offers no overlays.
-- **States** — folded under the chart, so it stays out of the way until it is
-  wanted. Folded, it names the states that were on and for how long, for
-  example *Heating 25 min · Battery first 1.4 h*. Opened, each state is a lane on
+- **States** — under the chart, open when the page opens; its title folds it
+  away. Folded, it names the states that were on and for how long, for
+  example *Heating 25 min · Battery first 1.4 h*. Open, each state is a lane on
   the chart's time axis with a bar where it was on and how long that was in
   total. The bars start and end where the chart's plot does, carry its grid
   and time labels and follow its zoom, so a moment sits under itself in every

@@ -1041,8 +1041,8 @@ energy KPI cards (no extra chart pages):
   `output` in watts with `soc`, `min_soc` and `winter_target` on the percent
   axis and no overlays, and under it a second chart of every pack's
   `pack_temp:<n>` with `device_temp`; the two share the cursor and the zoom,
-  and one request carries both. The same request carries the state lanes of the folded
-  **States** card: `heat_state`, with Winter or in Expert also `ac_input` and
+  and one request carries both. The same request carries the state lanes of the
+  **States** card, open when the page opens: `heat_state`, with Winter or in Expert also `ac_input` and
   `winter_hold`, in Expert also `low_temp`, `derate` and `error_flag`. The
   lanes take the window, the plot's edges, the grid and the time labels from
   either chart after every redraw (`TimeChart`'s `onframe`), so a zoom moves

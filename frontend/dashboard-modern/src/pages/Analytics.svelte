@@ -33,7 +33,7 @@
   let wantedCellDevice = $state("");
   let wantedPack = $state(1);
   let wantedMeasure = $state("power");
-  let statesOpen = $state(false);
+  let statesOpen = $state(true);
   let overlays = $state([]);
   let data = $state.raw(null);
   let loading = $state(false);
