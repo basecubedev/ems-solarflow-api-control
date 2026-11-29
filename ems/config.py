@@ -146,7 +146,7 @@ DASHBOARD_DEFAULTS = {
     "session_absolute_max_seconds": 43200,
     "log_buffer_lines": 5000,
     "log_redaction": False,
-    "signpost": True,
+    "signpost": False,
     # Dashboard animation cost. "normal" keeps the full animated flow view;
     # "reduced" trims glows/filters and slows pipe motion; "off" disables
     # continuous pipe animations and glow/blur filters. Browser-level

@@ -826,7 +826,7 @@ export const STRINGS = {
   "overview.versionsSub": s("What runs on this host", "Was auf diesem Rechner läuft", "Wat er op deze computer draait", "Ce qui tourne sur cette machine"),
   "overview.openUpdates": s("Updates", "Updates", "Updates", "Mises à jour"),
   "overview.dashboard": s("EMS dashboard", "EMS-Dashboard", "EMS-dashboard", "Tableau de bord EMS"),
-  "overview.dashboardOwn": s("The way in while this console is down: {address}", "Der Zugang, wenn diese Konsole nicht läuft: {address}", "De toegang zolang deze console niet draait: {address}", "L’accès tant que cette console ne tourne pas : {address}"),
+  "overview.dashboardOwn": s("On the host itself while this console is down: {address}", "Auf dem Rechner selbst, wenn diese Konsole nicht läuft: {address}", "Op de computer zelf, zolang deze console niet draait: {address}", "Sur la machine elle-même, tant que cette console ne tourne pas : {address}"),
 
   "version.admin": s("Admin console", "Verwaltung", "Beheer", "Administration"),
   "version.ems": s("EMS", "EMS", "EMS", "EMS"),

@@ -261,8 +261,8 @@ and Docker, and **Services**.
 settings. EMS begins reading your meter and devices.
 
 **Expected result:** *EMS is running.* and *The setup is done: EMS runs with
-the new settings.*, with **Open the dashboard**. It points at
-`http://<host>:8080`.
+the new settings.*, with **Open the dashboard**, which opens the dashboard's
+pages in this app.
 
 **If it differs:**
 
@@ -296,7 +296,7 @@ the new settings.*, with **Open the dashboard**. It points at
 
 - `config/config.json` written in the standard layout.
 - `docker-compose.yml` prepared with the verified EMS image.
-- The EMS container running and the dashboard reachable on port 8080.
+- The EMS container running and the dashboard's pages answering in the app.
 
 ## Warnings and common problems
 

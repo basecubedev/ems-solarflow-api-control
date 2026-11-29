@@ -3,11 +3,12 @@
 """The ports an installation's ``docker-compose.yml`` publishes, in today's layout.
 
 The Admin console reaches the EMS through a socket file and serves the one
-app, so the EMS's own port only points there, and the bundled InfluxDB needs
-no port of the network's: the EMS reaches it inside Docker, the console with
-``docker exec``. A compose file written before publishes both on every address.
-The guided upgrade brings it to the installers' layout, where ``.env`` may
-open or move either (``EMS_DASHBOARD_PUBLISH``, ``EMS_INFLUX_PUBLISH``).
+app, and the EMS reaches the bundled InfluxDB inside Docker, the console with
+``docker exec``, so neither needs a port of the network's: both are published
+on this host's loopback only. A compose file written before publishes both on
+every address, and one written by v0.10.6 to v0.10.10 the EMS's port still. The
+guided upgrade brings it to the installers' layout, where ``.env`` may open or
+move either (``EMS_DASHBOARD_PUBLISH``, ``EMS_INFLUX_PUBLISH``).
 
 Only the entries an installer wrote are rewritten, exactly, and only in the
 service the installers named and gave their container name: an operator's own
@@ -24,8 +25,8 @@ _TOP_LEVEL = re.compile(r"^[^\s#]")
 _WRITTEN_BY_INSTALLERS = {
     "ems": (
         "ems-solarflow-api-control",
-        re.compile(r'^(?P<lead>[ \t]*-[ \t]*)"?8080:8080"?[ \t]*$'),
-        '"${EMS_DASHBOARD_PUBLISH:-8080}:8080"',
+        re.compile(r'^(?P<lead>[ \t]*-[ \t]*)(?:"?8080:8080"?|"\$\{EMS_DASHBOARD_PUBLISH:-8080\}:8080")[ \t]*$'),
+        '"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"',
     ),
     "influxdb": (
         "ems-influxdb",

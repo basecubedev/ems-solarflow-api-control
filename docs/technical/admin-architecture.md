@@ -116,8 +116,10 @@ forwards it (`admin/ems_forwarding.py`):
   console, readable by both, written whole and replaced when it holds no
   key); without a matching key the EMS ignores the header.
 
-The EMS keeps its own copy of the dashboard at its port, and while the console
-answers, that port is only a signpost to it. The console writes the
+The EMS keeps its own copy of the dashboard at its port, published on the host
+only (`EMS_DASHBOARD_PUBLISH`). With `dashboard.signpost` on (off by default
+since v0.11.0) and while the console answers, that port is only a signpost to
+it. The console writes the
 ports it listens on to `config/admin-console.json`
 (`dashboard/console_address.py`) while it listens on the host's network, and
 removes it while it listens on loopback only; in a bridge network its ports
@@ -139,9 +141,7 @@ only the way to the console and starts nothing that reads the EMS
 socket, or one with the console's forwarding key, is answered in full. A page opened while the
 console was down starts over on the first `moved_to_console` it gets. Without a
 console, with an older one that carries no dashboard, or with
-`dashboard.signpost` set to `false` (a proxy or VPN that reaches this port and
-not the console), the port answers as it always did, so going back a version
-leaves the dashboard where it was. The server maps the addresses with `dashboard/static_files.py`
+`dashboard.signpost` off, the port answers in full. The server maps the addresses with `dashboard/static_files.py`
 (`modern_asset_path`, `modern_redirect`), as the dashboard does: an old
 `/modern/...` address, and one of the removed Classic console under
 `/classic/`, is sent to the root, never cached. `fallback.js` sends a browser

@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """A compose file's former port entries are brought to today's layout, and nothing else.
 
-The installers publish the EMS's port as ``.env`` may move it and InfluxDB's
-on this host's loopback only; a compose file written earlier publishes both on
-every address. What these tests hold:
+The installers publish the EMS's port and InfluxDB's on this host's loopback
+only, as ``.env`` may move them; a compose file written earlier publishes both
+on every address, one written by v0.10.6 to v0.10.10 the EMS's still. What these
+tests hold:
 
-- the two entries the installers wrote, quoted or not, become the installers'
+- the entries the installers wrote, quoted or not, become the installers'
   current entries, and the installers write exactly those;
 - only in the service the installers named and gave their container name: an
   operator's own InfluxDB, a port an operator chose, and every other line
@@ -23,7 +24,8 @@ from admin.compose_ports import current_publishes
 pytestmark = [pytest.mark.unit, pytest.mark.admin, pytest.mark.system_build]
 
 ROOT = Path(__file__).resolve().parents[1]
-DASHBOARD = '"${EMS_DASHBOARD_PUBLISH:-8080}:8080"'
+DASHBOARD = '"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"'
+DASHBOARD_V0_10 = '"${EMS_DASHBOARD_PUBLISH:-8080}:8080"'
 INFLUX = '"${EMS_INFLUX_PUBLISH:-127.0.0.1:8086}:8086"'
 
 FORMER = """services:
@@ -46,6 +48,15 @@ def test_the_installers_former_entries_take_today_s_layout():
     assert current == FORMER.replace('"8080:8080"', DASHBOARD).replace("8086:8086", INFLUX)
     assert moved == ("ems", "influxdb")
     assert current_publishes(current) == (current, ())
+
+
+def test_the_ems_s_port_v0_10_published_on_every_address_moves_to_the_loopback():
+    former = FORMER.replace('"8080:8080"', DASHBOARD_V0_10).replace("8086:8086", INFLUX)
+
+    current, moved = current_publishes(former)
+
+    assert current == former.replace(DASHBOARD_V0_10, DASHBOARD)
+    assert moved == ("ems",)
 
 
 @pytest.mark.parametrize(

@@ -120,7 +120,7 @@ def test_compose_has_influxdb_service_with_local_paths():
 def test_compose_keeps_ems_basics():
     compose = read(COMPOSE)
     assert "  ems:" in compose
-    assert '"${EMS_DASHBOARD_PUBLISH:-8080}:8080"' in compose
+    assert '"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"' in compose
     assert "./config:/app/config" in compose
     assert "./data:/app/data" in compose
     assert 'EMS_IN_CONTAINER: "1"' in compose

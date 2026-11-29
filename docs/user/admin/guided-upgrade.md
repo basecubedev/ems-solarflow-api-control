@@ -290,6 +290,12 @@ update.
   `docker-compose.yml` by its exact verified digest (`…@sha256:…`), so a later
   registry change to that tag cannot alter your installed EMS or what a
   restart runs.
+- **Ports an older installer opened move to this host only.** Where
+  `docker-compose.yml` still publishes the EMS's own port 8080 or InfluxDB's
+  8086 on every address, the update rewrites that line to this host's
+  loopback, keeps a `.bak`, and says so once, with the `.env` line that opens
+  the port again (`EMS_DASHBOARD_PUBLISH=8080`, `EMS_INFLUX_PUBLISH=8086`). The
+  app stays at port 8090.
 - **A running EMS container is the authoritative baseline.** If its image
   identity cannot be read, the installed release is shown as **unknown** with a
   warning rather than guessed from the container setup.

@@ -150,8 +150,9 @@ existing comments.
 Some defaults turned out not to be good, and a later release replaced them:
 `system.loop_interval` 3 is 5 now, `ac_charge_control.max_total_charge_power_w`
 1200 is no limit, battery care's 5, 10 and 0 points are 3, 4 and 1, the load
-filter (`system.output_control.filter_enabled`) is off, and so is the
-per-device ramp (`system.output_control.device_ramp_enabled`). A value
+filter (`system.output_control.filter_enabled`) is off, and so are the
+per-device ramp (`system.output_control.device_ramp_enabled`) and the signpost
+on the dashboard's own port (`dashboard.signpost`). A value
 in `config.json` that still equals such an old default was most likely never
 changed by hand, so the EMS moves it to today's default once:
 
@@ -177,8 +178,10 @@ changed by hand, so the EMS moves it to today's default once:
   keys" adds keys only.
 - Only tuning values are refreshed: never a switch, a write gate, a path or an
   address, nor `system.min_output_limit` 0, which turns the standby floor off
-  and is as likely chosen. Two switches are moved, on the owner's decision
-  (2026-11-23 and 2026-11-27). The per-device ramp, which the template switched
+  and is as likely chosen. Three switches are moved, on the owner's decision
+  (2026-11-23, 2026-11-27 and 2026-11-29); the signpost on the dashboard's
+  own port is switched off where it holds the `true` v0.10.7 to v0.10.10
+  shipped. The per-device ramp, which the template switched
   on for every installation, is switched off while the total's ramp is on and
   the device ramp's own limits are the template's (400 and 200). The load
   filter is switched off where it is still as a release shipped it: on with a
@@ -592,8 +595,9 @@ window; ~5000 lines covers well over 15 minutes at typical settings and costs a
 few MB of RAM. `dashboard.log_redaction` (default `false`) masks secret-looking
 values in served log lines; enable it for shared/remote deployments.
 
-`dashboard.signpost` (default `true`) makes the dashboard's own port a
-signpost while the Admin console runs (it renews `config/admin-console.json`):
+`dashboard.signpost` (default `false`; the `true` v0.10.7 to v0.10.10 shipped
+is switched off once by the [old defaults](#old-defaults) refresh) makes the
+dashboard's own port a signpost while the Admin console runs (it renews `config/admin-console.json`):
 the port then shows only the way to the console, refuses every API path but
 `/api/ui-config` with `410 moved_to_console`, and takes no sign-in. Set it to
 `false` where a reverse proxy, a VPN or a firewall rule reaches the dashboard

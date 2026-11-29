@@ -65,8 +65,9 @@ Also check that the device is powered on and reachable from the LAN.
 
 ### The EMS dashboard is not reachable
 
-Open the dashboard at `http://127.0.0.1:8080`, or `http://<host-ip>:8080` from
-another device on the same network.
+Open the app at `http://<host-ip>:8090`. The EMS's own dashboard answers on
+the host itself at `http://127.0.0.1:8080`; from another device it is reached
+through the app.
 
 - In the Admin Console, open the **Overview** and use **Open the dashboard**.
 - Make sure the EMS container is running and healthy.

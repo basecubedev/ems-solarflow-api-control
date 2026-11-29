@@ -16,6 +16,8 @@ import pytest
 from admin.deployment import ONEOFF_TIMEOUT_SECONDS, DockerError
 from admin.ems_tool import EXEC_GUARD, EmsToolRunner
 from admin.guided_upgrade import (
+    EMS_PORT_CLOSED,
+    EMS_PORT_CLOSED_LATER,
     INFLUX_PORT_CLOSED,
     INFLUX_PORT_CLOSED_LATER,
     INFLUX_RECREATE_FAILED,
@@ -982,10 +984,54 @@ def test_an_upgrade_brings_the_installers_former_ports_to_today_s_layout(tmp_pat
 
     assert step["status"] == "ok" and step["ports"] == ["ems", "influxdb"]
     current = compose_path.read_text(encoding="utf-8")
-    assert '- "${EMS_DASHBOARD_PUBLISH:-8080}:8080"' in current
+    assert '- "${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"' in current
     assert '- "${EMS_INFLUX_PUBLISH:-127.0.0.1:8086}:8086"' in current
     assert compose_path.with_name("docker-compose.yml.bak").read_text(encoding="utf-8") == former
     assert executor._update_compose(compose_path, runtime_ref)["status"] == "skipped"
+
+
+def test_an_upgrade_that_moves_the_ems_s_port_off_the_network_says_so_once(tmp_path):
+    docker = FakeDockerCli()
+    executor, install, compose = _digest_executor_for(tmp_path, TAG, docker)
+    sb = _resolved_build(ems_digest=_DIGEST_A)
+    compose_path = install / "docker-compose.yml"
+    compose_path.write_text(
+        compose_path.read_text(encoding="utf-8").replace(
+            "    container_name: ems-solarflow-api-control\n",
+            "    container_name: ems-solarflow-api-control\n    ports:\n      - \"${EMS_DASHBOARD_PUBLISH:-8080}:8080\"\n",
+        ),
+        encoding="utf-8",
+    )
+
+    result = executor.execute(TAG, ALL_OPTIONS, confirm=True, system_build=sb)
+
+    assert result["ok"] is True
+    assert EMS_PORT_CLOSED in result["warnings"]
+    assert '"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"' in compose_path.read_text(encoding="utf-8")
+    assert EMS_PORT_CLOSED not in executor.execute(TAG, ALL_OPTIONS, confirm=True, system_build=sb)["warnings"]
+
+
+def _ems_publishing_everywhere(compose_path):
+    compose_path.write_text(
+        compose_path.read_text(encoding="utf-8").replace(
+            "    container_name: ems-solarflow-api-control\n",
+            "    container_name: ems-solarflow-api-control\n    ports:\n      - \"8080:8080\"\n",
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_an_upgrade_whose_ems_recreate_fails_does_not_say_the_ems_runs_on_the_new_port(tmp_path):
+    docker = FakeDockerCli()
+    executor, install, compose = _digest_executor_for(tmp_path, TAG, docker)
+    _ems_publishing_everywhere(install / "docker-compose.yml")
+    compose.up_error = (("ems",), DockerError("compose_failed", "the EMS did not start"))
+
+    result = executor.execute(TAG, ALL_OPTIONS, confirm=True, system_build=_resolved_build(ems_digest=_DIGEST_A))
+
+    assert result["ok"] is False
+    assert EMS_PORT_CLOSED_LATER in result["warnings"]
+    assert EMS_PORT_CLOSED not in result["warnings"]
 
 
 def test_an_upgrade_that_moves_a_stopped_influxdb_off_the_network_says_so_once(tmp_path):
