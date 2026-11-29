@@ -162,8 +162,8 @@ each step and when it ran. Analytics is optional, so a failed analytics step
 does not stop the restart; the result names what did not work.
 
 **Repair analytics** (while analytics is on) creates the missing analytics
-buckets and downsampling tasks now. It deletes nothing and changes nothing
-else: no container is started, stopped or recreated. You rarely need it: while
+buckets and downsampling tasks now, and brings the downsampling tasks the EMS
+made up to date after an update. It deletes nothing and changes nothing else: no container is started, stopped or recreated. You rarely need it: while
 `influxdb.auto_sync` is on (the default), the running EMS does the same by
 itself within minutes of InfluxDB answering, and checks again every half hour.
 A retention you change under **Settings** and confirm there is applied by the

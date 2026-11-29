@@ -612,8 +612,9 @@ reconciled from `config.json` by `emsctl.py influx`:
 #    that is still configured
 python3 emsctl.py influx sync
 
-# Create only what is missing and delete nothing (what the Admin console's
-# Restart EMS now and Repair analytics run; the EMS runs the same, see below):
+# Create what is missing, bring the EMS's own tasks' Flux up to date and
+# delete nothing (what the Admin console's Restart EMS now and Repair
+# analytics run; the EMS runs the same, see below):
 python3 emsctl.py influx sync --safe
 
 # Report live buckets, tasks and task health:
@@ -687,8 +688,9 @@ EMS syncs the schema itself:
 
 It runs the **safe** sync, like `influx sync --safe` and the Admin console's
 **Restart EMS now** and **Repair analytics**: it creates the buckets and tasks
-that are missing and deletes nothing. The one thing it does beyond them is to
-apply a retention you confirmed in the Admin console, below.
+that are missing, brings the Flux of the tasks it names up to date, and deletes
+nothing. The one thing it does beyond them is to apply a retention you confirmed
+in the Admin console, below.
 
 - A retention is shortened only when no point in the bucket is old enough to
   fall out of it. An appliance whose raw bucket has kept months of telemetry
@@ -728,12 +730,17 @@ apply a retention you confirmed in the Admin console, below.
   still settling, a query that times out — keeps the retention for that round
   and is asked again in the next one; the first such failure for a bucket is
   logged as `event=influx_schema_retention_unchecked`.
-- A task that exists is left as it is, even when it is switched off or its Flux
-  differs from the config, and nothing is retired. The EMS names such tasks once
-  as `event=influx_schema_task_kept`; `influx sync` reconciles them.
+- A task whose Flux differs from the one this EMS writes, as after an update
+  that carries a field further, gets the new Flux: the EMS owns the task names
+  it gives, and a task's Flux holds no data. What the task aggregates from then
+  on reaches the downsampled buckets; windows it aggregated before stay as they
+  were. A task switched off stays off, Flux and all, and nothing is retired. The
+  EMS names a task switched off once as `event=influx_schema_task_kept`;
+  `influx sync` switches it back on.
 
 It logs what it created or changed as `event=influx_schema_synced`
-(`created_buckets=…`, `created_tasks=…`, `updated_buckets=…`), and a failure as
+(`created_buckets=…`, `created_tasks=…`, `updated_buckets=…`,
+`updated_tasks=…`), and a failure as
 `event=influx_schema_sync_failed` with `attempt` and `retry_in_s`. The first
 three failures are expected while a board's InfluxDB starts and are logged at
 info level; a long outage is logged once an hour. A token InfluxDB refuses is
@@ -898,9 +905,7 @@ OpenDTU device writes none.
 
 `power_w` and `state` stay in the raw bucket (`retention.raw_days`, 14 days by
 default). A window's mean of a power without a direction means nothing once the
-direction changes inside it, and a field added to the cell task would leave the
-task every installation already has as `kept` until an operator syncs it by
-hand. `temp_c`, `soc`, `voltage_v`, `current_a` and `flow_w` go on into the
+direction changes inside it. `temp_c`, `soc`, `voltage_v`, `current_a` and `flow_w` go on into the
 downsampled buckets through the battery task, each with its window's mean, and
 `cell_spread_v` with its window's maximum
 (see [A battery in the cold](#a-battery-in-the-cold)).
@@ -949,9 +954,8 @@ does.
 
 An installation that created the battery task from a build before the pack's
 `soc`, `voltage_v`, `current_a`, `flow_w` and `cell_spread_v` joined it (a
-development build) keeps that task: the safe sync reports it `kept`
-and changes nothing, so those fields stay in the raw bucket until
-`emsctl.py influx sync`, the full sync, updates the task.
+development build) gets the current task from the EMS's safe sync once it runs
+the new build; those fields' history in the downsampled buckets starts then.
 
 ### PV inputs
 

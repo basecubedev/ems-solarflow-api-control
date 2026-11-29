@@ -900,8 +900,8 @@ class MaintenanceContainerActions:
         The running EMS does the same by itself while ``auto_sync`` is on; this
         is the way to do it at once, and the only way when it is off, which is
         why ``auto_sync`` does not gate it. It runs the safe sync, which deletes
-        no data and leaves what an operator changed by hand, and it touches no
-        container: a bundled InfluxDB that is not running is started by the
+        no data, brings the EMS's own tasks up to date and leaves a task
+        switched off as it is, and it touches no container: a bundled InfluxDB that is not running is started by the
         ordinary restart, which syncs as well.
         """
 
@@ -966,9 +966,10 @@ class MaintenanceContainerActions:
             "ok": True,
             "status": "completed",
             "message": (
-                "The analytics schema was checked and anything missing was created. "
-                "Nothing was deleted, and what was changed by hand was left as it is; "
-                "Run the checks shows anything still incomplete."
+                "The analytics schema was checked, anything missing was created and "
+                "the downsampling tasks were brought up to date. Nothing was deleted, "
+                "and a task switched off was left as it is; Run the checks shows "
+                "anything still incomplete."
             ),
             "steps": [step],
         }

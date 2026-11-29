@@ -682,22 +682,59 @@ class SafeSyncTest(unittest.TestCase):
         self.assertEqual(client.buckets["ems_1h"], 1825 * 86400)
         self.assertNotIn("has_points_before", [call[0] for call in client.calls])
 
-    def test_tasks_an_operator_changed_are_left_as_they_are(self):
+    def test_a_task_switched_off_by_hand_is_left_as_it_is_flux_and_all(self):
         client = FakeInfluxClient()
         schema.sync(client, self.config)
         ids = {task["name"]: task_id for task_id, task in client.tasks.items()}
-        client.tasks[ids["ems-downsample-1m"]]["status"] = "inactive"
-        client.tasks[ids["ems-downsample-5m"]]["flux"] += "\n// edited"
+        off = client.tasks[ids["ems-downsample-1m"]]
+        off["status"] = "inactive"
+        off["flux"] = "// an earlier version's flux"
         client.calls.clear()
 
         report = schema.sync(client, self.config, safe=True)
 
         self.assertEqual(client.calls, [])
-        self.assertEqual(client.tasks[ids["ems-downsample-1m"]]["status"], "inactive")
+        self.assertEqual((off["status"], off["flux"]), ("inactive", "// an earlier version's flux"))
         actions = {task["name"]: task["action"] for task in report["tasks"]}
         self.assertEqual(actions["ems-downsample-1m"], "kept")
-        self.assertEqual(actions["ems-downsample-5m"], "kept")
         self.assertEqual(actions["ems-downsample-1h"], "unchanged")
+
+    def test_a_flux_influxdb_hands_back_with_other_line_ends_or_trailing_blanks_is_not_written_again(self):
+        client = FakeInfluxClient()
+        schema.sync(client, self.config)
+        for task in client.tasks.values():
+            task["flux"] = "\n" + "\r\n".join(line + "  " for line in task["flux"].splitlines()) + "\n\n"
+        client.calls.clear()
+
+        report = schema.sync(client, self.config, safe=True)
+
+        self.assertEqual(client.calls, [])
+        self.assertEqual({task["action"] for task in report["tasks"]}, {"unchanged"})
+
+    def test_a_task_an_earlier_version_wrote_gets_this_version_s_flux_and_keeps_its_status(self):
+        client = FakeInfluxClient()
+        schema.sync(client, self.config)
+        current = {task["name"]: dict(task) for task in client.tasks.values()}
+        older = {name: task_id for task_id, task in client.tasks.items() for name in [task["name"]]}
+        for name in ("ems-downsample-5m", "ems-downsample-1m:battery"):
+            client.tasks[older[name]]["flux"] = current[name]["flux"].replace('"flow_w"', '"power_w"').replace("mean", "last", 1)
+        client.calls.clear()
+
+        report = schema.sync(client, self.config, safe=True)
+
+        self.assertEqual(
+            sorted(client.calls),
+            [("update_task", "ems-downsample-1m:battery", None), ("update_task", "ems-downsample-5m", None)],
+        )
+        self.assertEqual({task["name"]: task["flux"] for task in client.tasks.values()}, {name: task["flux"] for name, task in current.items()})
+        self.assertEqual({task["status"] for task in client.tasks.values()}, {"active"})
+        actions = {task["name"]: task["action"] for task in report["tasks"]}
+        self.assertEqual(actions["ems-downsample-5m"], "updated")
+        self.assertEqual(actions["ems-downsample-1m:battery"], "updated")
+        self.assertEqual(actions["ems-downsample-1h"], "unchanged")
+        self.assertEqual(schema.sync(client, self.config, safe=True)["tasks"], [
+            {"name": task["name"], "action": "unchanged"} for task in report["tasks"]
+        ])
 
     def test_it_retires_nothing(self):
         client = FakeInfluxClient()

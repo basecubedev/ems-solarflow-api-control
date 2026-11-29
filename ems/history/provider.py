@@ -119,9 +119,8 @@ PACK_SERIES_REDUCERS = {
     "current_a": "mean",
     "flow_w": "mean",
 }
-# A pack's other readings stay out of the cell task: a field added to it would
-# leave every installation's existing task "kept" until an operator synced by
-# hand. power_w carries no direction -- state does -- so a window's mean across
+# A pack's other readings stay out of the cell task, which keeps each window's
+# extremes. power_w carries no direction -- state does -- so a window's mean across
 # a change of direction means nothing; flow_w and current_a carry it, signed
 # as the battery series is, and are averaged like the temperature, the state
 # of charge and the voltage by the battery task (ems.history.schema

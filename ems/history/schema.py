@@ -130,8 +130,9 @@ def _planned_tasks(influx_config):
     """``(name, flux builder, entry)`` for every task the downsampling asks for.
 
     The cell voltages and the battery's condition have a task each beside each
-    step's main one: the safe sync creates a task that is missing but never
-    changes one that exists, so a task of their own reaches an upgraded
+    step's main one, so a step's extremes and its battery readings keep their
+    own reducers; the safe sync creates a task that is missing and brings the
+    Flux of one that exists up to date, so each reaches an upgraded
     installation by itself.
     """
 
@@ -529,8 +530,10 @@ def sync(client, influx_config, safe=False, known_kept=(), confirmed=None):
     """Reconcile InfluxDB to the config. Returns a structured report dict.
 
     ``safe`` is the sync that runs without anyone watching: the EMS's own and
-    the Admin's repair. It creates what is missing and changes nothing an
-    operator may have meant -- no task is updated, re-activated or disabled --
+    the Admin's repair. It creates what is missing and brings the Flux of the
+    tasks it names up to date, as the EMS owns those names and a task's Flux
+    holds no data, but changes nothing else an operator may have meant -- a
+    task switched off is left as it is, none is re-activated or disabled --
     and no data is deleted unasked: a retention is shortened only when no point
     is old enough to fall out of it, or when ``confirmed`` maps the bucket to exactly
     that retention, which an operator confirmed knowing it deletes older data
@@ -580,9 +583,13 @@ def sync(client, influx_config, safe=False, known_kept=(), confirmed=None):
         needs_flux = _normalize_flux(existing.get("flux")) != _normalize_flux(flux)
         needs_status = existing.get("status") != "active"
 
-        if safe:
-            action = "kept" if needs_flux or needs_status else "unchanged"
-            report["tasks"].append({"name": name, "action": action})
+        if safe and needs_status:
+            report["tasks"].append({"name": name, "action": "kept"})
+        elif safe and needs_flux:
+            client.update_task(existing.get("id"), flux=flux, status=None)
+            report["tasks"].append({"name": name, "action": "updated"})
+        elif safe:
+            report["tasks"].append({"name": name, "action": "unchanged"})
         elif needs_flux or needs_status:
             client.update_task(
                 existing.get("id"),

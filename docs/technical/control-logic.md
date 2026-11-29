@@ -1022,7 +1022,8 @@ The dashboard names such a device's limit `surplus_export`. InfluxDB records
 `pass_state`, `reverse_state`, `grid_reverse` and `surplus_export` per device,
 and `surplus_export_w` (what devices in bypass deliver beyond their limit) and
 `ac_charging` on `ems_runtime`; an existing installation's downsampled buckets
-carry them after `emsctl.py influx sync`.
+carry them once the EMS has brought its downsampling tasks up to date, by
+itself while `influxdb.auto_sync` is on, or after `emsctl.py influx sync`.
 
 ## Deadband
 
