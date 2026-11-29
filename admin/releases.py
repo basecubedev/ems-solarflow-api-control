@@ -97,11 +97,6 @@ BLOCKING_UPGRADE_REASONS = {
     DOWNGRADE_BLOCKED: OLDER_THAN_RUNNING_BUILD_REASON,
     IDENTITY_UNKNOWN: IDENTITY_UNKNOWN_REASON,
 }
-# Test/development escape hatch: allow a legacy target with no build-identity
-# labels through the ``identity_unknown`` gate (e.g. a running ``latest`` whose
-# build cannot be compared to a pre-labels stable release). Never relaxes a
-# SemVer-proven downgrade — see ``assess_upgrade(allow_unverified=...)``.
-LEGACY_UNVERIFIED_ENV = "ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES"
 TAG_PATTERN = re.compile(r"^v?[0-9A-Za-z][0-9A-Za-z._-]{0,127}$")
 # The git revision embedded in an immutable dev tag's ``-<sha>-<run>-<attempt>``.
 _DEV_TAG_REVISION_PATTERN = re.compile(r"-([0-9a-f]{7,40})-[1-9][0-9]*-[1-9][0-9]*$")
@@ -153,40 +148,6 @@ class ReleasePageTooLarge(ValueError):
     A ValueError so an older caller still treats it as a fetch failure; caught
     by name where losing one page must not lose the whole catalogue.
     """
-
-
-def legacy_release_resource_ref(*, tag, channel, revision):
-    """Return the exact git ref a legacy release's resources load from.
-
-    A versioned legacy release (``v0.7.0``) loads from its exact tag; a
-    historical rolling ``latest`` image loads from its exact OCI git revision,
-    never the moving ``main`` branch. Combining an old image revision with the
-    current ``main`` config template is refused by pinning here. Returns a ref
-    usable both for the git-tree resource check and for the archive URL.
-    """
-
-    tag = str(tag or "").strip()
-    if channel == "latest" or tag == "latest":
-        revision = str(revision or "").strip()
-        if not _REVISION_PATTERN.fullmatch(revision):
-            raise ReleaseError(
-                "A historical latest image needs a pinned git revision for its "
-                "resources.",
-                422,
-            )
-        return revision
-    if not tag:
-        raise ReleaseError("A legacy release needs a tag for its resources.", 422)
-    return tag
-
-
-def legacy_release_resource_url(*, tag, channel, revision):
-    """codeload archive URL for a legacy release, pinned to tag or revision."""
-
-    ref = legacy_release_resource_ref(tag=tag, channel=channel, revision=revision)
-    if _REVISION_PATTERN.fullmatch(ref):
-        return f"https://codeload.github.com/{REPO}/zip/{ref}"
-    return f"https://codeload.github.com/{REPO}/zip/refs/tags/{ref}"
 
 
 def default_admin_data_dir():
@@ -317,16 +278,6 @@ def _has_build_identity(identity):
 
     return identity.build_serial is not None or bool(identity.digest)
 
-
-def _legacy_unverified_override():
-    """True when the legacy-unverified test override env var is truthy."""
-
-    return os.environ.get(LEGACY_UNVERIFIED_ENV, "").strip().lower() in (
-        "1",
-        "true",
-        "yes",
-        "on",
-    )
 
 
 def _safe_tag(tag):
@@ -783,11 +734,7 @@ class ReleaseManager:
         active = self.detect_active_release()
         prepared = self._selected_release(cached)
         baseline = _downgrade_baseline(active, prepared)
-        # The legacy test override is documented as covering what SemVer cannot
-        # settle and never a proven downgrade. Where `latest` stands on the
-        # version line is an inference, not a proof, so the override keeps
-        # reaching the legacy targets it exists for.
-        rolling = None if _legacy_unverified_override() else self._rolling_baseline(cached)
+        rolling = self._rolling_baseline(cached)
         if self._is_downgrade(_downgrade_baseline(active, prepared, rolling), tag):
             raise ReleaseError(
                 "Downgrades are not supported by the setup assistant. "
@@ -1164,11 +1111,6 @@ class ReleaseManager:
         stable->stable listing never shells out to Docker per release. When
         ``pull`` is given, a not-yet-local target is pulled once so its build
         serial/digest can settle the decision instead of defaulting to unknown.
-
-        The ``ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES`` test override is applied
-        only for a supported concrete release target — never ``latest`` and never
-        a SemVer-proven downgrade — so unlabeled legacy ``v0.6.x`` images stay
-        testable while normal safety is unchanged.
         """
 
         target_version = None if tag == "latest" else _version(tag)
@@ -1177,17 +1119,11 @@ class ReleaseManager:
             current_version is None or target_version is None
         )
         target = self._target_identity(tag, pull) if need_serial else ImageIdentity()
-        allow_unverified = (
-            target_version is not None
-            and _is_admin_version(tag)
-            and _legacy_unverified_override()
-        )
         return assess_upgrade(
             running,
             target,
             current_version=current_version,
             target_version=target_version,
-            allow_unverified=allow_unverified,
             target_rolling=tag == "latest",
             target_contains_version=(
                 _version(target.contains_release) if target.contains_release else None

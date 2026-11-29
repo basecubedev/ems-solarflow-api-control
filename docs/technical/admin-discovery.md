@@ -195,13 +195,8 @@ upgrade (still `upgrade_available`), `v0.6.1 -> v0.6.0` is `rollback_available`,
 `downgrade_blocked`,
 and each such upgrade carries an `upgrade_warning` noting the SemVer fallback.
 Only the unprovable case — a running `latest` whose build cannot be ordered
-against an unlabeled stable — stays `identity_unknown` and blocked. Setting
-`ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES=true` is a test/development override that
-lets such an unlabeled, supported legacy target through with a clear warning
-(`upgrade_state=upgrade_available`, basis `legacy_unverified`). The override only
-applies to that unprovable fallback: a SemVer-proven downgrade and a
-`build_serial`-proven older build are never relaxed, and build identity remains
-preferred whenever the labels are present.
+against an unlabeled stable — stays `identity_unknown` and blocked, and build
+identity remains preferred whenever the labels are present.
 
 The Admin does not duplicate installer behavior: the cached files are the same
 Docker install and Compose resources shipped in normal EMS releases. This step

@@ -185,16 +185,11 @@ IDENTITY_UNKNOWN = "identity_unknown"
 # ``basis`` value for an upgrade allowed only by the legacy test override: build
 # identity was missing and SemVer could not settle the move, so the verdict is
 # unproven and carries a warning.
-LEGACY_UNVERIFIED = "legacy_unverified"
 
 # Short, user-facing copy for the two legacy-metadata paths (kept in sync with
 # the wording in ``admin/releases.py`` and the setup UI).
 LEGACY_SEMVER_WARNING = (
     "Legacy image metadata missing. Upgrade check uses SemVer fallback."
-)
-LEGACY_UNVERIFIED_WARNING = (
-    "Legacy image metadata missing. This upgrade cannot be fully verified and "
-    "is allowed only by admin test override."
 )
 
 # States that Guided Upgrade must refuse: they are either a real downgrade or a
@@ -217,10 +212,9 @@ class UpgradeAssessment:
     """Verdict on moving from a running build to a target image.
 
     ``state`` is one of the module-level ``*_`` constants. ``basis`` records
-    which signal decided it (``digest``/``semver``/``build_serial``/
-    ``legacy_unverified``/``none``) for diagnostics and tests. ``warning`` is a
-    short user-facing note when the move was allowed on legacy metadata (a
-    SemVer fallback, or the unverified test override).
+    which signal decided it (``digest``/``semver``/``build_serial``/``none``)
+    for diagnostics and tests. ``warning`` is a short user-facing note when the
+    move was allowed on legacy metadata (a SemVer fallback).
     """
 
     state: str
@@ -282,7 +276,6 @@ def assess_upgrade(
     *,
     current_version=None,
     target_version=None,
-    allow_unverified=False,
     target_rolling=False,
     target_contains_version=None,
     current_contains_version=None,
@@ -340,11 +333,7 @@ def assess_upgrade(
        immutable tag tells them apart, so a lower serial is a rollback only
        inside one branch, and a build that cannot name its branch is on no
        line. Anything else lower stays :data:`OLDER_THAN_RUNNING_BUILD`.
-    6. Nothing can prove an upgrade -> :data:`IDENTITY_UNKNOWN`, unless
-       ``allow_unverified`` is set (the ``ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES``
-       test override), in which case the move is allowed as
-       :data:`LEGACY_UNVERIFIED` with :data:`LEGACY_UNVERIFIED_WARNING`. The
-       override never turns a SemVer-proven downgrade (step 3) into an upgrade.
+    6. Nothing can prove an upgrade -> :data:`IDENTITY_UNKNOWN`.
     """
 
     current = current or ImageIdentity()
@@ -420,8 +409,4 @@ def assess_upgrade(
             return UpgradeAssessment(ROLLBACK_AVAILABLE, "build_serial")
         return UpgradeAssessment(OLDER_THAN_RUNNING_BUILD, "build_serial")
 
-    if allow_unverified:
-        return UpgradeAssessment(
-            UPGRADE_AVAILABLE, LEGACY_UNVERIFIED, warning=LEGACY_UNVERIFIED_WARNING
-        )
     return UpgradeAssessment(IDENTITY_UNKNOWN, "none")
