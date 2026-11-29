@@ -80,9 +80,9 @@ job in that workflow.
 
 GitNexus skips files larger than 512 KB by default. This repository sets the
 supported `maxFileSize` analyze option to 2048 KB in `.gitnexusrc`, which is the
-single source of truth for the project threshold. The limit includes
-`admin/static/admin.js` with growth headroom without admitting arbitrarily large
-generated or binary files.
+single source of truth for the project threshold. The limit includes the
+largest source file, `frontend/admin-modern/src/i18n/strings.js`, with growth
+headroom without admitting arbitrarily large generated or binary files.
 
 Use the project launcher for manual and automated analysis:
 

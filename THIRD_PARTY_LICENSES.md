@@ -516,7 +516,7 @@ already inventoried above.
 | `frontend/shared/brand/*.png` | `scripts/build_app_icons.mjs` (Inkscape) from `frontend/shared/brand/mark.js` | none | ✅ |
 | `/app/release-resources` inside the Admin image | `scripts/generate_release_resources.py` at image build | none | ✅ |
 | `docs/assets/screenshots/**`, `docs/assets/preview-*.jpg` | `scripts/capture_admin_docs.mjs`, `tests/e2e-dashboard/capture-docs.spec.ts`, `tests/e2e-appliance/capture-docs.spec.ts` (all Playwright Chromium) | none beyond the pixels the pages render: Inter glyphs and Lucide icon shapes in the Modern pages (inventoried above), chart pixels drawn by `uPlot` from project data | ❌ |
-| `docs/assets/videos/**` | recorded from the removed Classic Admin console (headless Firefox + ffmpeg); no longer rendered | none | ❌ |
+| `docs/assets/videos/**` | `scripts/render_admin_docs_videos.sh` (ffmpeg), from the Admin console's documentation screenshots | none beyond the screenshots' pixels | ❌ |
 | Install demo animation | `docs/demo/build_install_demo.py` (Pillow + host DejaVu fonts) | rendered glyphs from the host font; no output is committed | ❌ |
 
 The screenshots and videos show only this project's own user interface with
