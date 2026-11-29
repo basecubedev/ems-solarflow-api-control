@@ -332,6 +332,7 @@ jobs:
       display_name: ${{ steps.build_identity.outputs.display_name }}
       revision: ${{ steps.build_identity.outputs.git_commit }}
       build_id: ${{ steps.build_identity.outputs.build_id }}
+      run_attempt: ${{ steps.build_identity.outputs.run_attempt }}
       admin_digest: ${{ steps.published_pair.outputs.admin_digest }}
       ems_digest: ${{ steps.published_pair.outputs.ems_digest }}
 
@@ -408,6 +409,7 @@ jobs:
             echo "contains_release=${contains_release}"
             echo "build_serial=${GITHUB_RUN_NUMBER}"
             echo "build_id=${immutable_tag}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Set up Docker Buildx
@@ -895,12 +897,13 @@ jobs:
           BUILD_ID: ${{ needs.publish-feature-ghcr.outputs.build_id }}
           ADMIN_DIGEST: ${{ needs.publish-feature-ghcr.outputs.admin_digest }}
           EMS_DIGEST: ${{ needs.publish-feature-ghcr.outputs.ems_digest }}
+          RUN_ATTEMPT: ${{ needs.publish-feature-ghcr.outputs.run_attempt }}
         run: |
           jq -n \
             --arg tag "$TAG" --arg display_name "$DISPLAY_NAME" \
             --arg revision "$REVISION" --arg build_id "$BUILD_ID" \
             --arg run_id "${{ github.run_id }}" \
-            --argjson run_attempt "${{ github.run_attempt }}" \
+            --argjson run_attempt "$RUN_ATTEMPT" \
             --arg created_at "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
             --arg admin_image "ghcr.io/basecubedev/ems-solarflow-admin:${TAG}" \
             --arg admin_digest "$ADMIN_DIGEST" \
@@ -954,7 +957,7 @@ jobs:
           REVISION: ${{ needs.publish-feature-ghcr.outputs.revision }}
           BUILD_ID: ${{ needs.publish-feature-ghcr.outputs.build_id }}
           RUN_ID: ${{ github.run_id }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
+          RUN_ATTEMPT: ${{ needs.publish-feature-ghcr.outputs.run_attempt }}
           ADMIN_DIGEST: ${{ needs.publish-feature-ghcr.outputs.admin_digest }}
           EMS_DIGEST: ${{ needs.publish-feature-ghcr.outputs.ems_digest }}
         run: |
