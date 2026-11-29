@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import json
+from types import SimpleNamespace
+import threading
+import logging
 import os
 import sqlite3
 import tempfile
@@ -16,6 +19,7 @@ from ems.history import (
     create_history_provider,
     decimate_history_result,
 )
+from ems.history import influx_provider
 from ems.history.influx_provider import (
     InfluxHistoryProvider,
     build_device_filter,
@@ -384,6 +388,120 @@ class InfluxQueryTest(unittest.TestCase):
         result = provider.query(start, start + timedelta(hours=20), series=["pv"])
         self.assertEqual(result.meta["bucket"], "ems_1m")
         self.assertTrue(client.queries[0].startswith('from(bucket: "ems_1m")'))
+
+
+class EarliestTest(unittest.TestCase):
+    """How far back Analytics may move its window: the oldest point any bucket holds."""
+
+    class Oldest(FakeQueryClient):
+        def __init__(self, oldest):
+            super().__init__({})
+            self.oldest = oldest
+            self.asked = []
+            self.timeouts = []
+
+        def oldest_point_time(self, bucket_name, seconds_back, timeout=None):
+            self.asked.append(bucket_name)
+            self.timeouts.append(timeout)
+            value = self.oldest.get(bucket_name)
+            if isinstance(value, Exception):
+                raise value
+            if callable(value):
+                return value()
+            return value
+
+    def setUp(self):
+        self.cfg = normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems"})
+        self.start = datetime.now(timezone.utc) - timedelta(hours=2)
+
+    def test_an_answer_names_the_oldest_point_of_any_bucket(self):
+        client = self.Oldest({"ems_raw": 1_760_000_000, "ems_1m": 1_750_000_000, "ems_5m": None, "ems_1h": 1_755_000_000})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+        self.assertEqual(result.meta["earliest"], 1_750_000_000)
+        self.assertEqual(sorted(client.asked), ["ems_1h", "ems_1m", "ems_5m", "ems_raw"])
+
+    def test_the_oldest_point_is_asked_again_only_after_ten_minutes(self):
+        client = self.Oldest({"ems_raw": 1_760_000_000})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        clock = [1000.0]
+        original = influx_provider._now
+        influx_provider._now = lambda: clock[0]
+        try:
+            provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+            provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+            self.assertEqual(len(client.asked), 4)
+            clock[0] += 601
+            provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+            self.assertEqual(len(client.asked), 8)
+        finally:
+            influx_provider._now = original
+
+    def test_a_failed_look_leaves_the_answer_without_it(self):
+        client = self.Oldest({name: ConnectionError("gone") for name in ("ems_raw", "ems_1m", "ems_5m", "ems_1h")})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+        self.assertIsNone(result.meta["earliest"])
+        self.assertEqual(result.meta["bucket"], "ems_raw")
+
+    def _clock(self):
+        clock = [1000.0]
+        original = influx_provider._now
+        influx_provider._now = lambda: clock[0]
+        self.addCleanup(setattr, influx_provider, "_now", original)
+        return clock
+
+    def test_a_failed_look_is_repeated_after_a_minute_and_said_once_until_one_succeeds(self):
+        clock = self._clock()
+        client = self.Oldest({"ems_raw": ConnectionError("gone")})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        with self.assertLogs(level="WARNING") as logs:
+            provider.earliest()
+            provider.earliest()
+            clock[0] += 61
+            provider.earliest()
+            logging.getLogger().warning("end")
+        self.assertEqual(client.asked.count("ems_raw"), 2)
+        self.assertEqual(sum("analytics_earliest_failed" in line for line in logs.output), 1)
+        self.assertEqual(set(client.timeouts), {influx_provider.EARLIEST_TIMEOUT_SECONDS})
+
+    def test_a_bucket_that_is_not_there_holds_nothing_and_is_no_failure(self):
+        clock = self._clock()
+        missing = ConnectionError("404")
+        missing.response = SimpleNamespace(status_code=404)
+        client = self.Oldest({"ems_raw": 1_760_000_000, "ems_1h": missing})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        self.assertEqual(provider.earliest(), 1_760_000_000)
+        clock[0] += 61
+        self.assertEqual(provider.earliest(), 1_760_000_000)
+        self.assertEqual(client.asked.count("ems_raw"), 1)
+
+    def test_a_request_while_another_looks_takes_what_is_held_rather_than_looking_too(self):
+        looking = threading.Event()
+        release = threading.Event()
+
+        def slow():
+            looking.set()
+            release.wait(5)
+            return 1_760_000_000
+
+        client = self.Oldest({"ems_raw": slow})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        first = []
+        worker = threading.Thread(target=lambda: first.append(provider.earliest()))
+        worker.start()
+        self.assertTrue(looking.wait(5))
+        self.assertIsNone(provider.earliest())
+        release.set()
+        worker.join(5)
+        self.assertEqual(first, [1_760_000_000])
+        self.assertEqual(client.asked.count("ems_raw"), 1)
+
+    def test_a_bucket_not_there_yet_leaves_the_others_answer(self):
+        client = self.Oldest({"ems_raw": 1_760_000_000, "ems_1h": ConnectionError("404")})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+        self.assertEqual(result.meta["earliest"], 1_760_000_000)
 
 
 if __name__ == "__main__":

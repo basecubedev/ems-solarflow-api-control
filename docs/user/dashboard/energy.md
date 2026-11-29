@@ -204,6 +204,12 @@ gives you the accumulated one.
    discharged** cards are both positive amounts. It zooms like every chart here; on Analytics a zoom
    asks InfluxDB for just the zoomed window, so the detail gets finer the further
    you zoom in, and the page stops refreshing until **Reset zoom** or **Esc**.
+   The range only sets how wide the window is: swipe the chart sideways, scroll
+   sideways over it or use **Earlier** and **Later** to move it — a day back to
+   yesterday with **24 h**, for example — as far back as InfluxDB holds data;
+   each stretch is read again in the detail its width allows. A stretch without
+   data says so and lets you move on; the cards then name the window's dates
+   and times.
 5. The KPI cards integrate the energy in the loaded window and name it, for
    example **Solar · 24 h**. **Current state of charge** and **Runtime role**
    come from the live values.

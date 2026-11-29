@@ -47,6 +47,8 @@
   let zoomEpoch = $state(0);
   let liveExtent = $state.raw(null);
   let plotFrame = $state.raw(null);
+  let earliest = $state(null);
+  let latest = $state(null);
   let cursorAt = $state(null);
   let liveSpan = $state.raw(null);
   let controller = null;
@@ -121,8 +123,17 @@
     return span ? t(span.key, { n: f.number(span.n, Number.isInteger(span.n) ? 0 : 1) }) : "";
   }
 
+  /** A window moved off the range's end, by its dates and times: the length alone would read as the latest stretch. */
+  function windowText(start, end) {
+    const from = new Date(start * 1000);
+    const to = new Date(end * 1000);
+    if (from.toDateString() === to.toDateString()) return `${f.date(start * 1000, { short: true })}, ${f.time(start * 1000)}–${f.time(end * 1000)}`;
+    return `${f.dateTime(start * 1000)}–${f.dateTime(end * 1000)}`;
+  }
+
   /** The KPIs' period is the one their answer was read for, as Classic takes it from the answer. */
   function periodLabel(period) {
+    if (period.zoom && liveSpan && period.zoom.end < liveSpan[1] - 60) return windowText(period.zoom.start, period.zoom.end);
     if (period.zoom) return spanText(period.zoom.end - period.zoom.start);
     if (period.applied) return spanText(period.applied.end - period.applied.start) || t("analytics.custom");
     return t(`chart.range.${period.range}`);
@@ -200,6 +211,8 @@
         failedKey = "";
         if (!asked && main.time.length > 1) liveExtent = [main.time[0], main.time[main.time.length - 1]];
         if (!asked) liveSpan = shownSpan(main.span, Date.now() / 1000, main.time[main.time.length - 1]);
+        if (!asked) latest = applied ? Date.now() / 1000 : null;
+        if (Number.isFinite(main.meta?.earliest)) earliest = main.meta.earliest;
       }
       error = false;
     } catch (err) {
@@ -298,6 +311,8 @@
     return d?.socReported ? d.soc : null;
   });
   const role = $derived(runtimeRole(live.snapshot, shownDevice));
+  /** Where the window may travel: back to the oldest point InfluxDB holds, forward to the range's end, or to now from a range of its own. */
+  const roam = $derived(liveSpan && Number.isFinite(earliest) ? [Math.min(earliest, liveSpan[0]), Math.max(latest ?? liveSpan[1], liveSpan[1])] : null);
   const zoomScope = $derived(`${view.id}|${measure.id}|${range}|${shownDevice}|${pack ?? ""}|${applied ? `${applied.start}-${applied.end}` : ""}|${zoomEpoch}`);
   const kpiIds = $derived(measure.perPack ? perPackIds : chartIds.filter((id) => cellStyle(id)));
 </script>
@@ -364,7 +379,7 @@
   </div>
 
   {#snippet actions()}
-    {#if zoom && (unavailable || !chartHasData)}<button class="btn secondary small" type="button" onclick={leaveZoom} data-testid="analytics-zoom-reset">{t("chart.zoomReset")}</button>{/if}
+    {#if zoom && (unavailable || (error && !data) || (!chartHasData && !roam))}<button class="btn secondary small" type="button" onclick={leaveZoom} data-testid="analytics-zoom-reset">{t("chart.zoomReset")}</button>{/if}
     <button class="btn secondary small" type="button" aria-pressed={showTable ? "true" : "false"} onclick={() => (showTable = !showTable)}>
       <Icon name="table" size="sm" />{t("chart.table")}
     </button>
@@ -380,14 +395,14 @@
     {:else if view.cells && !withCells.length}
       <Empty text={t("cells.none")} icon="battery-medium" />
     {:else}
-      <TimeChart series={chartSeries} unit={view.cells ? measure.unit : "W"} stacked={Boolean(view.consumers)} time={data?.time || []} values={chartData?.series || {}} {showTable} label={t(`analytics.view.${view.id}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync={besideIds.length ? "battery" : ""} follow={besideIds.length ? zoom : undefined} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
+      <TimeChart series={chartSeries} unit={view.cells ? measure.unit : "W"} stacked={Boolean(view.consumers)} time={data?.time || []} values={chartData?.series || {}} {showTable} label={t(`analytics.view.${view.id}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {roam} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync={besideIds.length ? "battery" : ""} follow={besideIds.length ? zoom : undefined} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
       {#if error && data}<p class="note" role="status"><Icon name="circle-alert" />{t("chart.stale")}</p>{/if}
     {/if}
   </Card>
 
   {#if besideIds.length && withCells.length && !unavailable && !(error && !data)}
     <Card icon="thermometer" tone="c-bat" title={t(`battery.measure.${measure.beside}`)} subtitle={t(`analytics.sourceBattery.${measure.beside}`)} span="span-12" testid="battery-beside">
-      <TimeChart series={besideSeries} unit={shownMeasure(measure.beside, true).unit} height={220} time={data?.time || []} values={data?.series || {}} {showTable} label={t(`battery.measure.${measure.beside}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync="battery" follow={zoom} alignPercent={chartSeries.some((entry) => entry.unit === "%")} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
+      <TimeChart series={besideSeries} unit={shownMeasure(measure.beside, true).unit} height={220} time={data?.time || []} values={data?.series || {}} {showTable} label={t(`battery.measure.${measure.beside}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {roam} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync="battery" follow={zoom} alignPercent={chartSeries.some((entry) => entry.unit === "%")} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
     </Card>
   {/if}
 

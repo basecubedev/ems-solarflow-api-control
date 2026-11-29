@@ -266,6 +266,10 @@ def parse_series_csv(csv_text):
 # How long a missing-bucket answer is reused. It only changes when someone
 # runs a schema sync, and the dashboard asks once per failed request.
 MISSING_BUCKETS_CACHE_SECONDS = 60
+EARLIEST_CACHE_SECONDS = 600
+EARLIEST_RETRY_SECONDS = 60
+EARLIEST_LOOKBACK_SECONDS = 20 * 365 * 86400
+EARLIEST_TIMEOUT_SECONDS = 5
 
 # How long the whole probe may take. It runs on a request thread, after a query
 # that already failed, and an InfluxDB that drops packets would otherwise hold
@@ -304,6 +308,10 @@ class InfluxHistoryProvider(HistoryProvider):
         self._owns_client = client is None
         self._missing_buckets_cache = None
         self._missing_buckets_lock = threading.Lock()
+        self._earliest = None
+        self._earliest_lock = threading.Lock()
+        self._earliest_looking = False
+        self._earliest_failing = False
         # Single flight belongs to the provider, not to one hold: a probe still
         # running when its hold expires would otherwise release a guard that a
         # freshly installed hold no longer holds.
@@ -526,7 +534,58 @@ class InfluxHistoryProvider(HistoryProvider):
             result.series[name] = [points.get(ts) for ts in timeline]
 
         result.meta["point_count"] = len(timeline)
+        result.meta["earliest"] = self.earliest()
         return result
+
+    def earliest(self):
+        """The oldest point any planned bucket holds, in epoch seconds, or None.
+
+        Analytics moves its window back as far as this. The answer changes
+        only as data ages out, so it is held for ten minutes. A bucket that is
+        not there -- not created yet -- holds nothing; one that cannot be read
+        leaves the others' answer, has the look repeated after a minute and is
+        logged once until a look succeeds. Each look has a few seconds, and
+        while one request looks, another takes the answer held so far rather
+        than looking too. ``first()`` is answered by the storage engine, one
+        point per series.
+        """
+
+        with self._earliest_lock:
+            held = self._earliest
+            if held is not None and (_now() < held[0] or self._earliest_looking):
+                return held[1]
+            if self._earliest_looking:
+                return None
+            self._earliest_looking = True
+        try:
+            oldest, failed = self._look_for_earliest()
+        finally:
+            with self._earliest_lock:
+                self._earliest_looking = False
+        hold = EARLIEST_CACHE_SECONDS
+        if failed is not None:
+            hold = EARLIEST_RETRY_SECONDS
+            if not self._earliest_failing:
+                log_event(logging.WARNING, "analytics_earliest_failed", error=type(failed).__name__)
+        with self._earliest_lock:
+            self._earliest_failing = failed is not None
+            self._earliest = (_now() + hold, oldest)
+        return oldest
+
+    def _look_for_earliest(self):
+        oldest = None
+        failed = None
+        for name in planned_bucket_names(self.config):
+            try:
+                found = self.client().oldest_point_time(name, EARLIEST_LOOKBACK_SECONDS, timeout=EARLIEST_TIMEOUT_SECONDS)
+            except Exception as exc:
+                if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+                    continue
+                failed = exc
+                continue
+            if found is not None and (oldest is None or found < oldest):
+                oldest = found
+        return oldest, failed
 
     def _query_series(self, spec, bucket, window, devices, start, end, pack=None):
         client = self.client()

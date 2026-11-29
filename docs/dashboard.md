@@ -271,15 +271,18 @@ Overview and Devices — is zoomed the same four ways:
 - The **Zoom in** and **Zoom out** buttons beside the chart's legend. They zoom
   around the middle of the visible window.
 
-A zoomed chart moves along the time axis without changing its zoom: by
-scrolling sideways over the plot (a touchpad swipe, or `Shift` with the mouse
-wheel), by swiping it sideways with one finger, or with the **Earlier** and
-**Later** buttons beside **Zoom in**, which move it by a quarter of its width
-and are greyed out at the start and the end of the range.
+A zoomed chart — on Analytics any chart, zoomed or not — moves along the time
+axis without changing its zoom: by scrolling sideways over the plot (a touchpad
+swipe, or `Shift` with the mouse wheel), by swiping it sideways with one finger,
+or with the **Earlier** and **Later** buttons beside **Zoom in**, which move it
+by a quarter of its width and are greyed out where it can go no further: the
+start and the end of the range, on Analytics the oldest data and the range's end.
 
 **Reset zoom** appears as soon as a chart is zoomed and returns it to the whole
 range. `Esc` does the same, and so does zooming all the way back out with the
-wheel, a pinch or **Zoom out**. Choosing another range, device or view also leaves the
+wheel, a pinch or **Zoom out** — on Analytics zooming out of a window inside
+the range with the wheel or **Zoom out** reaches the range, and zooming out
+further, or a pinch, widens the window beyond it. Choosing another range, device or view also leaves the
 zoom, and so does a click on the range or view already shown. A
 zoomed chart keeps its zoom while new data arrives. A zoom never narrows below
 a minute. The **Power today** chart on the Overview zooms within today.
@@ -289,7 +292,17 @@ What the charts do with a zoom is the difference between them:
 - **Analytics (InfluxDB)** asks the backend for the visible window, which is how
   it gets the finer bucket and aggregation window for it — see
   [the query profiles](#two-history-sources-sqlite-operational-vs-influxdb-analytics).
-  The page stops refreshing while it is zoomed. A zoom whose window the backend
+  Its range sets only the window's width: whether zoomed or not, the window
+  moves back with a swipe, a sideways scroll or **Earlier** and **Later** as far
+  as the oldest point InfluxDB holds (`meta.earliest` of the series answer) and
+  forward to the range's end, or to now from a range of its own, and each
+  stretch it reaches is read in the bucket its length and age call for. Moved
+  back onto the range, it is the range again, as after **Reset zoom**. A
+  stretch without data keeps the chart's axes and buttons, with a note over
+  the plot, so the window moves on from there; a window moved off the range's
+  end names its day in the legend and its dates and times on the cards, and
+  zooming out once the window holds all the history asks for nothing again.
+  The page stops refreshing while it is zoomed or moved. A window the backend
   cannot answer says so, with **Reset zoom** on the page.
 - **The power charts (SQLite)** do not ask again. There is a single profile, so
   their zoom only rescales the axis of the data already loaded.
@@ -956,7 +969,10 @@ can render a clean state. When InfluxDB is **not** configured, both endpoints
 respond with HTTP 200 and `{"available": false, "reason": "not_configured"}`
 (never a broken chart or a JavaScript error); the Analytics page then shows an
 "InfluxDB analytics is not configured" card. The series response shares the
-same columnar shape as `/api/history/series`, with `source` set to `influxdb`.
+same columnar shape as `/api/history/series`, with `source` set to `influxdb`;
+its `meta` names the `bucket` read and `earliest`, the oldest point any planned
+bucket holds in epoch seconds (looked up at most every ten minutes, `null` when
+it cannot be read), as far back as Analytics moves its window.
 
 A query whose bucket was never created answers the same way, with
 `{"available": false, "reason": "schema_incomplete", "bucket": ..., "missing_buckets": [...]}`

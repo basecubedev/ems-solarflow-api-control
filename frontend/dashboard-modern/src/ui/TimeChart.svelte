@@ -52,6 +52,11 @@
    * drawn under it keeps its time axis; ``oncursor`` hears the moment under
    * the cursor, or null once it leaves. Neither is told when the chart goes:
    * the page knows when it has nothing to draw.
+   * ``roam`` (``[start, end]``, epoch seconds) lets the window travel and zoom
+   * out across that whole stretch rather than only the range shown: the range
+   * is a window into it, moved by a swipe, a sideways scroll or the Earlier and
+   * Later buttons whether or not it is zoomed, and Reset zoom, Escape or a
+   * window that is the range again return to it.
    */
   let {
     series,
@@ -73,6 +78,7 @@
     alignPercent = false,
     onframe = null,
     oncursor = null,
+    roam = null,
   } = $props();
 
   let host = $state();
@@ -95,22 +101,38 @@
   const prepared = $derived.by(() => {
     const lists = series.map((s) => (values?.[s.id] || []).map((raw) => shownValue(s.id, raw)));
     const broken = withGapBreaks(time, lists);
-    return { time: broken.time, lists: broken.series, gaps: gapRanges(time, lists, { span: xRange }) };
+    return { time: broken.time, lists: broken.series, shown: lists };
   });
+  /**
+   * Stretches without data, and at the range's start or end. A window a
+   * ``roam`` lets travel marks only the gaps inside its data: a stretch at its
+   * edges it has not read yet stays blank rather than drawn as no data.
+   */
+  const gaps = $derived(gapRanges(time, prepared.shown, { span: roams && viewWindow ? null : xRange }));
   const plotted = $derived(stacked ? stackLists(prepared.lists) : prepared.lists);
-  /** Whether the zoomed window touches the start or the end of the range, re-read as new data widens it. */
+  const roams = $derived(Array.isArray(roam) && roam.length === 2 && roam[1] > roam[0]);
+  /** Whether the window shown touches the start or the end of where it may go, re-read as new data widens it. */
   const atEdge = $derived.by(() => {
     const limits = outer();
-    if (!viewWindow || !limits) return { start: false, end: false };
-    return { start: viewWindow.min <= limits[0], end: viewWindow.max >= limits[1] };
+    const shownNow = viewWindow ?? (roams && home() ? { min: home()[0], max: home()[1] } : null);
+    if (!shownNow || !limits) return { start: false, end: false };
+    const slack = roams ? (shownNow.max - shownNow.min) * 0.005 : 0;
+    return { start: shownNow.min - limits[0] <= slack, end: limits[1] - shownNow.max <= slack };
   });
   const hasData = $derived(prepared.lists.some((list) => list.some((v) => v !== null)));
+  /** A chart given a ``roam`` keeps its axes and controls over a window without data, so it can move on from there. */
+  const drawable = $derived(hasData || roams);
   const shown = $derived.by(() => {
     if (xRange) return { from: xRange[0], to: xRange[1] - 1 };
     const stamps = prepared.time;
     return stamps.length ? { from: stamps[0], to: stamps[stamps.length - 1] } : { from: 0, to: 0 };
   });
-  const multiDay = $derived(new Date(shown.from * 1000).toDateString() !== new Date(shown.to * 1000).toDateString());
+  const windowShown = $derived(viewWindow ? { from: viewWindow.min, to: viewWindow.max } : shown);
+  /** Whether a moment is named with its date: the window spans days, or a window zoomed or moved to another day than today. */
+  const multiDay = $derived.by(() => {
+    const to = new Date(windowShown.to * 1000).toDateString();
+    return new Date(windowShown.from * 1000).toDateString() !== to || (viewWindow !== null && to !== new Date().toDateString());
+  });
   /** Samples less than a minute apart: a time without its seconds would name several of them. */
   const subMinute = $derived((sampleSpacing(time) ?? 60) < 60);
 
@@ -180,7 +202,7 @@
   }
 
   function drawGaps(u) {
-    const ranges = prepared.gaps;
+    const ranges = gaps;
     if (!ranges.length) return;
     const { ctx } = u;
     const { top, height: h, left, width } = u.bbox;
@@ -230,7 +252,7 @@
     u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
     const limits = outer();
     const next = limits ? zoomStep(min, max, (min + max) / 2, 1, limits[0], limits[1]) : { min, max };
-    if (!next || (limits && !zoomDiffers(next.min, next.max, limits[0], limits[1]))) return;
+    if (!next || wayBack(next, limits)) return;
     applyZoom(next);
   }
 
@@ -260,12 +282,26 @@
     chart?.setScale("x", next);
   }
 
-  /** How far out the chart may zoom: its fixed range, else the bounds it was given, else its loaded data. */
+  /** How far out the chart may zoom and move: its roam, else its fixed range, else the bounds it was given, else its loaded data. */
   function outer() {
+    if (roams) return [roam[0], roam[1]];
     if (xRange) return [xRange[0], xRange[1]];
     if (Array.isArray(bounds) && bounds.length === 2) return bounds;
     const stamps = prepared.time;
     return stamps.length > 1 ? [stamps[0], stamps[stamps.length - 1]] : null;
+  }
+
+  /** The window the chart shows unzoomed: its fixed range, else its loaded data. */
+  function home() {
+    if (xRange) return [xRange[0], xRange[1]];
+    const stamps = prepared.time;
+    return stamps.length > 1 ? [stamps[0], stamps[stamps.length - 1]] : null;
+  }
+
+  /** Whether a window is the way back, as Reset zoom: all the way out, or with a ``roam`` the range itself. */
+  function wayBack(next, limits) {
+    const back = roams ? home() : limits;
+    return Boolean(back) && !zoomDiffers(next.min, next.max, back[0], back[1]);
   }
 
   /** One zoom step around a point; zoomed all the way out is the way back, as Reset zoom. */
@@ -276,25 +312,39 @@
     const stamps = prepared.time;
     const middle = center ?? zoomCenter(min, max, stamps[0], stamps[stamps.length - 1]);
     const next = zoomStep(min, max, middle, factor, limits[0], limits[1]);
-    if (!next) return;
-    if (!zoomDiffers(next.min, next.max, limits[0], limits[1])) {
+    if (!next || (Math.abs(next.min - min) < 0.5 && Math.abs(next.max - max) < 0.5)) return;
+    if (wayBack(next, limits) || (zoomed && factor > 1 && backToRange(min, max, next))) {
       if (zoomed) resetZoom();
       return;
     }
     applyZoom(next);
   }
 
+  /** With a ``roam``, zooming out of a window inside the range reaches the range itself before anything wider. */
+  function backToRange(min, max, next) {
+    const back = roams ? home() : null;
+    if (!back) return false;
+    const slack = (back[1] - back[0]) * 0.005;
+    return min >= back[0] - slack && max <= back[1] + slack && next.max - next.min >= back[1] - back[0] - slack;
+  }
+
   /**
    * Move a zoomed window by ``shift`` seconds, stopping at the bounds; a chart
-   * not zoomed has nothing to move. A window that new data left partly outside
-   * the range never moves against the asked direction to get back into it.
+   * neither zoomed nor given a ``roam`` has nothing to move. A window that new
+   * data left partly outside the range never moves against the asked
+   * direction to get back into it; one moved back onto the range is the way back.
    */
   function panBy(shift) {
     const limits = outer();
-    if (!chart || !limits || !zoomed || !shift) return;
+    if (!chart || !limits || !(zoomed || roams) || !shift) return;
     const { min, max } = chart.scales.x;
     const next = panStep(min, max, shift, limits[0], limits[1]);
-    if (next && Math.sign(next.min - min) === Math.sign(shift)) applyZoom(next);
+    if (!next || Math.sign(next.min - min) !== Math.sign(shift)) return;
+    if (roams && wayBack(next, limits)) {
+      if (zoomed) resetZoom();
+      return;
+    }
+    applyZoom(next);
   }
 
   function panByStep(direction) {
@@ -369,7 +419,7 @@
     if (gesture.pinch) {
       const [a, b] = [...touches.values()];
       showWindow(pinchWindow(gesture.pinch, fingerSpan(a, b), plotFraction((a.x + b.x) / 2), limits[0], limits[1]));
-    } else if (zoomed && gesture.pan.width > 0) {
+    } else if ((zoomed || roams) && gesture.pan.width > 0) {
       const pan = gesture.pan;
       if (!pan.moving) {
         const dx = event.clientX - pan.x;
@@ -404,7 +454,7 @@
       pendingWindow = null;
       const limits = outer();
       if (!chart || !shown || !limits) return;
-      if (!zoomDiffers(shown.min, shown.max, limits[0], limits[1])) {
+      if (wayBack(shown, limits)) {
         if (zoomed) resetZoom();
         return;
       }
@@ -506,7 +556,7 @@
       zoomed = false;
     }
     zoomScope = reach;
-    if (!host || !hasData) return;
+    if (!host || !drawable) return;
     if (next !== signature || !chart) {
       signature = next;
       build();
@@ -543,7 +593,7 @@
 
   const lastIndex = $derived.by(() => {
     for (let i = prepared.time.length - 1; i >= 0; i -= 1) {
-      if (prepared.time[i] < shown.from || prepared.time[i] > (xRange ? xRange[1] : shown.to)) continue;
+      if (prepared.time[i] < windowShown.from || prepared.time[i] > (viewWindow ? viewWindow.max : xRange ? xRange[1] : shown.to)) continue;
       if (prepared.lists.some((list) => list[i] !== null && list[i] !== undefined)) return i;
     }
     return null;
@@ -555,7 +605,7 @@
   {#if busy}<span class="pill busy">{t("common.loading")}</span>{/if}
 {/snippet}
 
-{#if !hasData}
+{#if !drawable}
   <div class="plot">
     <div class="empty chart-empty" role="status">{emptyText || t("chart.empty")}</div>
     {@render loadingPill()}
@@ -571,18 +621,21 @@
     <span class="zoom">
       {#if zoomed}
         <button class="btn secondary small" type="button" onclick={() => resetZoom()} data-testid="chart-zoom-reset">{t("chart.zoomReset")}</button>
-        <button class="icon-btn small" type="button" onclick={() => panByStep(-1)} disabled={atEdge.start} aria-label={t("chart.panEarlier")} title={t("chart.panEarlier")} data-testid="chart-pan-earlier"><Icon name="chevron-left" size="sm" /></button>
-        <button class="icon-btn small" type="button" onclick={() => panByStep(1)} disabled={atEdge.end} aria-label={t("chart.panLater")} title={t("chart.panLater")} data-testid="chart-pan-later"><Icon name="chevron-right" size="sm" /></button>
       {:else}
         <span class="zoom-hint">{t("chart.zoomHint")}</span>
         <span class="zoom-hint touch">{t("chart.pinchHint")}</span>
+      {/if}
+      {#if zoomed || roams}
+        <button class="icon-btn small" type="button" onclick={() => panByStep(-1)} disabled={atEdge.start} aria-label={t("chart.panEarlier")} title={t("chart.panEarlier")} data-testid="chart-pan-earlier"><Icon name="chevron-left" size="sm" /></button>
+        <button class="icon-btn small" type="button" onclick={() => panByStep(1)} disabled={atEdge.end} aria-label={t("chart.panLater")} title={t("chart.panLater")} data-testid="chart-pan-later"><Icon name="chevron-right" size="sm" /></button>
       {/if}
       <button class="icon-btn small" type="button" onclick={() => zoomBy(1 / ZOOM_STEP)} aria-label={t("chart.zoomIn")} title={t("chart.zoomIn")} data-testid="chart-zoom-in"><Icon name="zoom-in" size="sm" /></button>
       <button class="icon-btn small" type="button" onclick={() => zoomBy(ZOOM_STEP)} aria-label={t("chart.zoomOut")} title={t("chart.zoomOut")} data-testid="chart-zoom-out"><Icon name="zoom-out" size="sm" /></button>
     </span>
   </div>
   <div class="plot">
-    <div class="chart" bind:this={host} role="img" aria-label={label}></div>
+    <div class="chart" bind:this={host} role="img" aria-label={label} data-gaps={gaps.length}></div>
+    {#if !hasData && !busy}<span class="pill nothing" role="status" data-testid="chart-nothing">{emptyText || t("chart.empty")}</span>{/if}
     {@render loadingPill()}
   </div>
   {#if showTable}
@@ -621,7 +674,7 @@
   .legend-item i.dash { width: 12px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--c); }
   .legend-item b { color: var(--m-text); font-weight: 600; min-width: 54px; }
   .plot { position: relative; }
-  .busy { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .busy, .nothing { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); pointer-events: none; }
   .chart { width: 100%; min-height: 120px; cursor: crosshair; }
   .chart :global(.u-over) { cursor: crosshair; touch-action: pan-y; }
   .chart-empty { min-height: 160px; justify-content: center; }
