@@ -503,11 +503,11 @@ API:
   (mutation authority for Config Preview). Identity, conflict, capability and
   replacement are decided here; the browser only renders and applies.
 
-  Legacy Setup state (a serial-derived draft id, bare-serial dismissals,
-  selections without tokens) is rehydrated on the same call, fail-closed: a hint
+  The stored draft entries are rehydrated on the same call, fail-closed: a hint
   that matches exactly one trusted candidate inherits its issued ids, and one
   that matches none or several stays unresolved, keeps its values and is
-  reported per entry as `legacy_match` plus a warning.
+  reported per entry as `legacy_match` plus a warning. A physical dismissal
+  counts only as an issued `opaque:v1:` token.
 - `GET /api/discovery/preparation` — current priority + enabled flags.
 - `POST /api/discovery/preparation` — save priority/enabled (normalized; returns
   the stored payload). No secrets are accepted or echoed.

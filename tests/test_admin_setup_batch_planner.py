@@ -237,11 +237,12 @@ def test_a_shared_route_with_contradictory_serials_never_merges():
 
 
 def test_a_dismissed_physical_device_selects_nothing():
+    issued = _plan({}, observations=[_observation()])["observations"][0]["physical_device_id"]
     plan = _plan(
         {
             "draft_items": [_draft()],
             "mqtt_selections": [_selection()],
-            "physical_dismissals": [SERIAL_A],
+            "physical_dismissals": [issued],
         },
         observations=[_observation()],
         proposals=[_proposal()],

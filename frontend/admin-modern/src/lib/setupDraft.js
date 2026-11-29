@@ -3,9 +3,8 @@
 /**
  * Guided Setup's hardware draft: the discovered and hand-added draft items,
  * the chosen MQTT connections, the hand-entered MQTT broker and devices, the
- * feature values and what the operator removed. It is stored under the keys
- * and in the shapes the removed Classic console used, so a setup a browser
- * started there before the update continues here. Which observations are one inverter, and which connection
+ * feature values and what the operator removed, kept in this browser. Which
+ * observations are one inverter, and which connection
  * each uses, is the server's device plan; these helpers only apply its typed
  * answer and never compare serials, hosts or names to reach one. Pure.
  */
@@ -21,7 +20,6 @@ export const STORE = Object.freeze({
   baseline: "ems-admin-config-baseline",
   dismissedObservations: "ems-admin-config-dismissed",
   dismissedPhysical: "ems-admin-config-dismissed-devices",
-  legacyDismissals: "ems-admin-config-dismissed-serials",
   features: "ems-admin-config-features",
   selections: "ems-admin-config-mqtt-preview",
   broker: "ems-admin-config-mqtt-broker",
@@ -51,12 +49,11 @@ const text = (value) => String(value ?? "").trim();
 const has = (object, key) => Boolean(object) && Object.prototype.hasOwnProperty.call(object, key);
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
-/** A stored list: the versioned envelope, or the bare array an older release wrote. */
+/** A stored list, from its versioned envelope. */
 export function readStore(raw) {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) return parsed;
     return parsed && typeof parsed === "object" && Array.isArray(parsed.items) ? parsed.items : [];
   } catch {
     return [];
@@ -67,9 +64,9 @@ export function storeEnvelope(items) {
   return JSON.stringify({ schema_version: IDENTITY_SCHEMA_VERSION, items: [...items] });
 }
 
-/** A draft written before rows had ids gets a stable local handle; it names a row, never a device. */
-export function withItemIds(items) {
-  return (Array.isArray(items) ? items : []).filter((item) => item && typeof item === "object").map((item, index) => (text(item.draft_item_id) ? item : { ...item, draft_item_id: `item-legacy-${index}` }));
+/** The stored draft rows: each a mapping with its local handle, which names a row, never a device. */
+export function draftRows(items) {
+  return (Array.isArray(items) ? items : []).filter((item) => item && typeof item === "object" && text(item.draft_item_id));
 }
 
 export function opaqueIds(values) {
@@ -82,7 +79,7 @@ export function isBaseline(value) {
 
 /** An empty draft: every list empty, nothing removed, no feature changed. */
 export function emptyDraft() {
-  return { items: [], selections: [], manual: [], broker: {}, features: {}, dismissedObservations: [], dismissedPhysical: [], legacyDismissals: [] };
+  return { items: [], selections: [], manual: [], broker: {}, features: {}, dismissedObservations: [], dismissedPhysical: [] };
 }
 
 export const inverters = (draft) => draft.items.filter((item) => item.role === "inverter");
@@ -141,25 +138,6 @@ export function uniqueDisplayName(items, base, role) {
   let suffix = 2;
   while (used.has(`${base} #${suffix}`)) suffix += 1;
   return `${base} #${suffix}`;
-}
-
-/**
- * Names a store from before every inverter carried one gets, in Classic's
- * order: the MQTT devices first, then the hand-entered ones.
- */
-export function withNames(draft) {
-  const names = [...inverters(draft).filter((item) => item.config_name).map((item) => item.config_name), ...deviceSelections(draft).filter((entry) => has(entry, "config_name")).map((entry) => entry.config_name), ...draft.manual.filter((device) => has(device, "name")).map((device) => device.name)];
-  let count = names.length;
-  const name = () => {
-    const value = nextCompactName(names, count);
-    names.push(value);
-    count += 1;
-    return value;
-  };
-  const offered = (entry) => (isConsumerProposal(entry) ? text(entry.config_fragment?.name) : "");
-  const selections = draft.selections.map((entry) => (isGridSelection(entry) || has(entry, "config_name") ? entry : { ...entry, config_name: offered(entry) || name() }));
-  const manual = draft.manual.map((device) => (has(device, "name") ? device : { ...device, name: name() }));
-  return { ...draft, selections, manual };
 }
 
 // --- discovered devices ------------------------------------------------------
@@ -281,7 +259,7 @@ export function planState(draft) {
       auto_added: item.auto_added === true,
     })),
     mqtt_selections: deviceSelections(draft).map((entry) => ({ id: entry.id, connection_source: entry.connection_source, broker_ref: entry.broker_ref, selection_origin: entry.selection_origin, physical_identity_token: entry.physical_identity_token, physical_identity_alias_tokens: entry.physical_identity_alias_tokens })),
-    physical_dismissals: [...draft.dismissedPhysical, ...draft.legacyDismissals],
+    physical_dismissals: [...draft.dismissedPhysical],
     observation_dismissals: [...draft.dismissedObservations],
   };
 }
@@ -294,14 +272,13 @@ export function planCandidates(devices, proposals) {
   };
 }
 
-/** The removals under the ids the plan issued; a legacy value it could not place is kept for a later plan. */
+/** The removals under the ids the plan issued; an observation it could not place is kept for a later plan. */
 export function adoptDismissals(draft, plan) {
   const dismissals = plan?.dismissals || {};
   const unresolved = (dismissals.unresolved || []).filter(Boolean);
   const physical = (dismissals.physical || []).map((entry) => text(entry?.physical_device_id)).filter((value) => OPAQUE.test(value));
   const observations = [...(dismissals.observations || []).map((entry) => text(entry?.observation_ref)).filter(Boolean), ...unresolved.filter((entry) => entry.scope === "observation").map((entry) => text(entry.value))];
-  const legacy = draft.legacyDismissals.length ? unresolved.filter((entry) => entry.scope === "physical").map((entry) => text(entry.value)) : draft.legacyDismissals;
-  return { ...draft, dismissedPhysical: physical, legacyDismissals: legacy, dismissedObservations: observations };
+  return { ...draft, dismissedPhysical: physical, dismissedObservations: observations };
 }
 
 /**
