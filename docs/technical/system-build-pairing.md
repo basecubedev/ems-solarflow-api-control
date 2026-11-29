@@ -143,11 +143,15 @@ installs any Setup resource before resolution succeeds.
 | dev (floating alias) | `dev-<branch-slug>-<ref-hash>` | **rejected** (`system_build_dev_floating`) |
 | local | `local` | local builds only |
 
-Canonical development tags include the workflow attempt. A workflow retry for
-the same commit therefore produces a new
+Canonical development tags include the workflow attempt. A workflow retry that
+runs the publish job again for the same commit therefore produces a new
 `dev-<branch-slug>-<ref-hash>-<short-sha>-<run-id>-<attempt>` tag and cannot
-overwrite the meaning of an earlier canonical install target. The stable hash
-of the full, unsanitized branch ref also prevents cleanup for `feature/foo`
+overwrite the meaning of an earlier canonical install target. The attempt is
+the one that published the images: re-running only the failed jobs after a
+successful publish keeps the publish job and its tag, so the canary's and the
+catalogue's entry carry the publish job's `run_attempt`, not the re-run's; the
+Admin lists an entry only when its `run_attempt` is the tag's last part. The
+stable hash of the full, unsanitized branch ref also prevents cleanup for `feature/foo`
 from matching `feature/foo-bar` or a different ref with the same truncated
 slug. The floating development alias may stay published for convenience but is
 not an install target.

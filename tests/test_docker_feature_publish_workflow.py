@@ -559,6 +559,111 @@ def test_first_workflow_attempt_is_part_of_canonical_install_tag(tmp_path):
     )
 
 
+_EXPRESSION = re.compile(r"\$\{\{\s*([^}]+?)\s*\}\}")
+
+
+def _expand(text, context):
+    return _EXPRESSION.sub(lambda match: context[match.group(1)], str(text))
+
+
+def _workflow_step(workflow, job, step_name):
+    for step in workflow["jobs"][job]["steps"]:
+        if step.get("name") == step_name:
+            return step
+    raise AssertionError(f"{job} has no step named {step_name!r}")
+
+
+def _rerun_context(tmp_path, *, published_attempt, rerun_attempt):
+    """What the jobs after the publish see when only the failed jobs run again.
+
+    The publish job is not run again: its outputs, the tag among them, stay
+    those of the attempt that published the images, while ``github.run_attempt``
+    counts the rerun.
+    """
+
+    identity = _resolve(tmp_path / "identity", attempt=published_attempt)
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    published = {f"steps.build_identity.outputs.{key}": value for key, value in identity.items()}
+    published["steps.published_pair.outputs.admin_digest"] = "sha256:" + "1" * 64
+    published["steps.published_pair.outputs.ems_digest"] = "sha256:" + "2" * 64
+    context = {
+        f"needs.publish-feature-ghcr.outputs.{key}": _expand(value, published)
+        for key, value in workflow["jobs"]["publish-feature-ghcr"]["outputs"].items()
+    }
+    context.update({
+        "github.run_id": "123456789",
+        "github.run_attempt": rerun_attempt,
+        "github.workspace": str(tmp_path),
+        "github.event.repository.default_branch": "main",
+        "secrets.GITHUB_TOKEN": "token",
+    })
+    return workflow, identity, context
+
+
+def _run_rerun_step(tmp_path, job, step_name, *, path):
+    """Run one step of a re-run, published under attempt 3 and re-run as attempt 4.
+
+    The step sees its own env and ``PATH``, nothing of the host, so it cannot
+    read an attempt from ``GITHUB_RUN_ATTEMPT`` either.
+    """
+
+    from workflow_contract import extract_run_step
+
+    workflow, identity, context = _rerun_context(tmp_path, published_attempt="3", rerun_attempt="4")
+    step = _workflow_step(workflow, job, step_name)
+    env = {key: _expand(value, context) for key, value in step["env"].items()}
+    env.update({"PATH": path, "GITHUB_REPOSITORY": "basecubedev/ems-solarflow-api-control"})
+    result = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", _expand(extract_run_step(WORKFLOW, step_name), context)],
+        cwd=tmp_path, env=env, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return identity
+
+
+def test_a_rerun_of_the_failed_jobs_lists_the_build_the_admin_canary_looks_for(tmp_path):
+    from admin.development_catalogue import load_development_builds
+
+    identity = _run_rerun_step(
+        tmp_path, "remote-packaged-browser-canary", "Write production-format canary catalogue",
+        path=os.environ["PATH"],
+    )
+
+    builds = load_development_builds(tmp_path / "remote-development-builds.json")
+    assert identity["immutable_tag"].endswith("-3")
+    assert [build["tag"] for build in builds] == [identity["immutable_tag"]]
+    assert builds[0]["run_attempt"] == 3
+
+
+def test_a_rerun_of_the_failed_jobs_publishes_the_attempt_the_images_were_published_under(tmp_path):
+    from admin.development_catalogue import load_development_builds
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        "case \"$*\" in\n"
+        "  *--method\\ PUT*) exit 0 ;;\n"
+        "  *git/ref/heads/*) exit 0 ;;\n"
+        "  *) exit 1 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    (tmp_path / "scripts").symlink_to(ROOT / "scripts")
+
+    identity = _run_rerun_step(
+        tmp_path, "publish-development-catalogue", "Publish development build catalogue entry",
+        path=f"{bin_dir}:{os.environ['PATH']}",
+    )
+
+    builds = load_development_builds(tmp_path / "development-builds.json")
+    assert identity["immutable_tag"].endswith("-3")
+    assert [build["tag"] for build in builds] == [identity["immutable_tag"]]
+    assert builds[0]["run_attempt"] == 3
+
+
 def test_identity_names_the_commit_that_was_checked_out(tmp_path):
     """The tag carries the built commit, and the built commit is the dispatched
     one -- the step above refuses the run if those two ever disagree."""
