@@ -32,6 +32,7 @@ from ems.history.provider import (
     HistoryProvider,
     HistoryResult,
     consumer_of_series,
+    device_of_series,
     normalize_series,
     pack_cells_of_series,
 )
@@ -113,6 +114,8 @@ INFLUX_SERIES = {
 BATTERY_INFLUX_SERIES = {
     "device_temp": {"measurement": "zendure_device", "field": "temp", "device_scoped": True, "collapse": "mean"},
     "device_voltage": {"measurement": "zendure_device", "field": "voltage", "device_scoped": True, "collapse": "mean"},
+    "pack_temp_max": {"measurement": "battery_pack", "field": "temp_c", "device_scoped": True, "collapse": "max"},
+    "cell_low": {"measurement": "battery_pack", "field": "cell_min_v", "device_scoped": True, "window": "min", "collapse": "min"},
     "min_soc": {"measurement": "zendure_device", "field": "min_soc", "device_scoped": True, "collapse": "mean"},
     "winter_target": {
         "measurement": "zendure_device", "field": "winter_target", "device_scoped": True, "collapse": "mean",
@@ -483,7 +486,7 @@ class InfluxHistoryProvider(HistoryProvider):
         )
 
     def query(self, start, end, window=None, devices=None, series=None):
-        series = normalize_series(series)
+        series = normalize_series(series, per_device=True)
         range_seconds = max(0, int((end - start).total_seconds()))
         bucket_key, profile_window = resolve_query_bucket(
             self.config, range_seconds, window_age_seconds(start)
@@ -504,22 +507,26 @@ class InfluxHistoryProvider(HistoryProvider):
         all_timestamps = set()
 
         for name in series:
-            consumer = consumer_of_series(name)
-            pack_cells = pack_cells_of_series(name)
+            qualified = device_of_series(name)
+            base, scope = (qualified[0], [qualified[1]]) if qualified else (name, devices)
+            consumer = consumer_of_series(base)
+            pack_cells = pack_cells_of_series(base)
             pack = pack_cells[1] if pack_cells else None
             if consumer:
                 spec = CONSUMER_SERIES
             elif pack_cells:
                 spec = PACK_INFLUX_SERIES[pack_cells[0]]
             else:
-                spec = INFLUX_SERIES.get(name) or BATTERY_INFLUX_SERIES.get(name)
+                spec = INFLUX_SERIES.get(base) or BATTERY_INFLUX_SERIES.get(base)
+            if spec is not None and qualified and not spec["device_scoped"]:
+                spec = None
             if spec is None:
                 # Series with no InfluxDB mapping; leave empty rather than fail.
                 per_series_points[name] = {}
                 continue
             try:
                 points = self._query_series(
-                    spec, bucket, window, [consumer] if consumer else devices, start, end, pack=pack
+                    spec, bucket, window, [consumer] if consumer else scope, start, end, pack=pack
                 )
             except Exception as exc:
                 self._forget_rejected_client(exc)

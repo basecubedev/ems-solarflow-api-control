@@ -22,6 +22,7 @@ from ems.history import schema
 from ems.history.influx_provider import BATTERY_INFLUX_SERIES, InfluxHistoryProvider
 from ems.history.influx_writer import _DEVICE_FIELDS, build_telemetry_lines
 from ems.history.provider import (
+    PACK_CELL_REDUCERS,
     SERIES_CATALOG,
     STATE_SERIES,
     HistoryResult,
@@ -166,6 +167,7 @@ def test_an_installed_system_gets_the_battery_task_by_itself():
 
 def test_every_battery_series_is_catalogued_and_reads_a_field_a_downsampling_task_keeps():
     kept = {(measurement, field) for measurement, field, _reducer in schema.BATTERY_DOWNSAMPLED}
+    kept |= {(schema.CELL_MEASUREMENT, field) for field in PACK_CELL_REDUCERS}
 
     for name, spec in BATTERY_INFLUX_SERIES.items():
         assert name in SERIES_CATALOG, name

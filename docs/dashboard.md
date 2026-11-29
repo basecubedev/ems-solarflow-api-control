@@ -974,6 +974,17 @@ its `meta` names the `bucket` read and `earliest`, the oldest point any planned
 bucket holds in epoch seconds (looked up at most every ten minutes, `null` when
 it cannot be read), as far back as Analytics moves its window.
 
+A series id `<series>@<device>` reads that series of one device, the device
+percent-encoded, so one request carries a line per device on one time axis,
+for example `series=battery@Grill,battery@Terasse,heat_state@Grill`. Only the
+analytics endpoint reads them, at most 96 per request; the local history drops
+them. The device is resolved and checked like a `devices` name (a name no query
+may carry answers `400 invalid_device`), and each series is answered under the
+very id that asked for it. A series that is not per device, such as `home`,
+answers nothing for one device. Two series exist for these lines:
+`pack_temp_max`, a device's warmest pack, and `cell_low`, its lowest cell; a
+long range keeps their extremes when it is thinned, as it keeps a state's.
+
 A query whose bucket was never created answers the same way, with
 `{"available": false, "reason": "schema_incomplete", "bucket": ..., "missing_buckets": [...]}`
 and a hint that the EMS creates the bucket by itself, naming `emsctl influx sync --safe`

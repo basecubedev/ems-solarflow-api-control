@@ -65,6 +65,8 @@ SERIES_CATALOG = {
         name: {"label": label, "color_var": "--m-muted", "sqlite_field": None}
         for name, label in (
             ("device_temp", "Inverter temperature"),
+            ("pack_temp_max", "Warmest pack"),
+            ("cell_low", "Lowest cell"),
             ("device_voltage", "Battery voltage"),
             ("min_soc", "Minimum SoC"),
             ("winter_target", "Winter target"),
@@ -93,6 +95,15 @@ STATE_SERIES = ("heat_state", "low_temp", "error_flag", "derate", "winter_hold",
 # the series list is split on commas and a name may hold one.
 CONSUMER_SERIES_PREFIX = "consumer:"
 MAX_CONSUMER_SERIES = 32
+
+# ``<series>@<device>`` reads one series of one device, so a chart draws a line
+# per device from one request on one time axis.
+DEVICE_SERIES_SEPARATOR = "@"
+MAX_DEVICE_SERIES = 96
+
+# A device's warmest pack and its lowest cell keep their extreme when a long
+# range is thinned, as the pack series they stand for do.
+DEVICE_EXTREME_REDUCERS = {"pack_temp_max": "max", "cell_low": "min"}
 MAX_CONSUMER_NAME = 256
 
 # ``cell_min:<pack>`` and ``cell_max:<pack>`` read one battery pack's lowest
@@ -212,8 +223,13 @@ def decimate_history_result(result, max_points=DEFAULT_MAX_POINTS):
 
 
 def _decimation_reducer(name):
-    """How a thinned series sums up a stretch: a pack series by its reducer, a state by its maximum, else None."""
+    """How a thinned series sums up a stretch: a pack series by its reducer, a state by its maximum, else None; one device's series as the series itself."""
 
+    qualified = device_of_series(name)
+    if qualified:
+        name = qualified[0]
+    if name in DEVICE_EXTREME_REDUCERS:
+        return DEVICE_EXTREME_REDUCERS[name]
     pack = pack_cells_of_series(name)
     if pack is not None:
         return PACK_SERIES_REDUCERS[pack[0]]
@@ -291,15 +307,36 @@ def pack_cells_of_series(series_name):
     return field_name, pack
 
 
-def normalize_series(series):
-    """Validate requested series ids against the catalog; default if empty."""
+def device_of_series(series_name):
+    """``(series, device)`` a ``<series>@<device>`` id reads, or ``None`` for any other id.
+
+    The device is percent-encoded, as a consumer's name is; the series is one
+    the catalog or a pack names.
+    """
+
+    if not isinstance(series_name, str) or consumer_of_series(series_name):
+        return None
+    base, separator, device = series_name.rpartition(DEVICE_SERIES_SEPARATOR)
+    if not separator or not (base in SERIES_CATALOG or pack_cells_of_series(base)):
+        return None
+    name = unquote(device)
+    return (base, name) if name.strip() else None
+
+
+def normalize_series(series, per_device=False):
+    """Validate requested series ids against the catalog; default if empty.
+
+    ``per_device`` keeps the ``<series>@<device>`` ids too, as many as
+    ``MAX_DEVICE_SERIES``; only the analytics backend reads them.
+    """
     if not series:
         return list(DEFAULT_SERIES)
     consumers = list(dict.fromkeys(name for name in series if consumer_of_series(name)))[:MAX_CONSUMER_SERIES]
+    qualified = list(dict.fromkeys(name for name in series if per_device and device_of_series(name)))[:MAX_DEVICE_SERIES]
     valid = [
         name
         for name in series
-        if name in SERIES_CATALOG or name in consumers or pack_cells_of_series(name)
+        if name in SERIES_CATALOG or name in consumers or pack_cells_of_series(name) or name in qualified
     ]
     return list(dict.fromkeys(valid)) or list(DEFAULT_SERIES)
 

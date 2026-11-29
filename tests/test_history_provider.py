@@ -20,6 +20,7 @@ from ems.history import (
     decimate_history_result,
 )
 from ems.history import influx_provider
+from ems.history.provider import normalize_series
 from ems.history.influx_provider import (
     InfluxHistoryProvider,
     build_device_filter,
@@ -388,6 +389,75 @@ class InfluxQueryTest(unittest.TestCase):
         result = provider.query(start, start + timedelta(hours=20), series=["pv"])
         self.assertEqual(result.meta["bucket"], "ems_1m")
         self.assertTrue(client.queries[0].startswith('from(bucket: "ems_1m")'))
+
+
+class DeviceSeriesTest(unittest.TestCase):
+    """A line per device from one request: ``<series>@<device>``."""
+
+    def setUp(self):
+        self.cfg = normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems"})
+        self.start = datetime.now(timezone.utc) - timedelta(hours=2)
+
+    def test_a_series_of_one_device_is_named_after_the_series_and_the_device(self):
+        from ems.history.provider import device_of_series
+
+        self.assertEqual(device_of_series("soc@Grill"), ("soc", "Grill"))
+        self.assertEqual(device_of_series("pack_temp:2@Ter%40asse"), ("pack_temp:2", "Ter@asse"))
+        self.assertEqual(device_of_series("pack_temp_max@WR1"), ("pack_temp_max", "WR1"))
+        self.assertIsNone(device_of_series("soc"))
+        self.assertIsNone(device_of_series("soc@"))
+        self.assertIsNone(device_of_series("soc@%20%20"))
+        self.assertIsNone(device_of_series("nonsense@WR1"))
+        self.assertIsNone(device_of_series("consumer:Wash%40er@WR1"))
+
+    def test_only_the_analytics_backend_keeps_series_of_one_device_and_as_many_as_it_bounds(self):
+        from ems.history.provider import MAX_DEVICE_SERIES
+
+        self.assertEqual(normalize_series(["pv", "soc@Grill"]), ["pv"])
+        self.assertEqual(normalize_series(["pv", "soc@Grill"], per_device=True), ["pv", "soc@Grill"])
+        many = [f"soc@D{index}" for index in range(MAX_DEVICE_SERIES + 10)]
+        self.assertEqual(len(normalize_series(many, per_device=True)), MAX_DEVICE_SERIES)
+
+    def test_each_device_series_reads_its_device_alone_and_keeps_its_name(self):
+        client = FakeQueryClient({"soc": _csv("soc", [("2024-01-01T00:00:00Z", 40)]), "temp_c": _csv("temp_c", [("2024-01-01T00:00:00Z", 6)])})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), devices=["Other"], series=["soc@Grill", "pack_temp_max@Ter%40asse", "home@Grill"])
+        self.assertEqual(sorted(result.series), ["home@Grill", "pack_temp_max@Ter%40asse", "soc@Grill"])
+        self.assertEqual(result.series["soc@Grill"], [40.0])
+        self.assertEqual(result.series["home@Grill"], [None])
+        soc = next(flux for flux in client.queries if 'r._field == "soc"' in flux)
+        self.assertIn('r.device == "Grill"', soc)
+        self.assertNotIn('"Other"', soc)
+        warmest = next(flux for flux in client.queries if 'r._field == "temp_c"' in flux)
+        self.assertIn('r._measurement == "battery_pack"', warmest)
+        self.assertIn('r.device == "Ter@asse"', warmest)
+        self.assertIn("|> max()", warmest)
+        self.assertFalse(any('r._field == "house_load"' in flux for flux in client.queries))
+
+    def test_a_thinned_warmest_pack_and_lowest_cell_of_a_device_keep_their_extremes(self):
+        values = [3.3] * 5000
+        values[1234] = 2.9
+        warm = [5.0] * 5000
+        warm[4321] = 31.0
+        result = HistoryResult(source="influxdb", start=self.start, end=self.start, window="1s", time=list(range(5000)), series={"cell_low@Grill": list(values), "pack_temp_max@Grill": list(warm), "soc@Grill": list(values)})
+        decimate_history_result(result, max_points=100)
+        self.assertEqual(min(result.series["cell_low@Grill"]), 2.9)
+        self.assertEqual(max(result.series["pack_temp_max@Grill"]), 31.0)
+        self.assertEqual(min(result.series["soc@Grill"]), 3.3)
+
+    def test_a_thinned_lane_of_one_device_keeps_whether_it_was_on_at_all(self):
+        result = HistoryResult(source="influxdb", start=self.start, end=self.start, window="1s", time=list(range(5000)), series={"heat_state@Grill": [1 if index == 3 else 0 for index in range(5000)]})
+        decimate_history_result(result, max_points=100)
+        self.assertEqual(max(result.series["heat_state@Grill"]), 1)
+
+    def test_the_lowest_cell_of_a_device_is_the_lowest_of_its_packs(self):
+        client = FakeQueryClient({})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        provider.query(self.start, self.start + timedelta(hours=1), series=["cell_low@Grill"])
+        lowest = next(flux for flux in client.queries if 'r._field == "cell_min_v"' in flux)
+        self.assertIn("fn: min", lowest)
+        self.assertIn("|> min()", lowest)
+        self.assertNotIn("r.pack ==", lowest)
 
 
 class EarliestTest(unittest.TestCase):

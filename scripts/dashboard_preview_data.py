@@ -13,6 +13,7 @@ access, no secrets, no SQLite history, and no runtime-state files are touched.
 
 import math
 import time
+from urllib.parse import unquote
 
 from ems.energy_channels import ENERGY_CHANNELS
 from ems.runtime_commands import catalogue_runtime_defaults, effective_limits
@@ -624,6 +625,7 @@ def _history(snapshot, points=96, now=None):
 _PREVIEW_BATTERY_STATES = ("heat_state", "low_temp", "ac_input", "winter_hold", "derate", "error_flag")
 _PREVIEW_BATTERY_VALUES = (
     "device_temp", "device_voltage", "min_soc", "winter_target", "charge_avail", "discharge_avail", "input_limit",
+    "pack_temp_max", "cell_low",
 )
 PREVIEW_WINTER_DEVICE_SERIES = ("pv", "ac_charge", "battery", "output", "soc")
 _PREVIEW_SUNRISE, _PREVIEW_SUNSET, _PREVIEW_HOLD_END = 7.5, 16.5, 9.5
@@ -640,6 +642,21 @@ def preview_battery_series(series):
     if kind in _PREVIEW_PACK_SERIES:
         return pack.isdigit() and 1 <= int(pack) <= 16
     return not pack and series in _PREVIEW_BATTERY_STATES + _PREVIEW_BATTERY_VALUES
+
+
+def preview_device_series(series):
+    """``(series, device)`` the preview answers for a ``<series>@<device>`` id, or None.
+
+    The device's own line of a battery or winter series; the device's name is
+    percent-encoded as the dashboard sends it.
+    """
+
+    base, separator, device = str(series).rpartition("@")
+    if not separator or not device:
+        return None
+    if not (preview_battery_series(base) or base in PREVIEW_WINTER_DEVICE_SERIES):
+        return None
+    return base, unquote(device)
 
 
 def preview_battery_value(series, hour):
@@ -663,6 +680,8 @@ def preview_battery_value(series, hour):
     cold = temp < 0.0
     if kind == "pack_temp":
         return round(temp + 0.7 * offset, 1)
+    if kind == "pack_temp_max":
+        return round(temp + 0.7, 1)
     if kind == "pack_soc":
         return round(min(100.0, max(0.0, 55.0 + 25.0 * math.sin(2 * math.pi * (hour - 10.0) / 24.0) - 8.0 * offset)))
     if kind in ("cell_min", "cell_max"):
@@ -670,6 +689,8 @@ def preview_battery_value(series, hour):
         return round(low + (0.02 if kind == "cell_max" else 0.0), 3)
     if kind == "cell_spread":
         return 0.02
+    if kind == "cell_low":
+        return round(3.21 + 0.06 * math.sin(2 * math.pi * (hour - 13.0) / 24.0), 3)
     flow = round(320.0 * math.sin(2 * math.pi * (hour - 7.0) / 24.0) * (1.0 - 0.1 * offset))
     if kind == "pack_power":
         return flow
