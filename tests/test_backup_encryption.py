@@ -276,24 +276,17 @@ def test_encrypt_file_rejects_out_of_range_iterations(tmp_path, iterations):
     assert not enc.exists()
 
 
-def test_legacy_fernet_still_restores(tmp_path):
-    plain = tmp_path / "legacy.bin"
-    plain.write_bytes(b"legacy payload " * 100)
+def test_a_version_1_fernet_backup_is_refused_as_unsupported(tmp_path, monkeypatch):
+    """Fernet backups from before v0.7 are no longer restorable since v0.11.0."""
+
     enc = tmp_path / "legacy.bin.enc"
-    backup_crypto._encrypt_file_legacy_fernet(str(plain), str(enc), "pw")
+    enc.write_bytes(_legacy_envelope(200_000, b"s" * 16))
+    monkeypatch.setattr(
+        backup_crypto, "_derive_key", lambda *a: pytest.fail("the KDF must not run")
+    )
 
-    version, _ = ((enc.read_bytes()[len(backup_crypto.MAGIC)]), None)
-    assert version == backup_crypto.LEGACY_FERNET_VERSION
-
-    out = backup_crypto.decrypt_file_to_temp(str(enc), "pw")
-    try:
-        assert open(out, "rb").read() == plain.read_bytes()
-    finally:
-        os.remove(out)
-
-    with pytest.raises(backup_crypto.BackupPasswordError):
-        backup_crypto.decrypt_file_to_temp(str(enc), "wrong")
-
+    with pytest.raises(backup_crypto.BackupFormatError, match="unsupported encrypted backup version 1"):
+        backup_crypto.decrypt_file_to_temp(str(enc), "pw")
 
 def _split_envelope(enc_path):
     """Return ``(prefix, header_bytes, chunk_bytes)`` of an encrypted file."""
@@ -455,32 +448,9 @@ def _legacy_envelope(iterations, salt):
 
     return (
         backup_crypto.MAGIC
-        + bytes([backup_crypto.LEGACY_FERNET_VERSION])
+        + bytes([1])
         + struct.pack(">I", iterations)
         + bytes([len(salt)])
         + salt
         + b"token"
     )
-
-
-@pytest.mark.parametrize(
-    "iterations,salt",
-    [
-        (4_000_000_000, b"s" * 16),
-        (1, b"s" * 16),
-        (200_000, b""),
-        (200_000, b"s" * 255),
-    ],
-    ids=["hours-of-pbkdf2", "too-few-iterations", "no-salt", "oversized-salt"],
-)
-def test_a_legacy_header_outside_the_restore_bounds_is_refused_before_any_kdf(
-    tmp_path, monkeypatch, iterations, salt
-):
-    enc = tmp_path / "legacy.bin.enc"
-    enc.write_bytes(_legacy_envelope(iterations, salt))
-    monkeypatch.setattr(
-        backup_crypto, "_derive_key", lambda *a: pytest.fail("the KDF must not run")
-    )
-
-    with pytest.raises(backup_crypto.BackupFormatError):
-        backup_crypto.decrypt_file_to_temp(str(enc), "pw")

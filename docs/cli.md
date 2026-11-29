@@ -975,10 +975,10 @@ backup-format error before any restored file is written. Invalid `--encryption`,
 `--chunk-size`, `--kdf-iterations` or `--compression-level` values are rejected
 with a clear message (no traceback) and no partial archive.
 
-**Legacy compatibility:** existing whole-file Fernet encrypted backups (format
-version 1) remain restorable — restore detects the format from the header and
-decrypts them through the legacy path. Only new backups use the streaming
-format.
+**Older formats:** the whole-file Fernet encrypted backups of releases before
+v0.7 (format version 1) are no longer restorable since v0.11.0; restore
+refuses them as an unsupported version, without deriving a key from the
+password.
 
 The password is entered twice, **never stored**, and never logged. Restoring or
 inspecting an encrypted backup prompts for the password; a wrong password aborts
