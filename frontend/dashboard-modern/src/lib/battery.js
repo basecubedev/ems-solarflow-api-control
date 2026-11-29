@@ -20,7 +20,8 @@
  * states the device and the EMS report (heating, too cold, charging role,
  * winter hold) are no lines but lanes under the chart. Basic shows what a
  * battery in the cold needs and how its packs share the work; Expert adds
- * the rest.
+ * the rest, among it the device's states no hardware has yet been seen to
+ * report as anything but missing or off (too cold, derating).
  */
 
 import { MISSING } from "../../../shared/lib/format.js";
@@ -64,7 +65,7 @@ export const BATTERY_OVERLAYS = Object.freeze([
 
 export const STATE_LANES = Object.freeze([
   { id: "heat_state", token: STATE_TOKENS.heat_state, source: "device" },
-  { id: "low_temp", token: STATE_TOKENS.low_temp, source: "device" },
+  { id: "low_temp", token: STATE_TOKENS.low_temp, expert: true, source: "device" },
   { id: "ac_input", token: STATE_TOKENS.ac_input, expert: true, source: "ems" },
   { id: "winter_hold", token: STATE_TOKENS.winter_hold, expert: true, source: "ems" },
   { id: "derate", token: STATE_TOKENS.derate, expert: true, source: "device" },

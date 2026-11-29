@@ -495,7 +495,7 @@ export const STRINGS = {
   "battery.measure.limits": s("Limits", "Grenzen", "Grenzen", "Limites"),
   "battery.detail": s("Detail", "Detailgrad", "Detail", "Détail"),
   "battery.states": s("States", "Zustände", "Toestanden", "États"),
-  "battery.statesBasic": s("Heating and too cold, as the device reports them", "Heizen und zu kalt, wie das Gerät sie meldet", "Verwarmen en te koud, zoals het apparaat ze meldt", "Chauffage et trop froid, comme l’appareil les signale"),
+  "battery.statesBasic": s("Heating, as the device reports it", "Heizen, wie das Gerät es meldet", "Verwarmen, zoals het apparaat het meldt", "Chauffage, comme l’appareil le signale"),
   "battery.statesExpert": s("As the device reports them, and what the EMS decided", "Wie das Gerät sie meldet, und was das EMS entschied", "Zoals het apparaat ze meldt, en wat het EMS besliste", "Comme l’appareil les signale, et ce que l’EMS a décidé"),
   "battery.lowestCharge": s("Emptiest pack", "Leerstes Pack", "Leegste pack", "Pack le plus vide"),
   "battery.highestCharge": s("Fullest pack", "Vollstes Pack", "Volste pack", "Pack le plus plein"),

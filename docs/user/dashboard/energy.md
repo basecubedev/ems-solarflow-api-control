@@ -219,12 +219,12 @@ gives you the accumulated one.
 
 ### Battery
 
-![Analytics, Battery view for all devices, measure Temperature: WR1's and WR2's warmest pack over a cold night, on a scale through 0 °C, the measures Power, State of charge, Temperature, Cells and Winter, Basic or Expert, the warmest pack as KPI card, and the States card opened with Heating and Too cold for each device](../../assets/screenshots/dashboard/dashboard-analytics-batteries.png)
+![Analytics, Battery view for all devices, measure Temperature: WR1's and WR2's warmest pack over a cold night, on a scale through 0 °C, the measures Power, State of charge, Temperature, Cells and Winter, Basic or Expert, the warmest pack as KPI card, and the States card opened with Heating for each device](../../assets/screenshots/dashboard/dashboard-analytics-batteries.png)
 
 **Battery** shows what the batteries did, for **All devices** at once or for
 one: its device choice lists every device with a battery the EMS controls, also
 one that is offline now. It answers what a battery did in the cold: how warm
-its packs were, whether it heated, whether it was too cold to charge, how its
+its packs were, whether it heated, how its
 packs shared the work, and what the EMS decided for it.
 
 With **All devices** each device gets its own line, named after it, and each
@@ -286,7 +286,7 @@ reports its packs, and **Power** goes back to all of them.
     charges the battery, with no **AC charging**; when the charge is back at
     the minimum, **Battery first** ends and the **Output** starts.
 
-    ![Analytics, Battery view, measure Winter: a cold morning with the charge below the minimum, the packs heated from the grid before sunrise, shown as AC charging and the battery's charge, then the sun charging the battery with no AC charging and no output, the output starting when the charge is back at the minimum, the packs' and the inverter's temperature in a second chart under it, and the States card opened with Heating and Too cold from the device and AC charging role and Battery first from the EMS](../../assets/screenshots/dashboard/dashboard-analytics-batteries-winter.png)
+    ![Analytics, Battery view, measure Winter: a cold morning with the charge below the minimum, the packs heated from the grid before sunrise, shown as AC charging and the battery's charge, then the sun charging the battery with no AC charging and no output, the output starting when the charge is back at the minimum, the packs' and the inverter's temperature in a second chart under it, and the States card opened with Heating from the device and AC charging role and Battery first from the EMS](../../assets/screenshots/dashboard/dashboard-analytics-batteries-winter.png)
   - **Voltage**, in Expert, draws every pack's voltage across all its cells
     and the **Device**'s battery voltage, with **Lowest pack voltage** and
     **Highest pack voltage** of the period as KPI cards; for all devices each
@@ -296,10 +296,14 @@ reports its packs, and **Power** goes back to all of them.
     while it charges like its power, on a scale that always shows 0 A.
   - **Limits**, in Expert, draws in watts what the battery accepts now,
     **Charge accepted** and **Discharge accepted**, as its battery management
-    reports them, and the **AC charge limit** the device is set to.
+    reports them, and the **AC charge limit** the device is set to. The
+    hardware seen so far reports both accepted powers as 0 W, also while the
+    battery charges, so they are not yet confirmed to mean what they say.
 - **Basic** and **Expert** — Basic shows what a battery in the cold needs,
   how its packs share the work and what a winter morning does; Expert adds **Voltage**, **Current**,
-  **Limits**, the winter overlays and the states the EMS keeps.
+  **Limits**, the winter overlays, the states the EMS keeps and the device's
+  states not yet confirmed on hardware (**Too cold**, **Derating**) beside
+  its **Error flag**.
   This browser remembers the choice.
 - **Overlays** — **State of charge**; Expert adds **Minimum SoC** and **Winter
   target**, the minimum state of charge [winter mode](../../winter-mode.md)
@@ -307,7 +311,7 @@ reports its packs, and **Power** goes back to all of them.
   draws all three anyway and offers no overlays.
 - **States** — folded under the chart, so it stays out of the way until it is
   wanted. Folded, it names the states that were on and for how long, for
-  example *Heating 40 min · Too cold 6.5 h*. Opened, each state is a lane on
+  example *Heating 25 min · Battery first 1.4 h*. Opened, each state is a lane on
   the chart's time axis with a bar where it was on and how long that was in
   total. The bars start and end where the chart's plot does, carry its grid
   and time labels and follow its zoom, so a moment sits under itself in every
@@ -315,8 +319,6 @@ reports its packs, and **Power** goes back to all of them.
   across the lanes too. Each lane names where it comes from: *Device* for a state the device
   reports, *EMS* for one the EMS decided.
   - **Heating** (Device) — the device reports its battery heating on.
-  - **Too cold** (Device) — the device reports a pack too cold. Not every
-    device reports it.
   - In Expert, and with **Winter** in Basic too, also **AC charging role**
     (EMS) — the device was in its AC charging role, charging from the grid
     as the EMS commanded or as the firmware started it; and **Battery
@@ -326,8 +328,11 @@ reports its packs, and **Power** goes back to all of them.
     until the charge is back at the minimum; when it starts and how long it
     may last, winter mode says. It has nothing to do with the temperature or
     with charging from the grid.
-  - In Expert also **Derating** (Device) — the device reports reduced power;
-    **Error flag** (Device) — the device reports an error.
+  - In Expert also **Too cold** (Device) — the device reports a pack too
+    cold; **Derating** (Device) — the device reports reduced power; **Error
+    flag** (Device) — the device reports an error. No device has yet been
+    seen to report Too cold, nor Derating as anything but off, so what they
+    mean is read from their names, not confirmed; Basic leaves them out.
 
   A state the device never reported in the period reads *not reported*, so it
   is not mistaken for off. Each point keeps whether the state was on at any

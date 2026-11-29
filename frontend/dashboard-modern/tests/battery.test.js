@@ -66,7 +66,7 @@ test("for every device a measure draws its series once per device, and only the 
   assert.deepEqual(laneSeriesIds([{ id: "heat_state" }, { id: "low_temp" }], ["A", "B"]), ["heat_state@A", "heat_state@B", "low_temp@A", "low_temp@B"]);
   assert.deepEqual(laneSeriesIds([{ id: "heat_state" }]), ["heat_state"]);
   assert.deepEqual(batteryStyle("soc@B", "charge", ["A", "B"]), { text: "B", token: "--unit-2", fill: false });
-  assert.deepEqual(batteryRequest(["soc@A"], false, [], "charge", ["A"]), ["soc@A", "heat_state@A", "low_temp@A"]);
+  assert.deepEqual(batteryRequest(["soc@A"], false, [], "charge", ["A"]), ["soc@A", "heat_state@A"]);
 });
 
 test("the charge draws every pack's own state of charge on a percent axis, with the percent overlays", () => {
@@ -148,7 +148,7 @@ test("the cell voltage's card reads the pack's own cell spread, which the reques
   assert.deepEqual(cardSeriesIds("cells", 2), ["cell_spread:2"]);
   assert.deepEqual(cardSeriesIds("cells", null), []);
   assert.deepEqual(cardSeriesIds("temperature", 1), []);
-  assert.deepEqual(batteryRequest(["cell_min:2", "cell_max:2"], false, ["cell_spread:2"]), ["cell_min:2", "cell_max:2", "cell_spread:2", "heat_state", "low_temp"]);
+  assert.deepEqual(batteryRequest(["cell_min:2", "cell_max:2"], false, ["cell_spread:2"]), ["cell_min:2", "cell_max:2", "cell_spread:2", "heat_state"]);
   assert.deepEqual(batteryRequest([], false, ["cell_spread:2"]), []);
   assert.equal(batteryKpi({ series: { "cell_spread:2": [0.01, null, 0.012] } }, ["cell_spread:2"], "max"), 0.012);
 });
@@ -182,7 +182,8 @@ test("a device without packs asks for nothing, not for its lanes alone", () => {
 });
 
 test("one request carries the chart and the lanes of the detail level", () => {
-  assert.deepEqual(batteryRequest(["pack_temp:1"], false), ["pack_temp:1", "heat_state", "low_temp"]);
+  assert.deepEqual(batteryRequest(["pack_temp:1"], false), ["pack_temp:1", "heat_state"]);
+  assert.deepEqual(batteryRequest(["pack_temp:1"], true), ["pack_temp:1", "heat_state", "low_temp", "ac_input", "winter_hold", "derate", "error_flag"]);
   assert.deepEqual(stateLanes(true).map((lane) => lane.id), ["heat_state", "low_temp", "ac_input", "winter_hold", "derate", "error_flag"]);
 });
 
@@ -199,10 +200,10 @@ test("winter draws the device's power and charge with the packs' temperatures be
 });
 
 test("winter shows in Basic the lanes that say what the EMS decided, and one request carries both charts", () => {
-  assert.deepEqual(stateLanes(false, "winter").map((lane) => lane.id), ["heat_state", "low_temp", "ac_input", "winter_hold"]);
-  assert.deepEqual(stateLanes(false, "temperature").map((lane) => lane.id), ["heat_state", "low_temp"]);
+  assert.deepEqual(stateLanes(false, "winter").map((lane) => lane.id), ["heat_state", "ac_input", "winter_hold"]);
+  assert.deepEqual(stateLanes(false, "temperature").map((lane) => lane.id), ["heat_state"]);
   assert.deepEqual(stateLanes(true, "winter").map((lane) => lane.id), ["heat_state", "low_temp", "ac_input", "winter_hold", "derate", "error_flag"]);
-  assert.deepEqual(batteryRequest(["pv", "pack_temp:1"], false, [], "winter"), ["pv", "pack_temp:1", "heat_state", "low_temp", "ac_input", "winter_hold"]);
+  assert.deepEqual(batteryRequest(["pv", "pack_temp:1"], false, [], "winter"), ["pv", "pack_temp:1", "heat_state", "ac_input", "winter_hold"]);
 });
 
 test("winter draws the device's power as the other views do", () => {
