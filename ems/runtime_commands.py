@@ -97,9 +97,6 @@ OPERATION_SETTING_PATHS = frozenset(
     | {f"{section}.{key}" for section, fields in SECTION_FIELDS.items() for key in fields}
 )
 OPERATION_DEVICE_KEYS = frozenset(key for key in DEVICE_FIELDS if key not in INSTALLATION_DEVICE_KEYS)
-ROLLBACK_CONFIG_COPIES = frozenset(
-    {"winter.months", "winter.summer_min_soc", "winter.winter_min_soc", "winter.ramp_step_percent", "winter.adjust_hour"}
-)
 
 
 class RuntimeWriteError(ValueError):
@@ -282,19 +279,11 @@ def apply_system_update(runtime_state, payload, validation_context=None, *, sour
 def apply_section_update(
     runtime_state, section_name, payload, validation_context=None, *, source
 ):
-    """Write validated values into a runtime section such as ``winter``.
-
-    A value ``config.json`` keeps a copy of (``ROLLBACK_CONFIG_COPIES``) is
-    taken from the Admin console only, which writes the copy too; from any
-    other source it would leave the copy behind for a rollback to run.
-    """
+    """Write validated values into a runtime section such as ``winter``."""
 
     if section_name not in SECTION_FIELDS:
         raise RuntimeWriteError(f"unsupported runtime section {section_name}")
     values = _validate_payload(payload, SECTION_FIELDS[section_name])
-    copied = sorted(f"{section_name}.{key}" for key in values if f"{section_name}.{key}" in ROLLBACK_CONFIG_COPIES)
-    if copied and source != "admin":
-        raise RuntimeWriteError(f"{', '.join(copied)} can be changed in the Admin console only")
     section = _update_section(runtime_state, section_name, values)
     _log_update(source, section_name, values)
     return {section_name: section}

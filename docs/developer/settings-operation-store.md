@@ -59,14 +59,10 @@ Into the operation store, out of `config.json`:
 - `winter.enabled`, `ac_charge_control.enabled`
 - `winter.months`, `summer_min_soc`, `winter_min_soc`, `ramp_step_percent`,
   `adjust_hour` (the first of the later moves; the per-class
-  `winter.policies` stay installation). Older releases read these only from
-  `config.json`, so it keeps a copy (`ROLLBACK_CONFIG_COPIES`): the Admin
-  writes both, the switch-over does not move them and the template keeps
-  them. Only the Admin may write them (`apply_section_update` refuses every
-  other source), and a save whose runtime write fails after the config was
-  written names the value it could not hand over, while the copy already
-  holds it. Owner decision (2026-11-27): the copy goes in v0.11.0, which
-  cannot be rolled back to v0.10.
+  `winter.policies` stay installation). v0.10.10 kept a copy of them in
+  `config.json` for a rollback to an earlier v0.10 release; v0.11.0, which
+  cannot be rolled back to v0.10, moves them like every other operating
+  value.
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`

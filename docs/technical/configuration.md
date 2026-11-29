@@ -293,8 +293,7 @@ scheduler, and taken at once:
   `grid_target_charge_w`, `grid_target_discharge_w`
 - `winter.enabled`, `ac_charge_control.enabled`
 - `winter.months`, `summer_min_soc`, `winter_min_soc`, `ramp_step_percent`,
-  `adjust_hour`, which `config.json` also keeps as a copy so a rollback to an
-  earlier v0.10 release runs the same values; the Admin writes both
+  `adjust_hour`
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
@@ -890,10 +889,9 @@ operating value: switch it on the dashboard, in the Admin settings or with
 state only where it holds none yet (see [Config vs
 Runtime-State](#config-vs-runtime-state)). The months, both reserves, the step
 and the step hour below are operating values too, changed in the Admin
-settings and taken at once; `config.json` keeps a copy of them that the Admin
-writes as well, so a rollback to an earlier v0.10 release runs the same
-values. The EMS runs the runtime state's, so a value edited into `config.json`
-by hand does not take effect once the runtime state holds one.
+settings and taken at once. The EMS runs the runtime state's, so a value
+edited into `config.json` by hand does not take effect once the runtime state
+holds one.
 
 `winter.months` defines active winter months as numbers from `1` to `12`.
 
