@@ -15,7 +15,7 @@ function initialStart() {
 }
 
 /**
- * Guided Setup's last two steps as Classic runs them: the deployment the
+ * Guided Setup's last two steps: the deployment the
  * server prepares from the saved config, and the start of that deployment.
  * The server plans, prepares and starts; this keeps its answers.
  */

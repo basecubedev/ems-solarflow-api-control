@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createFlowActivity, createFlowScale, createHouseLines, createFleetLine, busFlows, ribbonWidth, batteryDirection, gridDirection, flowBucket, FLOW_BUCKETS, RIBBON_IDLE_PX, RIBBON_MAX_PX } from "../src/lib/flow.js";
 
-test("a flow switches on at 8 W and off only below 3 W, as in Classic", () => {
+test("a flow switches on at 8 W and off only below 3 W", () => {
   const activity = createFlowActivity();
   assert.equal(activity.isActive("pv", 7), false);
   assert.equal(activity.isActive("pv", 8), true);
@@ -38,7 +38,7 @@ test("direction words follow the sign conventions of the snapshot", () => {
   assert.equal(gridDirection(500, false), "offline");
 });
 
-test("a flow moves faster and shines brighter from 150 W and again from 600 W, as in Classic", () => {
+test("a flow moves faster and shines brighter from 150 W and again from 600 W", () => {
   assert.equal(flowBucket(149), "low");
   assert.equal(flowBucket(-150), "medium");
   assert.equal(flowBucket(599), "medium");
@@ -104,7 +104,7 @@ test("the System line forgets a direction older than one snapshot", () => {
   assert.equal(line.watts(400, 412, 9), 0);
 });
 
-test("a device's house line needs 8 W and twice the other side to change direction, as in Classic", () => {
+test("a device's house line needs 8 W and twice the other side to change direction", () => {
   const lines = createHouseLines();
   assert.deepEqual(lines.direction("WR1", 0, 5, 1), { charging: false, active: false, watts: 0 });
   assert.equal(lines.direction("WR1", 300, 0, 2).charging, false);

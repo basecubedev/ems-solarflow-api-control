@@ -182,7 +182,7 @@ export function withFallbacks(values, fallbacks, kept = () => false) {
   return next;
 }
 
-/** The next free INV_<n> name, as Guided Setup and Classic name a new inverter. */
+/** The next free INV_<n> name, as Guided Setup names a new inverter. */
 export function nextInverterName(devices) {
   const names = (Array.isArray(devices) ? devices : []).map((device) => String(device?.name ?? "").trim());
   const used = new Set(names.map((name) => name.toLowerCase()));
@@ -335,7 +335,7 @@ export function normalizeMqttControl(device, catalog) {
   return next;
 }
 
-/** An MQTT device field changed, with what Classic changes along with it. */
+/** An MQTT device field changed, with what changes along with it. */
 export function setMqttValue(device, key, value, catalog) {
   let next = clone(device);
   if (key === "device_id") {
@@ -508,8 +508,8 @@ export function setBroker(broker, key, value, saved = null) {
 
 /**
  * The saved draft as the editor starts from it: every MQTT device's output
- * control derived once from its model and write route, as Classic derives it
- * when it loads the draft, so an apply sends what the cards say.
+ * control derived once from its model and write route when the draft loads,
+ * so an apply sends what the cards say.
  */
 export function editableDraft(draft, catalog) {
   if (!draft || !Array.isArray(draft.devices)) return draft;

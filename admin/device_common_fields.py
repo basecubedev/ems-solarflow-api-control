@@ -29,7 +29,7 @@ coerce_field_value = coerce_catalog_value
 def is_editable_maintenance_field(field):
     """True for catalog fields an Admin editor may write.
 
-    Deprecated, read-only and secret fields stay out so no editor can surface
+    Read-only and secret fields stay out so no editor can surface
     a secret value or write outside the catalog.
     """
 

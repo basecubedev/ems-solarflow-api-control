@@ -17,7 +17,7 @@ function value(values, index) {
   return Number.isFinite(number) ? number : null;
 }
 
-/** Median sample spacing (the lower one for an even count, as Classic), so the gap limit follows the data. */
+/** Median sample spacing (the lower one for an even count), so the gap limit follows the data. */
 export function sampleSpacing(time) {
   if (!Array.isArray(time) || time.length < 2) return null;
   const steps = [];
@@ -32,7 +32,7 @@ export function sampleSpacing(time) {
 
 export const GAP_FACTOR = 3;
 
-/** Classic's integrationMaxGap: the longest step still integrated or drawn is three typical steps. */
+/** The longest step still integrated or drawn: three typical steps. */
 export function gapLimit(time) {
   const spacing = sampleSpacing(time);
   if (!spacing) return DEFAULT_MAX_GAP_SECONDS;
@@ -176,7 +176,7 @@ export function withGapBreaks(time, seriesList, { maxGap } = {}) {
 }
 
 /**
- * Classic's analyticsChartDisplayValue: a chart draws the battery charging
+ * A chart draws the battery charging
  * below zero and discharging above, so power into the battery and out of it
  * part at the axis, and each pack's power and current the same way. Display
  * only -- the API, the table's source data, the KPIs and every energy figure
@@ -206,9 +206,9 @@ export function shownSpan(span, now, latest = -Infinity) {
 }
 
 /**
- * Classic's analyticsSeriesTooltip for the drawn battery: the value reads back
+ * The tooltip of the drawn battery: the value reads back
  * as Charge or Discharge and its size, never as the flipped sign. Below a
- * kilowatt the size is the whole watts Classic rounds it to; a kilowatt figure
+ * kilowatt the size is rounded to whole watts; a kilowatt figure
  * keeps its exact size, so the formatter rounds it once, as every other
  * series. ``key`` is null for a value that rounds to no power at all.
  */
@@ -258,7 +258,7 @@ export function sameTimeComparison(history, seriesId, nowSeconds, dayStartSecond
   return { today, yesterday, delta: today - yesterday };
 }
 
-/** Span multiplier for one wheel notch or one button press, and the narrowest window, as Classic's chart zoom. */
+/** Span multiplier for one wheel notch or one button press, and the narrowest window. */
 export const ZOOM_STEP = 1.6;
 export const MIN_ZOOM_SPAN_S = 60;
 
@@ -462,7 +462,7 @@ export function atLeastAMinute(min, max) {
 }
 
 /**
- * The length of a zoomed window as Classic names its KPIs' period: minutes
+ * The length of a zoomed window as the KPIs' period names it: minutes
  * below an hour, tenths of hours below two days, tenths of days beyond.
  */
 export function zoomSpan(seconds) {

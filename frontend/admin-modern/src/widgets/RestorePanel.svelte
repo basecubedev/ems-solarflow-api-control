@@ -106,7 +106,7 @@
     if (!needsPassword) preview();
   }
 
-  /** The password is proven against the archive first, as Classic does, so a wrong one is said as such. */
+  /** The password is proven against the archive first, so a wrong one is said as such. */
   async function unlock(event) {
     event.preventDefault();
     error = null;

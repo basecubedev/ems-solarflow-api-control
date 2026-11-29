@@ -72,7 +72,7 @@ test("the setup page has an address but no place in the menu or the phone bar", 
   assert.ok(!pageSet.pinnedPages("setup,overview").includes("setup"));
 });
 
-test("a deployment says what holds it up, in Classic's order", () => {
+test("a deployment says what holds it up, in order", () => {
   const deploy = { status: "idle", ready: false, dockerReady: true, docker: null, phase: "" };
   assert.deepEqual(deploymentMessage({ ...deploy, status: "running", phase: "Pulling" }, { tag: "v1", generatedReady: true }), { raw: "Pulling" });
   assert.deepEqual(deploymentMessage({ ...deploy, ready: true }, { tag: "v1", generatedReady: true }), { key: "ready" });

@@ -44,13 +44,13 @@ export const EDIT_TABS = Object.freeze(["features", "safety", "expert"]);
 /** Catalogue groups that make up the safety tab (ems/config_catalog.py). */
 export const SAFETY_GROUPS = Object.freeze(["safety_gates", "safety_holds", "limits"]);
 
-const HIDDEN_LEVELS = new Set(["deprecated", "internal"]);
+const HIDDEN_LEVELS = new Set(["internal"]);
 const LEVELS = ["normal", "advanced", "expert"];
 const NUMBER_TYPES = new Set(["number", "integer"]);
 const LIST_TYPES = new Set(["month_list", "string_list"]);
 
 /** Consequences worth naming beside a field; ``restart_required`` is on most fields, so it is no signal. */
-export const RISKS = Object.freeze(["control_stability", "data_loss", "secret", "deprecated"]);
+export const RISKS = Object.freeze(["control_stability", "data_loss", "secret"]);
 
 function sections(config) {
   return Array.isArray(config?.catalog?.feature_sections) ? config.catalog.feature_sections : [];
@@ -293,7 +293,7 @@ export function liveEdits(edits, saved, fields) {
   return Object.fromEntries(Object.entries(mapping(edits)).filter(([path, value]) => fields.has(path) && !sameAsSaved(fields.get(path), value, saved)));
 }
 
-/** How many settings the draft changed against the saved config, counted the way Classic counts them. */
+/** How many settings the draft changed against the saved config. */
 export function changeCount(draft, saved) {
   if (!draft || !saved) return 0;
   const now = mapping(draft.features);

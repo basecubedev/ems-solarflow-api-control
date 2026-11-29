@@ -70,7 +70,7 @@ export function finalTarget(device) {
   return first(device.final_target_w, device.effective_target_w, device.adjusted_target_w, device.allocated_target_w, device.raw_target_w);
 }
 
-/** Classic's per-device decision helpers, in Classic's fallback order. */
+/** The per-device decision helpers, in their fallback order. */
 export function rawTarget(device) {
   return first(device.raw_target_w, device.raw_allocation_w);
 }
@@ -134,7 +134,7 @@ export function commandableTotal(explain) {
   );
 }
 
-/** Classic's controlDeviceWriteDecision: the EMS's own decision when it reports one, else the deadband rule. */
+/** A device's write decision: the EMS's own decision when it reports one, else the deadband rule. */
 export function writeDecision(device, explain) {
   const explicit = first(device.write_decision, device.write_state, device.command_decision);
   const target = first(device.command_target_w, finalTarget(device));
@@ -250,7 +250,7 @@ export function activeLimits(explain) {
   return (Array.isArray(explain?.limits) ? explain.limits : []).filter((limit) => limit && limit.active);
 }
 
-/** Classic's "Inactive gates": the limits the EMS checked and did not apply this cycle. */
+/** The inactive gates: the limits the EMS checked and did not apply this cycle. */
 export function inactiveLimits(explain) {
   return (Array.isArray(explain?.limits) ? explain.limits : []).filter((limit) => limit && !limit.active && has(limit.name));
 }

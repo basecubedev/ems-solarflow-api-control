@@ -14,7 +14,7 @@ test("the EMS's own write decision wins", () => {
   assert.equal(writeDecision({ write_decision: "skip_deadband" }, {}).tone, "skip");
 });
 
-test("without one, the deadband decides as in Classic", () => {
+test("without one, the deadband decides", () => {
   const explain = { deadband_w: 10 };
   assert.equal(writeDecision({ effective_target_w: 305, output_limit_w: 300 }, explain).tone, "skip");
   assert.equal(writeDecision({ effective_target_w: 400, output_limit_w: 300 }, explain).tone, "send");
@@ -38,7 +38,7 @@ test("the final total falls back through the explanation's fields", () => {
   assert.equal(finalTotal({ requested_total_w: 900 }), 900);
 });
 
-test("per-device decision figures follow Classic's fallbacks", () => {
+test("per-device decision figures follow their fallbacks", () => {
   const device = { raw_target_w: 320, effective_weight: 1, pv_weight: 1.5, pv_priority_factor: 1.5, charge_balance_multiplier: 1, allocated_target_w: 320, output_w: 300 };
   assert.equal(rawTarget(device), 320);
   assert.equal(deviceWeight(device), 1);

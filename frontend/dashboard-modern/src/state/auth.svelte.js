@@ -74,7 +74,7 @@ export async function heartbeat() {
   }
 }
 
-/** Classic's minute check: a session that ended on a screen nobody touches still leaves the operator pages. */
+/** A check every minute: a session that ended on a screen nobody touches still leaves the operator pages. */
 export function watchSession() {
   setInterval(loadAuth, SESSION_CHECK_INTERVAL_MS);
 }

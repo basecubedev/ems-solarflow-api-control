@@ -9,9 +9,8 @@
 
   /**
    * A workflow holds the console. It is said on every page, with the page of
-   * this console that continues it, or for a Guided Setup the hand-over to
-   * Classic, which resumes it from the server's durable record. The page that
-   * already shows the workflow needs no banner for it.
+   * this console that continues it from the server's durable record. The page
+   * that already shows the workflow needs no banner for it.
    */
   ensure("lifecycle");
   const workflow = $derived(activeWorkflow(system.lifecycle.data));

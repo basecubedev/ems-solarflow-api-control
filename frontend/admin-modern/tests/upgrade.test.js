@@ -66,7 +66,7 @@ test("a development build is recognised by its immutable tag or its channel, and
   assert.deepEqual(validateBody({ tag: "dev-feature-x-abcdef1-12-1" }), { tag: "dev-feature-x-abcdef1-12-1", acknowledge_risk: true });
 });
 
-test("the run is sent as Classic sends it: confirmed, bound to the verified pair and the reviewed migration", () => {
+test("the run is sent confirmed, bound to the verified pair and the reviewed migration", () => {
   const server = read("server.py");
   const fields = server.slice(server.indexOf("def _handle_maintenance_upgrade_execute"), server.indexOf("unsupported upgrade field"));
   const allowed = [...fields.matchAll(/"([a-z_]+)",/g)].map((match) => match[1]);

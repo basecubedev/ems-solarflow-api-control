@@ -29,7 +29,7 @@ from ems.zendure_mqtt.topics import (
 )
 
 
-LEVELS = {"normal", "advanced", "expert", "deprecated", "internal"}
+LEVELS = {"normal", "advanced", "expert", "internal"}
 SCOPES = {"setup", "maintenance", "both", "hidden"}
 SETUP_GROUPS = (
     {
@@ -57,7 +57,6 @@ RISKS = {
     "control_stability",
     "data_loss",
     "secret",
-    "deprecated",
 }
 
 
@@ -2785,14 +2784,12 @@ def is_secret_catalog_field(field):
 def is_editable_catalog_field(field, *, scope, allow_secret=True):
     """True for a catalog field the given workflow scope may write.
 
-    Deprecated, hidden and read-only fields stay out of every scope. Whether a
+    Hidden and read-only fields stay out of every scope. Whether a
     secret-valued field is writable differs per consumer, so it is an explicit
     argument rather than a per-module rule.
     """
 
     if field.get("scope") not in (scope, "both"):
-        return False
-    if field.get("level") == "deprecated":
         return False
     if field.get("editable") is False:
         return False

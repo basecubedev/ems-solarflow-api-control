@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The schedule editor's draft and the rule it becomes, ported from Classic so
- * both editors send the same rule for the same input. The EMS validates every
+ * The schedule editor's draft and the rule it becomes. The EMS validates every
  * rule (the preview endpoint) before it can be saved; nothing here decides
  * whether a rule is valid.
  */
@@ -173,7 +172,7 @@ export function repeatOf(draft, presets) {
   return repeat;
 }
 
-/** Classic's schedulePayload: a "to" not after "from" on the same date ends the next day. */
+/** The rule to send: a "to" not after "from" on the same date ends the next day. */
 export function rulePayload(draft, overview) {
   const action = actionById(overview, draft.action);
   const window = draft.mode === "window";

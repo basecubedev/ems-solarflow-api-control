@@ -228,7 +228,7 @@
 {/snippet}
 
 {#snippet levelled(list, target)}
-  {@const normal = list.filter((field) => !["advanced", "expert"].includes(field.level) && !["deprecated", "internal"].includes(field.level))}
+  {@const normal = list.filter((field) => !["advanced", "expert", "internal"].includes(field.level))}
   {@const advanced = list.filter((field) => field.level === "advanced")}
   {@const expert = list.filter((field) => field.level === "expert")}
   {#if normal.length}<div class="fields">{#each normal as field (field.path)}{@render row(target, field)}{/each}</div>{/if}

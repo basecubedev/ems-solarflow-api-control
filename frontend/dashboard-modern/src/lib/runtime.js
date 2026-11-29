@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The runtime editor's contract, ported from Classic: only changed fields are
- * sent, numbers are sent as numbers, and the confirmations Classic asks before
- * a change that stops or redirects control are asked here too. The backend
+ * The runtime editor's contract: only changed fields are sent, numbers are
+ * sent as numbers, and a confirmation is asked before a change that stops or redirects control are asked here too. The backend
  * validates every value; nothing here decides whether a write is allowed.
  */
 
@@ -127,7 +126,7 @@ export function boundExceeded(fields, payload) {
 
 /**
  * The fields to send: one that equals its initial value is not sent, nor an
- * empty number with no stored value. Unlike Classic, an emptied number goes
+ * empty number with no stored value. An emptied number goes
  * out as its default; one without a default is not sent, except from a
  * ``clearable`` field, where emptying it is the change and goes out as null.
  */

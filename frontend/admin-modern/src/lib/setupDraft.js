@@ -15,7 +15,7 @@ import { departedDefault, fieldIndex, safetyBlocks, sentFeatures, shownValue, ta
 import { aliasTokens, bridgeValues, isConsumerProposal, isExternalProposal, isGridMeterProposal, issuedPhysicalIdentity, meterTypeOf, observationKey, proposalTopic, sourcesOf, unitValues } from "./discovery.js";
 import { HOMEWIZARD_TYPE, PAIRING_FIELDS, TOKEN_FIELD } from "./homewizard.js";
 
-/** Classic's localStorage keys; the workflow identity and the step live in state/setup.svelte.js. */
+/** The draft's localStorage keys; the workflow identity and the step live in state/setup.svelte.js. */
 export const STORE = Object.freeze({
   items: "ems-admin-config-draft",
   baseline: "ems-admin-config-baseline",
@@ -305,7 +305,7 @@ export function adoptDismissals(draft, plan) {
 }
 
 /**
- * One chosen MQTT connection as Classic stores and sends it: the trusted,
+ * One chosen MQTT connection as the draft stores and sends it: the trusted,
  * secret-free proposal fields the server re-validates, with the inverter's
  * name, kept values and enabled state.
  */
@@ -590,7 +590,7 @@ export function gridFields(catalog, type) {
   const out = { normal: [], advanced: [], expert: [] };
   for (const field of section?.fields || []) {
     if (field.path === "grid_meter.type" || field.path === "grid_meter.ip" || !allowed.has(field.path) || (type === HOMEWIZARD_TYPE && PAIRING_FIELDS.includes(field.path))) continue;
-    if (["deprecated", "internal"].includes(field.level) || ["safety_gates", "safety_holds", "limits"].includes(field.group)) continue;
+    if (field.level === "internal" || ["safety_gates", "safety_holds", "limits"].includes(field.group)) continue;
     const level = type === D0_TYPE && field.path === "grid_meter.mqtt.topic" ? "advanced" : ["advanced", "expert"].includes(field.level) ? field.level : "normal";
     out[level].push(field);
   }
@@ -818,7 +818,7 @@ export function reassertPriority(draft) {
   return { ...draft, items, selections };
 }
 
-/** Empty, a draft with warnings, one with errors, or ready, as Classic's step chip says it. */
+/** Empty, a draft with warnings, one with errors, or ready, as the step chip says it. */
 export function configStatus(draft, hints) {
   if (!draft.items.length) return "empty";
   if (hints.some((hint) => hint.tone === "error")) return "needsAttention";
