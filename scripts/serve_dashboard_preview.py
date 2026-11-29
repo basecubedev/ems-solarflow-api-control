@@ -71,7 +71,6 @@ STATIC_ASSETS = build_static_asset_index(STATIC_DIR)
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8767
 SCENARIO_COOKIE = "ems-preview-scenario"
-CONSOLE_COOKIE = "ems-preview-console"
 SAFE_RESPONSE_CONTENT_TYPES = {
     "application/json; charset=utf-8",
     *STATIC_CONTENT_TYPES.values(),
@@ -283,11 +282,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/ui-config":
-            console = self._console_address()
-            payload = {"animation_mode": "normal", "admin_console": console, "console_operator": True}
-            if console is not None:
-                payload["signpost"] = True
-            self._send_json(payload)
+            self._send_json({"animation_mode": "normal", "console_operator": True})
             return
 
         if path == "/api/live":
@@ -370,18 +365,6 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return None
         morsel = cookies.get(name)
         return morsel.value if morsel is not None else None
-
-    def _console_address(self):
-        """The Admin console a request's cookie ``ems-preview-console=<port>`` names, else none.
-
-        Only that browser context sees a console, and with it the signpost that
-        sends the reader there, so the other pages' captures stay as they are.
-        """
-
-        value = self._cookie(CONSOLE_COOKIE)
-        if not value or not value.isdigit() or not 1 <= int(value) <= 65535:
-            return None
-        return {"port": int(value), "https_port": None}
 
     def _scenario_name(self):
         """The scenario this request's cookie names, else the server's own.

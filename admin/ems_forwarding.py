@@ -44,11 +44,9 @@ from dashboard.forwarding import (
     FORWARDING_KEY_NAME,
     ForwardingKey,
 )
-from dashboard.host_reach import in_bridge_network
 from ems.config import normalize_dashboard_config, safe_bool
 from ems.paths import resolve_dashboard_socket_path
 
-EMS_HOST_ENV = "EMS_ADMIN_EMS_HOST"
 LOOPBACK_EMS_HOST = "127.0.0.1"
 MAX_FORWARD_BODY_BYTES = 1024 * 1024
 MAX_DISCARDED_BYTES = 4 * MAX_FORWARD_BODY_BYTES
@@ -92,15 +90,6 @@ class EmsUpstream:
 
     socket: Path | None = None
     port: int | None = None
-
-
-def shares_host_network():
-    """Whether this Admin's ports are the host's: ``EMS_ADMIN_EMS_HOST`` names the loopback, or nothing and the Admin is not in a bridge network."""
-
-    configured = os.environ.get(EMS_HOST_ENV, "").strip()
-    if configured:
-        return configured in ("127.0.0.1", "localhost", "::1")
-    return not in_bridge_network()
 
 
 def ems_upstream(context):

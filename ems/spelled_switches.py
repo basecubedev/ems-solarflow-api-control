@@ -35,7 +35,6 @@ WORD_SWITCH_PATHS = frozenset({
     "config_upgrade.backup_before_apply",
     "dashboard.enabled",
     "dashboard.log_redaction",
-    "dashboard.signpost",
     "dashboard.ssl_auto_generate",
     "dashboard.ssl_enabled",
     "energy_savings.enabled",

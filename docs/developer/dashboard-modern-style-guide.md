@@ -38,8 +38,7 @@ dashboard's pages (**Dashboard**) beside its own (**Admin**), with
 `area: "ems"` or `"admin"` in `frontend/admin-modern/src/app/pages.js`. The
 dashboard's page components are imported from `frontend/dashboard-modern/src/`
 and stay the dashboard's: the EMS's own server still builds and serves the
-dashboard app from the same sources, as the way in while the console is down,
-and sends a reader on to the console (`src/app/MovedNotice.svelte`).
+dashboard app from the same sources, published on the host only.
 
 - **Data.** The pages call the EMS's API on the console's origin, and the
   console forwards it ([Admin architecture](../technical/admin-architecture.md)).
