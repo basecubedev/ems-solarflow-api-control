@@ -288,7 +288,7 @@ def test_admin_unauthenticated_error_has_security_headers():
     # skips the cached session so the protected endpoint rejects the request.
     srv, base = _serve()
     try:
-        status, headers, _ = raw_request(f"{base}/api/admin/install-state")
+        status, headers, _ = raw_request(f"{base}/api/admin/workflow-lifecycle")
         assert status in (401, 403)
         assert headers["X-Content-Type-Options"] == "nosniff"
         assert "object-src 'none'" in headers["Content-Security-Policy"]
@@ -2275,23 +2275,6 @@ def test_zendure_cloud_save_and_delete_api_key(tmp_path):
         srv.server_close()
 
 
-def test_zendure_cloud_save_accepts_token_alias(tmp_path):
-    discovery = _cloud_discovery(tmp_path)
-    srv, base = _serve(zendure_cloud_discovery=discovery)
-    try:
-        status, _, saved = _request(
-            f"{base}/api/discovery/zendure-cloud-mqtt/token",
-            method="POST",
-            body={"token": _CLOUD_API_KEY},
-        )
-        assert status == 200
-        assert saved["token_saved"] is True
-        assert discovery.store.load_token() == _CLOUD_API_KEY
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
 def test_zendure_cloud_save_rejects_both_api_key_and_token(tmp_path):
     srv, base = _serve(zendure_cloud_discovery=_cloud_discovery(tmp_path))
     try:
@@ -2625,29 +2608,6 @@ def _write_json(path, data):
     return path
 
 
-def test_install_state_endpoint_returns_contract_keys():
-    srv, base = _serve()
-    try:
-        status, _, payload = _request(f"{base}/api/admin/install-state")
-        assert status == 200
-        for key in (
-            "state",
-            "recommended_path",
-            "paths",
-            "reasons",
-            "warnings",
-            "legacy_migration_available",
-            "setup_requires_confirmation",
-        ):
-            assert key in payload
-        assert payload["recommended_path"] in ("setup_new", "manage_existing")
-        for key in ("legacy_config", "standard_config", "compose", "data"):
-            assert key in payload["paths"]
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
 def test_start_path_rejects_unknown_choice():
     srv, base = _serve()
     try:
@@ -2944,30 +2904,6 @@ def test_migrate_legacy_endpoint_missing_source_returns_404(monkeypatch, tmp_pat
         )
         assert status == 404
         assert payload["reason"] == "legacy_config_missing"
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
-def test_install_state_endpoint_uses_env_install_dir(monkeypatch, tmp_path):
-    from ems import paths
-
-    monkeypatch.setattr(paths, "BASE_DIR", str(tmp_path / "app"))
-    (tmp_path / "app").mkdir()
-    root = tmp_path / "install"
-    _write_json(root / "config" / "config.json", {"a": 1})
-    (root / "docker-compose.yml").write_text("services: {}")
-    monkeypatch.setenv("EMS_INSTALL_DIR", str(root))
-
-    srv, base = _serve()
-    try:
-        status, _, payload = _request(f"{base}/api/admin/install-state")
-        assert status == 200
-        assert payload["state"] == "standard_install"
-        assert payload["paths"]["install_root"] == str(root)
-        assert payload["paths"]["standard_config"] == str(
-            root / "config" / "config.json"
-        )
     finally:
         srv.shutdown()
         srv.server_close()
@@ -5496,9 +5432,9 @@ def test_guided_setup_discovery_gate_blocks_mqtt_and_broker_writes(tmp_path):
     _attach_system_alignment(srv, alignment)
     try:
         broker_status, _, broker_payload = _request(
-            f"{base}/api/setup/discovery/connections/mqtt-brokers",
+            f"{base}/api/setup/discovery/connections/mqtt-credentials",
             method="POST",
-            body={"host": "192.168.1.60", "port": 1883},
+            body={"label": "pool", "username": "user", "password": "secret"},
             extra_headers={"X-Setup-Operation-ID": "op-1"},
         )
         mdns_status, _, mdns_payload = _request(
@@ -6199,10 +6135,6 @@ class _TransitionGateBackupService:
         self.calls.append(("inspect", backup_id, password))
         return {"ok": True, "id": backup_id, "files": []}
 
-    def diff_backup_file(self, backup_id, file_name, *, password=None):
-        self.calls.append(("diff", backup_id, file_name, password))
-        return {"ok": True, "id": backup_id, "file": file_name, "diff": []}
-
     def create_restore_plan(self, body):
         self.calls.append(("restore_preview", body.get("id"), body.get("scope")))
         return {
@@ -6327,12 +6259,6 @@ def test_failed_transition_blocks_legacy_config_migration(tmp_path, monkeypatch)
             "inspect",
         ),
         (
-            "/api/admin/maintenance/backups/diff",
-            {"id": "backup-1", "file": "config/config.json"},
-            200,
-            "diff",
-        ),
-        (
             "/api/admin/maintenance/backups/restore/preview",
             {"id": "backup-1", "scope": "config"},
             200,
@@ -6345,7 +6271,7 @@ def test_failed_transition_blocks_legacy_config_migration(tmp_path, monkeypatch)
             None,
         ),
     ),
-    ids=("backup-create", "backup-inspect", "backup-diff", "restore-preview", "diagnostics"),
+    ids=("backup-create", "backup-inspect", "restore-preview", "diagnostics"),
 )
 def test_failed_transition_keeps_recovery_reads_and_backup_creation_available(
     tmp_path, path, body, expected_status, expected_call

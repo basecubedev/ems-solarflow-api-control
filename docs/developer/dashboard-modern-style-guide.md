@@ -482,9 +482,6 @@ The server also has routes the console does not call. They are probably for the
 CLI; check before building on them:
 
 - `/api/setup/releases/prepare`
-- `discovery/connections/local-api`
-- `discovery/connections/mqtt-brokers` POST and DELETE
-- `/api/admin/maintenance/backups/diff`
 
 ## Building and testing
 

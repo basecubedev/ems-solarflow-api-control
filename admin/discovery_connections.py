@@ -351,19 +351,6 @@ class DiscoveryConnectionsStore:
             self._write_block(normalized)
             return normalized
 
-    def save_local_api(self, section):
-        """Replace only the local API section; priority and switches are kept."""
-
-        with self._lock:
-            current = self.load()
-            return self.save(
-                {
-                    "priority": current["discovery_priority"],
-                    "sources": current["sources"],
-                    "local_api": dict(section),
-                }
-            )
-
     # --- broker / token helpers ------------------------------------------
 
     def upsert_broker(self, broker):
@@ -379,20 +366,6 @@ class DiscoveryConnectionsStore:
             normalized = normalize_connections(current)
             self._write_block(normalized)
             return normalized
-
-    def remove_broker(self, broker_id):
-        with self._lock:
-            current = self.load()
-            removed = None
-            kept = []
-            for item in current["local_mqtt"]["brokers"]:
-                if item["id"] == broker_id:
-                    removed = item
-                else:
-                    kept.append(item)
-            current["local_mqtt"]["brokers"] = kept
-            self._write_block(normalize_connections(current))
-            return removed
 
     def add_credential_ref(self, ref):
         return self._add_ref("local_mqtt", ref)

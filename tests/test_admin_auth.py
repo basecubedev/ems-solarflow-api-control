@@ -399,7 +399,7 @@ def test_admin_auth_malformed_file_blocks_protected_api(tmp_path, monkeypatch):
 
     srv, base = _serve()
     try:
-        status, _, payload = _request(f"{base}/api/admin/install-state")
+        status, _, payload = _request(f"{base}/api/admin/workflow-lifecycle")
         assert status in (401, 403)
         assert payload["error"] in {"not_authenticated", "auth_file_invalid"}
     finally:
@@ -415,7 +415,7 @@ def test_admin_api_get_requires_auth(tmp_path, monkeypatch):
     write_password_file(tmp_path / "config" / "dashboard-auth.json", "secret-password")
     srv, base = _serve()
     try:
-        status, _, payload = _request(f"{base}/api/admin/install-state")
+        status, _, payload = _request(f"{base}/api/admin/workflow-lifecycle")
         assert status == 401
         assert payload["error"] == "not_authenticated"
     finally:
@@ -427,7 +427,7 @@ def test_admin_api_get_blocked_before_password_exists(tmp_path, monkeypatch):
     monkeypatch.setenv("EMS_INSTALL_DIR", str(tmp_path))
     srv, base = _serve()
     try:
-        status, _, payload = _request(f"{base}/api/admin/install-state")
+        status, _, payload = _request(f"{base}/api/admin/workflow-lifecycle")
         assert status == 403
         assert payload["error"] == "auth_not_configured"
 
@@ -524,7 +524,7 @@ def test_admin_logout_clears_session_and_cookie(tmp_path, monkeypatch):
 
         # The destroyed session no longer grants read access.
         status, _, _ = _request(
-            f"{base}/api/admin/install-state", headers={"Cookie": cookie}
+            f"{base}/api/admin/workflow-lifecycle", headers={"Cookie": cookie}
         )
         assert status == 401
     finally:

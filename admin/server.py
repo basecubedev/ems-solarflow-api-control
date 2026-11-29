@@ -55,7 +55,6 @@ from admin.discovery import (
 from admin.discovery_preparation import (
     DISCOVERY_SOURCES,
     SOURCE_LOCAL_API,
-    SOURCE_LOCAL_MQTT,
     DiscoveryPreparationError,
     DiscoveryPreparationStore,
 )
@@ -135,7 +134,6 @@ from admin.image_identity import identify_image
 from admin.operation_coordinator import OperationCoordinator
 from admin.install_state import (
     LegacyMigrationError,
-    detect_install_state,
     migrate_legacy_root_config,
     select_start_path,
 )
@@ -246,7 +244,6 @@ from admin.setup_workflow import (
 from admin.setup_intent import (
     SetupIntentError,
     SetupIntentStore,
-    default_runtime_state_fingerprint,
 )
 from admin.system_alignment import (
     COMMIT_UNPROVABLE_CODES,
@@ -1651,13 +1648,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/workflow-lifecycle":
             self._send_json(self.server.workflow_lifecycle.inspect())
             return
-        if path == "/api/admin/install-state":
-            self._send_json(
-                detect_install_state(
-                    ems_container_probe=default_runtime_state_fingerprint
-                ).as_dict()
-            )
-            return
         if path == "/api/admin/maintenance/overview":
             self._send_json(run_maintenance_overview())
             return
@@ -1800,7 +1790,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/discovery/zendure-cloud-mqtt/settings":
             self._handle_zendure_cloud_settings()
             return
-        if path in ("/api/discovery/devices", "/api/discovery/results"):
+        if path == "/api/discovery/devices":
             self._send_json({
                 "devices": self._stamped_observations(
                     self.server.mdns_provider.devices()
@@ -1979,9 +1969,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/maintenance/backups/inspect":
             self._handle_backup_inspect()
             return
-        if path == "/api/admin/maintenance/backups/diff":
-            self._handle_backup_diff()
-            return
         if path == "/api/admin/maintenance/backups/restore/preview":
             self._handle_backup_restore_preview()
             return
@@ -2051,21 +2038,11 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/discovery/run":
             self._handle_discovery_run()
             return
-        if path == "/api/discovery/connections/local-api":
-            self._handle_connections_local_api_save()
-            return
         if path == "/api/discovery/connections/mqtt-credentials":
             self._handle_mqtt_credential_save()
             return
         if path == "/api/discovery/connections/bridge-passwords":
             self._handle_bridge_password_save()
-            return
-        if path == "/api/discovery/connections/mqtt-brokers":
-            self._handle_connections_broker_save()
-            return
-        if path.startswith("/api/discovery/source/") and path.endswith("/refresh"):
-            source = path[len("/api/discovery/source/"):-len("/refresh")]
-            self._handle_discovery_source_refresh(source)
             return
         if path == "/api/discovery/scan":
             self._handle_scan()
@@ -2187,10 +2164,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/discovery/connections/mqtt-credentials/"):
             credential_id = path[len("/api/discovery/connections/mqtt-credentials/"):]
             self._handle_mqtt_credential_delete(credential_id)
-            return
-        if path.startswith("/api/discovery/connections/mqtt-brokers/"):
-            broker_id = path[len("/api/discovery/connections/mqtt-brokers/"):]
-            self._handle_connections_broker_delete(broker_id)
             return
         if path.startswith("/api/discovery/connections/bridge-passwords/"):
             ref = path[len("/api/discovery/connections/bridge-passwords/"):]
@@ -5090,22 +5063,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         self._send_json(result)
 
-    def _handle_backup_diff(self):
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict) or set(body) - {"id", "file", "password"}:
-            self._send_json({"error": "unsupported diff field"}, status=400)
-            return
-        try:
-            result = self.server.backup_service.diff_backup_file(
-                body.get("id"), body.get("file"), password=body.get("password")
-            )
-        except BackupRestoreError as exc:
-            self._send_json({"ok": False, "error": str(exc)}, status=400)
-            return
-        self._send_json(result)
-
     def _handle_backup_restore_preview(self):
         body = self._read_json_body()
         if body is None:
@@ -7580,17 +7537,9 @@ class AdminHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _zendure_api_key_field(body, *, required):
-        """Extract the Zendure credential from ``api_key`` or ``token``.
+        """Extract the Zendure credential from ``api_key``, the single auto-detected credential value."""
 
-        Both fields accept the single auto-detected credential value; supplying
-        both is rejected.
-        """
-
-        api_key = body.get("api_key")
-        token = body.get("token")
-        if api_key is not None and token is not None:
-            return None, "provide only api_key, not both api_key and token"
-        value = api_key if api_key is not None else token
+        value = body.get("api_key")
         if value is None:
             if required:
                 return None, "api_key is required"
@@ -7604,7 +7553,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         if body is None:
             return
         if not isinstance(body, dict) or set(body) - {
-            "api_key", "token", "validate", "credential_mode"
+            "api_key", "validate", "credential_mode"
         }:
             self._send_json({"error": "unsupported API key field"}, status=400)
             return
@@ -7672,7 +7621,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         body = self._read_optional_json_body()
         if body is None:
             return
-        if set(body) - {"api_key", "token", "credential_mode"}:
+        if set(body) - {"api_key", "credential_mode"}:
             self._send_json({"error": "unsupported API key field"}, status=400)
             return
         if not credential_mode_is_supported(body.get("credential_mode")):
@@ -7959,143 +7908,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             pass
         self._send_json({"ok": True, "removed": bool(removed)})
 
-    def _handle_connections_local_api_save(self):
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict):
-            self._send_json({"error": "expected a JSON object"}, status=400)
-            return
-        try:
-            self.server.discovery_preparation.save_local_api(body)
-        except (DiscoveryPreparationError, DiscoveryConnectionsError) as exc:
-            self._send_json(
-                {"ok": False, "error": "store_failed", "message": str(exc)},
-                status=500,
-            )
-            return
-        self._send_json(self._connections_view())
-
-    def _handle_connections_broker_save(self):
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict):
-            self._send_json({"error": "expected a JSON object"}, status=400)
-            return
-        host = str(body.get("host") or "").strip()
-        if not host:
-            self._send_json({"error": "host is required"}, status=400)
-            return
-        # Validate the full broker body with the shared Core helpers before any
-        # secret or metadata is written. An invalid port/TLS field returns 400
-        # instead of being silently dropped (or string-coerced), and no orphan
-        # credential file is created ahead of a rejected broker.
-        from ems.config import (
-            default_mqtt_port,
-            parse_mqtt_port,
-            resolve_mqtt_tls_metadata,
-        )
-
-        try:
-            tls, _tls_insecure = resolve_mqtt_tls_metadata(
-                tls_mode=body.get("tls_mode"), tls=body.get("tls")
-            )
-            port = parse_mqtt_port(body.get("port"), default=default_mqtt_port(tls))
-        except ValueError as exc:
-            self._send_json(
-                {"ok": False, "error": "invalid_broker", "message": str(exc)},
-                status=400,
-            )
-            return
-        username = body.get("username")
-        password = body.get("password")
-        try:
-            CredentialStore._validate_mqtt_auth_pair(username, password)
-        except CredentialStoreError as exc:
-            self._send_json(
-                {"ok": False, "error": "invalid_broker", "message": str(exc)},
-                status=400,
-            )
-            return
-        broker_id = CredentialStore.normalize_ref(
-            body.get("id") or body.get("label") or host
-        )
-        credentials_ref = self._existing_broker_ref(broker_id)
-        if (username or password) and not self._legacy_broker_may_write_secret(
-            broker_id, owned=credentials_ref == broker_id
-        ):
-            self._send_json(
-                {
-                    "ok": False,
-                    "error": "credentials_ref_in_use",
-                    "message": (
-                        f"The MQTT credential '{broker_id}' belongs to the running "
-                        "configuration or another connection. Use a different id."
-                    ),
-                },
-                status=409,
-            )
-            return
-        try:
-            if username or password:
-                self.server.credential_store.save_mqtt_broker_secret(
-                    broker_id, username, password
-                )
-                credentials_ref = broker_id
-            broker = {
-                "id": broker_id,
-                "label": body.get("label") or host,
-                "host": host,
-                "port": port,
-                "tls": tls,
-                "tls_mode": body.get("tls_mode"),
-                "credentials_ref": credentials_ref,
-            }
-            self.server.discovery_preparation.upsert_broker(broker)
-        except (DiscoveryPreparationError, DiscoveryConnectionsError, CredentialStoreError) as exc:
-            self._send_json(
-                {"ok": False, "error": "store_failed", "message": str(exc)},
-                status=500,
-            )
-            return
-        self._reseed_configured_brokers()
-        self._send_json(self._connections_view())
-
-    def _handle_connections_broker_delete(self, broker_id):
-        self._drain_body()
-        broker_id = CredentialStore.normalize_ref(broker_id)
-        removed = self.server.discovery_preparation.remove_broker(broker_id)
-        if (
-            removed
-            and removed.get("credentials_ref")
-            and not self._runtime_credential_ref_consumed(removed["credentials_ref"])
-        ):
-            try:
-                self.server.credential_store.forget_mqtt_broker_secret(
-                    removed["credentials_ref"]
-                )
-            except CredentialStoreError:
-                pass
-        self._reseed_configured_brokers()
-        self._send_json({"ok": True, "removed": bool(removed)})
-
-    def _legacy_broker_may_write_secret(self, ref, *, owned):
-        """True when the legacy broker route may (re)write runtime record ``ref``.
-
-        That record is the one the EMS resolves, so the route only writes one it
-        created itself or a fresh one, and never one the configuration consumes.
-        """
-
-        if self._runtime_credential_ref_consumed(ref):
-            return False
-        if owned:
-            return True
-        try:
-            return not os.path.lexists(self.server.credential_store._mqtt_path(ref))
-        except (CredentialStoreError, ValueError):
-            return False
-
     @staticmethod
     def _installed_config():
         """The installed config: ``{}`` when there is none, ``None`` when unreadable."""
@@ -8107,35 +7919,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             return json.loads(context.config_path.read_bytes().decode("utf-8"))
         except (OSError, UnicodeError, ValueError):
             return None
-
-    @staticmethod
-    def _runtime_credential_ref_consumed(ref):
-        """True when the installed config uses ``ref``, or cannot be read."""
-
-        from ems.mqtt_credentials import collect_mqtt_credential_consumers
-
-        config = AdminHandler._installed_config()
-        if config is None:
-            return True
-        try:
-            consumers = collect_mqtt_credential_consumers(config)
-        except Exception:
-            return True
-        return any(consumer.credentials_ref == ref for consumer in consumers)
-
-    def _existing_broker_ref(self, broker_id):
-        for broker in self.server.discovery_preparation.load()["local_mqtt"]["brokers"]:
-            if broker["id"] == broker_id:
-                return broker.get("credentials_ref")
-        return None
-
-    def _reseed_configured_brokers(self):
-        try:
-            self.server.mqtt_discovery.set_configured_brokers(
-                self.server.discovery_preparation.load()["local_mqtt"]["brokers"]
-            )
-        except Exception:
-            pass
 
     def _handle_discovery_run(self):
         body = self._read_optional_json_body()
@@ -8154,26 +7937,6 @@ class AdminHandler(BaseHTTPRequestHandler):
                 identity_token_key=self.server.identity_token_key,
             )
         )
-
-    def _handle_discovery_source_refresh(self, source):
-        self._drain_body()
-        if source not in DISCOVERY_SOURCES:
-            self._send_json({"error": "unknown discovery source"}, status=404)
-            return
-        try:
-            if source == SOURCE_LOCAL_API:
-                result = self.server.mdns_provider.refresh()
-            elif source == SOURCE_LOCAL_MQTT:
-                result = self.server.mqtt_discovery.refresh()
-            else:
-                result = self.server.zendure_cloud_discovery.refresh()
-        except Exception:
-            self._send_json(
-                {"ok": False, "error": "refresh_failed", "source": source},
-                status=502,
-            )
-            return
-        self._send_json({"ok": True, "source": source, "result": result})
 
     def _stamped_observations(self, devices):
         """Attach the browser-facing observation identity to a device list.

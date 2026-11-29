@@ -523,14 +523,10 @@ API:
   `warnings`. Selection priority is applied only after every refresh has
   finished, so completion order can never override it. Neither variant ever
   writes `config.json`.
-- `POST /api/discovery/source/<source>/refresh` — re-run one source's collector
-  (`local_api` → mDNS refresh, `local_mqtt` → broker refresh, `zendure_mqtt` →
-  cloud refresh). `<source>` is one of `local_api`, `local_mqtt`, `zendure_mqtt`.
 - `GET /api/discovery/connections` — redaction-safe connections state: priority,
   enable flags, local API ranges, the local MQTT discovery credential pool (each
   with `username_configured`/`password_configured`/`credentials_encrypted`), and
   Zendure `token_saved`. Never a raw token or password.
-- `POST /api/discovery/connections/local-api` — save scan ranges / manual hosts.
 - `GET /api/discovery/connections/mqtt-credentials` — list the redacted discovery
   credential pool.
 - `POST /api/discovery/connections/mqtt-credentials` — add/update a pooled
@@ -554,14 +550,9 @@ API:
   removed.
 - `DELETE /api/discovery/connections/mqtt-credentials/<id>` — remove one credential
   ref and forget its stored secret; other credentials are untouched.
-- `POST /api/discovery/connections/mqtt-brokers` /
-  `DELETE /api/discovery/connections/mqtt-brokers/<id>` — legacy per-broker
-  connection entries, retained for backward compatibility only; the Discovery UI
-  no longer uses them. Their secret lands in the runtime record
-  `config/secrets/mqtt-<id>.json`, so a save that would overwrite a record the
-  entry did not create, or one the installed config uses, is refused with
-  `409 credentials_ref_in_use`, and a delete keeps a record the config still
-  uses (an unreadable config counts as using it).
+- The per-broker connection entries of earlier releases are read where they
+  are stored. The routes that added and deleted one entry ended with v0.11.0;
+  `POST /api/discovery/preparation` still saves the list as a whole.
 
 ## HomeWizard P1 Meter pairing
 
@@ -751,8 +742,7 @@ again.
 The local MQTT brokers and the Zendure cloud are each refreshed by one caller at
 a time, whichever route asks: Setup's run (`POST /api/discovery/run` with
 `{"refresh": true}`), Maintenance's `POST /api/discovery/mqtt-brokers/refresh`
-and `POST /api/discovery/zendure-cloud-mqtt/refresh`, or
-`POST /api/discovery/source/<source>/refresh`. The cloud listener signs in
+or `POST /api/discovery/zendure-cloud-mqtt/refresh`. The cloud listener signs in
 with the account's one MQTT client id, which a second session would drop, and a
 broker refresh's results are discarded once a newer one has started. A refresh
 asked for while one runs with the same inputs (for the cloud the saved Zendure
@@ -888,7 +878,6 @@ poweroptis into the same **Discovered devices** list.
 
 API: `GET /api/discovery/mdns/status`, `GET /api/discovery/devices`,
 `POST /api/discovery/mdns/enable`, `POST /api/discovery/mdns/disable`.
-`GET /api/discovery/results` remains as a compatibility alias.
 
 mDNS uses the `zeroconf` library, which is installed in the Admin image. It
 remains optional for direct host-Python previews; if it is absent, automatic
@@ -1346,8 +1335,7 @@ API (all require Admin auth):
 - `GET /api/discovery/zendure-cloud-mqtt/settings` — redacted credential status.
 - `POST /api/discovery/zendure-cloud-mqtt/token` — save/replace the API key or
   deviceList token; another key drops the cached cloud candidates.
-  Field `api_key` (or `token` as a backwards-compatible alias, but never both);
-  explicit modes `zendure_api_key` and `ha_device_list_token` are accepted.
+  Field `api_key`; explicit modes `zendure_api_key` and `ha_device_list_token` are accepted.
 - `DELETE /api/discovery/zendure-cloud-mqtt/token` — forget the credential +
   cache.
 - `POST /api/discovery/zendure-cloud-mqtt/test` — deviceList only (no MQTT
