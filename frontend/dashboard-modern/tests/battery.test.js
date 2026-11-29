@@ -65,7 +65,7 @@ test("for every device a measure draws its series once per device, and only the 
   assert.deepEqual(seriesDevice(deviceSeriesId("soc", "a@b")), { series: "soc", device: "a@b" });
   assert.deepEqual(laneSeriesIds([{ id: "heat_state" }, { id: "low_temp" }], ["A", "B"]), ["heat_state@A", "heat_state@B", "low_temp@A", "low_temp@B"]);
   assert.deepEqual(laneSeriesIds([{ id: "heat_state" }]), ["heat_state"]);
-  assert.deepEqual(batteryStyle("soc@B", "charge", ["A", "B"]), { text: "B", token: "--pv", fill: false });
+  assert.deepEqual(batteryStyle("soc@B", "charge", ["A", "B"]), { text: "B", token: "--unit-2", fill: false });
   assert.deepEqual(batteryRequest(["soc@A"], false, [], "charge", ["A"]), ["soc@A", "heat_state@A", "low_temp@A"]);
 });
 
@@ -76,7 +76,7 @@ test("the charge draws every pack's own state of charge on a percent axis, with 
   const all = ["soc", "min_soc", "winter_target", "device_temp"];
   assert.deepEqual(batteryChartIds("charge", [1, 2], 1, all, true), ["pack_soc:1", "pack_soc:2", "soc", "min_soc", "winter_target"]);
   assert.deepEqual(batteryChartIds("charge", [], null, all, true), []);
-  assert.deepEqual(batteryStyle("pack_soc:3"), { label: "series.pack", args: { n: 3 }, token: "--output", fill: false });
+  assert.deepEqual(batteryStyle("pack_soc:3"), { label: "series.pack", args: { n: 3 }, token: "--unit-3", fill: false });
 });
 
 test("a measure Basic does not offer falls back to the power", () => {
@@ -110,7 +110,7 @@ test("the power, voltage and current draw every pack; the power and the voltage 
   for (const id of ["device_temp", "device_voltage"]) {
     assert.deepEqual(batteryStyle(id), { label: `series.${id}`, token: "--inverter", fill: false });
   }
-  assert.deepEqual(batteryStyle("pack_power:2"), { label: "series.pack", args: { n: 2 }, token: "--pv", fill: false });
+  assert.deepEqual(batteryStyle("pack_power:2"), { label: "series.pack", args: { n: 2 }, token: "--unit-2", fill: false });
 });
 
 test("a current axis is in whole amps and always shows 0 A", () => {
@@ -229,7 +229,8 @@ test("a pack series names its pack", () => {
   assert.equal(seriesPack("pack_temp:0"), null);
   assert.equal(seriesPack("cell_min:1"), null);
   assert.equal(seriesPack("pack_volt:1"), null);
-  assert.deepEqual(batteryStyle("pack_temp:2"), { label: "series.pack", args: { n: 2 }, token: "--pv", fill: false });
+  assert.deepEqual(batteryStyle("pack_temp:2"), { label: "series.pack", args: { n: 2 }, token: "--unit-2", fill: false });
+  assert.deepEqual(batteryStyle("pack_temp:4"), { label: "series.pack", args: { n: 4 }, token: "--unit-1", fill: false, dash: [2, 3] });
   assert.equal(batteryStyle("min_soc").unit, "%");
   assert.equal(batteryStyle("pv"), null);
 });

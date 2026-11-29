@@ -7,6 +7,7 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import { batteryPowerSeries, frameTicks, withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
   import { voltRange } from "../lib/cells.js";
+  import { CHART } from "../lib/palette.js";
   import { ampRange, ampText, celsiusRange, celsiusTick, currentReading } from "../lib/batteryAxes.js";
 
   /**
@@ -207,7 +208,7 @@
     const { ctx } = u;
     const { top, height: h, left, width } = u.bbox;
     const ratio = globalThis.devicePixelRatio || 1;
-    const muted = token("--m-muted");
+    const muted = token(CHART.muted);
     ctx.save();
     for (const range of ranges) {
       const x1 = Math.max(left, u.valToPos(range.from, "x", true));
@@ -481,10 +482,10 @@
     chart?.destroy();
     const font = "12px InterVariable, sans-serif";
     const axis = {
-      stroke: token("--m-muted"),
+      stroke: token(CHART.axis),
       font,
       ticks: { show: false },
-      grid: { stroke: token("--m-line"), width: 1 },
+      grid: { stroke: token(CHART.grid), width: 1 },
     };
     const percent = series.find(onPercentScale);
     chart = new uPlot(
@@ -511,7 +512,7 @@
           },
           { ...axis, size: 66, values: (u, splits) => splits.map((value) => (unit === "%" ? f.percent(value) : unit === "V" ? f.voltage(value) : unit === "A" ? ampText(value, f) : unit === "°C" ? celsiusTick(value, f) : axisPower(value, f))) },
           ...(percent
-            ? [{ ...axis, scale: "pct", side: 1, size: PERCENT_AXIS_PX, stroke: token(percent.ink || "--m-muted"), grid: { show: false }, values: (u, splits) => splits.map((value) => f.percent(value)) }]
+            ? [{ ...axis, scale: "pct", side: 1, size: PERCENT_AXIS_PX, stroke: token(percent.ink || CHART.axis), grid: { show: false }, values: (u, splits) => splits.map((value) => f.percent(value)) }]
             : []),
         ],
         series: [

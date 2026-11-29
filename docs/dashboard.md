@@ -1006,8 +1006,9 @@ energy KPI cards (no extra chart pages):
 
 - **Overview** — Solar, Output, Battery; KPIs Solar, Output,
   Battery charged, Battery discharged.
-- **Grid** — Grid, Home use and AC charging; KPIs Grid import, Grid export,
-  Home use, AC charging.
+- **Grid** — Grid, Home use and AC charging, the AC charging dotted and
+  unfilled in the grid's colour, as the part of the grid power the battery
+  took; KPIs Grid import, Grid export, Home use, AC charging.
 - **Solar** — Solar and Output; KPIs Solar, Solar peak, Output.
 - **Battery** — the batteries, one measure at a time, for **All devices** or
   one. For all devices a measure draws one series per device, as

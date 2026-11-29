@@ -22,7 +22,7 @@
 </script>
 
 {#if !seen}
-  <div class="notice span-12" role="status" data-testid="one-app-notice">
+  <div class="notice span-12 c-out" role="status" data-testid="one-app-notice">
     <span class="icon-tile sm c-out"><Icon name="layout-dashboard" /></span>
     <div class="text">
       <strong>{t("oneApp.title")}</strong>
@@ -38,8 +38,8 @@
 <style>
   .notice {
     display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; padding: var(--s3) var(--s4);
-    border-radius: var(--m-radius-card); border: 1px solid color-mix(in srgb, var(--output) 40%, transparent);
-    background: color-mix(in srgb, var(--output) 7%, var(--m-surface-1));
+    border-radius: var(--m-radius-card); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+    background: color-mix(in srgb, var(--c) 7%, var(--m-surface-1));
   }
   .text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; }
   .actions { display: flex; gap: var(--s2); flex-wrap: wrap; }

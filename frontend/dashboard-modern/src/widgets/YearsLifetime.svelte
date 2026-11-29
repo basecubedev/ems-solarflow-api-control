@@ -35,7 +35,7 @@
         {#if facts}{@render facts(year)}{:else}<EnergyFacts values={year.raw} {channels} since={channelsFrom} {expert} {currency} />{/if}
       </div>
     {/each}
-    <div class="inner year lifetime" data-year="lifetime">
+    <div class="inner year lifetime c-out" data-year="lifetime">
       <div class="year-label"><span>{t("energy.lifetime")}</span></div>
       <div class="year-value num">{f.energy(total.kwh)}{total.partial ? " ◦" : ""}</div>
       {#if facts}{@render facts(total)}{:else}<EnergyFacts values={total.raw} {channels} since={channelsFrom} {expert} {currency} />{/if}
@@ -47,5 +47,5 @@
   .years { display: flex; flex-direction: column; gap: var(--s3); }
   .year-label { font-size: 12.5px; color: var(--m-muted); display: flex; justify-content: space-between; gap: 8px; }
   .year-value { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; margin: 2px 0; }
-  .lifetime { background: color-mix(in srgb, var(--output) 6%, var(--m-surface-2)); }
+  .lifetime { background: color-mix(in srgb, var(--c) 6%, var(--m-surface-2)); }
 </style>

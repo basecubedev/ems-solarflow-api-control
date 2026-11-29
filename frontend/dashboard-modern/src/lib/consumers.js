@@ -11,6 +11,7 @@
 
 import { finite } from "../../../shared/lib/format.js";
 import { PERIODS, channelKwh } from "./energy.js";
+import { CHART, CONSUMER_TOKENS } from "./palette.js";
 
 /** How many consumers the energy flow names; the rest of the house is one node. */
 export const FLOW_CONSUMERS = 2;
@@ -19,8 +20,8 @@ export const FLOW_CONSUMERS = 2;
 export const CHART_CONSUMERS = 5;
 
 /** The consumer colours of the design tokens, given in this order to the consumers a chart names. */
-export const CONSUMER_TOKENS = Object.freeze(["--consumer-1", "--consumer-2", "--consumer-3", "--consumer-4", "--consumer-5", "--consumer-6"]);
-export const OTHER_TOKEN = "--m-muted-2";
+export { CONSUMER_TOKENS };
+export const OTHER_TOKEN = CHART.other;
 
 /** The two orders a list of consumers is read in: the highest first, or by name. */
 export const CONSUMER_ORDERS = Object.freeze(["rank", "name"]);

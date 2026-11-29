@@ -11,14 +11,15 @@
   import { systemHardware } from "../state/derived.svelte.js";
   import { channelKwh } from "../lib/energy.js";
   import { hourlyKwh, sameTimeComparison, localDayStart, niceCeiling } from "../lib/history.js";
+  import { ENERGY } from "../lib/palette.js";
 
   let { history = null } = $props();
 
   const TILES = [
-    { id: "pv", label: "today.solar", icon: "sun", token: "--pv", channel: "pv_yield", good: 1, part: "pv" },
-    { id: "home", label: "today.home", icon: "house", token: "--output", channel: "home_consumption", good: -1 },
-    { id: "battery", label: "today.batteryNet", icon: "battery-charging", token: "--battery", net: true, good: 1, part: "battery" },
-    { id: "grid", label: "today.gridImport", icon: "utility-pole", token: "--grid", channel: "grid_import", positiveOnly: true, good: -1 },
+    { id: "pv", label: "today.solar", icon: "sun", token: ENERGY.pv, channel: "pv_yield", good: 1, part: "pv" },
+    { id: "home", label: "today.home", icon: "house", token: ENERGY.home, channel: "home_consumption", good: -1 },
+    { id: "battery", label: "today.batteryNet", icon: "battery-charging", token: ENERGY.battery, net: true, good: 1, part: "battery" },
+    { id: "grid", label: "today.gridImport", icon: "utility-pole", token: ENERGY.grid, channel: "grid_import", positiveOnly: true, good: -1 },
   ];
 
   const PLOT_HEIGHT = 64;

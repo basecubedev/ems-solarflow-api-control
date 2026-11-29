@@ -8,6 +8,7 @@
  */
 
 import { finite, MINUS } from "../../../shared/lib/format.js";
+import { CHART, ENERGY } from "./palette.js";
 
 /** The highest pack number the history serves (ems.models.MAX_PACK_NUMBER). */
 export const MAX_PACK_NUMBER = 16;
@@ -62,7 +63,7 @@ export function cellKind(id) {
 export function cellStyle(id) {
   const kind = cellKind(id);
   if (kind === null) return null;
-  return kind === "min" ? { label: "series.cellMin", token: "--battery", fill: false } : { label: "series.cellMax", token: "--m-muted", fill: false };
+  return kind === "min" ? { label: "series.cellMin", token: ENERGY.battery, fill: false } : { label: "series.cellMax", token: CHART.muted, fill: false };
 }
 
 /** A pack's power signed by the direction its state names, null when it names none. */

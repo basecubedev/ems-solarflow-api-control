@@ -186,7 +186,9 @@ gives you the accumulated one.
 
 1. **View** — **Overview**, **Grid**, **Solar**, **Consumers** or
    **Battery**. Each keeps the one chart and changes its series and the KPI
-   cards. **Device** chooses one inverter instead of **All devices**.
+   cards; in **Grid** the **AC charging**, the part of the grid power the
+   battery took, is the dotted line in the grid's colour. **Device** chooses
+   one inverter instead of **All devices**.
    **Consumers** stacks the five [consumers](consumers.md) that drew most on
    the rest of the house, with one KPI card for each and one for the rest, and
    has no device choice and no overlays. **Battery** holds everything about the

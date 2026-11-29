@@ -67,7 +67,7 @@
         data-consumer={row.unmeasured ? undefined : row.name}
       >
         <span class="name ellipsis">{row.name}{#if !row.online}<span class="badge">{t("device.offline")}</span>{/if}</span>
-        <span class="track"><span class="fill" style:width={`${((row.powerW ?? 0) / largest) * 100}%`}></span></span>
+        <span class="track"><span class="fill c-out" style:width={`${((row.powerW ?? 0) / largest) * 100}%`}></span></span>
         <span class="r num value" data-testid="consumer-power">{row.powerW === null ? "—" : f.power(row.powerW)}</span>
         <span class="r num c-share">{share(row.powerW)}</span>
         <span class="r num c-today">{f.energy(row.today.kwh)}</span>
@@ -90,7 +90,7 @@
   .name { min-width: 0; font-weight: 600; }
   .badge { margin-left: 8px; }
   .track { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--m-muted-2) 18%, transparent); overflow: hidden; }
-  .fill { display: block; height: 100%; min-width: 2px; border-radius: 4px; background: var(--output); }
+  .fill { display: block; height: 100%; min-width: 2px; border-radius: 4px; background: var(--c); }
   .unmeasured .name { color: var(--m-muted); font-weight: 500; }
   .unmeasured .fill { background: var(--m-muted-2); }
   .offline { opacity: 0.6; }

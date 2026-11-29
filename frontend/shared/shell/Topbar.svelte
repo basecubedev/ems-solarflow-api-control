@@ -35,7 +35,7 @@
   </div>
   <div class="topbar-right">
     {#if build.newer && build.waiting}
-      <button class="pill update" type="button" onclick={() => globalThis.location.reload()} title={t("update.text")} data-testid="update-notice"><Icon name="refresh-cw" size="sm" />{t("update.title")}</button>
+      <button class="pill update c-out" type="button" onclick={() => globalThis.location.reload()} title={t("update.text")} data-testid="update-notice"><Icon name="refresh-cw" size="sm" />{t("update.title")}</button>
     {/if}
     {@render status?.()}
     {#if session.pill !== false}<span class="pill hide-sm" data-testid="session-state"><Icon name={session.icon} size="sm" />{session.label}</span>{/if}
@@ -52,6 +52,6 @@
 </header>
 
 <style>
-  .update { cursor: pointer; font: inherit; font-size: 12.5px; color: var(--m-text); border-color: color-mix(in srgb, var(--output) 45%, var(--m-line)); }
-  .update:hover { background: color-mix(in srgb, var(--output) 8%, var(--m-surface-1)); }
+  .update { cursor: pointer; font: inherit; font-size: 12.5px; color: var(--m-text); border-color: color-mix(in srgb, var(--c) 45%, var(--m-line)); }
+  .update:hover { background: color-mix(in srgb, var(--c) 8%, var(--m-surface-1)); }
 </style>

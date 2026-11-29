@@ -15,6 +15,7 @@
   import { analyticsCellDevices, cellStyle, shownPack } from "../lib/cells.js";
   import CellPicker from "../ui/CellPicker.svelte";
   import StateLanes from "../ui/StateLanes.svelte";
+  import { ENERGY } from "../lib/palette.js";
   import { batteryChartIds, batteryMeasures, batteryOverlays, besideChartIds, batteryKpi, batteryKpiText, batteryRequest, batteryStyle, cardSeriesIds, deviceSeriesId, everyDeviceChartIds, laneSummary, lanesCoarse, laneTotals, measureForEveryDevice, packSeriesIds, shownMeasure, shownPacks, stateLanes, sumSeries } from "../lib/battery.js";
   import { analyticsDetail, setAnalyticsDetail } from "../state/prefs.svelte.js";
   import { chartConsumers, chartTokens, consumerPalette, consumerSeriesId, restOfHouse, OTHER_TOKEN } from "../lib/consumers.js";
@@ -467,7 +468,7 @@
         <div class="kpi-value num">{KPIS[id].kind === "peak" ? f.power(value) : f.energy(value)}</div>
       </div>
     {/each}
-    <div class="card kpi" style:--c="var(--soc)">
+    <div class="card kpi" style:--c={`var(${ENERGY.soc})`}>
       <div class="kpi-label">{t("analytics.kpi.soc")}</div>
       <div class="kpi-value num">{f.percent(socNow)}</div>
     </div>

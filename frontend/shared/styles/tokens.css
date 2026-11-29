@@ -33,6 +33,15 @@
   --consumer-4: #a3e635;
   --consumer-5: #7dd3fc;
   --consumer-6: #c4b5fd;
+  /* One colour per battery pack or device in a chart, in turn: hues the energy colours leave free, so a pack never reads as solar or output. */
+  --unit-1: #ff8a65;
+  --unit-2: #f9a8d4;
+  --unit-3: #a3e635;
+  /* The states under a chart: warm for heating, cool for too cold, grey for a limit, red for a fault. */
+  --state-heat: var(--m-warn);
+  --state-cold: #a5b4fc;
+  --state-limit: #a8a29e;
+  --state-fault: var(--danger);
 
   --m-ok: #39e58c;
   --m-warn: #f59e0b;

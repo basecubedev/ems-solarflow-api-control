@@ -47,7 +47,7 @@
   }
 </script>
 
-<div class="months-wrap" bind:clientWidth={width}>
+<div class="months-wrap c-out" bind:clientWidth={width}>
   <svg class="months" viewBox={`0 0 ${width} ${HEIGHT}`} role="group" aria-label={label}>
     <defs>
       <linearGradient id={`month-fill-${uid}`} x1="0" x2="0" y1="0" y2="1">
@@ -98,18 +98,18 @@
   .months { width: 100%; height: 260px; display: block; }
   .months text { fill: var(--m-muted); font-size: 12px; font-family: var(--m-font); }
   .months .val { fill: var(--m-text); font-weight: 600; font-size: 11.5px; }
-  .stop-top { stop-color: var(--output); stop-opacity: 1; }
-  .stop-bottom { stop-color: var(--output); stop-opacity: 0.3; }
-  .hatch-bg { fill: var(--output); fill-opacity: 0.18; }
-  .hatch-line { fill: var(--output); fill-opacity: 0.55; }
-  .month-bar.running { stroke: color-mix(in srgb, var(--output) 70%, transparent); stroke-width: 1; }
+  .stop-top { stop-color: var(--c); stop-opacity: 1; }
+  .stop-bottom { stop-color: var(--c); stop-opacity: 0.3; }
+  .hatch-bg { fill: var(--c); fill-opacity: 0.18; }
+  .hatch-line { fill: var(--c); fill-opacity: 0.55; }
+  .month-bar.running { stroke: color-mix(in srgb, var(--c) 70%, transparent); stroke-width: 1; }
   .month-seg { fill: var(--c); fill-opacity: 0.9; }
   .month-seg.running { fill-opacity: 0.4; stroke: var(--c); stroke-width: 1; stroke-dasharray: 3 2; }
   .month-empty { fill: none; stroke: var(--m-line-strong); stroke-dasharray: 4 4; }
   .month-col { cursor: pointer; outline: none; }
   .month-hit { fill: transparent; }
   .month-col:hover .month-hit { fill: var(--m-glow); }
-  .month-col.selected .month-hit { fill: color-mix(in srgb, var(--output) 9%, transparent); stroke: color-mix(in srgb, var(--output) 35%, transparent); }
+  .month-col.selected .month-hit { fill: color-mix(in srgb, var(--c) 9%, transparent); stroke: color-mix(in srgb, var(--c) 35%, transparent); }
   .month-col:focus-visible .month-hit { stroke: var(--m-accent); stroke-width: 2; }
   .month-col.selected .axis { fill: var(--m-text); font-weight: 600; }
   .gridline { stroke: var(--m-line); }

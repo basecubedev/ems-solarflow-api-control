@@ -28,6 +28,7 @@ import { SERIES_STYLE } from "./analytics.js";
 import { ampText } from "./batteryAxes.js";
 import { cellSeriesIds, MAX_PACK_NUMBER } from "./cells.js";
 import { gapLimit, sampleSpacing, zoomSpan } from "./history.js";
+import { CHART, ENERGY, STATE_TOKENS, unitDash, unitToken } from "./palette.js";
 
 const WINTER_POWER = Object.freeze(["pv", "ac_charge", "battery", "output"]);
 const WINTER_SERIES = Object.freeze([...WINTER_POWER, "soc", "min_soc", "winter_target"]);
@@ -62,17 +63,17 @@ export const BATTERY_OVERLAYS = Object.freeze([
 ]);
 
 export const STATE_LANES = Object.freeze([
-  { id: "heat_state", token: "--pv", source: "device" },
-  { id: "low_temp", token: "--battery", source: "device" },
-  { id: "ac_input", token: "--grid", expert: true, source: "ems" },
-  { id: "winter_hold", token: "--soc", expert: true, source: "ems" },
-  { id: "derate", token: "--m-warn", expert: true, source: "device" },
-  { id: "error_flag", token: "--m-warn", expert: true, source: "device" },
+  { id: "heat_state", token: STATE_TOKENS.heat_state, source: "device" },
+  { id: "low_temp", token: STATE_TOKENS.low_temp, source: "device" },
+  { id: "ac_input", token: STATE_TOKENS.ac_input, expert: true, source: "ems" },
+  { id: "winter_hold", token: STATE_TOKENS.winter_hold, expert: true, source: "ems" },
+  { id: "derate", token: STATE_TOKENS.derate, expert: true, source: "device" },
+  { id: "error_flag", token: STATE_TOKENS.error_flag, expert: true, source: "device" },
 ]);
 
 const LIMIT_SERIES = Object.freeze(["charge_avail", "discharge_avail", "input_limit"]);
-const PACK_TOKENS = Object.freeze(["--battery", "--pv", "--output", "--grid", "--m-accent", "--soc"]);
-const PERCENT_SERIES = Object.freeze({ soc: "--soc", min_soc: "--battery", winter_target: "--m-accent" });
+const PERCENT_SERIES = Object.freeze({ soc: ENERGY.soc, min_soc: ENERGY.battery, winter_target: ENERGY.target });
+const LIMIT_TOKENS = Object.freeze({ charge_avail: ENERGY.battery, discharge_avail: ENERGY.output, input_limit: ENERGY.grid });
 
 /** What a detail level offers: every entry in Expert, the ones not marked ``expert`` in Basic. */
 function offered(entries, expert) {
@@ -185,6 +186,12 @@ export function besideChartIds(measure, packs) {
   return beside ? batteryChartIds(beside, packs, null, [], false) : [];
 }
 
+/** A pack's or a device's line: its unit colour, dotted once the colours come round again. */
+function unitLine(named, index) {
+  const dash = unitDash(index);
+  return { ...named, token: unitToken(index), fill: false, ...(dash ? { dash } : {}) };
+}
+
 /** The sum of several series point by point, null where none of them has a value: the battery of every device drawn. */
 export function sumSeries(lists) {
   const length = Math.max(0, ...lists.map((list) => (Array.isArray(list) ? list.length : 0)));
@@ -212,14 +219,14 @@ export function cardSeriesIds(measure, pack) {
  */
 export function batteryStyle(id, measure = null, names = []) {
   const one = seriesDevice(id);
-  if (one) return { text: one.device, token: PACK_TOKENS[Math.max(0, names.indexOf(one.device)) % PACK_TOKENS.length], fill: false };
+  if (one) return unitLine({ text: one.device }, Math.max(0, names.indexOf(one.device)));
   if (id === "battery") return { label: "series.battery", ...SERIES_STYLE.battery };
   const pack = seriesPack(id);
-  if (pack !== null) return { label: "series.pack", args: { n: pack }, token: PACK_TOKENS[(pack - 1) % PACK_TOKENS.length], fill: false };
-  if (id in PERCENT_SERIES) return { label: `series.${id}`, token: PERCENT_SERIES[id], unit: "%", ink: "--m-muted", fill: false, dash: [6, 4] };
+  if (pack !== null) return unitLine({ label: "series.pack", args: { n: pack } }, pack - 1);
+  if (id in PERCENT_SERIES) return { label: `series.${id}`, token: PERCENT_SERIES[id], unit: "%", ink: CHART.muted, fill: false, dash: [6, 4] };
   if (measure === "winter" && WINTER_POWER.includes(id)) return { label: `series.${id}`, ...SERIES_STYLE[id] };
-  if (id === "device_temp" || id === "device_voltage") return { label: `series.${id}`, token: "--inverter", fill: false };
-  if (LIMIT_SERIES.includes(id)) return { label: `series.${id}`, token: { charge_avail: "--battery", discharge_avail: "--output", input_limit: "--grid" }[id], fill: false };
+  if (id === "device_temp" || id === "device_voltage") return { label: `series.${id}`, token: ENERGY.inverter, fill: false };
+  if (LIMIT_SERIES.includes(id)) return { label: `series.${id}`, token: LIMIT_TOKENS[id], fill: false };
   return null;
 }
 
