@@ -23,14 +23,12 @@ from ems.runtime_state import RuntimeState, last_good_runtime_state_path, read_l
 from ems.zendure_mqtt.builtin_broker import builtin_broker_view
 from ems.paths import (
     BASE_DIR,
-    LAYOUT_LEGACY_ROOT_ONLY,
-    detect_config_layout_state,
+    move_root_config_into_config_dir,
     resolve_config_path as resolve_ems_config_path,
     resolve_control_status_path,
     resolve_runtime_path,
     resolve_dashboard_auth_path,
     resolve_schedules_path,
-    standard_config_path,
 )
 from ems import schedule_cli
 from ems.schedule_store import ScheduleStore
@@ -325,8 +323,8 @@ def build_parser():
     parser.add_argument(
         "--config",
         help=(
-            "Path to config.json. Default discovery: EMS_CONFIG_FILE, "
-            "config/config.json, then legacy config.json."
+            "Path to config.json. Default: EMS_CONFIG_FILE, else config/config.json "
+            "(a config.json at the install root is moved there once)."
         )
     )
     parser.add_argument(
@@ -1123,6 +1121,14 @@ def load_config(path):
 
 
 def resolve_config_path(args):
+    if not args.config and not os.environ.get("EMS_CONFIG_FILE") and getattr(args, "command", None) != "diagnose":
+        try:
+            moved = move_root_config_into_config_dir(BASE_DIR)
+        except OSError as exc:
+            moved = None
+            print(f"config.json at the install root could not be moved into config/: {exc}", file=sys.stderr)
+        if moved is not None:
+            print(f"config.json moved from the install root to {moved}.", file=sys.stderr)
     return str(resolve_ems_config_path(args.config, base_dir=BASE_DIR))
 
 
@@ -4273,31 +4279,7 @@ def resolve_config_init_backup_policy(args, plan):
     return bool(args.backup), "ok"
 
 
-def notify_legacy_root_config(args):
-    """Warn when config init targets the legacy root config by default.
-
-    New setups should live in the standard ``config/config.json`` layout. When
-    only the legacy root config exists and no explicit ``--config`` was given,
-    the resolver keeps editing it (so native installs keep working) but the user
-    is told so the legacy file is never changed silently.
-    """
-
-    if getattr(args, "config_explicit", False):
-        return
-    if detect_config_layout_state(base_dir=BASE_DIR) != LAYOUT_LEGACY_ROOT_ONLY:
-        return
-    standard = standard_config_path(base_dir=BASE_DIR)
-    print("Legacy root config.json detected.")
-    print(f"The standard Docker/Admin layout uses {standard}.")
-    print(
-        "Editing the legacy config.json. To create a standard-layout config "
-        "instead, pass an explicit output path (--config)."
-    )
-    print()
-
-
 def handle_config_init_command(args, config):
-    notify_legacy_root_config(args)
     config_exists = os.path.exists(args.config)
     if args.yes and not args.dry_run and config_exists:
         kind = config_init_mod.classify_config(config, config_exists, BASE_DIR)

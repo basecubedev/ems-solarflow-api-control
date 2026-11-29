@@ -16,18 +16,17 @@ The versioned template lives at:
 
 ## Standard vs legacy
 
-New setups (Admin, Docker, and developer) create their config at
-`config/config.json`. Older native checkouts may still use a root
-`config.json`. That legacy location is read as a fallback so existing installs
-keep working, but new setups should not create it.
-
-Path resolution prefers the standard location:
-
-```text
-If ./config/config.json exists  -> use it
-Else if ./config.json exists    -> use it (legacy fallback)
-Else (new config generation)    -> create ./config/config.json
-```
+Every setup (Admin, Docker, and developer) keeps its config at
+`config/config.json`, and since v0.11.0 that is the only place the EMS and
+`emsctl` read. Native checkouts set up before 2026-07-05 used a root
+`config.json`: the first time the EMS starts, or `emsctl` runs a command other
+than `diagnose`, it moves a root `config.json` into `config/` and keeps the old
+file as `config.json.moved-to-config`. A simulation, replay or self-test moves
+nothing and, until the move, runs with the safe default config. A
+`config/config.json` already there was the one older releases read too, so a
+root file beside it stays untouched. An explicit `--config` or
+`EMS_CONFIG_FILE` moves nothing. A backup of a root config restores into
+`config/config.json` once the installation keeps its config there.
 
 `./config/config.template.json` is the canonical template shipped in the
 repository. Template resolution prefers it and falls back to a legacy root

@@ -460,6 +460,7 @@ def _config_restore_paths(
     system = config.get("system") if isinstance(config.get("system"), dict) else {}
     if not system.get("runtime_state_path"):
         names.update({paths.RUNTIME_STATE_PATH_BEFORE_V0_11, paths.SCHEDULES_FILENAME})
+    names.add(backup_mod.ROOT_CONFIG_NAME_BEFORE_V0_11)
     return names
 
 

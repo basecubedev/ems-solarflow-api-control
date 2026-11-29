@@ -7,7 +7,10 @@ This module is intentionally tiny and import-side-effect-free so that both
 import cycle (``ems.diagnostics`` must never import ``emsctl``).
 """
 
+import contextlib
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 # Project root = the directory that contains this ``ems/`` package.
@@ -37,13 +40,46 @@ def resolve_config_path(explicit_path=None, *, base_dir=None):
     if env_path:
         return Path(env_path)
 
+    return _base_path(base_dir) / "config" / "config.json"
+
+
+ROOT_CONFIG_MOVED_SUFFIX = ".moved-to-config"
+
+
+def move_root_config_into_config_dir(base_dir=None):
+    """Move a ``config.json`` kept at the install root into ``config/``, once.
+
+    Native installs set up before 2026-07-05 kept their config at the root;
+    v0.11.0 reads only ``config/config.json``. The root file is copied into
+    place under a staged name of its own and moved over it, and then renamed
+    ``config.json.moved-to-config``, so a stop in between leaves a readable
+    config. A root ``config.json`` that is a symbolic link becomes a link to the
+    same file. A ``config/config.json`` already there is the one releases before
+    v0.11.0 read too, so the root file stays as it is. Returns the new path, or
+    ``None`` when nothing moved; an ``OSError`` is the caller's to report.
+    """
+
     base = _base_path(base_dir)
-    canonical = base / "config" / "config.json"
     legacy = base / "config.json"
-    if canonical.exists():
-        return canonical
-    if legacy.exists():
-        return legacy
+    canonical = base / "config" / "config.json"
+    if not legacy.is_file() or canonical.exists() or canonical.is_symlink():
+        return None
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    fd, staged = tempfile.mkstemp(prefix=".config.json.", suffix=".moving", dir=canonical.parent)
+    os.close(fd)
+    try:
+        if legacy.is_symlink():
+            os.unlink(staged)
+            os.symlink(os.path.realpath(legacy), staged)
+        else:
+            shutil.copy2(legacy, staged)
+        os.replace(staged, canonical)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(staged)
+        raise
+    with contextlib.suppress(FileNotFoundError):
+        os.replace(legacy, legacy.with_name(legacy.name + ROOT_CONFIG_MOVED_SUFFIX))
     return canonical
 
 
