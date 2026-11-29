@@ -23,6 +23,10 @@ retention once the EMS runs the settings it belongs to and removes the entry;
 as the EMS starts, :func:`drop_replaced_confirmations` removes the entries the
 settings it read no longer ask for.
 
+After each round it recomputes the downsampled buckets a changed Flux left
+without their older readings (:mod:`ems.history.backfill`), when it was given
+the record to keep that in.
+
 Every schema write on the host takes the schema lock (``schema_sync_lock``), so
 the keeper and an ``emsctl influx sync`` -- the operator's, or the Admin's
 one-off -- never create the same task side by side. The keeper does not wait for
@@ -36,7 +40,7 @@ import logging
 import threading
 
 from ems.file_io import FileLockTimeout
-from ems.history import confirmed_retention, schema
+from ems.history import backfill, confirmed_retention, schema
 from ems.logging_utils import log_event
 
 FIRST_ATTEMPT_SECONDS = 20.0
@@ -122,9 +126,13 @@ class InfluxSchemaKeeper:
         lock=schema_sync_lock,
         first_attempt_s=FIRST_ATTEMPT_SECONDS,
         confirmed_path=None,
+        backfill_path=None,
+        backfill_pause=backfill.PAUSE_SECONDS,
     ):
         self.config = influx_config
         self.confirmed_path = confirmed_path
+        self.backfill_path = backfill_path
+        self._backfill_pause = backfill_pause
         self._client_factory = client_factory
         self._lock = lock
         self._first_attempt_s = first_attempt_s
@@ -214,7 +222,28 @@ class InfluxSchemaKeeper:
         self._report_kept(report)
         self._failures = 0
         self._refused = None
+        self._backfill(client, report)
         return RECHECK_SECONDS
+
+    def _backfill(self, client, report):
+        """Recompute the downsampled buckets a changed Flux left without their older readings; never raises."""
+
+        if self.backfill_path is None:
+            return
+        kept = {task.get("name") for task in report.get("tasks", []) if task.get("action") == "kept"}
+        changed = {task.get("name") for task in report.get("tasks", []) if task.get("action") in ("created", "updated")}
+        try:
+            backfill.run(
+                client,
+                self.config,
+                self.backfill_path,
+                kept=kept,
+                changed=changed,
+                stop=self._stop,
+                pause=self._backfill_pause,
+            )
+        except Exception as exc:
+            log_event(logging.WARNING, "influx_backfill_failed", error=exc)
 
     def _confirmations(self):
         if self.confirmed_path is None:
@@ -369,7 +398,9 @@ def start_schema_keeper(influx_config):
         return None
     try:
         keeper = InfluxSchemaKeeper(
-            influx_config, confirmed_path=confirmed_retention.confirmed_path()
+            influx_config,
+            confirmed_path=confirmed_retention.confirmed_path(),
+            backfill_path=backfill.backfill_path(),
         )
         keeper.start()
     except Exception as exc:

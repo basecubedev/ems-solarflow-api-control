@@ -229,6 +229,15 @@ def planned_task_names(influx_config):
     return names
 
 
+def planned_steps(influx_config):
+    """``(entry, [(task name, Flux), ...])`` for each downsampling step, in the config's order."""
+
+    steps = {}
+    for name, build, entry in _planned_tasks(influx_config):
+        steps.setdefault(id(entry), (entry, []))[1].append((name, build(influx_config, entry)))
+    return list(steps.values())
+
+
 def build_downsample_flux(influx_config, entry):
     """Render the Flux body (with ``option task``) for one downsampling entry."""
     prefix = influx_config["bucket_prefix"]

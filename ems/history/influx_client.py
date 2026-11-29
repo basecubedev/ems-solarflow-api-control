@@ -12,6 +12,7 @@ Import-side-effect-free.
 """
 
 import json
+from datetime import datetime, timezone
 
 from scripts.influx_utils import (  # noqa: F401  (re-exported for convenience)
     InfluxHTTPClient,
@@ -38,6 +39,18 @@ def shard_group_seconds(retention_seconds):
     if retention_seconds >= 2 * DAY_SECONDS:
         return DAY_SECONDS
     return 3600
+
+
+def epoch_seconds(stamp):
+    """An RFC 3339 time as InfluxDB writes it, to whole epoch seconds.
+
+    InfluxDB gives nanoseconds, more digits than ``datetime`` reads, so the
+    fraction is left off.
+    """
+
+    text = str(stamp).strip()
+    whole = text.split(".", 1)[0].rstrip("Z")
+    return int(datetime.fromisoformat(whole).replace(tzinfo=timezone.utc).timestamp())
 
 
 class HistoryInfluxClient(InfluxHTTPClient):
@@ -132,6 +145,44 @@ class HistoryInfluxClient(InfluxHTTPClient):
         )
         rows = parse_influx_csv(self.query_csv(flux))
         return rows[0].get("_time") if rows else None
+
+    def oldest_point_time(self, bucket_name, seconds_back, timeout=None):
+        """The oldest point's time in the last ``seconds_back``, as epoch seconds, or None.
+
+        ``first()`` is answered by the storage engine, one point per series.
+        ``timeout`` replaces the client's own for this look.
+        """
+
+        flux = (
+            f"from(bucket: {json.dumps(bucket_name)}) "
+            f"|> range(start: -{int(seconds_back)}s) "
+            "|> first() |> keep(columns: [\"_time\"]) |> group() "
+            "|> sort(columns: [\"_time\"]) |> limit(n: 1)"
+        )
+        response = self.session.post(
+            f"{self.base_url}/api/v2/query",
+            params={"org": self.org},
+            json={"query": flux},
+            headers=self.headers,
+            timeout=self.timeout if timeout is None else timeout,
+        )
+        response.raise_for_status()
+        rows = parse_influx_csv(response.text)
+        if not rows or not rows[0].get("_time"):
+            return None
+        return epoch_seconds(rows[0]["_time"])
+
+    def run_flux(self, flux, timeout):
+        """Run a Flux script for what it writes, with a timeout of its own; returns nothing."""
+
+        response = self.session.post(
+            f"{self.base_url}/api/v2/query",
+            params={"org": self.org},
+            json={"query": flux},
+            headers=self.headers,
+            timeout=timeout,
+        )
+        response.raise_for_status()
 
     # -- tasks -------------------------------------------------------------
 

@@ -733,10 +733,32 @@ in the Admin console, below.
 - A task whose Flux differs from the one this EMS writes, as after an update
   that carries a field further, gets the new Flux: the EMS owns the task names
   it gives, and a task's Flux holds no data. What the task aggregates from then
-  on reaches the downsampled buckets; windows it aggregated before stay as they
-  were. A task switched off stays off, Flux and all, and nothing is retired. The
+  on reaches the downsampled buckets; the time before is recomputed once, below.
+  A task switched off stays off, Flux and all, and nothing is retired. The
   EMS names a task switched off once as `event=influx_schema_task_kept`;
   `influx sync` switches it back on.
+
+After each round the EMS recomputes the downsampled buckets once whenever a
+step's Flux is not the one it last recomputed them with — after an update that
+carries more fields, or the first time an installation runs this EMS — and
+whenever its own round had to create or bring up to date a task of the step (a
+task edited by hand, an InfluxDB restored from a backup). It runs each step's
+own Flux again over the time the raw bucket still keeps (`retention.raw_days`,
+at most 92 days and no longer than the step's own bucket keeps), `1m` first,
+then `5m` from it and `1h` from that, one hour of raw data at a time (60
+windows for the coarser steps) with a second's pause between pieces, so a chart
+wider than six hours shows those fields for that time too. That takes a while
+on a small board: 14 days of raw data are some 1,200 queries, a quarter of an
+hour or more, and the keeper's next round comes 30 minutes after it ends.
+Running the same aggregation again writes the same points, so nothing already
+there changes. A step with a task switched off waits, with the steps that read
+from it. `data/influx-backfill.json` records, for the InfluxDB it last
+recomputed, which Flux each step was recomputed with and how far a running step
+has come, so a restart goes on from there. It logs
+`event=influx_backfill_started` and `event=influx_backfill_finished` per step;
+a failed query is logged as `event=influx_backfill_failed`, and the next round
+repeats that piece. Windows older than the raw data reaches stay as they were,
+and with `auto_sync` off, which stops the keeper, nothing is recomputed.
 
 It logs what it created or changed as `event=influx_schema_synced`
 (`created_buckets=…`, `created_tasks=…`, `updated_buckets=…`,
@@ -861,8 +883,10 @@ still starting, and an install path that never ran one. With `auto_sync` on,
 the EMS settles both within minutes of InfluxDB answering
 ([The EMS keeps the schema in place](#the-ems-keeps-the-schema-in-place)); a
 sync run by hand against a container that is already up succeeds at once. Note that the downsampling tasks
-aggregate forward from the moment they are created — the raw data is kept, but
-the longer ranges fill in over the following hours rather than at once.
+aggregate forward from the moment they are created; with `auto_sync` on, the
+EMS then recomputes the time before from the raw data it keeps, piece by piece,
+so the longer ranges fill in over the following minutes to an hour rather than
+at once.
 
 For a native EMS against bundled Docker InfluxDB, `influx init` is normally
 enough: the runtime then resolves `host_url` plus the secret-file token on its
@@ -919,7 +943,8 @@ an installation that already has its schema without anyone asking: the EMS's
 safe sync ([The EMS keeps the schema in
 place](#the-ems-keeps-the-schema-in-place)) creates a task that is missing, and
 until it has, `influx status` and the EMS log name them under `missing_tasks`.
-The cell history in the downsampled buckets starts when they do.
+The cell history in the downsampled buckets reaches back as far as the raw
+data once the EMS has recomputed them.
 
 ### A battery in the cold
 
@@ -949,13 +974,14 @@ temperatures, the packs' voltages, currents and power and what the battery
 accepts with their mean; the winter target
 with its last value, one pipeline per reducer, so the task reads the source
 bucket three times rather than once per field. Like the cell task it reaches an installed
-system by itself, and their history in the downsampled buckets starts when it
-does.
+system by itself, and their history in the downsampled buckets reaches back as
+far as the raw data once the EMS has recomputed them.
 
 An installation that created the battery task from a build before the pack's
 `soc`, `voltage_v`, `current_a`, `flow_w` and `cell_spread_v` joined it (a
 development build) gets the current task from the EMS's safe sync once it runs
-the new build; those fields' history in the downsampled buckets starts then.
+the new build, and the downsampled buckets are then recomputed from the raw
+data as far as it reaches ([The EMS keeps the schema in place](#the-ems-keeps-the-schema-in-place)).
 
 ### PV inputs
 
