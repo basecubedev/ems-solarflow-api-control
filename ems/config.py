@@ -54,10 +54,10 @@ BATTERY_CARE_WATT_KEYS = ("min_discharge_w", "pv_margin_min_w")
 OUTPUT_CONTROL_DEFAULTS = {
     "load_deadband_w": 5,
     "target_deadband_w": 5,
-    "filter_enabled": True,
+    "filter_enabled": False,
     "filter_method": "median_ema",
-    "median_window": 1,
-    "ema_alpha": 1.0,
+    "median_window": 2,
+    "ema_alpha": 0.85,
     "sign_change_fast_response_enabled": True,
     "sign_change_threshold_w": 50,
     "sign_change_filter_reset_factor": 1.0,
@@ -3926,8 +3926,8 @@ def load_filter_smooths(output_control):
     """Whether the load filter changes a reading, read as the controller reads ``output_control``.
 
     It must be on with the median/EMA method, and a window above 1 or an EMA
-    below 1. The shipped filter is on with a window of 1 and an EMA of 1.0,
-    which pass every reading unchanged.
+    below 1. The shipped filter is off; switched on, its window of 2 and EMA
+    of 0.85 smooth.
     """
 
     defaults = OUTPUT_CONTROL_DEFAULTS

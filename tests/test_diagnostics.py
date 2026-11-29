@@ -3339,9 +3339,9 @@ def test_emsctl_diagnose_control_names_the_limit_the_cycle_named(tmp_path):
 @pytest.mark.parametrize(
     "output_control, said, not_said",
     [
-        ({"median_window": 2, "ema_alpha": 0.85}, "Filter adjusted measurement to 131 W import", "Regulated on"),
+        ({"filter_enabled": True}, "Filter adjusted measurement to 131 W import", "Regulated on"),
         ({}, "Regulated on 131 W import, the reading less the writes it cannot show yet", "Filter adjusted"),
-        ({"filter_enabled": False}, "Regulated on 131 W import, the reading less the writes it cannot show yet", "Filter adjusted"),
+        ({"filter_enabled": True, "median_window": 1, "ema_alpha": 1.0}, "Regulated on 131 W import, the reading less the writes it cannot show yet", "Filter adjusted"),
     ],
 )
 def test_the_control_path_credits_the_load_filter_only_while_it_smooths(tmp_path, output_control, said, not_said):

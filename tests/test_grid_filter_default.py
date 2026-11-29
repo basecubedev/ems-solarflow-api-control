@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The shipped load filter passes every reading unchanged; it smooths only when set to.
+"""The load filter ships off; it smooths only when switched on.
 
 Measured on a SolarFlow 800 Pro 2 on 2026-11-23 (issue #341): a write shows at
 the grid after about two seconds, and battery output reaches the target before
@@ -8,10 +8,11 @@ the next five-second cycle. The median/EMA stage then counted a load step's
 correction twice: a median over two readings is their mean, and the older one is
 the error the last write already corrected.
 
-The filter ships on, with a window of 1 and an EMA of 1.0, rather than off: a
-release before main switched it off reads a filter switched off as no surplus
-charge, so a rollback after the refresh keeps charging. A window of 2 and an EMA
-of 0.85 are the light filter for a meter whose readings jump.
+v0.10.8 to v0.10.10 shipped it on with a window of 1 and an EMA of 1.0, which
+pass every reading unchanged, only so a rollback to a release that reads a
+filter switched off as no surplus charge kept charging. v0.11.0 cannot go back
+to them and ships the filter off; a window of 2 and an EMA of 0.85 are the light
+filter for whoever switches it on, for a meter whose readings jump.
 """
 
 from unittest.mock import patch
@@ -40,6 +41,7 @@ UNBOUNDED_RAMPS = {
     "device_ramp_down_w_per_cycle": 5000,
 }
 LIGHT_FILTER = {"filter_enabled": True, "median_window": 2, "ema_alpha": 0.85}
+PASS_THROUGH = {"filter_enabled": True, "median_window": 1, "ema_alpha": 1.0}
 
 
 def run_house(house, cycles=24, **output_control):
@@ -78,15 +80,16 @@ def swinging(moment):
     return 600 + (137 if int(moment) % 3 == 0 else -91 if int(moment) % 3 == 1 else 0)
 
 
-def test_the_shipped_filter_is_on_and_passes_every_reading_unchanged():
+def test_the_shipped_filter_is_off_with_the_light_settings_for_whoever_switches_it_on():
     readings = [0.0, 900.0, -300.0, 600.0, -49.0, 51.0, 1200.0, -1200.0]
 
-    assert OUTPUT_CONTROL_DEFAULTS["filter_enabled"] is True
+    assert OUTPUT_CONTROL_DEFAULTS["filter_enabled"] is False
     assert OUTPUT_CONTROL_DEFAULTS["filter_method"] == "median_ema"
-    assert OUTPUT_CONTROL_DEFAULTS["median_window"] == 1
-    assert OUTPUT_CONTROL_DEFAULTS["ema_alpha"] == 1.0
+    assert OUTPUT_CONTROL_DEFAULTS["median_window"] == 2
+    assert OUTPUT_CONTROL_DEFAULTS["ema_alpha"] == 0.85
     assert filtered(readings) == readings
     assert cfg.load_filter_smooths(OUTPUT_CONTROL_DEFAULTS) is False
+    assert filtered(readings, filter_enabled=True) == filtered(readings, **LIGHT_FILTER)
 
 
 @pytest.mark.parametrize(
@@ -100,8 +103,8 @@ def test_the_shipped_filter_is_on_and_passes_every_reading_unchanged():
         (swinging, {}),
     ],
 )
-def test_the_shipped_filter_regulates_exactly_as_no_filter(house, ramps):
-    assert run_house(house, **ramps) == run_house(house, **ramps, filter_enabled=False)
+def test_the_shipped_filter_regulates_exactly_as_the_pass_through_v0_10_shipped(house, ramps):
+    assert run_house(house, **ramps) == run_house(house, **ramps, **PASS_THROUGH)
 
 
 @pytest.mark.parametrize("before, after", [(200, 1200), (1200, 200)])
@@ -136,8 +139,8 @@ def test_an_unreadable_filter_switch_falls_back_to_the_shipped_one(stored):
     readings = [0.0, 900.0, 300.0]
     light = {"median_window": 2, "ema_alpha": 0.85}
 
-    assert filtered(readings, filter_enabled=stored, **light) == filtered(readings, filter_enabled=True, **light)
-    assert filtered(readings, filter_enabled=stored, **light) != filtered(readings, filter_enabled=False, **light)
+    assert filtered(readings, filter_enabled=stored, **light) == filtered(readings, filter_enabled=False, **light)
+    assert filtered(readings, filter_enabled=stored, **light) != filtered(readings, filter_enabled=True, **light)
 
 
 def test_the_filter_s_own_settings_fall_back_to_the_shipped_ones():
@@ -145,20 +148,22 @@ def test_the_filter_s_own_settings_fall_back_to_the_shipped_ones():
 
     unreadable = filtered(readings, filter_enabled=True, median_window="x", ema_alpha="y")
 
-    assert unreadable == readings
-    assert unreadable != filtered(readings, **LIGHT_FILTER)
+    assert unreadable == filtered(readings, **LIGHT_FILTER)
+    assert unreadable != readings
 
 
 @pytest.mark.parametrize(
     "output_control, smooths",
     [
         ({}, False),
-        ({"filter_enabled": False, "median_window": 2, "ema_alpha": 0.85}, False),
-        ({"filter_method": "none", "median_window": 2}, False),
-        ({"median_window": 2}, True),
-        ({"ema_alpha": 0.85}, True),
-        ({"median_window": "x", "ema_alpha": "y"}, False),
-        ({"median_window": 0, "ema_alpha": 3}, False),
+        ({"median_window": 2, "ema_alpha": 0.85}, False),
+        ({"filter_enabled": True}, True),
+        ({"filter_enabled": True, "filter_method": "none"}, False),
+        (PASS_THROUGH, False),
+        ({"filter_enabled": True, "median_window": 2, "ema_alpha": 1.0}, True),
+        ({"filter_enabled": True, "median_window": 1, "ema_alpha": 0.85}, True),
+        ({"filter_enabled": True, "median_window": "x", "ema_alpha": "y"}, True),
+        ({"filter_enabled": True, "median_window": 0, "ema_alpha": 3}, False),
     ],
 )
 def test_the_filter_smooths_only_on_with_a_window_above_one_or_an_ema_below_one(output_control, smooths):
