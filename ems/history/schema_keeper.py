@@ -11,9 +11,10 @@ the same gap, and nothing ever asked again.
 The keeper runs the safe ``schema.sync``: shortly after the EMS starts, again on
 a widening ladder until InfluxDB accepts it, and then at a long interval, so a
 bucket or task that goes missing later comes back. Safe means it creates what is
-missing and deletes nothing -- an appliance whose raw bucket has kept months of
-telemetry forever keeps it until an operator syncs on purpose. A schema already
-in place costs a handful of lookups and no writes.
+missing, brings the Flux of the EMS's own tasks up to date after an update, and
+deletes nothing -- an appliance whose raw bucket has kept months of telemetry
+forever keeps it until an operator syncs on purpose. A schema already in place
+costs a handful of lookups and no writes.
 
 One retention it does apply over older data: one the operator set in the
 Admin and confirmed there, which the Admin records for it
@@ -21,6 +22,10 @@ Admin and confirmed there, which the Admin records for it
 retention once the EMS runs the settings it belongs to and removes the entry;
 as the EMS starts, :func:`drop_replaced_confirmations` removes the entries the
 settings it read no longer ask for.
+
+After each round it recomputes the downsampled buckets a changed Flux left
+without their older readings (:mod:`ems.history.backfill`), when it was given
+the record to keep that in.
 
 Every schema write on the host takes the schema lock (``schema_sync_lock``), so
 the keeper and an ``emsctl influx sync`` -- the operator's, or the Admin's
@@ -35,7 +40,7 @@ import logging
 import threading
 
 from ems.file_io import FileLockTimeout
-from ems.history import confirmed_retention, schema
+from ems.history import backfill, confirmed_retention, schema
 from ems.logging_utils import log_event
 
 FIRST_ATTEMPT_SECONDS = 20.0
@@ -63,9 +68,8 @@ FORBIDDEN_HINT = (
     "by hand."
 )
 TASK_KEPT_HINT = (
-    "A downsampling task is switched off or differs from the config. The EMS "
-    "leaves a task as it is once it exists; to reconcile it, run: "
-    "python3 emsctl.py influx sync"
+    "A downsampling task is switched off. The EMS leaves a task switched off "
+    "as it is; to switch it back on, run: python3 emsctl.py influx sync"
 )
 RETENTION_KEPT_HINT = (
     "The bucket keeps data longer than influxdb.retention says. Shortening it "
@@ -103,6 +107,7 @@ def _changes(report):
         ("buckets", "created", "created_buckets"),
         ("buckets", "updated", "updated_buckets"),
         ("tasks", "created", "created_tasks"),
+        ("tasks", "updated", "updated_tasks"),
     ):
         names = [entry["name"] for entry in report.get(section, []) if entry.get("action") == action]
         if names:
@@ -121,9 +126,13 @@ class InfluxSchemaKeeper:
         lock=schema_sync_lock,
         first_attempt_s=FIRST_ATTEMPT_SECONDS,
         confirmed_path=None,
+        backfill_path=None,
+        backfill_pause=backfill.PAUSE_SECONDS,
     ):
         self.config = influx_config
         self.confirmed_path = confirmed_path
+        self.backfill_path = backfill_path
+        self._backfill_pause = backfill_pause
         self._client_factory = client_factory
         self._lock = lock
         self._first_attempt_s = first_attempt_s
@@ -213,7 +222,28 @@ class InfluxSchemaKeeper:
         self._report_kept(report)
         self._failures = 0
         self._refused = None
+        self._backfill(client, report)
         return RECHECK_SECONDS
+
+    def _backfill(self, client, report):
+        """Recompute the downsampled buckets a changed Flux left without their older readings; never raises."""
+
+        if self.backfill_path is None:
+            return
+        kept = {task.get("name") for task in report.get("tasks", []) if task.get("action") == "kept"}
+        changed = {task.get("name") for task in report.get("tasks", []) if task.get("action") in ("created", "updated")}
+        try:
+            backfill.run(
+                client,
+                self.config,
+                self.backfill_path,
+                kept=kept,
+                changed=changed,
+                stop=self._stop,
+                pause=self._backfill_pause,
+            )
+        except Exception as exc:
+            log_event(logging.WARNING, "influx_backfill_failed", error=exc)
 
     def _confirmations(self):
         if self.confirmed_path is None:
@@ -368,7 +398,9 @@ def start_schema_keeper(influx_config):
         return None
     try:
         keeper = InfluxSchemaKeeper(
-            influx_config, confirmed_path=confirmed_retention.confirmed_path()
+            influx_config,
+            confirmed_path=confirmed_retention.confirmed_path(),
+            backfill_path=backfill.backfill_path(),
         )
         keeper.start()
     except Exception as exc:

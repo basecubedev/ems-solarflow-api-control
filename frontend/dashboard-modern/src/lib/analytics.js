@@ -9,48 +9,51 @@
 import { integrateKwh } from "./history.js";
 import { consumerSeriesId } from "./consumers.js";
 import { cellSeriesIds, cellStyle } from "./cells.js";
+import { CHART, ENERGY } from "./palette.js";
 
 export const ANALYTICS_RANGES = Object.freeze(["1h", "6h", "24h", "7d", "30d", "365d"]);
 
 export const ANALYTICS_VIEWS = Object.freeze([
   { id: "overview", series: ["pv", "output", "battery"], kpis: ["pv", "output", "charge", "discharge"] },
-  { id: "devices", series: ["pv", "output", "battery"], kpis: ["pv", "output", "charge", "discharge"], perDevice: true },
-  { id: "grid", series: ["grid", "home", "ac_charge"], kpis: ["gridImport", "gridExport", "home", "acCharge"] },
-  { id: "battery", series: ["battery"], kpis: ["charge", "discharge"] },
+  // AC charging is grid power the battery took, drawn in the grid's colour but
+  // dotted and unfilled beside the grid's own line.
+  { id: "grid", series: ["grid", "home", "ac_charge"], kpis: ["gridImport", "gridExport", "home", "acCharge"], styles: { ac_charge: { fill: false, dash: [2, 4] } } },
   { id: "pv", series: ["pv", "output"], kpis: ["pv", "pvPeak", "output"] },
   // Modern only: the consumers that drew most, each its own series, stacked on
   // the rest of the house, which is Home less them (consumers.js restOfHouse).
   { id: "consumers", series: ["home"], kpis: [], consumers: true, modernOnly: true },
-  { id: "cells", series: [], kpis: [], cells: true, modernOnly: true },
+  // Everything about the battery: its power, charge, temperature, cells and
+  // winter, for every device or one (battery.js BATTERY_MEASURES).
+  { id: "battery", series: [], kpis: [], cells: true, modernOnly: true },
 ]);
 
 export const ANALYTICS_OVERLAYS = Object.freeze(["target", "grid", "ac_charge", "soc"]);
 
 export const SERIES_STYLE = Object.freeze({
-  pv: { token: "--pv" },
-  output: { token: "--output" },
-  battery: { token: "--battery" },
-  grid: { token: "--grid", signed: true },
-  home: { token: "--output" },
-  home_other: { token: "--m-muted-2" },
-  ac_charge: { token: "--grid" },
-  target: { token: "--m-accent", fill: false },
-  soc: { token: "--soc", ink: "--soc-ink", unit: "%", fill: false, dash: [6, 4] },
+  pv: { token: ENERGY.pv },
+  output: { token: ENERGY.output },
+  battery: { token: ENERGY.battery },
+  grid: { token: ENERGY.grid, signed: true },
+  home: { token: ENERGY.home },
+  home_other: { token: CHART.other },
+  ac_charge: { token: ENERGY.ac_charge },
+  target: { token: ENERGY.target, fill: false },
+  soc: { token: ENERGY.soc, ink: ENERGY.socInk, unit: "%", fill: false, dash: [6, 4] },
 });
 
 const pos = (v) => Math.max(0, v);
 const neg = (v) => Math.max(0, -v);
 
 export const KPIS = Object.freeze({
-  pv: { series: "pv", kind: "energy", transform: pos, token: "--pv" },
-  output: { series: "output", kind: "energy", transform: pos, token: "--output" },
-  charge: { series: "battery", kind: "energy", transform: pos, token: "--battery" },
-  discharge: { series: "battery", kind: "energy", transform: neg, token: "--battery" },
-  gridImport: { series: "grid", kind: "energy", transform: pos, token: "--grid" },
-  gridExport: { series: "grid", kind: "energy", transform: neg, token: "--grid" },
-  home: { series: "home", kind: "energy", transform: pos, token: "--output" },
-  acCharge: { series: "ac_charge", kind: "energy", transform: pos, token: "--grid" },
-  pvPeak: { series: "pv", kind: "peak", token: "--pv" },
+  pv: { series: "pv", kind: "energy", transform: pos, token: ENERGY.pv },
+  output: { series: "output", kind: "energy", transform: pos, token: ENERGY.output },
+  charge: { series: "battery", kind: "energy", transform: pos, token: ENERGY.battery },
+  discharge: { series: "battery", kind: "energy", transform: neg, token: ENERGY.battery },
+  gridImport: { series: "grid", kind: "energy", transform: pos, token: ENERGY.grid },
+  gridExport: { series: "grid", kind: "energy", transform: neg, token: ENERGY.grid },
+  home: { series: "home", kind: "energy", transform: pos, token: ENERGY.output },
+  acCharge: { series: "ac_charge", kind: "energy", transform: pos, token: ENERGY.grid },
+  pvPeak: { series: "pv", kind: "peak", token: ENERGY.pv },
 });
 
 export function viewById(id) {
@@ -76,7 +79,7 @@ export function requestedSeries(view, overlays, consumers = [], pack = null) {
 export function seriesStyle(view, id) {
   const cell = cellStyle(id);
   if (cell) return { token: cell.token, fill: cell.fill };
-  const style = SERIES_STYLE[id] || {};
+  const style = { ...(SERIES_STYLE[id] || {}), ...(view.styles?.[id] || {}) };
   return view.series.includes(id) ? style : { ...style, fill: false, dash: [6, 4] };
 }
 

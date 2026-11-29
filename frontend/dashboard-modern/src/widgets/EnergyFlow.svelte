@@ -27,6 +27,7 @@
   import { flowDashes, dashTexture, dashPhase, DASH_PERIOD_PX } from "../lib/flowAnim.js";
   import { channelKwh } from "../lib/energy.js";
   import { finite } from "../../../shared/lib/format.js";
+  import { ENERGY } from "../lib/palette.js";
 
   let { span = "span-8", fixedMode = null } = $props();
 
@@ -97,15 +98,15 @@
   const wireSpecs = $derived.by(() => {
     if (!system) return [];
     const specs = [];
-    const toward = (id, watts) => ({ id, token: watts < 0 ? "--grid" : "--output", watts: Math.abs(watts), reverse: watts < 0 });
+    const toward = (id, watts) => ({ id, token: watts < 0 ? ENERGY.grid : ENERGY.output, watts: Math.abs(watts), reverse: watts < 0 });
     if (mode === "system") {
       const v = system;
       scale.update(Math.max(Math.abs(v.pvW || 0), Math.abs(v.batteryW), Math.abs(v.outputW || 0), Math.abs(v.gridW), v.chargeW));
-      if (hardware.pv) specs.push({ id: "pv", token: "--pv", watts: v.pvW, reverse: false });
-      if (hardware.battery) specs.push({ id: "bat", token: "--battery", watts: v.batteryW, reverse: v.batteryW > 0 });
+      if (hardware.pv) specs.push({ id: "pv", token: ENERGY.pv, watts: v.pvW, reverse: false });
+      if (hardware.battery) specs.push({ id: "bat", token: ENERGY.battery, watts: v.batteryW, reverse: v.batteryW > 0 });
       specs.push(toward("out", fleetLine.watts(v.outputW, v.chargeW, live.sequence)));
-      specs.push({ id: "grid", token: "--grid", watts: v.gridW, reverse: v.gridW < 0 });
-      if (consumerCount) specs.push({ id: "cons", token: "--output", watts: consumerNodes[0].watts || 0, reverse: false });
+      specs.push({ id: "grid", token: ENERGY.grid, watts: v.gridW, reverse: v.gridW < 0 });
+      if (consumerCount) specs.push({ id: "cons", token: ENERGY.home, watts: consumerNodes[0].watts || 0, reverse: false });
     } else {
       const flows = deviceList.map((device) => {
         const house = houses.get(device.name);
@@ -123,19 +124,19 @@
       specs.push(toward("trunk", total));
       deviceList.forEach((device, index) => {
         const on = device.online;
-        if (device.hasPv) specs.push({ id: `pv${index}`, token: "--pv", watts: on ? device.pvW : 0, reverse: false });
+        if (device.hasPv) specs.push({ id: `pv${index}`, token: ENERGY.pv, watts: on ? device.pvW : 0, reverse: false });
         if (device.hasBattery) {
-          specs.push({ id: `bat${index}`, token: "--battery", watts: on ? device.batteryW : 0, reverse: (device.batteryW || 0) > 0 });
+          specs.push({ id: `bat${index}`, token: ENERGY.battery, watts: on ? device.batteryW : 0, reverse: (device.batteryW || 0) > 0 });
         }
         specs.push(toward(`out${index}`, flows[index]));
       });
-      specs.push({ id: "grid", token: "--grid", watts: system.gridW, reverse: system.gridW < 0 });
+      specs.push({ id: "grid", token: ENERGY.grid, watts: system.gridW, reverse: system.gridW < 0 });
       if (consumerCount) {
         const parts = consumerNodes.map((node) => node.watts || 0);
         const split = busFlows(parts, consumerBus);
-        Object.entries(split.segments).forEach(([id, watts]) => specs.push({ id: `c-${id}`, token: "--output", watts, reverse: false }));
-        if (!narrow) specs.push({ id: "c-trunk", token: "--output", watts: split.total, reverse: false });
-        consumerNodes.forEach((node, index) => specs.push({ id: node.id, token: "--output", watts: parts[index], reverse: false }));
+        Object.entries(split.segments).forEach(([id, watts]) => specs.push({ id: `c-${id}`, token: ENERGY.home, watts, reverse: false }));
+        if (!narrow) specs.push({ id: "c-trunk", token: ENERGY.home, watts: split.total, reverse: false });
+        consumerNodes.forEach((node, index) => specs.push({ id: node.id, token: ENERGY.home, watts: parts[index], reverse: false }));
       }
     }
     return specs.map((spec) => {
@@ -368,12 +369,12 @@
             <div class="node-foot"><span>{t("flow.soc")}</span><b class="num">{f.percent(system.soc)}</b></div>
           </div>
         {/if}
-        <div class="hub" data-node="hub">
+        <div class="hub c-inv" data-node="hub">
           <div>
             <Icon name="zap" />
             <div class="hub-value num">{f.power(system.outputW)}</div>
             <div class="hub-label">{t("flow.inverter")}</div>
-            {#if system.chargeW >= 8}<div class="hub-charge num">{t("flow.acCharging", { v: f.power(system.chargeW) })}</div>{/if}
+            {#if system.chargeW >= 8}<div class="hub-charge num c-grid">{t("flow.acCharging", { v: f.power(system.chargeW) })}</div>{/if}
           </div>
         </div>
         <div class="node c-out n-home" data-node="home">
@@ -418,7 +419,7 @@
               </div>
             </div>
           {/if}
-          <div class="hub small" class:offline={!device.online} data-node={`hub${index}`} style:grid-row={`${index * 2 + 1} / span 2`}>
+          <div class="hub small c-inv" class:offline={!device.online} data-node={`hub${index}`} style:grid-row={`${index * 2 + 1} / span 2`}>
             <div>
               <Icon name={device.online ? "zap" : "wifi-off"} />
               <div class="hub-value num">{device.online ? (houses.get(device.name)?.charging ? f.power(-houses.get(device.name).watts, { signed: true }) : f.power(device.outputW)) : "—"}</div>
@@ -497,15 +498,15 @@
   .hub {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1;
     width: 136px; height: 136px; border-radius: 50%; display: grid; place-items: center; text-align: center;
-    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--inverter) 16%, var(--m-surface-2)), var(--m-surface-2) 70%);
-    border: 1px solid color-mix(in srgb, var(--inverter) 38%, transparent);
-    box-shadow: 0 0 0 8px color-mix(in srgb, var(--inverter) 5%, transparent), 0 0 48px color-mix(in srgb, var(--inverter) 13%, transparent);
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 16%, var(--m-surface-2)), var(--m-surface-2) 70%);
+    border: 1px solid color-mix(in srgb, var(--c) 38%, transparent);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--c) 5%, transparent), 0 0 48px color-mix(in srgb, var(--c) 13%, transparent);
   }
-  .hub :global(svg.i) { width: 24px; height: 24px; color: var(--inverter); }
+  .hub :global(svg.i) { width: 24px; height: 24px; color: var(--c); }
   .hub-label { font-size: 11.5px; color: var(--m-muted); margin-top: 2px; max-width: 110px; }
   .hub-value { font-size: 18px; font-weight: 650; }
   .hub-charge { font-size: 11px; color: var(--m-muted); margin-top: 2px; }
-  .hub-charge::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--grid); margin-right: 5px; vertical-align: 1px; }
+  .hub-charge::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--c); margin-right: 5px; vertical-align: 1px; }
   .hub.offline { opacity: 0.55; border-style: dashed; }
   .soc-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
   .soc-row :global(.bar) { flex: 1 1 auto; min-width: 0; height: 5px; }

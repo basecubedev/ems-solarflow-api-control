@@ -8,7 +8,7 @@
   let { lead, kind = "", attention = "", attentionHref = "" } = $props();
 </script>
 
-<section class="card welcome span-12" aria-labelledby="assistant-welcome" data-kind={kind} data-testid="assistant-welcome">
+<section class="card welcome span-12 c-out" aria-labelledby="assistant-welcome" data-kind={kind} data-testid="assistant-welcome">
   <div class="welcome-head">
     <span class="icon-tile c-out"><Icon name="compass" /></span>
     <div class="welcome-words">
@@ -27,7 +27,7 @@
 </section>
 
 <style>
-  .welcome { display: flex; flex-direction: column; gap: var(--s4); border-color: color-mix(in srgb, var(--output) 30%, var(--m-line)); }
+  .welcome { display: flex; flex-direction: column; gap: var(--s4); border-color: color-mix(in srgb, var(--c) 30%, var(--m-line)); }
   .welcome-head { display: flex; align-items: center; gap: var(--s4); }
   .welcome-head > .icon-tile { width: 48px; height: 48px; border-radius: 14px; }
   .welcome-head > .icon-tile :global(svg.i) { width: 24px; height: 24px; }

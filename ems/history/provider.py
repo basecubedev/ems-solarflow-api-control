@@ -65,13 +65,16 @@ SERIES_CATALOG = {
         name: {"label": label, "color_var": "--m-muted", "sqlite_field": None}
         for name, label in (
             ("device_temp", "Inverter temperature"),
+            ("pack_temp_max", "Warmest pack"),
+            ("cell_low", "Lowest cell"),
+            ("device_voltage", "Battery voltage"),
             ("min_soc", "Minimum SoC"),
             ("winter_target", "Winter target"),
             ("heat_state", "Battery heating"),
             ("low_temp", "Too cold"),
             ("error_flag", "Error flag"),
             ("derate", "Derating"),
-            ("winter_hold", "Export hold"),
+            ("winter_hold", "Battery first"),
             ("ac_input", "AC charging role"),
             ("charge_avail", "Charge accepted"),
             ("discharge_avail", "Discharge accepted"),
@@ -92,6 +95,15 @@ STATE_SERIES = ("heat_state", "low_temp", "error_flag", "derate", "winter_hold",
 # the series list is split on commas and a name may hold one.
 CONSUMER_SERIES_PREFIX = "consumer:"
 MAX_CONSUMER_SERIES = 32
+
+# ``<series>@<device>`` reads one series of one device, so a chart draws a line
+# per device from one request on one time axis.
+DEVICE_SERIES_SEPARATOR = "@"
+MAX_DEVICE_SERIES = 96
+
+# A device's warmest pack and its lowest cell keep their extreme when a long
+# range is thinned, as the pack series they stand for do.
+DEVICE_EXTREME_REDUCERS = {"pack_temp_max": "max", "cell_low": "min"}
 MAX_CONSUMER_NAME = 256
 
 # ``cell_min:<pack>`` and ``cell_max:<pack>`` read one battery pack's lowest
@@ -100,15 +112,33 @@ MAX_CONSUMER_NAME = 256
 # and a downsampling step: a short dip of the lowest cell is what it is read for.
 PACK_CELL_SERIES = {"cell_min": "cell_min_v", "cell_max": "cell_max_v"}
 PACK_CELL_REDUCERS = {"cell_min_v": "min", "cell_max_v": "max"}
-PACK_SERIES = {**PACK_CELL_SERIES, "pack_temp": "temp_c", "pack_soc": "soc"}
-PACK_SERIES_REDUCERS = {**PACK_CELL_REDUCERS, "temp_c": "mean", "soc": "mean"}
-# A pack's own power, state, temperature and state of charge stay out of the
-# cell task. power_w carries no direction -- state does -- so a window's mean
-# across a change of direction means nothing, and a field added to the cell
-# task would leave every installation's existing task "kept" until an operator
-# synced by hand. The temperature and the state of charge are carried by the
-# battery task (ems.history.schema BATTERY_DOWNSAMPLED).
-PACK_RAW_FIELDS = ("power_w", "state", "temp_c", "soc")
+PACK_SERIES = {
+    **PACK_CELL_SERIES,
+    "pack_temp": "temp_c",
+    "pack_soc": "soc",
+    "cell_spread": "cell_spread_v",
+    "pack_voltage": "voltage_v",
+    "pack_current": "current_a",
+    "pack_power": "flow_w",
+}
+PACK_SERIES_REDUCERS = {
+    **PACK_CELL_REDUCERS,
+    "temp_c": "mean",
+    "soc": "mean",
+    "cell_spread_v": "max",
+    "voltage_v": "mean",
+    "current_a": "mean",
+    "flow_w": "mean",
+}
+# A pack's other readings stay out of the cell task, which keeps each window's
+# extremes. power_w carries no direction -- state does -- so a window's mean across
+# a change of direction means nothing; flow_w and current_a carry it, signed
+# as the battery series is, and are averaged like the temperature, the state
+# of charge and the voltage by the battery task (ems.history.schema
+# BATTERY_DOWNSAMPLED). cell_spread_v keeps each window's widest gap between
+# the cells of one reading, which the window's lowest and highest cell, read
+# at different times, cannot give.
+PACK_RAW_FIELDS = ("power_w", "state", "temp_c", "soc", "cell_spread_v", "voltage_v", "current_a", "flow_w")
 _REDUCE = {"min": min, "max": max, "mean": lambda values: sum(values) / len(values)}
 
 # Per-device snapshot fields (under payload["devices"][name]) used when the
@@ -193,8 +223,13 @@ def decimate_history_result(result, max_points=DEFAULT_MAX_POINTS):
 
 
 def _decimation_reducer(name):
-    """How a thinned series sums up a stretch: a pack series by its reducer, a state by its maximum, else None."""
+    """How a thinned series sums up a stretch: a pack series by its reducer, a state by its maximum, else None; one device's series as the series itself."""
 
+    qualified = device_of_series(name)
+    if qualified:
+        name = qualified[0]
+    if name in DEVICE_EXTREME_REDUCERS:
+        return DEVICE_EXTREME_REDUCERS[name]
     pack = pack_cells_of_series(name)
     if pack is not None:
         return PACK_SERIES_REDUCERS[pack[0]]
@@ -272,15 +307,36 @@ def pack_cells_of_series(series_name):
     return field_name, pack
 
 
-def normalize_series(series):
-    """Validate requested series ids against the catalog; default if empty."""
+def device_of_series(series_name):
+    """``(series, device)`` a ``<series>@<device>`` id reads, or ``None`` for any other id.
+
+    The device is percent-encoded, as a consumer's name is; the series is one
+    the catalog or a pack names.
+    """
+
+    if not isinstance(series_name, str) or consumer_of_series(series_name):
+        return None
+    base, separator, device = series_name.rpartition(DEVICE_SERIES_SEPARATOR)
+    if not separator or not (base in SERIES_CATALOG or pack_cells_of_series(base)):
+        return None
+    name = unquote(device)
+    return (base, name) if name.strip() else None
+
+
+def normalize_series(series, per_device=False):
+    """Validate requested series ids against the catalog; default if empty.
+
+    ``per_device`` keeps the ``<series>@<device>`` ids too, as many as
+    ``MAX_DEVICE_SERIES``; only the analytics backend reads them.
+    """
     if not series:
         return list(DEFAULT_SERIES)
     consumers = list(dict.fromkeys(name for name in series if consumer_of_series(name)))[:MAX_CONSUMER_SERIES]
+    qualified = list(dict.fromkeys(name for name in series if per_device and device_of_series(name)))[:MAX_DEVICE_SERIES]
     valid = [
         name
         for name in series
-        if name in SERIES_CATALOG or name in consumers or pack_cells_of_series(name)
+        if name in SERIES_CATALOG or name in consumers or pack_cells_of_series(name) or name in qualified
     ]
     return list(dict.fromkeys(valid)) or list(DEFAULT_SERIES)
 

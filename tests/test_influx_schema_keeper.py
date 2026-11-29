@@ -295,6 +295,24 @@ def test_a_task_switched_off_by_hand_stays_off_and_is_named_once(caplog):
     assert f"tasks={task['name']}" in caplog.text
 
 
+def test_a_task_an_earlier_version_wrote_is_brought_up_to_date_once(caplog):
+    client = fresh_install()
+    keeper = keeper_for(client)
+    keeper.reconcile()
+    task = next(task for task in client.tasks.values() if task["name"].endswith(":battery"))
+    current = task["flux"]
+    task["flux"] = current.replace("mean", "last", 1)
+
+    with caplog.at_level(logging.INFO):
+        keeper.reconcile()
+        keeper.reconcile()
+
+    assert (task["flux"], task["status"]) == (current, "active")
+    assert caplog.text.count("event=influx_schema_synced") == 1
+    assert f"updated_tasks={task['name']}" in caplog.text
+    assert "event=influx_schema_task_kept" not in caplog.text
+
+
 def test_a_bucket_found_holding_older_data_is_not_probed_again():
     """The probe is a query over the bucket's history; its answer cannot change
     while the retention stays, so the keeper asks once per process."""

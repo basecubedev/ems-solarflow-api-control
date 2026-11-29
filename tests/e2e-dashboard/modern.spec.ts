@@ -423,14 +423,159 @@ test.describe("Modern dashboard @smoke", () => {
     await expect(page.getByText("No history in this range yet.")).toHaveCount(0);
   });
 
-  test("a zoom whose read fails says so and has its way back on the page", async ({ page }) => {
+  test("the range sets only the window's width: it moves back across all the history InfluxDB holds and reads each stretch it reaches", async ({ page }) => {
+    const day = 86400;
+    const earliest = Math.floor(Date.now() / 1000) - 2 * day;
+    await page.route("**/api/analytics/series**", async (route) => {
+      const response = await route.fetch();
+      const answer = await response.json();
+      const asked = new URL(route.request().url()).searchParams;
+      const now = Date.now() / 1000;
+      const [from, to] = asked.has("start") ? [Number(asked.get("start")), Number(asked.get("end"))] : [now - day, now];
+      Object.assign(answer, { start: new Date(from * 1000).toISOString(), end: new Date(to * 1000).toISOString() });
+      answer.meta = { ...(answer.meta || {}), earliest };
+      await route.fulfill({ response, json: answer });
+    });
+    await page.goto("/#/analytics", { waitUntil: "domcontentloaded" });
+    const card = page.locator(".card", { has: page.locator(".chart .u-over") }).first();
+    await expect(card.locator(".chart .u-over")).toBeVisible();
+    const earlier = card.getByTestId("chart-pan-earlier");
+    const later = card.getByTestId("chart-pan-later");
+    await expect(earlier).toBeEnabled();
+    await expect(later).toBeDisabled();
+    await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+
+    const windows = [];
+    page.on("request", (sent) => {
+      const url = new URL(sent.url());
+      if (url.pathname === "/api/analytics/series" && url.searchParams.has("start")) windows.push([Number(url.searchParams.get("start")), Number(url.searchParams.get("end"))]);
+    });
+    await earlier.click();
+    await expect(card.getByTestId("chart-zoom-reset")).toBeVisible();
+    await expect(later).toBeEnabled();
+    await expect.poll(() => windows.length).toBeGreaterThan(0);
+    const [start, end] = windows[windows.length - 1];
+    expect(end - start).toBeGreaterThan(day - 120);
+    expect(end - start).toBeLessThan(day + 120);
+    expect(end).toBeLessThan(Date.now() / 1000 - 5 * 3600);
+
+    for (let step = 0; step < 8 && (await earlier.isEnabled()); step += 1) await earlier.click();
+    await expect(earlier).toBeDisabled();
+    await expect.poll(() => windows[windows.length - 1][0]).toBeLessThanOrEqual(earliest + day * 0.005);
+    expect(windows[windows.length - 1][0]).toBeGreaterThanOrEqual(earliest - 1);
+
+    await card.getByTestId("chart-zoom-reset").click();
+    await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+    await expect(later).toBeDisabled();
+    await earlier.click();
+    await later.click();
+    await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+  });
+
+  test("a moved window keeps moving through stretches without data, names its day, asks for nothing twice and goes by touch too", async ({ page }) => {
+    const day = 86400;
+    const now = Math.floor(Date.now() / 1000);
+    const earliest = now - 3 * day;
+    const windows = [];
+    await page.route("**/api/analytics/series**", async (route) => {
+      const asked = new URL(route.request().url()).searchParams;
+      const [from, to] = asked.has("start") ? [Number(asked.get("start")), Number(asked.get("end"))] : [now - day, now];
+      if (asked.has("start")) windows.push([from, to]);
+      const response = await route.fetch();
+      const answer = await response.json();
+      if (asked.has("start") && answer.time?.length) {
+        const shift = to - answer.time[answer.time.length - 1];
+        const kept = answer.time.map((stamp, index) => [stamp + shift, index]).filter(([stamp]) => stamp >= from && stamp <= to);
+        answer.time = kept.map(([stamp]) => stamp);
+        for (const id of Object.keys(answer.series || {})) answer.series[id] = kept.map(([, index]) => answer.series[id][index]);
+      }
+      if (from < now - 31 * 3600 && from > now - 40 * 3600) for (const id of Object.keys(answer.series || {})) answer.series[id] = answer.series[id].map(() => null);
+      Object.assign(answer, { start: new Date(from * 1000).toISOString(), end: new Date(to * 1000).toISOString() });
+      answer.meta = { ...(answer.meta || {}), earliest };
+      await route.fulfill({ response, json: answer });
+    });
+    await page.clock.install();
+    await page.goto("/#/analytics", { waitUntil: "domcontentloaded" });
+    const card = page.locator(".card", { has: page.getByTestId("chart-zoom-in") }).first();
+    const plot = card.locator(".chart .u-over");
+    await expect(plot).toBeVisible();
+    const earlier = card.getByTestId("chart-pan-earlier");
+    const box = await plot.boundingBox();
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const finger = (type, x) => plot.dispatchEvent(type, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: x, clientY: middle.y, bubbles: true });
+
+    await finger("pointerdown", middle.x);
+    await finger("pointermove", middle.x + 20);
+    await finger("pointermove", middle.x + 160);
+    await finger("pointerup", middle.x + 160);
+    await expect.poll(() => windows.length).toBe(1);
+    expect(windows[0][1]).toBeLessThan(now - 600);
+    await expect(card.locator(".legend-time")).toHaveText(/\d{1,2} [A-Z][a-z]{2}/);
+    await expect(page.locator(".kpi").first()).toContainText("–");
+    await expect(card.locator(".chart")).toHaveAttribute("data-gaps", "0");
+
+    await card.getByTestId("chart-zoom-reset").click();
+    await expect.poll(() => card.getByTestId("chart-zoom-reset").count()).toBe(0);
+    await earlier.click();
+    await expect.poll(() => windows.length).toBe(2);
+    await earlier.click();
+    await expect(card.getByTestId("chart-nothing")).toBeVisible();
+    await expect(earlier).toBeEnabled();
+    const before = windows.length;
+    await earlier.click();
+    await expect.poll(() => windows.length).toBe(before + 1);
+
+    const zoomOut = card.getByTestId("chart-zoom-out");
+    for (let step = 0; step < 6; step += 1) await zoomOut.click();
+    await expect(earlier).toBeDisabled();
+    await page.clock.runFor(1000);
+    const whole = ([from, to]) => from <= earliest + 600 && to >= now - 600;
+    await expect.poll(() => whole(windows[windows.length - 1])).toBe(true);
+    const settled = windows.length;
+    await zoomOut.click();
+    await page.clock.runFor(1000);
+    await card.getByTestId("chart-zoom-in").click();
+    await page.clock.runFor(1000);
+    await expect.poll(() => windows.slice(settled).some((window) => !whole(window))).toBe(true);
+    expect(windows.slice(settled).filter(whole)).toEqual([]);
+
+    await card.getByTestId("chart-zoom-reset").click();
+    await card.getByTestId("chart-zoom-in").click();
+    await expect(card.getByTestId("chart-zoom-reset")).toBeVisible();
+    await zoomOut.click();
+    await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+
+    const range = page.getByTestId("analytics-range-block");
+    const local = (seconds) => new Date((seconds - new Date().getTimezoneOffset() * 60) * 1000).toISOString().slice(0, 16);
+    const customEnd = now - 2 * day;
+    await range.locator('input[type="datetime-local"]').nth(0).fill(local(customEnd - 6 * 3600));
+    await range.locator('input[type="datetime-local"]').nth(1).fill(local(customEnd));
+    await range.getByRole("button", { name: "Apply" }).click();
+    await expect(card.getByTestId("chart-pan-later")).toBeEnabled();
+    const custom = windows.length;
+    await card.getByTestId("chart-pan-later").click();
+    await expect.poll(() => windows.length).toBe(custom + 1);
+    expect(windows[windows.length - 1][1]).toBeGreaterThan(customEnd + 3600);
+    await expect(card.locator(".legend-time")).toHaveText(/\d{1,2} [A-Z][a-z]{2}/);
+    for (let step = 0; step < 4; step += 1) await card.getByTestId("chart-pan-later").click();
+    await expect.poll(() => windows[windows.length - 1][0]).toBeGreaterThanOrEqual(customEnd + 3600);
+    await expect(card.locator(".legend-time")).not.toHaveText("");
+  });
+
+  test("a zoom whose read fails says so and has its way back on the page, with the window free to move too", async ({ page }) => {
     let fail = false;
-    await page.route("**/api/analytics/series**", (route) => {
+    await page.route("**/api/analytics/series**", async (route) => {
       if (fail && route.request().url().includes("start=")) return route.fulfill({ status: 500, json: { error: "boom" } });
-      return route.continue();
+      const response = await route.fetch();
+      const answer = await response.json();
+      const now = Date.now() / 1000;
+      Object.assign(answer, { start: new Date((now - 86400) * 1000).toISOString(), end: new Date(now * 1000).toISOString() });
+      answer.meta = { ...(answer.meta || {}), earliest: Math.floor(now) - 3 * 86400 };
+      return route.fulfill({ response, json: answer });
     });
     await page.goto("/#/analytics", { waitUntil: "domcontentloaded" });
     await expect(page.locator(".chart .u-over").first()).toBeVisible();
+    await expect(page.getByTestId("chart-pan-earlier").first()).toBeEnabled();
     fail = true;
     await page.getByTestId("chart-zoom-in").first().click();
     await expect(page.getByText("Could not load this data.")).toBeVisible();

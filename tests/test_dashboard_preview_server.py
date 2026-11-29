@@ -173,13 +173,60 @@ def test_the_preview_answers_the_batteries_view_with_a_cold_night(preview_server
     cold = [temp < 0 for temp in series["pack_temp:1"]]
     assert series["low_temp"] == [int(flag) for flag in cold]
     assert 0 < sum(series["heat_state"]) < sum(series["low_temp"])
-    assert all(not heat or low for heat, low in zip(series["heat_state"], series["low_temp"]))
     heated = [index for index, heat in enumerate(series["heat_state"]) if heat]
     assert heated == list(range(heated[0], heated[-1] + 1))
+    assert series["low_temp"][heated[0]] and series["pack_temp:1"][heated[-1] + 1] > 4
     assert all((watts == 0) == bool(low) for watts, low in zip(series["charge_avail"], series["low_temp"]))
     assert all(3.0 < volts < 3.4 for volts in series["cell_min:1"])
     charge = _get_json(base, "/api/analytics/series?range=24h&series=pack_soc:1,pack_soc:2&devices=WR1")["series"]
     assert all(0 <= second < first <= 100 for first, second in zip(charge["pack_soc:1"], charge["pack_soc:2"]))
+
+
+def test_the_preview_answers_a_series_per_device_each_device_a_little_later_than_the_one_before(preview_server):
+    _, base = preview_server(fixed_now=datetime.fromisoformat("2026-10-21T18:30:00+02:00").timestamp())
+    asked = "pack_temp_max@WR1,pack_temp_max@WR2,cell_low@WR1,battery@WR1,heat_state@WR1,heat_state@WR2,soc@Grill%2520(S%25C3%25BCd),nonsense@WR1"
+    series = _get_json(base, f"/api/analytics/series?range=24h&series={asked}")["series"]
+
+    assert set(series) == {"pack_temp_max@WR1", "pack_temp_max@WR2", "cell_low@WR1", "battery@WR1", "heat_state@WR1", "heat_state@WR2", "soc@Grill%20(S%C3%BCd)"}
+    assert series["pack_temp_max@WR1"] != series["pack_temp_max@WR2"]
+    assert min(series["pack_temp_max@WR1"]) < 0 < max(series["pack_temp_max@WR1"])
+    assert all(3.0 < volts < 3.4 for volts in series["cell_low@WR1"])
+    first = series["heat_state@WR1"].index(1)
+    assert series["heat_state@WR2"].index(1) > first
+
+
+def test_the_preview_answers_the_winter_measure_with_a_morning_heated_from_the_grid_and_charged_from_the_sun(preview_server):
+    _, base = preview_server(fixed_now=datetime.fromisoformat("2026-10-21T18:30:00+02:00").timestamp())
+    winter = "pv,ac_charge,battery,output,soc,min_soc,pack_temp:1,heat_state,low_temp,winter_hold"
+    series = _get_json(base, f"/api/analytics/series?range=24h&series={winter}&devices=WR1")["series"]
+
+    assert set(series) == set(winter.split(","))
+    assert all(output >= 0 for output in series["output"])
+    heating = [index for index, heat in enumerate(series["heat_state"]) if heat]
+    assert heating and heating == list(range(heating[0], heating[-1] + 1))
+    assert all(series["pv"][index] == 0 and series["battery"][index] == series["ac_charge"][index] > 0 for index in heating)
+    assert all(charge == 0 for index, charge in enumerate(series["ac_charge"]) if index not in heating)
+    assert series["soc"][heating[0]] == series["soc"][heating[-1]] < series["min_soc"][heating[0]]
+    assert series["low_temp"][heating[0]] and not series["low_temp"][heating[-1]]
+    assert series["pack_temp:1"][heating[-1] + 1] - series["pack_temp:1"][heating[0]] >= 5
+    sunny = [index for index, pv in enumerate(series["pv"]) if pv > 0]
+    held = [index for index, hold in enumerate(series["winter_hold"]) if hold]
+    first_output = next(index for index in sunny if series["output"][index] > 0)
+    assert heating[-1] < sunny[0]
+    assert held == list(range(sunny[0], first_output))
+    assert all(series["output"][index] == 0 and series["battery"][index] == series["pv"][index] > 0 for index in held)
+    assert series["soc"][sunny[0]] < series["min_soc"][sunny[0]] <= series["soc"][first_output]
+    assert series["soc"][held[-1]] < series["min_soc"][held[-1]]
+    assert all(
+        battery == pv - output
+        for index, (battery, pv, output) in enumerate(zip(series["battery"], series["pv"], series["output"]))
+        if index not in heating
+    )
+    summer = _get_json(base, "/api/analytics/series?range=24h&series=pv,ac_charge&devices=WR1")["series"]
+    assert set(summer) == {"pv"}
+    assert summer["pv"] != series["pv"]
+    overlay = _get_json(base, "/api/analytics/series?range=24h&series=pack_soc:1,soc&devices=WR1")["series"]
+    assert overlay["soc"] != series["soc"]
 
 
 def test_the_preview_still_falls_back_for_a_series_it_does_not_know(preview_server):

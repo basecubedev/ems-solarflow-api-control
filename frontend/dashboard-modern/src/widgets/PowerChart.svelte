@@ -12,16 +12,17 @@
   import { t } from "../i18n/i18n.svelte.js";
   import { fetchSeries } from "../lib/historyApi.js";
   import { emptyKey, localDayStart, sourceKey } from "../lib/history.js";
+  import { ENERGY } from "../lib/palette.js";
   import { live } from "../state/live.svelte.js";
   import { systemHardware } from "../state/derived.svelte.js";
 
   let { todayHistory = null, todayFailed = false, devices = null, title = "", span = "span-12" } = $props();
 
   const SERIES = [
-    { id: "pv", label: "series.pv", token: "--pv", part: "pv" },
-    { id: "home", label: "series.home", token: "--output" },
-    { id: "battery", label: "series.battery", token: "--battery", part: "battery" },
-    { id: "grid", label: "series.grid", token: "--grid", signed: true },
+    { id: "pv", label: "series.pv", token: ENERGY.pv, part: "pv" },
+    { id: "home", label: "series.home", token: ENERGY.home },
+    { id: "battery", label: "series.battery", token: ENERGY.battery, part: "battery" },
+    { id: "grid", label: "series.grid", token: ENERGY.grid, signed: true },
   ];
   const RANGES = ["1h", "6h", "today", "24h", "7d"];
 

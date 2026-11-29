@@ -180,20 +180,23 @@ gives you the accumulated one.
 
 ## The Analytics page
 
-![Analytics page with the views Overview, Devices, Grid, Battery and Solar, the device choice, the overlays with Grid switched on, the range buttons and the custom range, the Overview chart from InfluxDB and the KPI cards underneath](../../assets/screenshots/dashboard/dashboard-analytics.png)
+![Analytics page with the views Overview, Grid, Solar, Consumers and Battery, the device choice, the overlays with Grid switched on, the range buttons and the custom range, the Overview chart from InfluxDB and the KPI cards underneath](../../assets/screenshots/dashboard/dashboard-analytics.png)
 
 **What you see:** two rows of controls, the chart, and the KPI cards.
 
-1. **View** — **Overview**, **Devices**, **Grid**, **Battery**, **Solar**,
-   **Consumers** or **Batteries**. Each keeps the one chart and changes its
-   series and the KPI cards. **Device** chooses one inverter instead of **All
-   devices**. **Consumers** stacks the five [consumers](consumers.md) that drew
-   most on the rest of the house, with one KPI card for each and one for the
-   rest, and has no device choice and no overlays. **Batteries** shows the
-   batteries of one device, see [Batteries](#batteries) below.
+1. **View** — **Overview**, **Grid**, **Solar**, **Consumers** or
+   **Battery**. Each keeps the one chart and changes its series and the KPI
+   cards; in **Grid** the **AC charging**, the part of the grid power the
+   battery took, is the dotted line in the grid's colour. **Device** chooses
+   one inverter instead of **All devices**.
+   **Consumers** stacks the five [consumers](consumers.md) that drew most on
+   the rest of the house, with one KPI card for each and one for the rest, and
+   has no device choice and no overlays. **Battery** holds everything about the
+   batteries, for every device at once or for one, see [Battery](#battery)
+   below.
 2. **Overlays** — **EMS target**, **Grid**, **AC charging** and **State of
    charge** add a series on top of the view, drawn as a dashed line; the state
-   of charge gets its own percent scale on the right. **Batteries** has
+   of charge gets its own percent scale on the right. **Battery** has
    overlays of its own.
 3. **Range** — **1 h**, **6 h**, **24 h**, **7 d**, **30 d** or **365 d**, or a
    custom range with **From**, **To** and **Apply**.
@@ -204,57 +207,132 @@ gives you the accumulated one.
    discharged** cards are both positive amounts. It zooms like every chart here; on Analytics a zoom
    asks InfluxDB for just the zoomed window, so the detail gets finer the further
    you zoom in, and the page stops refreshing until **Reset zoom** or **Esc**.
+   The range only sets how wide the window is: swipe the chart sideways, scroll
+   sideways over it or use **Earlier** and **Later** to move it — a day back to
+   yesterday with **24 h**, for example — as far back as InfluxDB holds data;
+   each stretch is read again in the detail its width allows. A stretch without
+   data says so and lets you move on; the cards then name the window's dates
+   and times.
 5. The KPI cards integrate the energy in the loaded window and name it, for
    example **Solar · 24 h**. **Current state of charge** and **Runtime role**
    come from the live values.
 
-### Batteries
+### Battery
 
-![Analytics, Batteries view: WR1's two packs' temperature over a cold night on a scale through 0 °C, the measure Temperature, Pack state of charge or Cell voltage, Basic or Expert, the state of charge overlay, the coldest and the warmest pack as KPI cards, and the States card opened with the lanes Heating and Too cold](../../assets/screenshots/dashboard/dashboard-analytics-batteries.png)
+![Analytics, Battery view for all devices, measure Temperature: WR1's and WR2's warmest pack over a cold night, on a scale through 0 °C, the measures Power, State of charge, Temperature, Cells and Winter, Basic or Expert, the warmest pack as KPI card, and the States card opened with Heating for each device](../../assets/screenshots/dashboard/dashboard-analytics-batteries.png)
 
-**Batteries** shows the batteries of one device at a time: its device choice
-lists every device with a battery the EMS controls, also one that is offline
-now, without *All devices*. It answers what a battery did in the cold: how warm
-its packs were, whether it heated, whether it was too cold to charge, and what
-the EMS decided for it.
+**Battery** shows what the batteries did, for **All devices** at once or for
+one: its device choice lists every device with a battery the EMS controls, also
+one that is offline now. It answers what a battery did in the cold: how warm
+its packs were, whether it heated, how its
+packs shared the work, and what the EMS decided for it.
+
+With **All devices** each device gets its own line, named after it, and each
+state in **States** a lane per device, for example **Heating · Grill** and
+**Heating · Terasse**, so one glance shows which battery heated when. One device
+draws its packs instead. **Winter** and, in Expert, **Current** and **Limits**
+show one device at a time; picking one of them chooses the first device that
+reports its packs, and **Power** goes back to all of them.
 
 - **Measure** — one quantity at a time, each on its own scale:
+  - **Power** draws the battery's power in watts, below zero while it
+    charges and above while it discharges, as **Overview** draws it: for all
+    devices one line per device, for one device its **Battery** beside every
+    pack, so packs that do not share the work evenly show. **Battery charged**
+    and **Battery discharged** of the period are the KPI cards, for all devices
+    the sum of the devices drawn.
   - **Temperature** draws every pack of the device, **Pack 1**, **Pack 2**, …,
-    in °C, each pack's warmest reading as the device reports it. The scale
-    always shows 0 °C, the line a battery has to be above before it charges.
-    **Coldest pack** and **Warmest pack** of the period are the KPI cards.
-  - **Pack state of charge** draws every pack's own state of charge, **Pack
+    in °C, each pack's warmest reading as the device reports it, and the
+    **Inverter**, the device's own temperature, as a line of its own colour;
+    for all devices each device's warmest pack. The scale always shows 0 °C,
+    the line a battery has to be above before it charges. **Coldest pack** and
+    **Warmest pack** of the period are the KPI cards, for all devices the
+    warmest pack.
+  - **State of charge** draws for all devices each device's state of charge,
+    for one device every pack's own state of charge, **Pack
     1**, **Pack 2**, …, from 0 to 100 %. The device's **State of charge**, the
     overlay on the same axis, is one level for all of them, so two packs
     drifting apart show here first. **Emptiest pack** and **Fullest pack** of
-    the period are the KPI cards.
-  - **Cell voltage** draws the lowest and the highest cell of one pack on a
-    volt scale, with **Lowest cell** and **Highest cell** of the period as KPI
-    cards; **Pack 1**, **Pack 2**, … choose the pack on a device with several.
+    the period are the KPI cards, for all devices **Emptiest device** and
+    **Fullest device**.
+  - **Cells** draws for one device the lowest and the highest cell of one pack
+    on a volt scale, with **Lowest cell** and **Highest cell** of the period as
+    KPI cards; **Pack 1**, **Pack 2**, … choose the pack on a device with
+    several. For all devices it draws each device's lowest cell, with the
+    **Lowest cell** of the period as the KPI card.
     A dip of the lowest cell still shows in a long range, because each point
-    keeps the lowest and the highest value of its interval.
+    keeps the lowest and the highest value of its interval. **Widest cell
+    spread** is the largest gap between the two in any one reading, in mV:
+    cells that drift apart are what a battery's balancing has to catch up
+    with. A long range keeps it too, rather than mixing the lowest and the
+    highest cell of different times.
+  - **Winter** shows what a cold morning does to the battery in one view: what
+    charged it, the sun or the grid, where the device's power went, and how
+    warm the packs were meanwhile. Its chart draws the device's **Solar**,
+    **AC charging** and **Output** in watts and the **Battery** below zero
+    while it charges. **State of charge**, **Minimum SoC** and
+    **Winter target** share the percent scale on the right. The
+    **Temperature** chart under it draws the packs and the inverter as the
+    Temperature measure does. Both charts show the same moment under the
+    pointer, zoom together and end their time axes at the same place, and
+    the States below add, in Basic too, the **AC charging role** and
+    **Battery first**. A winter morning as one device measured it reads from
+    left to right: the night took the charge below the minimum and the packs
+    to about 0 °C; before sunrise the device turns **Heating** on and draws
+    about 80 W from the grid for some 25 minutes, shown as **AC charging**
+    and as the battery's charge while its state of charge stays put, until
+    the packs are at about 6 °C; the sun rises, **Battery first** starts,
+    the device gives the house no more than its minimum output and the sun
+    charges the battery, with no **AC charging**; when the charge is back at
+    the minimum, **Battery first** ends and the **Output** starts.
+
+    ![Analytics, Battery view, measure Winter: a cold morning with the charge below the minimum, the packs heated from the grid before sunrise, shown as AC charging and the battery's charge, then the sun charging the battery with no AC charging and no output, the output starting when the charge is back at the minimum, the packs' and the inverter's temperature in a second chart under it, and the States card opened with Heating from the device and AC charging role and Battery first from the EMS](../../assets/screenshots/dashboard/dashboard-analytics-batteries-winter.png)
+  - **Voltage**, in Expert, draws every pack's voltage across all its cells
+    and the **Device**'s battery voltage, with **Lowest pack voltage** and
+    **Highest pack voltage** of the period as KPI cards; for all devices each
+    device's battery voltage, with **Lowest battery voltage** and **Highest
+    battery voltage**.
+  - **Current**, in Expert, draws every pack's current in amps, below zero
+    while it charges like its power, on a scale that always shows 0 A.
   - **Limits**, in Expert, draws in watts what the battery accepts now,
     **Charge accepted** and **Discharge accepted**, as its battery management
-    reports them, and the **AC charge limit** the device is set to.
-- **Basic** and **Expert** — Basic shows what a battery in the cold needs;
-  Expert adds **Limits**, the winter overlays and the states the EMS keeps.
+    reports them, and the **AC charge limit** the device is set to. The
+    hardware seen so far reports both accepted powers as 0 W, also while the
+    battery charges, so they are not yet confirmed to mean what they say.
+- **Basic** and **Expert** — Basic shows what a battery in the cold needs,
+  how its packs share the work and what a winter morning does; Expert adds **Voltage**, **Current**,
+  **Limits**, the winter overlays, the states the EMS keeps and the device's
+  states not yet confirmed on hardware (**Too cold**, **Derating**) beside
+  its **Error flag**.
   This browser remembers the choice.
 - **Overlays** — **State of charge**; Expert adds **Minimum SoC** and **Winter
   target**, the minimum state of charge [winter mode](../../winter-mode.md)
-  plans while it is on, both on the percent scale on the right, and on **Temperature** the
-  **Inverter**, the device's own temperature, as a dotted line.
-- **States** — folded under the chart, so it stays out of the way until it is
-  wanted. Folded, it names the states that were on and for how long, for
-  example *Heating 40 min · Too cold 6.5 h*. Opened, each state is a lane on
+  plans while it is on, both on the percent scale on the right. **Winter**
+  draws all three anyway and offers no overlays.
+- **States** — under the chart, open when the page opens; its title folds it
+  away. Folded, it names the states that were on and for how long, for
+  example *Heating 25 min · Battery first 1.4 h*. Open, each state is a lane on
   the chart's time axis with a bar where it was on and how long that was in
-  total:
-  - **Heating** — the device reports its battery heating on.
-  - **Too cold** — the device reports a pack too cold.
-  - In Expert also **AC charging role** — the device was in its AC charging
-    role, charging from the grid as the EMS commanded or as the firmware
-    started it; **Export hold** — winter mode kept the device's solar power
-    for the battery instead of exporting it; **Derating** — the device
-    reports reduced power; **Error flag** — the device reports an error.
+  total. The bars start and end where the chart's plot does, carry its grid
+  and time labels and follow its zoom, so a moment sits under itself in every
+  chart and lane; where the cursor rests on a chart, a line marks that moment
+  across the lanes too. Each lane names where it comes from: *Device* for a state the device
+  reports, *EMS* for one the EMS decided.
+  - **Heating** (Device) — the device reports its battery heating on.
+  - In Expert, and with **Winter** in Basic too, also **AC charging role**
+    (EMS) — the device was in its AC charging role, charging from the grid
+    as the EMS commanded or as the firmware started it; and **Battery
+    first** (EMS) — [winter mode](../../winter-mode.md#pv-charges-the-battery-first) held the device's
+    power to the house at its minimum output (`min_output_limit`) so that
+    its solar power refills a battery the night left below its minimum SoC,
+    until the charge is back at the minimum; when it starts and how long it
+    may last, winter mode says. It has nothing to do with the temperature or
+    with charging from the grid.
+  - In Expert also **Too cold** (Device) — the device reports a pack too
+    cold; **Derating** (Device) — the device reports reduced power; **Error
+    flag** (Device) — the device reports an error. No device has yet been
+    seen to report Too cold, nor Derating as anything but off, so what they
+    mean is read from their names, not confirmed; Basic leaves them out.
 
   A state the device never reported in the period reads *not reported*, so it
   is not mistaken for off. Each point keeps whether the state was on at any
@@ -291,6 +369,7 @@ data. Zooming in on Analytics asks for the finer resolution again.
 | Cause | What you see | Is it a bug? |
 | --- | --- | --- |
 | The EMS was stopped | A hatched gap in the chart | No |
+| A value recorded only since a recent update, or the EMS started within the range | Analytics hatches the stretch before the first point | No |
 | Device silent past `telemetry_max_age_seconds` | Every figure pauses, the period is marked `◦` | No |
 | Analytics not configured | Analytics shows its empty state | No |
 | InfluxDB configured but unreachable | *InfluxDB analytics is not reachable* | Check the InfluxDB service |

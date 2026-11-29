@@ -286,8 +286,8 @@ docker compose -f docker-compose.admin.yml up -d
   restart would change. **Restart EMS now** recreates EMS with the saved
   settings and starts or stops the bundled InfluxDB to match them; when
   analytics is on it also creates the missing analytics buckets and
-  downsampling tasks. **Repair analytics** creates the missing buckets and tasks
-  without touching any container; it deletes nothing. The two never run at the
+  downsampling tasks and brings the EMS's own tasks up to date. **Repair
+  analytics** does the same without touching any container; it deletes nothing. The two never run at the
   same time. A retention you change under **Settings** and confirm there is
   applied by the EMS once it runs the saved settings (with `influxdb.auto_sync`
   on), and the data that falls out of it is deleted. A removed downsampling

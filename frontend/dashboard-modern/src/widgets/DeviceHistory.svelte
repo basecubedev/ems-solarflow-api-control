@@ -12,14 +12,15 @@
   import { t } from "../i18n/i18n.svelte.js";
   import { fetchSeries } from "../lib/historyApi.js";
   import { emptyKey, sourceKey } from "../lib/history.js";
+  import { ENERGY } from "../lib/palette.js";
   import { devices, systemHardware } from "../state/derived.svelte.js";
 
   let { names = [] } = $props();
 
   const SERIES = [
-    { id: "pv", label: "series.pv", token: "--pv", part: "pv" },
-    { id: "output", label: "series.output", token: "--output" },
-    { id: "battery", label: "series.battery", token: "--battery", part: "battery" },
+    { id: "pv", label: "series.pv", token: ENERGY.pv, part: "pv" },
+    { id: "output", label: "series.output", token: ENERGY.output },
+    { id: "battery", label: "series.battery", token: ENERGY.battery, part: "battery" },
   ];
   const RANGES = ["1h", "6h", "24h", "7d"];
 

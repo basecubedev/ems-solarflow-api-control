@@ -1325,6 +1325,73 @@ def test_analytics_unreachable_hint(tmp_path):
         server.server_close()
 
 
+class _RecordingAnalytics:
+    name = "influxdb"
+
+    def __init__(self):
+        self.asked = []
+
+    def available(self):
+        return True
+
+    def query(self, start, end, window=None, devices=None, series=None):
+        from ems.history import HistoryResult
+
+        self.asked.append({"devices": devices, "series": list(series)})
+        return HistoryResult(source="influxdb", start=start, end=end, window="1m", series={name: [] for name in series})
+
+
+def test_analytics_reads_a_device_by_its_configured_name_and_answers_every_id_that_asked_for_it(tmp_path, monkeypatch):
+    import dashboard.server as dashboard_server
+
+    store = SeriesStoreStub(str(tmp_path / "dashboard.sqlite"))
+    server, base_url = with_server(store)
+    provider = _RecordingAnalytics()
+    server._analytics_provider = provider
+    server._analytics_built = True
+    looked = []
+
+    def aliases(server, *args, **kwargs):
+        looked.append(1)
+        return {"Grill-raw": "Grill"}
+
+    monkeypatch.setattr(dashboard_server, "_external_device_aliases", aliases)
+    try:
+        status, _, answer = json_response(f"{base_url}/api/analytics/series?range=24h&series=soc@Grill,soc@Gr%2569ll,heat_state@Grill,battery")
+        assert status == 200
+        assert provider.asked[-1]["series"] == ["soc@Grill-raw", "heat_state@Grill-raw", "battery"]
+        assert sorted(answer["series"]) == sorted(["soc@Grill", "soc@Gr%69ll", "heat_state@Grill", "battery"])
+        assert len(looked) == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_analytics_reads_a_series_per_device_and_refuses_a_device_name_no_query_may_carry(tmp_path):
+    store = SeriesStoreStub(str(tmp_path / "dashboard.sqlite"))
+    server, base_url = with_server(store)
+    provider = _RecordingAnalytics()
+    server._analytics_provider = provider
+    server._analytics_built = True
+
+    try:
+        status, _, answer = json_response(f"{base_url}/api/analytics/series?range=24h&series=battery,soc@Grill,pack_temp_max@Ter%2540asse,soc@Grill%2520(S%25C3%25BCd)")
+        assert status == 200
+        assert provider.asked[-1]["series"] == ["battery", "soc@Grill", "pack_temp_max@Ter%40asse", "soc@Grill%20%28S%C3%BCd%29"]
+        assert sorted(answer["series"]) == sorted(["battery", "soc@Grill", "pack_temp_max@Ter%40asse", "soc@Grill%20(S%C3%BCd)"])
+
+        status, _, refused = json_response(f"{base_url}/api/analytics/series?range=24h&series=soc@Gr%2509ill")
+        assert status == 400
+        assert refused["error"] == "invalid_device"
+
+        status, _, history = json_response(f"{base_url}/api/history/series?range=24h&series=pv,soc@Grill")
+        assert status == 200
+        assert "soc@Grill" not in history.get("series", {})
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_history_series_stays_sqlite_when_influx_enabled(tmp_path):
     # Enabling InfluxDB must never silently replace the operational SQLite
     # history: /api/history/series stays SQLite-backed, while /api/analytics/*
@@ -1797,7 +1864,7 @@ def _series_handler(devices, queried):
     sent = []
     handler = SimpleNamespace(
         server=SimpleNamespace(runtime_state=None, store=None),
-        _resolve_series_query=lambda query: ("24h", None, None, ["pv"], devices),
+        _resolve_series_query=lambda query, per_device=False: ("24h", None, None, ["pv"], devices),
         _send_json=lambda payload, status=200: sent.append((status, payload)),
     )
 

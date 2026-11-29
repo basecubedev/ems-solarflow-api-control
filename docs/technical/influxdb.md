@@ -612,8 +612,9 @@ reconciled from `config.json` by `emsctl.py influx`:
 #    that is still configured
 python3 emsctl.py influx sync
 
-# Create only what is missing and delete nothing (what the Admin console's
-# Restart EMS now and Repair analytics run; the EMS runs the same, see below):
+# Create what is missing, bring the EMS's own tasks' Flux up to date and
+# delete nothing (what the Admin console's Restart EMS now and Repair
+# analytics run; the EMS runs the same, see below):
 python3 emsctl.py influx sync --safe
 
 # Report live buckets, tasks and task health:
@@ -687,8 +688,9 @@ EMS syncs the schema itself:
 
 It runs the **safe** sync, like `influx sync --safe` and the Admin console's
 **Restart EMS now** and **Repair analytics**: it creates the buckets and tasks
-that are missing and deletes nothing. The one thing it does beyond them is to
-apply a retention you confirmed in the Admin console, below.
+that are missing, brings the Flux of the tasks it names up to date, and deletes
+nothing. The one thing it does beyond them is to apply a retention you confirmed
+in the Admin console, below.
 
 - A retention is shortened only when no point in the bucket is old enough to
   fall out of it. An appliance whose raw bucket has kept months of telemetry
@@ -728,12 +730,39 @@ apply a retention you confirmed in the Admin console, below.
   still settling, a query that times out — keeps the retention for that round
   and is asked again in the next one; the first such failure for a bucket is
   logged as `event=influx_schema_retention_unchecked`.
-- A task that exists is left as it is, even when it is switched off or its Flux
-  differs from the config, and nothing is retired. The EMS names such tasks once
-  as `event=influx_schema_task_kept`; `influx sync` reconciles them.
+- A task whose Flux differs from the one this EMS writes, as after an update
+  that carries a field further, gets the new Flux: the EMS owns the task names
+  it gives, and a task's Flux holds no data. What the task aggregates from then
+  on reaches the downsampled buckets; the time before is recomputed once, below.
+  A task switched off stays off, Flux and all, and nothing is retired. The
+  EMS names a task switched off once as `event=influx_schema_task_kept`;
+  `influx sync` switches it back on.
+
+After each round the EMS recomputes the downsampled buckets once whenever a
+step's Flux is not the one it last recomputed them with — after an update that
+carries more fields, or the first time an installation runs this EMS — and
+whenever its own round had to create or bring up to date a task of the step (a
+task edited by hand, an InfluxDB restored from a backup). It runs each step's
+own Flux again over the time the raw bucket still keeps (`retention.raw_days`,
+at most 92 days and no longer than the step's own bucket keeps), `1m` first,
+then `5m` from it and `1h` from that, one hour of raw data at a time (60
+windows for the coarser steps) with a second's pause between pieces, so a chart
+wider than six hours shows those fields for that time too. That takes a while
+on a small board: 14 days of raw data are some 1,200 queries, a quarter of an
+hour or more, and the keeper's next round comes 30 minutes after it ends.
+Running the same aggregation again writes the same points, so nothing already
+there changes. A step with a task switched off waits, with the steps that read
+from it. `data/influx-backfill.json` records, for the InfluxDB it last
+recomputed, which Flux each step was recomputed with and how far a running step
+has come, so a restart goes on from there. It logs
+`event=influx_backfill_started` and `event=influx_backfill_finished` per step;
+a failed query is logged as `event=influx_backfill_failed`, and the next round
+repeats that piece. Windows older than the raw data reaches stay as they were,
+and with `auto_sync` off, which stops the keeper, nothing is recomputed.
 
 It logs what it created or changed as `event=influx_schema_synced`
-(`created_buckets=…`, `created_tasks=…`, `updated_buckets=…`), and a failure as
+(`created_buckets=…`, `created_tasks=…`, `updated_buckets=…`,
+`updated_tasks=…`), and a failure as
 `event=influx_schema_sync_failed` with `attempt` and `retry_in_s`. The first
 three failures are expected while a board's InfluxDB starts and are logged at
 info level; a long outage is logged once an hour. A token InfluxDB refuses is
@@ -854,8 +883,10 @@ still starting, and an install path that never ran one. With `auto_sync` on,
 the EMS settles both within minutes of InfluxDB answering
 ([The EMS keeps the schema in place](#the-ems-keeps-the-schema-in-place)); a
 sync run by hand against a container that is already up succeeds at once. Note that the downsampling tasks
-aggregate forward from the moment they are created — the raw data is kept, but
-the longer ranges fill in over the following hours rather than at once.
+aggregate forward from the moment they are created; with `auto_sync` on, the
+EMS then recomputes the time before from the raw data it keeps, piece by piece,
+so the longer ranges fill in over the following minutes to an hour rather than
+at once.
 
 For a native EMS against bundled Docker InfluxDB, `influx init` is normally
 enough: the runtime then resolves `host_url` plus the secret-file token on its
@@ -868,7 +899,7 @@ running inside a container (it honors an `EMS_IN_CONTAINER` override).
 ### Battery cell voltages
 
 Each pack of a device the EMS controls that reports its cell voltages, its
-power, its state, its temperature or its charge writes one `battery_pack` point per cycle while the device's
+power, its state, its temperature, its charge, its voltage or its current writes one `battery_pack` point per cycle while the device's
 telemetry is current (a state held past its last read writes none), tagged
 `device` and `pack` (numbered from 1, see
 [the Devices page](../dashboard.md#devices-page)), with `cell_min_v` and
@@ -878,16 +909,29 @@ watts, `state`, 0 idle, 1 charging, 2 discharging, and `temp_c`, the pack's
 temperature up to v0.10.0](#the-device-temperature-up-to-v0100)); a value the
 pack does not report, or one outside -60 to 120 °C, is left out; and `soc`, the
 pack's own `packData[].socLevel` in percent (0 to 100, anything else left out),
-beside the one level the device reports for all its packs as `soc`. The sign of `power_w` is not a direction (a 16-bit
-value Zendure sends as 32768–65535 is stored as the negative number it
-encodes); `state` names the direction, as the dashboard reads it.
+beside the one level the device reports for all its packs as `soc`; and
+`voltage_v`, the pack's `packData[].totalVol`, its voltage across all its
+cells, in volts (5 to 120 V, anything else left out). The sign of `power_w` is
+not a direction (a 16-bit value Zendure sends as 32768–65535 is stored as the
+negative number it encodes); `state` names the direction, as the dashboard
+reads it. `flow_w` and `current_a` carry it: the size of `power_w` and of
+`packData[].batcur` (tenths of an amp, in amps), positive while the pack
+charges and negative while it discharges, as the history keeps the battery's
+power; 0 for an idle pack reporting 0, left out where `state` names no
+direction. `cell_spread_v` is `cell_max_v` less `cell_min_v` of the same
+reading: a window's lowest and highest cell come from different times, so
+their gap would count a charge that lifts every cell as cells drifting apart.
+Over MQTT it is left out while the two come from different change reports.
+
+The device's own battery voltage, `BatVolt`, is `voltage` on `zendure_device`,
+left out where the device reports none rather than written as 0 V; an E3/DC or
+OpenDTU device writes none.
 
 `power_w` and `state` stay in the raw bucket (`retention.raw_days`, 14 days by
 default). A window's mean of a power without a direction means nothing once the
-direction changes inside it, and a field added to the cell task would leave the
-task every installation already has as `kept` until an operator syncs it by
-hand. `temp_c` and `soc` go on into the downsampled buckets through the battery task,
-each with its window's mean
+direction changes inside it. `temp_c`, `soc`, `voltage_v`, `current_a` and `flow_w` go on into the
+downsampled buckets through the battery task, each with its window's mean, and
+`cell_spread_v` with its window's maximum
 (see [A battery in the cold](#a-battery-in-the-cold)).
 
 Each downsampling step has a second task for them, `<prefix>-downsample-<target>:cells`
@@ -899,7 +943,8 @@ an installation that already has its schema without anyone asking: the EMS's
 safe sync ([The EMS keeps the schema in
 place](#the-ems-keeps-the-schema-in-place)) creates a task that is missing, and
 until it has, `influx status` and the EMS log name them under `missing_tasks`.
-The cell history in the downsampled buckets starts when they do.
+The cell history in the downsampled buckets reaches back as far as the raw
+data once the EMS has recomputed them.
 
 ### A battery in the cold
 
@@ -912,25 +957,31 @@ device reports it, a value it does not report left out: `heat_state`
 (`derateFlag`) and `input_limit_w` (`inputLimit`, the AC charge limit). Beside
 them the EMS writes what it decided for the device in that cycle:
 `winter_target`, the minimum SoC winter mode plans, only while winter mode is
-on, `winter_hold`, 1 while the export hold keeps the device's PV from export,
+on, `winter_hold`, 1 while winter mode keeps the device's PV for its battery
+([PV charges the battery first](../winter-mode.md#pv-charges-the-battery-first),
+shown as *Battery first*),
 and `ac_input`, 1 while its AC role is charging, as the EMS commands it or
 follows a charge the firmware started. A yes/no is written as 1 or 0, as the history serves no
 booleans.
 
 A third task per step, `<prefix>-downsample-<target>:battery`, carries them and
-the pack temperature `temp_c` and the pack charge `soc` into the `1m`, `5m` and `1h` buckets: a state
+the pack temperature `temp_c`, the pack charge `soc` and the pack's
+`voltage_v`, `current_a`, `flow_w` and `cell_spread_v` into the `1m`, `5m` and `1h` buckets: a state
 with each window's maximum, so a window in which the heating ran at all shows
-it on, and a chart that thins a long range keeps it the same way; the
-temperatures and what the battery accepts with their mean; the winter target
+it on, and a chart that thins a long range keeps it the same way, and so the
+widest cell spread; the
+temperatures, the packs' voltages, currents and power and what the battery
+accepts with their mean; the winter target
 with its last value, one pipeline per reducer, so the task reads the source
 bucket three times rather than once per field. Like the cell task it reaches an installed
-system by itself, and their history in the downsampled buckets starts when it
-does.
+system by itself, and their history in the downsampled buckets reaches back as
+far as the raw data once the EMS has recomputed them.
 
 An installation that created the battery task from a build before the pack's
-`soc` joined it (development builds of 2026-11-27) keeps that task: the safe
-sync reports it `kept` and changes nothing, so `soc` stays in the raw bucket
-until `emsctl.py influx sync`, the full sync, updates the task.
+`soc`, `voltage_v`, `current_a`, `flow_w` and `cell_spread_v` joined it (a
+development build) gets the current task from the EMS's safe sync once it runs
+the new build, and the downsampled buckets are then recomputed from the raw
+data as far as it reaches ([The EMS keeps the schema in place](#the-ems-keeps-the-schema-in-place)).
 
 ### PV inputs
 

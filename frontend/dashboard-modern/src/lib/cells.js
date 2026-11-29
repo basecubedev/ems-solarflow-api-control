@@ -8,6 +8,7 @@
  */
 
 import { finite, MINUS } from "../../../shared/lib/format.js";
+import { CHART, ENERGY } from "./palette.js";
 
 /** The highest pack number the history serves (ems.models.MAX_PACK_NUMBER). */
 export const MAX_PACK_NUMBER = 16;
@@ -62,7 +63,7 @@ export function cellKind(id) {
 export function cellStyle(id) {
   const kind = cellKind(id);
   if (kind === null) return null;
-  return kind === "min" ? { label: "series.cellMin", token: "--battery", fill: false } : { label: "series.cellMax", token: "--m-muted", fill: false };
+  return kind === "min" ? { label: "series.cellMin", token: ENERGY.battery, fill: false } : { label: "series.cellMax", token: CHART.muted, fill: false };
 }
 
 /** A pack's power signed by the direction its state names, null when it names none. */
@@ -87,6 +88,16 @@ export function packFlows(entries) {
     .filter((entry) => Number.isInteger(entry?.pack) && entry.pack > 0 && entry.pack <= MAX_PACK_NUMBER)
     .map((entry) => ({ pack: entry.pack, watts: signedFlow(entry) }))
     .filter((flow) => flow.watts !== null)
+    .sort((a, b) => a.pack - b.pack);
+}
+
+/** Each pack's voltage and current from the live data, in pack order; a pack that reports neither is left out. */
+export function packElectrics(entries) {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .filter((entry) => Number.isInteger(entry?.pack) && entry.pack > 0 && entry.pack <= MAX_PACK_NUMBER)
+    .map((entry) => ({ pack: entry.pack, volts: finite(entry.voltage_v), amps: finite(entry.current_a) }))
+    .filter((entry) => entry.volts !== null || entry.amps !== null)
     .sort((a, b) => a.pack - b.pack);
 }
 
@@ -119,9 +130,17 @@ export function packReadings(device) {
   if (!device.hasBattery) return [];
   const flows = new Map(device.packFlows.map((flow) => [flow.pack, flow.watts]));
   const temperatures = new Map((device.packTemps || []).map((reading) => [reading.pack, reading.celsius]));
+  const electrics = new Map((device.packElectrics || []).map((reading) => [reading.pack, reading]));
   return device.cells
-    .map((pack) => ({ ...pack, soc: pack.soc ?? null, watts: flows.get(pack.pack) ?? null, celsius: temperatures.get(pack.pack) ?? null }))
-    .filter((pack) => pack.soc !== null || pack.low !== null || pack.high !== null || pack.watts !== null || pack.celsius !== null);
+    .map((pack) => ({
+      ...pack,
+      soc: pack.soc ?? null,
+      watts: flows.get(pack.pack) ?? null,
+      celsius: temperatures.get(pack.pack) ?? null,
+      volts: electrics.get(pack.pack)?.volts ?? null,
+      amps: electrics.get(pack.pack)?.amps ?? null,
+    }))
+    .filter((pack) => [pack.soc, pack.low, pack.high, pack.watts, pack.celsius, pack.volts, pack.amps].some((value) => value !== null && value !== undefined));
 }
 
 /** What the packs together report, null when none reports its power. */
@@ -173,13 +192,6 @@ export function packsSeen(devices, seen) {
 /** The devices the Analytics cell view offers: InfluxDB records cells for the controlled devices only. */
 export function analyticsCellDevices(devices, seen = {}) {
   return historyCellDevices(devices.filter((device) => !device.readOnly), seen);
-}
-
-/** The lowest or the highest value a series reached in a history answer, null without one. */
-export function seriesExtreme(data, id, kind) {
-  const values = (data?.series?.[id] || []).map(finite).filter((value) => value !== null);
-  if (!values.length) return null;
-  return kind === "min" ? Math.min(...values) : Math.max(...values);
 }
 
 /** The pack a chart shows: the one asked for while the device has it, else its first. */

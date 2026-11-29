@@ -27,15 +27,16 @@ from ems.influx_setup import (
 )
 from ems.logging_utils import log_event
 from ems.history.provider import (
-    PACK_CELL_REDUCERS,
+    PACK_SERIES_REDUCERS,
     STATE_SERIES,
     HistoryProvider,
     HistoryResult,
     consumer_of_series,
+    device_of_series,
     normalize_series,
     pack_cells_of_series,
 )
-from ems.history.schema import bucket_name, planned_bucket_names
+from ems.history.schema import bucket_name, planned_bucket_names, retention_seconds_for_bucket
 
 # Maps catalog series ids to their InfluxDB source. ``collapse`` is how values
 # from multiple devices/sources combine within a window: power sums, SoC
@@ -106,23 +107,15 @@ INFLUX_SERIES = {
     },
 }
 
-PACK_CELL_INFLUX_SERIES = {
-    field_name: {
-        "measurement": "battery_pack",
-        "field": field_name,
-        "device_scoped": True,
-        "window": reducer,
-        "collapse": reducer,
-    }
-    for field_name, reducer in PACK_CELL_REDUCERS.items()
-}
-
 # The battery's condition per device, as the battery task keeps it: a state
 # such as the heating with its window's maximum, so a window in which it was on
 # at all shows it on; temperatures and SoC values with their mean; what the
 # battery accepts summed over the devices like any power.
 BATTERY_INFLUX_SERIES = {
     "device_temp": {"measurement": "zendure_device", "field": "temp", "device_scoped": True, "collapse": "mean"},
+    "device_voltage": {"measurement": "zendure_device", "field": "voltage", "device_scoped": True, "collapse": "mean"},
+    "pack_temp_max": {"measurement": "battery_pack", "field": "temp_c", "device_scoped": True, "collapse": "max"},
+    "cell_low": {"measurement": "battery_pack", "field": "cell_min_v", "device_scoped": True, "window": "min", "collapse": "min"},
     "min_soc": {"measurement": "zendure_device", "field": "min_soc", "device_scoped": True, "collapse": "mean"},
     "winter_target": {
         "measurement": "zendure_device", "field": "winter_target", "device_scoped": True, "collapse": "mean",
@@ -137,10 +130,17 @@ BATTERY_INFLUX_SERIES = {
     },
 }
 
+# Every pack series by the reducer it keeps (PACK_SERIES_REDUCERS): a cell
+# voltage and the cell spread their window's extreme, the rest their mean.
 PACK_INFLUX_SERIES = {
-    **PACK_CELL_INFLUX_SERIES,
-    "temp_c": {"measurement": "battery_pack", "field": "temp_c", "device_scoped": True, "collapse": "mean"},
-    "soc": {"measurement": "battery_pack", "field": "soc", "device_scoped": True, "collapse": "mean"},
+    field_name: {
+        "measurement": "battery_pack",
+        "field": field_name,
+        "device_scoped": True,
+        "window": reducer,
+        "collapse": reducer,
+    }
+    for field_name, reducer in PACK_SERIES_REDUCERS.items()
 }
 
 # One consumer's power, selected by its name in the ``device`` tag.
@@ -152,31 +152,54 @@ CONSUMER_SERIES = {
 }
 
 
+PROFILE_SLACK_SECONDS = 60
+
+
 def select_query_profile(profiles, range_seconds):
     """Pick the profile for a range: smallest ``max_range`` that covers it.
 
     Profiles are expected sorted ascending by ``max_range`` (config
     normalization guarantees this). Ranges larger than every profile fall back
     to the coarsest (last) profile. Returns ``None`` when there are no profiles.
+    A range up to a minute longer counts as covered: a window the dashboard
+    moved or zoomed is rounded out to whole seconds at both ends, and a day
+    one second longer is still a day.
     """
     if not profiles:
         return None
 
     for profile in profiles:
-        if range_seconds <= influx_duration_seconds(profile["max_range"]):
+        if range_seconds <= influx_duration_seconds(profile["max_range"]) + PROFILE_SLACK_SECONDS:
             return profile
 
     return profiles[-1]
 
 
-def resolve_query_bucket(influx_config, range_seconds):
-    """Return (bucket_key, window) for a requested range via query profiles."""
-    profile = select_query_profile(
-        influx_config.get("query_profiles", []), range_seconds
-    )
+def resolve_query_bucket(influx_config, range_seconds, age_seconds=0):
+    """Return (bucket_key, window) for a requested range via query profiles.
+
+    The range's length picks the profile. A range that starts ``age_seconds``
+    ago, longer than that profile's bucket keeps its data, reads the next
+    coarser profile whose bucket still keeps it, so a zoom into older days
+    shows what a coarser bucket holds rather than an empty chart; a bucket
+    kept forever keeps everything.
+    """
+    profiles = influx_config.get("query_profiles", [])
+    profile = select_query_profile(profiles, range_seconds)
     if profile is None:
         return "raw", "1m"
-    return profile["bucket"], profile["window"]
+    for candidate in profiles[profiles.index(profile):]:
+        retention = retention_seconds_for_bucket(influx_config, candidate["bucket"])
+        if not retention or age_seconds <= retention:
+            return candidate["bucket"], candidate["window"]
+    return profiles[-1]["bucket"], profiles[-1]["window"]
+
+
+def window_age_seconds(start):
+    """How long ago a window starts, in seconds; a naive time counts as UTC."""
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    return max(0, int((datetime.now(timezone.utc) - start).total_seconds()))
 
 
 def build_device_filter(devices):
@@ -246,6 +269,10 @@ def parse_series_csv(csv_text):
 # How long a missing-bucket answer is reused. It only changes when someone
 # runs a schema sync, and the dashboard asks once per failed request.
 MISSING_BUCKETS_CACHE_SECONDS = 60
+EARLIEST_CACHE_SECONDS = 600
+EARLIEST_RETRY_SECONDS = 60
+EARLIEST_LOOKBACK_SECONDS = 20 * 365 * 86400
+EARLIEST_TIMEOUT_SECONDS = 5
 
 # How long the whole probe may take. It runs on a request thread, after a query
 # that already failed, and an InfluxDB that drops packets would otherwise hold
@@ -284,6 +311,10 @@ class InfluxHistoryProvider(HistoryProvider):
         self._owns_client = client is None
         self._missing_buckets_cache = None
         self._missing_buckets_lock = threading.Lock()
+        self._earliest = None
+        self._earliest_lock = threading.Lock()
+        self._earliest_looking = False
+        self._earliest_failing = False
         # Single flight belongs to the provider, not to one hold: a probe still
         # running when its hold expires would otherwise release a guard that a
         # freshly installed hold no longer holds.
@@ -315,7 +346,7 @@ class InfluxHistoryProvider(HistoryProvider):
         """The bucket a query over this range reads, by the config's profiles."""
 
         range_seconds = max(0, int((end - start).total_seconds()))
-        bucket_key, _window = resolve_query_bucket(self.config, range_seconds)
+        bucket_key, _window = resolve_query_bucket(self.config, range_seconds, window_age_seconds(start))
 
         return bucket_name(self.config["bucket_prefix"], bucket_key)
 
@@ -455,10 +486,10 @@ class InfluxHistoryProvider(HistoryProvider):
         )
 
     def query(self, start, end, window=None, devices=None, series=None):
-        series = normalize_series(series)
+        series = normalize_series(series, per_device=True)
         range_seconds = max(0, int((end - start).total_seconds()))
         bucket_key, profile_window = resolve_query_bucket(
-            self.config, range_seconds
+            self.config, range_seconds, window_age_seconds(start)
         )
         window = window or profile_window
         bucket = bucket_name(self.config["bucket_prefix"], bucket_key)
@@ -476,22 +507,26 @@ class InfluxHistoryProvider(HistoryProvider):
         all_timestamps = set()
 
         for name in series:
-            consumer = consumer_of_series(name)
-            pack_cells = pack_cells_of_series(name)
+            qualified = device_of_series(name)
+            base, scope = (qualified[0], [qualified[1]]) if qualified else (name, devices)
+            consumer = consumer_of_series(base)
+            pack_cells = pack_cells_of_series(base)
             pack = pack_cells[1] if pack_cells else None
             if consumer:
                 spec = CONSUMER_SERIES
             elif pack_cells:
                 spec = PACK_INFLUX_SERIES[pack_cells[0]]
             else:
-                spec = INFLUX_SERIES.get(name) or BATTERY_INFLUX_SERIES.get(name)
+                spec = INFLUX_SERIES.get(base) or BATTERY_INFLUX_SERIES.get(base)
+            if spec is not None and qualified and not spec["device_scoped"]:
+                spec = None
             if spec is None:
                 # Series with no InfluxDB mapping; leave empty rather than fail.
                 per_series_points[name] = {}
                 continue
             try:
                 points = self._query_series(
-                    spec, bucket, window, [consumer] if consumer else devices, start, end, pack=pack
+                    spec, bucket, window, [consumer] if consumer else scope, start, end, pack=pack
                 )
             except Exception as exc:
                 self._forget_rejected_client(exc)
@@ -506,7 +541,58 @@ class InfluxHistoryProvider(HistoryProvider):
             result.series[name] = [points.get(ts) for ts in timeline]
 
         result.meta["point_count"] = len(timeline)
+        result.meta["earliest"] = self.earliest()
         return result
+
+    def earliest(self):
+        """The oldest point any planned bucket holds, in epoch seconds, or None.
+
+        Analytics moves its window back as far as this. The answer changes
+        only as data ages out, so it is held for ten minutes. A bucket that is
+        not there -- not created yet -- holds nothing; one that cannot be read
+        leaves the others' answer, has the look repeated after a minute and is
+        logged once until a look succeeds. Each look has a few seconds, and
+        while one request looks, another takes the answer held so far rather
+        than looking too. ``first()`` is answered by the storage engine, one
+        point per series.
+        """
+
+        with self._earliest_lock:
+            held = self._earliest
+            if held is not None and (_now() < held[0] or self._earliest_looking):
+                return held[1]
+            if self._earliest_looking:
+                return None
+            self._earliest_looking = True
+        try:
+            oldest, failed = self._look_for_earliest()
+        finally:
+            with self._earliest_lock:
+                self._earliest_looking = False
+        hold = EARLIEST_CACHE_SECONDS
+        if failed is not None:
+            hold = EARLIEST_RETRY_SECONDS
+            if not self._earliest_failing:
+                log_event(logging.WARNING, "analytics_earliest_failed", error=type(failed).__name__)
+        with self._earliest_lock:
+            self._earliest_failing = failed is not None
+            self._earliest = (_now() + hold, oldest)
+        return oldest
+
+    def _look_for_earliest(self):
+        oldest = None
+        failed = None
+        for name in planned_bucket_names(self.config):
+            try:
+                found = self.client().oldest_point_time(name, EARLIEST_LOOKBACK_SECONDS, timeout=EARLIEST_TIMEOUT_SECONDS)
+            except Exception as exc:
+                if getattr(getattr(exc, "response", None), "status_code", None) == 404:
+                    continue
+                failed = exc
+                continue
+            if found is not None and (oldest is None or found < oldest):
+                oldest = found
+        return oldest, failed
 
     def _query_series(self, spec, bucket, window, devices, start, end, pack=None):
         client = self.client()

@@ -188,6 +188,30 @@ def _repository_retention_record_stays_untouched(monkeypatch):
     monkeypatch.setattr(confirmed_retention, "_write", refuse_repository_write)
 
 
+REPOSITORY_BACKFILL_RECORD = Path(__file__).resolve().parents[1] / "data" / "influx-backfill.json"
+
+
+@pytest.fixture(autouse=True)
+def _repository_backfill_record_stays_untouched(monkeypatch):
+    """Refuse any write to the checkout's own ``data/influx-backfill.json``.
+
+    An EMS started in a test whose keeper reaches an InfluxDB would record
+    there what it recomputed; the write fails instead, which the keeper logs
+    and goes on from.
+    """
+
+    from ems.history import backfill
+
+    original = backfill._save
+
+    def refuse_repository_write(path, record):
+        if Path(path).resolve() == REPOSITORY_BACKFILL_RECORD:
+            raise AssertionError(f"test wrote the repository's {REPOSITORY_BACKFILL_RECORD}; use tmp_path")
+        return original(path, record)
+
+    monkeypatch.setattr(backfill, "_save", refuse_repository_write)
+
+
 REPOSITORY_DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 

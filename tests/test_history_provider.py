@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import json
+from types import SimpleNamespace
+import threading
+import logging
 import os
 import sqlite3
 import tempfile
@@ -16,6 +19,8 @@ from ems.history import (
     create_history_provider,
     decimate_history_result,
 )
+from ems.history import influx_provider
+from ems.history.provider import normalize_series
 from ems.history.influx_provider import (
     InfluxHistoryProvider,
     build_device_filter,
@@ -189,6 +194,39 @@ class QueryProfileTest(unittest.TestCase):
         self.assertEqual((zoom2_bucket, zoom2_window), ("raw", "10s"))
 
 
+    def test_a_zoom_into_days_older_than_a_bucket_keeps_reads_the_finest_bucket_that_still_has_them(self):
+        day = 86400
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600, age_seconds=13 * day), ("raw", "1s"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600, age_seconds=20 * day), ("1m", "1m"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 2 * 3600, age_seconds=100 * day), ("5m", "5m"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 20 * 3600, age_seconds=400 * day), ("1h", "1h"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600, age_seconds=4000 * day), ("1h", "1h"))
+
+    def test_a_window_a_second_longer_than_a_profile_by_rounding_keeps_that_profile(self):
+        self.assertEqual(resolve_query_bucket(self.cfg, 86400 + 1), ("1m", "1m"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600 + 2), ("raw", "1s"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 86400 + 61), ("5m", "5m"))
+
+    def test_a_window_without_a_time_zone_is_taken_as_utc(self):
+        naive = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=20)
+        self.assertAlmostEqual(influx_provider.window_age_seconds(naive), 20 * 86400, delta=5)
+
+    def test_a_raw_bucket_kept_for_months_serves_a_zoom_into_them(self):
+        cfg = normalize_influxdb_config({"enabled": True, "retention": {"raw_days": 92}})
+        self.assertEqual(resolve_query_bucket(cfg, 3600, age_seconds=60 * 86400), ("raw", "1s"))
+        forever = normalize_influxdb_config({"enabled": True, "retention": {"raw_days": 0}})
+        self.assertEqual(resolve_query_bucket(forever, 3600, age_seconds=600 * 86400), ("raw", "1s"))
+
+    def test_the_bucket_a_window_reads_counts_from_its_start(self):
+        provider = InfluxHistoryProvider(normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems"}), client=FakeQueryClient({}))
+        start = datetime.now(timezone.utc) - timedelta(days=20)
+        self.assertEqual(provider.bucket_for_range(start, start + timedelta(hours=1)), "ems_1m")
+        recent = datetime.now(timezone.utc) - timedelta(hours=2)
+        self.assertEqual(provider.bucket_for_range(recent, recent + timedelta(hours=1)), "ems_raw")
+        result = provider.query(start, start + timedelta(hours=1), series=["pv"])
+        self.assertEqual(result.meta["bucket"], "ems_1m")
+
+
 class DeviceFilterTest(unittest.TestCase):
     def test_no_devices_yields_empty_clause(self):
         self.assertEqual(build_device_filter(None), "")
@@ -347,13 +385,193 @@ class InfluxQueryTest(unittest.TestCase):
         client = FakeQueryClient({})
         provider = InfluxHistoryProvider(self.cfg, client=client)
         # 20h range -> 24h profile -> 1m bucket
-        result = provider.query(
-            _utc(2024, 1, 1, 0, 0),
-            _utc(2024, 1, 1, 20, 0),
-            series=["pv"],
-        )
+        start = datetime.now(timezone.utc) - timedelta(days=2)
+        result = provider.query(start, start + timedelta(hours=20), series=["pv"])
         self.assertEqual(result.meta["bucket"], "ems_1m")
         self.assertTrue(client.queries[0].startswith('from(bucket: "ems_1m")'))
+
+
+class DeviceSeriesTest(unittest.TestCase):
+    """A line per device from one request: ``<series>@<device>``."""
+
+    def setUp(self):
+        self.cfg = normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems"})
+        self.start = datetime.now(timezone.utc) - timedelta(hours=2)
+
+    def test_a_series_of_one_device_is_named_after_the_series_and_the_device(self):
+        from ems.history.provider import device_of_series
+
+        self.assertEqual(device_of_series("soc@Grill"), ("soc", "Grill"))
+        self.assertEqual(device_of_series("pack_temp:2@Ter%40asse"), ("pack_temp:2", "Ter@asse"))
+        self.assertEqual(device_of_series("pack_temp_max@WR1"), ("pack_temp_max", "WR1"))
+        self.assertIsNone(device_of_series("soc"))
+        self.assertIsNone(device_of_series("soc@"))
+        self.assertIsNone(device_of_series("soc@%20%20"))
+        self.assertIsNone(device_of_series("nonsense@WR1"))
+        self.assertIsNone(device_of_series("consumer:Wash%40er@WR1"))
+
+    def test_only_the_analytics_backend_keeps_series_of_one_device_and_as_many_as_it_bounds(self):
+        from ems.history.provider import MAX_DEVICE_SERIES
+
+        self.assertEqual(normalize_series(["pv", "soc@Grill"]), ["pv"])
+        self.assertEqual(normalize_series(["pv", "soc@Grill"], per_device=True), ["pv", "soc@Grill"])
+        many = [f"soc@D{index}" for index in range(MAX_DEVICE_SERIES + 10)]
+        self.assertEqual(len(normalize_series(many, per_device=True)), MAX_DEVICE_SERIES)
+
+    def test_each_device_series_reads_its_device_alone_and_keeps_its_name(self):
+        client = FakeQueryClient({"soc": _csv("soc", [("2024-01-01T00:00:00Z", 40)]), "temp_c": _csv("temp_c", [("2024-01-01T00:00:00Z", 6)])})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), devices=["Other"], series=["soc@Grill", "pack_temp_max@Ter%40asse", "home@Grill"])
+        self.assertEqual(sorted(result.series), ["home@Grill", "pack_temp_max@Ter%40asse", "soc@Grill"])
+        self.assertEqual(result.series["soc@Grill"], [40.0])
+        self.assertEqual(result.series["home@Grill"], [None])
+        soc = next(flux for flux in client.queries if 'r._field == "soc"' in flux)
+        self.assertIn('r.device == "Grill"', soc)
+        self.assertNotIn('"Other"', soc)
+        warmest = next(flux for flux in client.queries if 'r._field == "temp_c"' in flux)
+        self.assertIn('r._measurement == "battery_pack"', warmest)
+        self.assertIn('r.device == "Ter@asse"', warmest)
+        self.assertIn("|> max()", warmest)
+        self.assertFalse(any('r._field == "house_load"' in flux for flux in client.queries))
+
+    def test_a_thinned_warmest_pack_and_lowest_cell_of_a_device_keep_their_extremes(self):
+        values = [3.3] * 5000
+        values[1234] = 2.9
+        warm = [5.0] * 5000
+        warm[4321] = 31.0
+        result = HistoryResult(source="influxdb", start=self.start, end=self.start, window="1s", time=list(range(5000)), series={"cell_low@Grill": list(values), "pack_temp_max@Grill": list(warm), "soc@Grill": list(values)})
+        decimate_history_result(result, max_points=100)
+        self.assertEqual(min(result.series["cell_low@Grill"]), 2.9)
+        self.assertEqual(max(result.series["pack_temp_max@Grill"]), 31.0)
+        self.assertEqual(min(result.series["soc@Grill"]), 3.3)
+
+    def test_a_thinned_lane_of_one_device_keeps_whether_it_was_on_at_all(self):
+        result = HistoryResult(source="influxdb", start=self.start, end=self.start, window="1s", time=list(range(5000)), series={"heat_state@Grill": [1 if index == 3 else 0 for index in range(5000)]})
+        decimate_history_result(result, max_points=100)
+        self.assertEqual(max(result.series["heat_state@Grill"]), 1)
+
+    def test_the_lowest_cell_of_a_device_is_the_lowest_of_its_packs(self):
+        client = FakeQueryClient({})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        provider.query(self.start, self.start + timedelta(hours=1), series=["cell_low@Grill"])
+        lowest = next(flux for flux in client.queries if 'r._field == "cell_min_v"' in flux)
+        self.assertIn("fn: min", lowest)
+        self.assertIn("|> min()", lowest)
+        self.assertNotIn("r.pack ==", lowest)
+
+
+class EarliestTest(unittest.TestCase):
+    """How far back Analytics may move its window: the oldest point any bucket holds."""
+
+    class Oldest(FakeQueryClient):
+        def __init__(self, oldest):
+            super().__init__({})
+            self.oldest = oldest
+            self.asked = []
+            self.timeouts = []
+
+        def oldest_point_time(self, bucket_name, seconds_back, timeout=None):
+            self.asked.append(bucket_name)
+            self.timeouts.append(timeout)
+            value = self.oldest.get(bucket_name)
+            if isinstance(value, Exception):
+                raise value
+            if callable(value):
+                return value()
+            return value
+
+    def setUp(self):
+        self.cfg = normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems"})
+        self.start = datetime.now(timezone.utc) - timedelta(hours=2)
+
+    def test_an_answer_names_the_oldest_point_of_any_bucket(self):
+        client = self.Oldest({"ems_raw": 1_760_000_000, "ems_1m": 1_750_000_000, "ems_5m": None, "ems_1h": 1_755_000_000})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+        self.assertEqual(result.meta["earliest"], 1_750_000_000)
+        self.assertEqual(sorted(client.asked), ["ems_1h", "ems_1m", "ems_5m", "ems_raw"])
+
+    def test_the_oldest_point_is_asked_again_only_after_ten_minutes(self):
+        client = self.Oldest({"ems_raw": 1_760_000_000})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        clock = [1000.0]
+        original = influx_provider._now
+        influx_provider._now = lambda: clock[0]
+        try:
+            provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+            provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+            self.assertEqual(len(client.asked), 4)
+            clock[0] += 601
+            provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+            self.assertEqual(len(client.asked), 8)
+        finally:
+            influx_provider._now = original
+
+    def test_a_failed_look_leaves_the_answer_without_it(self):
+        client = self.Oldest({name: ConnectionError("gone") for name in ("ems_raw", "ems_1m", "ems_5m", "ems_1h")})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+        self.assertIsNone(result.meta["earliest"])
+        self.assertEqual(result.meta["bucket"], "ems_raw")
+
+    def _clock(self):
+        clock = [1000.0]
+        original = influx_provider._now
+        influx_provider._now = lambda: clock[0]
+        self.addCleanup(setattr, influx_provider, "_now", original)
+        return clock
+
+    def test_a_failed_look_is_repeated_after_a_minute_and_said_once_until_one_succeeds(self):
+        clock = self._clock()
+        client = self.Oldest({"ems_raw": ConnectionError("gone")})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        with self.assertLogs(level="WARNING") as logs:
+            provider.earliest()
+            provider.earliest()
+            clock[0] += 61
+            provider.earliest()
+            logging.getLogger().warning("end")
+        self.assertEqual(client.asked.count("ems_raw"), 2)
+        self.assertEqual(sum("analytics_earliest_failed" in line for line in logs.output), 1)
+        self.assertEqual(set(client.timeouts), {influx_provider.EARLIEST_TIMEOUT_SECONDS})
+
+    def test_a_bucket_that_is_not_there_holds_nothing_and_is_no_failure(self):
+        clock = self._clock()
+        missing = ConnectionError("404")
+        missing.response = SimpleNamespace(status_code=404)
+        client = self.Oldest({"ems_raw": 1_760_000_000, "ems_1h": missing})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        self.assertEqual(provider.earliest(), 1_760_000_000)
+        clock[0] += 61
+        self.assertEqual(provider.earliest(), 1_760_000_000)
+        self.assertEqual(client.asked.count("ems_raw"), 1)
+
+    def test_a_request_while_another_looks_takes_what_is_held_rather_than_looking_too(self):
+        looking = threading.Event()
+        release = threading.Event()
+
+        def slow():
+            looking.set()
+            release.wait(5)
+            return 1_760_000_000
+
+        client = self.Oldest({"ems_raw": slow})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        first = []
+        worker = threading.Thread(target=lambda: first.append(provider.earliest()))
+        worker.start()
+        self.assertTrue(looking.wait(5))
+        self.assertIsNone(provider.earliest())
+        release.set()
+        worker.join(5)
+        self.assertEqual(first, [1_760_000_000])
+        self.assertEqual(client.asked.count("ems_raw"), 1)
+
+    def test_a_bucket_not_there_yet_leaves_the_others_answer(self):
+        client = self.Oldest({"ems_raw": 1_760_000_000, "ems_1h": ConnectionError("404")})
+        provider = InfluxHistoryProvider(self.cfg, client=client)
+        result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
+        self.assertEqual(result.meta["earliest"], 1_760_000_000)
 
 
 if __name__ == "__main__":

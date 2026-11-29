@@ -15,7 +15,7 @@ import time
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from dashboard.auth import (
     SESSION_COOKIE_NAME,
@@ -506,6 +506,15 @@ def _plausible_device_name(name):
         and 0 < len(name) <= MAX_DEVICE_NAME_LENGTH
         and not any(ord(ch) < 32 or ord(ch) == 127 for ch in name)
     )
+
+
+def _device_series(raw_names, name, qualified):
+    """A ``<series>@<device>`` id with its device resolved as a ``devices`` name is (``raw_names``: browser name to configured name); any other id as it is."""
+
+    if not qualified:
+        return name
+    base, device = qualified
+    return f"{base}@{quote(raw_names.get(device, device), safe='')}"
 
 
 def _resolve_external_device_name(server, browser_name):
@@ -1221,11 +1230,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         "control_quality",
     )
 
-    def _resolve_series_query(self, query):
+    def _resolve_series_query(self, query, per_device=False):
         """Parse range/start/end/series/devices from a series request.
 
         Returns ``(range_name, start, end, series, devices)`` on success, or
         ``None`` after already sending the appropriate 400 error response.
+        ``per_device`` keeps ``<series>@<device>`` ids.
         """
         from ems.history.provider import (
             HISTORY_RANGE_SECONDS,
@@ -1257,7 +1267,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             )
             return None
 
-        series = normalize_series(_split_csv(query.get("series", [None])[0]))
+        series = normalize_series(_split_csv(query.get("series", [None])[0]), per_device=per_device)
         browser_devices = _split_csv(query.get("devices", [None])[0])
         devices = (
             [
@@ -1269,15 +1279,22 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         )
         return range_name, start, end, series, devices
 
-    def _serve_series(self, provider, query, *, log_label, diagnose=None, annotate=None):
-        from ems.history.provider import decimate_history_result
+    def _serve_series(self, provider, query, *, log_label, diagnose=None, annotate=None, per_device=False):
+        from ems.history.provider import decimate_history_result, device_of_series
 
-        parsed = self._resolve_series_query(query)
+        parsed = self._resolve_series_query(query, per_device=per_device)
         if parsed is None:
             return
-        range_name, start, end, series, devices = parsed
+        range_name, start, end, asked, devices = parsed
+        qualified = {name: device_of_series(name) for name in asked}
+        raw_names = {alias: raw for raw, alias in _external_device_aliases(self.server).items()} if any(qualified.values()) else {}
+        resolved = {}
+        for name in asked:
+            resolved.setdefault(_device_series(raw_names, name, qualified[name]), []).append(name)
+        series = list(resolved)
+        named = [*(devices or ()), *(qualified[1] for qualified in map(device_of_series, series) if qualified)]
         if getattr(provider, "name", "") != "sqlite" and not all(
-            _plausible_device_name(name) for name in devices or ()
+            _plausible_device_name(name) for name in named
         ):
             self._send_json(
                 {"error": "invalid_device", "message": "A device name is not valid."},
@@ -1300,6 +1317,11 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             return
 
         decimate_history_result(result)
+        result.series = {
+            asked_name: values
+            for name, values in result.series.items()
+            for asked_name in resolved.get(name, [name])
+        }
         if annotate is not None:
             annotate(result, start, end)
         payload = result.to_dict()
@@ -1368,6 +1390,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             diagnose=lambda start, end: analytics_schema_gap_payload(
                 provider, start, end
             ),
+            per_device=True,
         )
 
     def _diagnose_args(self):

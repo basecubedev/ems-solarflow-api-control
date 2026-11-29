@@ -737,8 +737,9 @@ Examples:
         "--safe",
         action="store_true",
         help=(
-            "sync: create what is missing and delete nothing; leave existing "
-            "tasks and any retention whose shortening would drop data as they are."
+            "sync: create what is missing, bring the EMS's own tasks' Flux up to "
+            "date and delete nothing; leave a task switched off and any retention "
+            "whose shortening would drop data as they are."
         ),
     )
 

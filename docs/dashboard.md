@@ -124,11 +124,28 @@ temperature** and **Pack temperature**, the coolest to the warmest pack, are
 main facts too when the device reports them, over the local API and MQTT alike;
 one it does not report is left out, never shown as 0 °C. The folded **Packs**
 section lists every pack that reports its charge, its cells, such a power or
-its temperature, its charge beside its number (*Pack 1 · 30 %*).
+its temperature, its charge beside its number (*Pack 1 · 30 %*), its own
+voltage and current in a muted line below. The folded **Diagnosis** section,
+shown when the device reports any of it, names the battery's states
+(`heat_state`, `error_flag`) as **Battery notices**
+pills, *None* while all it reports are off, the states that are on in its
+title (one by name, several by number), none at all while the device is
+offline; then **Battery voltage** (`voltage_v`), **Battery current** (the
+packs' `current_a` together, only when every pack reports one),
+**Time left** (`remain_minutes`, only while the battery discharges, in hours
+and minutes) and **Wi-Fi signal** (`rssi`, only a negative dBm reading). The
+live snapshot carries those states and limits as `devices.<name>.heat_state`,
+`low_temp`, `derate`, `error_flag`, `charge_avail_w` and `discharge_avail_w`,
+`null` where the device does not report them. The card leaves out `low_temp`,
+`derate` and what the battery accepts: no device has yet been seen to report
+the first, nor the second as anything but off, and the hardware seen so far
+reports the accepted power as 0 W while it charges. Analytics shows them in
+Expert.
 The live snapshot carries the inverter's as `devices.<name>.temperature_c` and
 the packs per device as `devices.<name>.battery_packs`, a
 list of `{"pack": 1, "cell_min_v": 3.17, "cell_max_v": 3.18, "power_w": 4,
-"state": 2, "temp_c": 13.0, "soc": 41.0}`: Zendure's `packData[].minVol` and `maxVol`, hundredths of a volt,
+"state": 2, "temp_c": 13.0, "soc": 41.0, "cell_spread_v": 0.01,
+"voltage_v": 47.6, "current_a": -0.1, "flow_w": -4.0}`: Zendure's `packData[].minVol` and `maxVol`, hundredths of a volt,
 in volts, `null` where a pack reports none or a value no cell can have (outside
 1.5–5.0 V, or a lowest cell above the highest); `packData[].power` in whole
 watts, whose sign is not a direction (`state` names it), a 16-bit value of 32768–65535 read as the
@@ -137,7 +154,18 @@ negative number it encodes (as `batcur` 65535 is −1), `null` outside ±10 kW; 
 value; and `packData[].maxTemp`, tenths of a kelvin like the inverter's
 `hyperTmp`, in °C, `null` where a pack reports none or a value outside -60 to
 120 °C; and `packData[].socLevel`, the pack's own state of charge in whole
-percent, `null` where a pack reports none or a value outside 0–100. The card takes the
+percent, `null` where a pack reports none or a value outside 0–100; and
+`packData[].totalVol`, the pack's voltage across all its cells in hundredths
+of a volt, in volts (`voltage_v`, `null` outside 5–120 V); `current_a` and
+`flow_w` are the size of `packData[].batcur` (tenths of an amp, a 16-bit value
+read like `power`) and of `power`, signed by `state`: positive while the pack
+charges, negative while it discharges, as the stores keep the battery, 0 for
+an idle pack reporting 0, `null` where `state` names no direction;
+`cell_spread_v` is `cell_max_v` less `cell_min_v` of the same reading, `null`
+without both, and over MQTT `null` while the two come from different change
+reports. The
+device's `BatVolt` (hundredths of a volt) is `devices.<name>.voltage_v`, `null`
+where the device reports none. The card takes the
 direction from `state`; the EMS's control does not read either. The packs are numbered from 1 in the order of their
 serial numbers, which are not published; adding or removing a pack renumbers
 the ones after it, so from then on a number's history goes on with another
@@ -243,15 +271,18 @@ Overview and Devices — is zoomed the same four ways:
 - The **Zoom in** and **Zoom out** buttons beside the chart's legend. They zoom
   around the middle of the visible window.
 
-A zoomed chart moves along the time axis without changing its zoom: by
-scrolling sideways over the plot (a touchpad swipe, or `Shift` with the mouse
-wheel), by swiping it sideways with one finger, or with the **Earlier** and
-**Later** buttons beside **Zoom in**, which move it by a quarter of its width
-and are greyed out at the start and the end of the range.
+A zoomed chart — on Analytics any chart, zoomed or not — moves along the time
+axis without changing its zoom: by scrolling sideways over the plot (a touchpad
+swipe, or `Shift` with the mouse wheel), by swiping it sideways with one finger,
+or with the **Earlier** and **Later** buttons beside **Zoom in**, which move it
+by a quarter of its width and are greyed out where it can go no further: the
+start and the end of the range, on Analytics the oldest data and the range's end.
 
 **Reset zoom** appears as soon as a chart is zoomed and returns it to the whole
 range. `Esc` does the same, and so does zooming all the way back out with the
-wheel, a pinch or **Zoom out**. Choosing another range, device or view also leaves the
+wheel, a pinch or **Zoom out** — on Analytics zooming out of a window inside
+the range with the wheel or **Zoom out** reaches the range, and zooming out
+further, or a pinch, widens the window beyond it. Choosing another range, device or view also leaves the
 zoom, and so does a click on the range or view already shown. A
 zoomed chart keeps its zoom while new data arrives. A zoom never narrows below
 a minute. The **Power today** chart on the Overview zooms within today.
@@ -261,7 +292,17 @@ What the charts do with a zoom is the difference between them:
 - **Analytics (InfluxDB)** asks the backend for the visible window, which is how
   it gets the finer bucket and aggregation window for it — see
   [the query profiles](#two-history-sources-sqlite-operational-vs-influxdb-analytics).
-  The page stops refreshing while it is zoomed. A zoom whose window the backend
+  Its range sets only the window's width: whether zoomed or not, the window
+  moves back with a swipe, a sideways scroll or **Earlier** and **Later** as far
+  as the oldest point InfluxDB holds (`meta.earliest` of the series answer) and
+  forward to the range's end, or to now from a range of its own, and each
+  stretch it reaches is read in the bucket its length and age call for. Moved
+  back onto the range, it is the range again, as after **Reset zoom**. A
+  stretch without data keeps the chart's axes and buttons, with a note over
+  the plot, so the window moves on from there; a window moved off the range's
+  end names its day in the legend and its dates and times on the cards, and
+  zooming out once the window holds all the history asks for nothing again.
+  The page stops refreshing while it is zoomed or moved. A window the backend
   cannot answer says so, with **Reset zoom** on the page.
 - **The power charts (SQLite)** do not ask again. There is a single profile, so
   their zoom only rescales the axis of the data already loaded.
@@ -881,9 +922,13 @@ and highest value rather than its mean, so a short dip still shows in a long
 range. SQLite reads them from the snapshot's `battery_packs` and thins a long
 range to at most 2,000 snapshots like every other series, so it can miss a dip
 shorter than the gap between two of them. `pack_temp:<pack>` reads one pack's
-temperature in °C the same way, the mean across devices, and `pack_soc:<pack>`
-its own state of charge in percent. With `devices`,
-`device_temp`, `min_soc`, `winter_target`, `heat_state`, `low_temp`,
+temperature in °C the same way, the mean across devices, `pack_soc:<pack>`
+its own state of charge in percent, `pack_voltage:<pack>` its voltage,
+`pack_current:<pack>` its current and `pack_power:<pack>` its power, the last
+two positive while it charges (`flow_w`, `current_a`), and `cell_spread:<pack>`
+the gap between its highest and lowest cell of one reading, each window's and
+each thinned stretch's widest. With `devices`,
+`device_temp`, `device_voltage` (the device's battery voltage), `min_soc`, `winter_target`, `heat_state`, `low_temp`,
 `error_flag`, `derate`, `winter_hold`, `ac_input`, `charge_avail`,
 `discharge_avail` and `input_limit` read the battery's condition (see [A
 battery in the cold](technical/influxdb.md#a-battery-in-the-cold)); InfluxDB
@@ -924,7 +969,21 @@ can render a clean state. When InfluxDB is **not** configured, both endpoints
 respond with HTTP 200 and `{"available": false, "reason": "not_configured"}`
 (never a broken chart or a JavaScript error); the Analytics page then shows an
 "InfluxDB analytics is not configured" card. The series response shares the
-same columnar shape as `/api/history/series`, with `source` set to `influxdb`.
+same columnar shape as `/api/history/series`, with `source` set to `influxdb`;
+its `meta` names the `bucket` read and `earliest`, the oldest point any planned
+bucket holds in epoch seconds (looked up at most every ten minutes, `null` when
+it cannot be read), as far back as Analytics moves its window.
+
+A series id `<series>@<device>` reads that series of one device, the device
+percent-encoded, so one request carries a line per device on one time axis,
+for example `series=battery@Grill,battery@Terasse,heat_state@Grill`. Only the
+analytics endpoint reads them, at most 96 per request; the local history drops
+them. The device is resolved and checked like a `devices` name (a name no query
+may carry answers `400 invalid_device`), and each series is answered under the
+very id that asked for it. A series that is not per device, such as `home`,
+answers nothing for one device. Two series exist for these lines:
+`pack_temp_max`, a device's warmest pack, and `cell_low`, its lowest cell; a
+long range keeps their extremes when it is thinned, as it keeps a state's.
 
 A query whose bucket was never created answers the same way, with
 `{"available": false, "reason": "schema_incomplete", "bucket": ..., "missing_buckets": [...]}`
@@ -945,24 +1004,58 @@ one combined chart, never a chart explosion.
 The views keep the same single chart and only change the visible series and the
 energy KPI cards (no extra chart pages):
 
-- **Overview** / **Devices** — Solar, Output, Battery; KPIs Solar, Output,
+- **Overview** — Solar, Output, Battery; KPIs Solar, Output,
   Battery charged, Battery discharged.
-- **Grid** — Grid, Home use and AC charging; KPIs Grid import, Grid export,
-  Home use, AC charging.
-- **Battery** — Battery; KPIs Battery charged, Battery discharged.
+- **Grid** — Grid, Home use and AC charging, the AC charging dotted and
+  unfilled in the grid's colour, as the part of the grid power the battery
+  took; KPIs Grid import, Grid export, Home use, AC charging.
 - **Solar** — Solar and Output; KPIs Solar, Solar peak, Output.
-- **Batteries** — one device's batteries, one measure at a time: every pack's
-  `pack_temp:<n>` (KPIs Coldest pack, Warmest pack), every pack's
+- **Battery** — the batteries, one measure at a time, for **All devices** or
+  one. For all devices a measure draws one series per device, as
+  `<series>@<device>` ids (the device percent-encoded) that one request carries
+  and the analytics endpoint answers under the very id it was asked for:
+  `battery@<device>` for Power (KPIs Battery charged and discharged from the
+  plain `battery`, the request's sum), `soc@<device>` for State of charge,
+  `pack_temp_max@<device>`, the device's warmest pack, for Temperature (KPI
+  Warmest pack), `cell_low@<device>`, its lowest cell, for Cells (KPI Lowest
+  cell), and in Expert `device_voltage@<device>` for Voltage; the states'
+  lanes come once per device too (`heat_state@<device>`, …) and the only
+  overlay is `soc`. Winter, Current and Limits show one device, the first
+  when none is picked. For one device: every pack's `pack_power:<n>` with the
+  device's `battery`, both drawn below zero while they charge (KPIs Battery
+  charged, Battery discharged), every pack's
+  `pack_temp:<n>` with the inverter's `device_temp` as a solid line (KPIs
+  Coldest pack, Warmest pack), every pack's
   `pack_soc:<n>` on a 0–100 % axis (KPIs Emptiest pack, Fullest pack), one
   pack's
-  `cell_min:<n>`/`cell_max:<n>` (KPIs Lowest cell, Highest cell), or, in
-  Expert, `charge_avail`, `discharge_avail` and `input_limit`. Its overlays are
-  `soc`, and in Expert `min_soc`, `winter_target` and, on the temperature,
-  `device_temp`. The same request carries the state lanes of the folded
-  **States** card: `heat_state` and `low_temp`, in Expert also `ac_input`,
-  `winter_hold`, `derate` and `error_flag`. Basic or Expert is kept in
+  `cell_min:<n>`/`cell_max:<n>` (KPIs Lowest cell, Highest cell, and Widest
+  cell spread from the pack's `cell_spread:<n>`, which the request carries
+  beside them), Winter, or, in Expert,
+  every pack's `pack_voltage:<n>` with the device's `device_voltage` (KPIs
+  Lowest and Highest pack voltage), every pack's `pack_current:<n>` drawn like
+  its power on an amp axis through 0 A (KPIs Strongest discharge, Strongest
+  charge), and
+  `charge_avail`, `discharge_avail` and `input_limit`. Its overlays are
+  `soc`, and in Expert `min_soc` and `winter_target`. Winter draws the
+  device's `pv`, `ac_charge`, `battery` (below zero while it charges) and
+  `output` in watts with `soc`, `min_soc` and `winter_target` on the percent
+  axis and no overlays, and under it a second chart of every pack's
+  `pack_temp:<n>` with `device_temp`; the two share the cursor and the zoom,
+  and one request carries both. The same request carries the state lanes of the
+  **States** card, open when the page opens: `heat_state`, with Winter or in Expert also `ac_input` and
+  `winter_hold`, in Expert also `low_temp`, `derate` and `error_flag`. The
+  lanes take the window, the plot's edges, the grid and the time labels from
+  either chart after every redraw (`TimeChart`'s `onframe`), so a zoom moves
+  them with it, and mark the moment under either chart's cursor (`oncursor`);
+  while neither chart has anything to draw, they span the loaded data. Basic or Expert is kept in
   `localStorage` (`ems-modern.analyticsDetail`). See
-  [Batteries](user/dashboard/energy.md#batteries).
+  [Battery](user/dashboard/energy.md#battery).
+
+The chart's time axis spans the chosen range, as the response's `start` and
+`end` name it, up to now at most, whatever the data covers; a stretch at its
+start or end without a point, longer than a gap, is hatched as one (a value
+recorded only since an update, say). A zoomed chart spans its window. A
+refresh draws into the same chart rather than building a new one.
 
 Every view adds **Current state of charge** and **Runtime role**.
 
@@ -1041,7 +1134,11 @@ Performance and refresh behavior:
   spikes visible instead of averaging them into a 10s mean. Because profile
   selection uses `end - start`, [zooming](#zooming-a-chart) into a sub-1h slice
   of a 24h / 7d / 30d view re-queries with the raw / `1s` detail profile, while
-  a ~2h zoom uses the raw / `10s` profile. Profiles are user-configurable;
+  a ~2h zoom uses the raw / `10s` profile. A window that starts longer ago
+  than its profile's bucket keeps data (`influxdb.retention`) reads the next
+  coarser profile whose bucket still keeps it: with the default 14 days of raw
+  data, a one-hour zoom three weeks back reads `1m`, so it shows minutes
+  rather than an empty chart. Profiles are user-configurable;
   custom `query_profiles` override these defaults.
 - Spike visibility is ultimately bounded by the actual sampling/write interval,
   not by the chart window. With the EMS writing roughly every 3s, a 1h chart can

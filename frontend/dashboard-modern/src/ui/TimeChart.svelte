@@ -1,12 +1,14 @@
 <!-- SPDX-FileCopyrightText: 2026 basecubedev -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script>
+  import { untrack } from "svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { prefs } from "../state/prefs.svelte.js";
   import Icon from "../../../shared/ui/Icon.svelte";
-  import { withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
+  import { batteryPowerSeries, frameTicks, withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
   import { voltRange } from "../lib/cells.js";
-  import { celsiusRange, celsiusTick } from "../lib/battery.js";
+  import { CHART } from "../lib/palette.js";
+  import { ampRange, ampText, celsiusRange, celsiusTick, currentReading } from "../lib/batteryAxes.js";
 
   /**
    * One uPlot instance per chart, kept across data refreshes (setData) and
@@ -30,11 +32,32 @@
    * one whole; the legend and the table keep each series' own value.
    * ``unit`` "V" reads the left axis in volts, close around the data, for
    * cell voltages; "°C" in degrees, always showing 0 °C, for temperatures;
+   * "A" in whole amps, always showing 0 A, for currents;
    * "%" from 0 to 100 %, for charge levels, with a series in percent on that
    * same axis rather than a second one; every other chart reads it in watts
-   * from zero. ``busy``
+   * from zero. A fixed ``xRange`` marks the stretch at its start or end
+   * without data as it marks a gap. ``busy``
    * lays a Loading pill over the plot, or over its empty frame, while a page
    * reads new data for it, taking no room, so nothing around the chart moves.
+   * Charts under one ``sync`` key show the same moment under the cursor, but only the chart
+   * dragged across draws the selection and zooms; a chart given
+   * ``follow`` takes the window ``{start, end}`` the page last heard from
+   * ``onzoom``, or null for the way back, so charts drawn one over the other
+   * zoom together; one without it keeps its own. ``alignPercent`` keeps the
+   * room a percent scale takes on the right free, so a chart drawn under one
+   * with that scale ends its time axis where that one does.
+   * ``onframe`` hears, after every redraw, the window the time axis shows
+   * (``min``, ``max``), how far the plot sits from the chart's left and right
+   * edges in pixels and the axis' ``ticks`` ``{at, text}`` -- one per grid
+   * line, ``text`` empty where the axis leaves it unlabelled -- so a strip
+   * drawn under it keeps its time axis; ``oncursor`` hears the moment under
+   * the cursor, or null once it leaves. Neither is told when the chart goes:
+   * the page knows when it has nothing to draw.
+   * ``roam`` (``[start, end]``, epoch seconds) lets the window travel and zoom
+   * out across that whole stretch rather than only the range shown: the range
+   * is a window into it, moved by a swipe, a sideways scroll or the Earlier and
+   * Later buttons whether or not it is zoomed, and Reset zoom, Escape or a
+   * window that is the range again return to it.
    */
   let {
     series,
@@ -51,6 +74,12 @@
     busy = false,
     stacked = false,
     unit = "W",
+    sync = "",
+    follow = undefined,
+    alignPercent = false,
+    onframe = null,
+    oncursor = null,
+    roam = null,
   } = $props();
 
   let host = $state();
@@ -73,22 +102,38 @@
   const prepared = $derived.by(() => {
     const lists = series.map((s) => (values?.[s.id] || []).map((raw) => shownValue(s.id, raw)));
     const broken = withGapBreaks(time, lists);
-    return { time: broken.time, lists: broken.series, gaps: gapRanges(time, lists) };
+    return { time: broken.time, lists: broken.series, shown: lists };
   });
+  /**
+   * Stretches without data, and at the range's start or end. A window a
+   * ``roam`` lets travel marks only the gaps inside its data: a stretch at its
+   * edges it has not read yet stays blank rather than drawn as no data.
+   */
+  const gaps = $derived(gapRanges(time, prepared.shown, { span: roams && viewWindow ? null : xRange }));
   const plotted = $derived(stacked ? stackLists(prepared.lists) : prepared.lists);
-  /** Whether the zoomed window touches the start or the end of the range, re-read as new data widens it. */
+  const roams = $derived(Array.isArray(roam) && roam.length === 2 && roam[1] > roam[0]);
+  /** Whether the window shown touches the start or the end of where it may go, re-read as new data widens it. */
   const atEdge = $derived.by(() => {
     const limits = outer();
-    if (!viewWindow || !limits) return { start: false, end: false };
-    return { start: viewWindow.min <= limits[0], end: viewWindow.max >= limits[1] };
+    const shownNow = viewWindow ?? (roams && home() ? { min: home()[0], max: home()[1] } : null);
+    if (!shownNow || !limits) return { start: false, end: false };
+    const slack = roams ? (shownNow.max - shownNow.min) * 0.005 : 0;
+    return { start: shownNow.min - limits[0] <= slack, end: limits[1] - shownNow.max <= slack };
   });
   const hasData = $derived(prepared.lists.some((list) => list.some((v) => v !== null)));
+  /** A chart given a ``roam`` keeps its axes and controls over a window without data, so it can move on from there. */
+  const drawable = $derived(hasData || roams);
   const shown = $derived.by(() => {
     if (xRange) return { from: xRange[0], to: xRange[1] - 1 };
     const stamps = prepared.time;
     return stamps.length ? { from: stamps[0], to: stamps[stamps.length - 1] } : { from: 0, to: 0 };
   });
-  const multiDay = $derived(new Date(shown.from * 1000).toDateString() !== new Date(shown.to * 1000).toDateString());
+  const windowShown = $derived(viewWindow ? { from: viewWindow.min, to: viewWindow.max } : shown);
+  /** Whether a moment is named with its date: the window spans days, or a window zoomed or moved to another day than today. */
+  const multiDay = $derived.by(() => {
+    const to = new Date(windowShown.to * 1000).toDateString();
+    return new Date(windowShown.from * 1000).toDateString() !== to || (viewWindow !== null && to !== new Date().toDateString());
+  });
   /** Samples less than a minute apart: a time without its seconds would name several of them. */
   const subMinute = $derived((sampleSpacing(time) ?? 60) < 60);
 
@@ -124,8 +169,13 @@
     if (value === null || value === undefined) return "—";
     if (s?.unit === "%" || unit === "%") return f.percent(value);
     if (unit === "V") return f.voltage(value);
+    if (unit === "A" && /^pack_current:/.test(s?.id || "") && Number.isFinite(Number(value))) {
+      const reading = currentReading(value);
+      return reading.key ? t(reading.key, { v: ampText(reading.amps, f) }) : ampText(0, f);
+    }
+    if (unit === "A") return ampText(value, f);
     if (unit === "°C" && s?.unit !== "%") return f.temperature(value);
-    if (s?.id === "battery" && Number.isFinite(Number(value))) {
+    if (batteryPowerSeries(s?.id) && Number.isFinite(Number(value))) {
       const reading = batteryReading(value);
       return reading.key ? t(reading.key, { v: f.power(reading.watts) }) : f.power(0);
     }
@@ -136,17 +186,33 @@
     return unit !== "%" && s.unit === "%";
   }
 
+  /** Tells ``onframe`` the window, the plot's place in the chart and the time axis' labels just drawn. */
+  function reportFrame(u) {
+    if (!onframe || !host) return;
+    const plot = u.over.getBoundingClientRect();
+    const box = host.getBoundingClientRect();
+    const axis = u.axes[0];
+    const ticks = frameTicks(axis._splits, axis._values);
+    onframe({ min: u.scales.x.min, max: u.scales.x.max, left: plot.left - box.left, right: box.right - plot.right, ticks });
+  }
+
+  function reportCursor(u) {
+    if (!oncursor) return;
+    const left = u.cursor.left;
+    oncursor(Number.isFinite(left) && left >= 0 ? u.posToVal(left, "x") : null);
+  }
+
   function drawGaps(u) {
-    const ranges = prepared.gaps;
+    const ranges = gaps;
     if (!ranges.length) return;
     const { ctx } = u;
-    const { top, height: h } = u.bbox;
+    const { top, height: h, left, width } = u.bbox;
     const ratio = globalThis.devicePixelRatio || 1;
-    const muted = token("--m-muted");
+    const muted = token(CHART.muted);
     ctx.save();
     for (const range of ranges) {
-      const x1 = u.valToPos(range.from, "x", true);
-      const x2 = u.valToPos(range.to, "x", true);
+      const x1 = Math.max(left, u.valToPos(range.from, "x", true));
+      const x2 = Math.min(left + width, u.valToPos(range.to, "x", true));
       if (!Number.isFinite(x1) || !Number.isFinite(x2) || x2 - x1 < 2) continue;
       ctx.save();
       ctx.beginPath();
@@ -187,26 +253,56 @@
     u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
     const limits = outer();
     const next = limits ? zoomStep(min, max, (min + max) / 2, 1, limits[0], limits[1]) : { min, max };
-    if (!next || (limits && !zoomDiffers(next.min, next.max, limits[0], limits[1]))) return;
+    if (!next || wayBack(next, limits)) return;
     applyZoom(next);
   }
 
-  function resetZoom() {
+  function resetZoom(heard = true) {
     dropPending();
     zoomWindow = null;
     viewWindow = null;
     zoomed = false;
     const stamps = prepared.time;
-    if (chart && stamps.length) chart.setScale("x", { min: stamps[0], max: stamps[stamps.length - 1] });
-    onzoom?.(null);
+    const span = xRange ? [xRange[0], xRange[1]] : stamps.length ? [stamps[0], stamps[stamps.length - 1]] : null;
+    if (chart && span) chart.setScale("x", { min: span[0], max: span[1] });
+    if (heard) onzoom?.(null);
   }
 
-  /** How far out the chart may zoom: its fixed range, else the bounds it was given, else its loaded data. */
+  /** Takes the window a chart beside this one zoomed to, or its way back, without telling ``onzoom`` again. */
+  function followZoom(window) {
+    if (!window) {
+      if (zoomed) resetZoom(false);
+      return;
+    }
+    const next = { min: window.start, max: window.end };
+    if (zoomWindow && Math.abs(zoomWindow.min - next.min) <= 1 && Math.abs(zoomWindow.max - next.max) <= 1) return;
+    dropPending();
+    zoomWindow = next;
+    viewWindow = next;
+    zoomed = true;
+    chart?.setScale("x", next);
+  }
+
+  /** How far out the chart may zoom and move: its roam, else its fixed range, else the bounds it was given, else its loaded data. */
   function outer() {
+    if (roams) return [roam[0], roam[1]];
     if (xRange) return [xRange[0], xRange[1]];
     if (Array.isArray(bounds) && bounds.length === 2) return bounds;
     const stamps = prepared.time;
     return stamps.length > 1 ? [stamps[0], stamps[stamps.length - 1]] : null;
+  }
+
+  /** The window the chart shows unzoomed: its fixed range, else its loaded data. */
+  function home() {
+    if (xRange) return [xRange[0], xRange[1]];
+    const stamps = prepared.time;
+    return stamps.length > 1 ? [stamps[0], stamps[stamps.length - 1]] : null;
+  }
+
+  /** Whether a window is the way back, as Reset zoom: all the way out, or with a ``roam`` the range itself. */
+  function wayBack(next, limits) {
+    const back = roams ? home() : limits;
+    return Boolean(back) && !zoomDiffers(next.min, next.max, back[0], back[1]);
   }
 
   /** One zoom step around a point; zoomed all the way out is the way back, as Reset zoom. */
@@ -217,25 +313,39 @@
     const stamps = prepared.time;
     const middle = center ?? zoomCenter(min, max, stamps[0], stamps[stamps.length - 1]);
     const next = zoomStep(min, max, middle, factor, limits[0], limits[1]);
-    if (!next) return;
-    if (!zoomDiffers(next.min, next.max, limits[0], limits[1])) {
+    if (!next || (Math.abs(next.min - min) < 0.5 && Math.abs(next.max - max) < 0.5)) return;
+    if (wayBack(next, limits) || (zoomed && factor > 1 && backToRange(min, max, next))) {
       if (zoomed) resetZoom();
       return;
     }
     applyZoom(next);
   }
 
+  /** With a ``roam``, zooming out of a window inside the range reaches the range itself before anything wider. */
+  function backToRange(min, max, next) {
+    const back = roams ? home() : null;
+    if (!back) return false;
+    const slack = (back[1] - back[0]) * 0.005;
+    return min >= back[0] - slack && max <= back[1] + slack && next.max - next.min >= back[1] - back[0] - slack;
+  }
+
   /**
    * Move a zoomed window by ``shift`` seconds, stopping at the bounds; a chart
-   * not zoomed has nothing to move. A window that new data left partly outside
-   * the range never moves against the asked direction to get back into it.
+   * neither zoomed nor given a ``roam`` has nothing to move. A window that new
+   * data left partly outside the range never moves against the asked
+   * direction to get back into it; one moved back onto the range is the way back.
    */
   function panBy(shift) {
     const limits = outer();
-    if (!chart || !limits || !zoomed || !shift) return;
+    if (!chart || !limits || !(zoomed || roams) || !shift) return;
     const { min, max } = chart.scales.x;
     const next = panStep(min, max, shift, limits[0], limits[1]);
-    if (next && Math.sign(next.min - min) === Math.sign(shift)) applyZoom(next);
+    if (!next || Math.sign(next.min - min) !== Math.sign(shift)) return;
+    if (roams && wayBack(next, limits)) {
+      if (zoomed) resetZoom();
+      return;
+    }
+    applyZoom(next);
   }
 
   function panByStep(direction) {
@@ -310,7 +420,7 @@
     if (gesture.pinch) {
       const [a, b] = [...touches.values()];
       showWindow(pinchWindow(gesture.pinch, fingerSpan(a, b), plotFraction((a.x + b.x) / 2), limits[0], limits[1]));
-    } else if (zoomed && gesture.pan.width > 0) {
+    } else if ((zoomed || roams) && gesture.pan.width > 0) {
       const pan = gesture.pan;
       if (!pan.moving) {
         const dx = event.clientX - pan.x;
@@ -345,7 +455,7 @@
       pendingWindow = null;
       const limits = outer();
       if (!chart || !shown || !limits) return;
-      if (!zoomDiffers(shown.min, shown.max, limits[0], limits[1])) {
+      if (wayBack(shown, limits)) {
         if (zoomed) resetZoom();
         return;
       }
@@ -372,25 +482,25 @@
     chart?.destroy();
     const font = "12px InterVariable, sans-serif";
     const axis = {
-      stroke: token("--m-muted"),
+      stroke: token(CHART.axis),
       font,
       ticks: { show: false },
-      grid: { stroke: token("--m-line"), width: 1 },
+      grid: { stroke: token(CHART.grid), width: 1 },
     };
     const percent = series.find(onPercentScale);
     chart = new uPlot(
       {
         width: host.clientWidth || 600,
         height,
-        padding: [8, (u) => Math.max(0, tickPad(u.scales.x.min, u.scales.x.max) - (percent ? PERCENT_AXIS_PX : 0)), 0, 0],
+        padding: [8, (u) => (percent ? Math.max(0, tickPad(u.scales.x.min, u.scales.x.max) - PERCENT_AXIS_PX) : Math.max(tickPad(u.scales.x.min, u.scales.x.max), alignPercent ? PERCENT_AXIS_PX : 0)), 0, 0],
         legend: { show: false },
-        cursor: { y: false, drag: { x: true, y: false, setScale: false }, points: { size: 7, width: 2 } },
+        cursor: { y: false, drag: { x: true, y: false, setScale: false }, points: { size: 7, width: 2 }, ...(sync ? { sync: { key: sync, filters: { pub: (type) => type === "mousemove" } } } : {}) },
         scales: {
           x: {
             time: true,
             range: (u, min, max) => (zoomWindow ? atLeastAMinute(zoomWindow.min, zoomWindow.max) : xRange ? [xRange[0], xRange[1]] : atLeastAMinute(min, max)),
           },
-          y: { range: (u, min, max) => (unit === "%" ? [0, 100] : unit === "V" ? voltRange(min, max) : unit === "°C" ? celsiusRange(min, max) : [Math.min(0, Math.floor((min || 0) / 500) * 500), Math.max(500, Math.ceil((max || 0) / 500) * 500)]) },
+          y: { range: (u, min, max) => (unit === "%" ? [0, 100] : unit === "V" ? voltRange(min, max) : unit === "A" ? ampRange(min, max) : unit === "°C" ? celsiusRange(min, max) : [Math.min(0, Math.floor((min || 0) / 500) * 500), Math.max(500, Math.ceil((max || 0) / 500) * 500)]) },
           ...(percent ? { pct: { range: [0, 100] } } : {}),
         },
         axes: [
@@ -400,9 +510,9 @@
             space: (u, axis, min, max) => tickSpace(min, max),
             values: (u, splits, axis, space, step) => tickLabels(splits, step, f),
           },
-          { ...axis, size: 66, values: (u, splits) => splits.map((value) => (unit === "%" ? f.percent(value) : unit === "V" ? f.voltage(value) : unit === "°C" ? celsiusTick(value, f) : axisPower(value, f))) },
+          { ...axis, size: 66, values: (u, splits) => splits.map((value) => (unit === "%" ? f.percent(value) : unit === "V" ? f.voltage(value) : unit === "A" ? ampText(value, f) : unit === "°C" ? celsiusTick(value, f) : axisPower(value, f))) },
           ...(percent
-            ? [{ ...axis, scale: "pct", side: 1, size: PERCENT_AXIS_PX, stroke: token(percent.ink || "--m-muted"), grid: { show: false }, values: (u, splits) => splits.map((value) => f.percent(value)) }]
+            ? [{ ...axis, scale: "pct", side: 1, size: PERCENT_AXIS_PX, stroke: token(percent.ink || CHART.axis), grid: { show: false }, values: (u, splits) => splits.map((value) => f.percent(value)) }]
             : []),
         ],
         series: [
@@ -423,9 +533,9 @@
         ],
         bands: stacked ? series.slice(1).map((s, index) => ({ series: [index + 2, index + 1], fill: alpha(token(s.token), 0.28) })) : [],
         hooks: {
-          setCursor: [(u) => (cursorIndex = u.cursor.idx ?? null)],
+          setCursor: [(u) => (cursorIndex = u.cursor.idx ?? null), reportCursor],
           setSelect: [zoomToSelection],
-          draw: [drawGaps],
+          draw: [drawGaps, reportFrame],
         },
       },
       [prepared.time, ...plotted],
@@ -439,7 +549,7 @@
   }
 
   $effect(() => {
-    const next = [series.map((s) => `${s.id}=${s.token}`).join(","), stacked, unit, prefs.theme, prefs.lang, height, xRange ? xRange.join("-") : ""].join("|");
+    const next = [series.map((s) => `${s.id}=${s.token}`).join(","), stacked, unit, prefs.theme, prefs.lang, height, alignPercent].join("|");
     const reach = `${scope}|${xRange ? xRange.join("-") : ""}`;
     if (zoomScope !== null && reach !== zoomScope) {
       zoomWindow = null;
@@ -447,13 +557,18 @@
       zoomed = false;
     }
     zoomScope = reach;
-    if (!host || !hasData) return;
+    if (!host || !drawable) return;
     if (next !== signature || !chart) {
       signature = next;
       build();
     } else {
       chart.setData([prepared.time, ...plotted]);
     }
+  });
+
+  $effect(() => {
+    const window = follow;
+    if (window !== undefined) untrack(() => followZoom(window));
   });
 
   $effect(() => {
@@ -479,7 +594,7 @@
 
   const lastIndex = $derived.by(() => {
     for (let i = prepared.time.length - 1; i >= 0; i -= 1) {
-      if (prepared.time[i] < shown.from || prepared.time[i] > shown.to) continue;
+      if (prepared.time[i] < windowShown.from || prepared.time[i] > (viewWindow ? viewWindow.max : xRange ? xRange[1] : shown.to)) continue;
       if (prepared.lists.some((list) => list[i] !== null && list[i] !== undefined)) return i;
     }
     return null;
@@ -491,7 +606,7 @@
   {#if busy}<span class="pill busy">{t("common.loading")}</span>{/if}
 {/snippet}
 
-{#if !hasData}
+{#if !drawable}
   <div class="plot">
     <div class="empty chart-empty" role="status">{emptyText || t("chart.empty")}</div>
     {@render loadingPill()}
@@ -506,19 +621,22 @@
     {/each}
     <span class="zoom">
       {#if zoomed}
-        <button class="btn secondary small" type="button" onclick={resetZoom} data-testid="chart-zoom-reset">{t("chart.zoomReset")}</button>
-        <button class="icon-btn small" type="button" onclick={() => panByStep(-1)} disabled={atEdge.start} aria-label={t("chart.panEarlier")} title={t("chart.panEarlier")} data-testid="chart-pan-earlier"><Icon name="chevron-left" size="sm" /></button>
-        <button class="icon-btn small" type="button" onclick={() => panByStep(1)} disabled={atEdge.end} aria-label={t("chart.panLater")} title={t("chart.panLater")} data-testid="chart-pan-later"><Icon name="chevron-right" size="sm" /></button>
+        <button class="btn secondary small" type="button" onclick={() => resetZoom()} data-testid="chart-zoom-reset">{t("chart.zoomReset")}</button>
       {:else}
         <span class="zoom-hint">{t("chart.zoomHint")}</span>
         <span class="zoom-hint touch">{t("chart.pinchHint")}</span>
+      {/if}
+      {#if zoomed || roams}
+        <button class="icon-btn small" type="button" onclick={() => panByStep(-1)} disabled={atEdge.start} aria-label={t("chart.panEarlier")} title={t("chart.panEarlier")} data-testid="chart-pan-earlier"><Icon name="chevron-left" size="sm" /></button>
+        <button class="icon-btn small" type="button" onclick={() => panByStep(1)} disabled={atEdge.end} aria-label={t("chart.panLater")} title={t("chart.panLater")} data-testid="chart-pan-later"><Icon name="chevron-right" size="sm" /></button>
       {/if}
       <button class="icon-btn small" type="button" onclick={() => zoomBy(1 / ZOOM_STEP)} aria-label={t("chart.zoomIn")} title={t("chart.zoomIn")} data-testid="chart-zoom-in"><Icon name="zoom-in" size="sm" /></button>
       <button class="icon-btn small" type="button" onclick={() => zoomBy(ZOOM_STEP)} aria-label={t("chart.zoomOut")} title={t("chart.zoomOut")} data-testid="chart-zoom-out"><Icon name="zoom-out" size="sm" /></button>
     </span>
   </div>
   <div class="plot">
-    <div class="chart" bind:this={host} role="img" aria-label={label}></div>
+    <div class="chart" bind:this={host} role="img" aria-label={label} data-gaps={gaps.length}></div>
+    {#if !hasData && !busy}<span class="pill nothing" role="status" data-testid="chart-nothing">{emptyText || t("chart.empty")}</span>{/if}
     {@render loadingPill()}
   </div>
   {#if showTable}
@@ -557,7 +675,7 @@
   .legend-item i.dash { width: 12px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--c); }
   .legend-item b { color: var(--m-text); font-weight: 600; min-width: 54px; }
   .plot { position: relative; }
-  .busy { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .busy, .nothing { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); pointer-events: none; }
   .chart { width: 100%; min-height: 120px; cursor: crosshair; }
   .chart :global(.u-over) { cursor: crosshair; touch-action: pan-y; }
   .chart-empty { min-height: 160px; justify-content: center; }
