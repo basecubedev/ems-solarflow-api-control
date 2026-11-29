@@ -12,7 +12,16 @@ import threading
 import time
 
 from ems import config as cfg
-from ems.paths import RUNTIME_STATE_PATH_WITHOUT_SETTING
+from ems.paths import (
+    MOVED_TO_DATA_SUFFIX,
+    PV_INPUT_WATCH_FILENAME,
+    RUNTIME_STATE_LAST_GOOD_SUFFIX,
+    RUNTIME_STATE_PATH_BEFORE_V0_11,
+    RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    SCHEDULES_FILENAME,
+    moved_into_data,
+    runtime_state_setting,
+)
 from ems.file_io import (
     LOCK_TIMEOUT_SECONDS,
     STARTUP_LOCK_TIMEOUT_SECONDS,
@@ -230,7 +239,7 @@ def merge_runtime_defaults(data, defaults):
 
 RESET_REQUEST_SUFFIX = ".reset-requested"
 SETUP_BACKUP_SUFFIX = ".before-setup"
-LAST_GOOD_SUFFIX = ".last-good"
+LAST_GOOD_SUFFIX = RUNTIME_STATE_LAST_GOOD_SUFFIX
 CONTROL_OFF_START_KEY = "started_control_off"
 UNREADABLE_SUFFIX = ".unreadable"
 
@@ -307,8 +316,7 @@ def runtime_state_path_under(install_root, config):
     """The runtime-state file the EMS reads for ``config`` under ``install_root``."""
 
     system = config.get("system") if isinstance(config, dict) else None
-    system = system if isinstance(system, dict) else {}
-    relative = system.get("runtime_state_path") or RUNTIME_STATE_PATH_WITHOUT_SETTING
+    relative = runtime_state_setting(system, install_root)
     if os.path.isabs(relative):
         return relative
     return os.path.join(str(install_root), relative)
@@ -318,6 +326,73 @@ def runtime_state_path_for_config(config_path, config):
     """The runtime-state file the EMS reads for ``config`` installed at ``config_path``."""
 
     return runtime_state_path_under(install_root_for_config(config_path), config)
+
+
+MOVING_INTO_DATA_SUFFIX = ".moving"
+
+
+def move_runtime_state_into_data(install_root, *, timeout=STARTUP_LOCK_TIMEOUT_SECONDS):
+    """Move the runtime state a release before v0.11.0 kept beside the installation into ``data/``, once.
+
+    For a config without ``system.runtime_state_path``. The files that live
+    beside it and follow it move with it: its last good copy, a pending setup
+    reset, the schedules and the PV input watch. Under the runtime state's and
+    the schedules' locks, each is first copied into ``data/`` under a staging
+    name; only when every copy is written do they take their names, the
+    runtime state last, and then each old file is renamed with
+    ``MOVED_TO_DATA_SUFFIX``, kept as a backup. A copy that fails leaves
+    nothing in ``data/`` and every old file in place, and until the runtime
+    state is in ``data/`` every reader takes the old one
+    (``ems.paths.runtime_state_setting``). A file ``data/`` already holds
+    stays, and so does its old one. Nothing moves while ``data/`` holds a
+    runtime state or nothing is left beside the installation. Where only the
+    last good copy is left, it moves alone, and the start recovers from it.
+    Answers the new runtime-state path, or None when nothing moved.
+    """
+
+    root = str(install_root)
+    legacy = os.path.join(root, RUNTIME_STATE_PATH_BEFORE_V0_11)
+    target = os.path.join(root, RUNTIME_STATE_PATH_WITHOUT_SETTING)
+
+    def earlier_state_left():
+        return os.path.isfile(legacy) or os.path.isfile(legacy + LAST_GOOD_SUFFIX)
+
+    if os.path.exists(target) or not earlier_state_left():
+        return None
+    data_dir = os.path.dirname(target)
+    sources = [
+        legacy + LAST_GOOD_SUFFIX,
+        runtime_reset_request_path(legacy),
+        os.path.join(root, SCHEDULES_FILENAME),
+        os.path.join(root, PV_INPUT_WATCH_FILENAME),
+        legacy,
+    ]
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(exclusive_file_lock(f"{legacy}.lock", timeout))
+        stack.enter_context(exclusive_file_lock(f"{os.path.join(root, SCHEDULES_FILENAME)}.lock", timeout))
+        if os.path.exists(target) or not earlier_state_left():
+            return None
+        os.makedirs(data_dir, exist_ok=True)
+        staged = []
+        try:
+            for source in sources:
+                destination = os.path.join(data_dir, os.path.basename(source))
+                if not os.path.isfile(source) or os.path.exists(destination):
+                    continue
+                with open(source, "rb") as handle:
+                    atomic_write_bytes(destination + MOVING_INTO_DATA_SUFFIX, handle.read())
+                shutil.copystat(source, destination + MOVING_INTO_DATA_SUFFIX)
+                staged.append((source, destination))
+        except OSError:
+            for _source, destination in staged:
+                with contextlib.suppress(OSError):
+                    os.remove(destination + MOVING_INTO_DATA_SUFFIX)
+            raise
+        for _source, destination in staged:
+            os.replace(destination + MOVING_INTO_DATA_SUFFIX, destination)
+        for source, _destination in staged:
+            os.replace(source, source + MOVED_TO_DATA_SUFFIX)
+    return target
 
 
 def carry_runtime_reset(config_path, config, replaced_digest, written_digest):
@@ -443,6 +518,7 @@ def start_runtime_state(path, defaults, config_path, defaults_revision=None, pla
         if removed:
             log_event(logging.INFO, "stale_temp_files_removed", path=stale_path, files=",".join(removed))
     state = RuntimeState(path, defaults, defaults_revision)
+    state.names_its_file = True
     state.config_path = config_path
     with state._file_lock(strict=False):
         reset = _settle_runtime_reset(path, config_path)
@@ -553,6 +629,7 @@ class RuntimeState:
         self.started_control_off = False
         self.last_signature = None
         self.config_path = None
+        self.names_its_file = False
         self.lock = threading.RLock()
         self._held = threading.local()
 
@@ -587,6 +664,8 @@ class RuntimeState:
                         f"runtime state {self.path} is busy: another process or thread holds its lock"
                     ) from exc
                 log_event(logging.WARNING, "runtime_state_lock_busy", path=self.path)
+            if not self.names_its_file and moved_into_data(self.path):
+                raise ValueError(f"runtime state {self.path} moved into data/; read it again from there")
             self._held.depth = 1
             try:
                 with self.lock:

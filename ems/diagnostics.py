@@ -492,7 +492,7 @@ def diagnose_device_template(item, template_device):
 
 
 def diagnose_missing_template_keys(config_data, template_data):
-    template_data = config_mod.without_operating_values(template_data)
+    template_data = config_mod.without_keys_the_upgrade_leaves_out(template_data)
     missing = []
 
     def walk(current, template, prefix):
@@ -972,9 +972,7 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
         if loop_interval > 60:
             diagnose_add(checks, "config", "warning", "system_loop_interval_high", "system.loop_interval is above 60 seconds", value=loop_interval)
 
-    runtime_path_value = system.get(
-        "runtime_state_path", config_mod.MISSING_KEY_SYSTEM_DEFAULTS["runtime_state_path"]
-    )
+    runtime_path_value = system.get("runtime_state_path") or config_mod.SYSTEM_DEFAULTS["runtime_state_path"]
     if diagnose_path_is_clean(runtime_path_value):
         diagnose_add(checks, "config", "ok", "runtime_state_path_valid", "system.runtime_state_path resolves cleanly")
     else:

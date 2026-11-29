@@ -36,6 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ems import config as ems_config
+from ems.paths import runtime_state_setting
 from ems.pv_inputs import pv_inputs_kept, unused_pv_inputs
 from ems.clients import ShellyClient, ZendureClient, create_session, fetch_all_devices
 from ems.logging_utils import log_event, setup_logging
@@ -277,13 +278,7 @@ def main():
     if shelly_ip and not args.skip_shelly:
         shelly = ShellyClient(shelly_ip, session)
 
-    runtime_state_path = args.runtime_state_path or config.get(
-        "system",
-        {}
-    ).get(
-        "runtime_state_path",
-        "runtime-state.json"
-    )
+    runtime_state_path = args.runtime_state_path or runtime_state_setting(config.get("system"), os.getcwd())
 
     log_event(
         logging.INFO,

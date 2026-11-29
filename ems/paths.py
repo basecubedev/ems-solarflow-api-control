@@ -207,17 +207,58 @@ def resolve_project_path(path):
     return os.path.join(BASE_DIR, path)
 
 
-RUNTIME_STATE_PATH_WITHOUT_SETTING = "runtime-state.json"
+RUNTIME_STATE_PATH_WITHOUT_SETTING = "data/runtime-state.json"
+RUNTIME_STATE_PATH_BEFORE_V0_11 = "runtime-state.json"
+RUNTIME_STATE_LAST_GOOD_SUFFIX = ".last-good"
+MOVED_TO_DATA_SUFFIX = ".moved-to-data"
+
+
+def moved_into_data(path):
+    """Whether a start of v0.11.0 or later moved the file at ``path`` into the ``data/`` folder beside it.
+
+    The file is gone, its old copy kept as ``<path>.moved-to-data``, and
+    ``data/`` holds it: a writer that found the path before the move must not
+    write it back there.
+    """
+
+    path = os.fspath(path)
+    return (
+        not os.path.exists(path)
+        and os.path.exists(path + MOVED_TO_DATA_SUFFIX)
+        and os.path.exists(os.path.join(os.path.dirname(path), "data", os.path.basename(path)))
+    )
+
+
+def runtime_state_setting(system, root):
+    """The runtime-state path a config's ``system`` section runs, as written or relative to ``root``.
+
+    Its own ``runtime_state_path``; without one ``data/runtime-state.json``,
+    as the template names it. A release before v0.11.0 kept the runtime state
+    of a config without the setting beside the installation, as
+    ``runtime-state.json``: until a live start has moved it into ``data/``
+    (``ems.runtime_state.move_runtime_state_into_data``), every reader takes
+    that file, or its last good copy where only that is left, so no writer
+    starts a second one.
+    """
+
+    named = system.get("runtime_state_path") if isinstance(system, dict) else None
+    if named:
+        return named
+    root = str(root)
+    earlier = os.path.join(root, RUNTIME_STATE_PATH_BEFORE_V0_11)
+    if not os.path.exists(os.path.join(root, RUNTIME_STATE_PATH_WITHOUT_SETTING)) and (
+        os.path.exists(earlier) or os.path.exists(earlier + RUNTIME_STATE_LAST_GOOD_SUFFIX)
+    ):
+        return RUNTIME_STATE_PATH_BEFORE_V0_11
+    return RUNTIME_STATE_PATH_WITHOUT_SETTING
 
 
 def resolve_runtime_path(args, config):
     if args.runtime_state:
         path = args.runtime_state
     else:
-        path = (
-            config.get("system", {})
-            .get("runtime_state_path", RUNTIME_STATE_PATH_WITHOUT_SETTING)
-        )
+        system = config.get("system") if isinstance(config, dict) else None
+        path = runtime_state_setting(system, BASE_DIR)
 
     if not os.path.isabs(path):
         path = os.path.join(BASE_DIR, path)

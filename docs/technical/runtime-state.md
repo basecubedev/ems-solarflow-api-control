@@ -38,10 +38,32 @@ operating values it changes into `config.json`, which that start reads;
 values the dashboard or `emsctl` set meanwhile are not kept. The file is ignored by Git. A missing or unreadable file comes back from its
 last good copy, and where that copy cannot be read, or an unreadable file has
 none, the EMS starts with control off ([Last good copy](#last-good-copy));
-deleting it does not reset the values. Older
-root-level `runtime-state.json` files from previous setups are no longer
-required after switching to `data/runtime-state.json` and may be removed
-manually.
+deleting it does not reset the values.
+
+### Runtime state in data/
+
+A config without `system.runtime_state_path` keeps its runtime state in
+`data/runtime-state.json`. A release before v0.11.0 kept it beside the
+installation, as `runtime-state.json`. Until it has moved, the EMS, the
+dashboard, the Admin console, `emsctl` and a backup all take that file (or its
+last good copy, where only that is left), so no writer starts a second one;
+the config upgrade never adds the setting, which would leave the file behind.
+The first live start (not a check, test, simulation, replay or dry run) moves
+it into `data/` (`runtime_state_moved_into_data` in the log), with what lives
+beside it and follows it: its last good copy, a pending setup reset,
+`schedules.json` and `pv-input-watch.json`. Under the runtime state's and the
+schedules' locks each is copied into `data/` under a staging name first; only
+when every copy is written do they take their names, the runtime state last,
+and then each old file is renamed `<name>.moved-to-data`, kept as a backup that
+may be removed by hand. A copy that fails leaves `data/` and the old files as
+they were, and the next start tries again. A file `data/` already holds stays,
+and so does its old one; nothing moves while `data/runtime-state.json` exists.
+A writer that found the old file before the move (the Admin console, the
+dashboard, `emsctl`, the scheduler) is refused once it gets the lock, rather
+than writing it back; an EMS start whose config names that file afterwards
+runs it as named. A backup taken before the move restores its
+runtime state and schedules to where they are now, into `data/` once they
+moved.
 
 Battery full-charge assist does not store lifecycle state in
 `runtime-state.json`. It uses the core SQLite database configured by

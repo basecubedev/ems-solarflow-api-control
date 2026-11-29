@@ -230,7 +230,7 @@ def test_emsctl_runtime_state_override_wins(tmp_path, monkeypatch):
     assert emsctl.resolve_runtime_path(args, config) == str(override)
 
 
-def test_emsctl_missing_runtime_state_path_falls_back_to_legacy_default(
+def test_emsctl_missing_runtime_state_path_falls_back_to_the_data_folder(
     tmp_path,
     monkeypatch,
 ):
@@ -242,7 +242,7 @@ def test_emsctl_missing_runtime_state_path_falls_back_to_legacy_default(
     config = emsctl.load_config(selected)
 
     assert emsctl.resolve_runtime_path(args, config) == str(
-        tmp_path / "runtime-state.json"
+        tmp_path / "data" / "runtime-state.json"
     )
 
 
