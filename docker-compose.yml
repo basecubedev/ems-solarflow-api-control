@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# EMS SolarFlow API control — Docker-first setup.
+# EMS SolarFlow API control — prepared for the Admin Console.
 #
 # EMS only:
 #   docker compose up -d

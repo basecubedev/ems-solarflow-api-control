@@ -486,7 +486,8 @@ The documentation-content ones carry the `documentation` marker, so
 - `tests/test_agent_rules_contract.py` — the canonical rule set and supported
   agent entry-point links.
 - `tests/test_docker_docs_contract.py`, `tests/test_docker_first_setup.py` —
-  the Docker Bootstrap installer/compose/docs promise.
+  the installer scripts the Admin Console runs, the compose file and the docs
+  that describe them.
 - `tests/test_issue_templates.py` — issue-template documentation links.
 - `tests/test_test_classification.py` — the marker registry, the documented
   tier selections and the pull-request group partition.

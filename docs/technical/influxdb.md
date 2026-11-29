@@ -49,31 +49,25 @@ and
 [docs/develop-tool-influxdb-state-transition-analysis.md](../developer/design-notes/develop-tool-influxdb-state-transition-analysis.md).
 That setup is development-only and independent of this production path.
 
-## Docker-first Analytics (no repo checkout, recommended for endusers)
+## Analytics in a Docker installation (no repo checkout, recommended for endusers)
 
-If you installed EMS with the Docker-first installer, enabling **Analytics** is
-a single flag — you never touch the `deploy/` assets above or run
-`stack up`:
+Analytics is switched on in the Admin Console: **Analytics enabled** under
+**Features**, in step 03 Settings of the guided setup or later on the
+**Features** tab of
+[Settings & devices](../user/admin/maintenance.md#3--change-settings). You
+never touch the `deploy/` assets above or run `stack up`. Chosen in the guided
+setup, it is prepared with the EMS: the console runs
+`install-docker.sh --no-start --analytics`, which generates
+`config/influxdb.env` (local secrets, gitignored, never printed) and sets up
+the `with-analytics` Compose profile. Switched on later, **Restart EMS now** on
+**Services** starts the bundled InfluxDB and creates its buckets; see
+[Maintenance](../user/admin/maintenance.md#2--restart-ems-or-repair-analytics).
 
-```bash
-sh install-docker.sh --analytics
-```
+Docker Bootstrap's `sh install-docker.sh --analytics` is discontinued since
+v0.11.0, like Docker Bootstrap itself; see
+[Docker Bootstrap (discontinued)](../user/docker-bootstrap.md).
 
-This generates `config/influxdb.env` (local secrets, gitignored, never
-printed), starts the bundled InfluxDB through the `with-analytics` Compose
-profile, and syncs the schema. To do the same by hand from an empty folder:
-
-```bash
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/docker-compose.yml
-mkdir -p config data data/influxdb
-docker compose run --rm ems python3 emsctl.py config init --analytics --yes --no-backup
-docker compose run --rm ems python3 emsctl.py influx init --no-start
-docker compose --profile with-analytics up -d
-docker compose exec ems python3 emsctl.py influx sync
-docker compose exec ems python3 emsctl.py influx status
-```
-
-In this Docker-first setup the secrets live in `config/influxdb.env` (next to
+In a Docker installation the secrets live in `config/influxdb.env` (next to
 `config.json`, both under the mounted `config/` folder), so `config init
 --analytics` sets:
 
@@ -94,13 +88,13 @@ chain to remember, and no host-side `python3 emsctl.py stack up` is required.
 > **`stack up` and `deploy/docker/*` are the repo/native poweruser path.** They
 > remain supported for repository checkouts and use the default
 > `secret_file: deploy/docker/influxdb.env`. Existing configs that still point
-> at `deploy/docker/influxdb.env` keep working unchanged. The Docker-first path
-> below does not require cloning the repository.
+> at `deploy/docker/influxdb.env` keep working unchanged. The Docker
+> installation above does not require cloning the repository.
 
 ## Native / repo power-user bundled path
 
-> New users should not start here. The default beginner path is the Docker-first
-> quickstart above, which uses `config/influxdb.env`. This section is the
+> New users should not start here. The default beginner path is the Docker
+> installation above, which uses `config/influxdb.env`. This section is the
 > repo/native poweruser path: it runs `emsctl` on the host and uses the default
 > `deploy/docker/influxdb.env` secret file.
 
@@ -371,7 +365,7 @@ dated version named in it, and while the installer runs the dating is noted
 beside the Setup's marker, so a retry dates the data the same way even when
 the Admin stopped in between. The note counts only while `docker-compose.yml`
 names nothing or the version that Setup wrote; a file changed since says
-more. `install-docker.sh --force` and a native `emsctl
+more. `install-docker.sh --no-start --force` and a native `emsctl
 stack up` after a `git pull` take the version the release pins, which
 upgrades InfluxDB in place without a backup.
 
@@ -507,7 +501,7 @@ volume behind unattached (a few kilobytes of CLI settings); `docker volume
 prune` removes it.
 
 **By hand**: back up first, then move the image and recreate only InfluxDB. In
-a Docker-first installation directory, after setting `image:` of the
+the directory of a Docker installation, after setting `image:` of the
 `influxdb` service in `docker-compose.yml` to the release's pin:
 
 ```bash
@@ -785,9 +779,9 @@ failure-isolated and retried) and logs an actionable hint rather than failing
 silently. Inside the EMS container (bundled mode) it reads:
 
 ```text
-InfluxDB is enabled but not reachable. To add the bundled InfluxDB run on the
-host: sh install-docker.sh --analytics. Analytics are optional: set
-influxdb.enabled=false in config/config.json to run without them.
+InfluxDB is enabled but not reachable. To add the bundled InfluxDB, switch
+Analytics on in the Admin Console (Settings & devices, Features). Analytics are
+optional: set influxdb.enabled=false in config/config.json to run without them.
 ```
 
 A native EMS names `python3 emsctl.py influx init` and `python3 emsctl.py stack

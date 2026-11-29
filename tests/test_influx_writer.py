@@ -1228,7 +1228,8 @@ def _hint(mode, in_container):
 def test_the_hint_in_the_container_names_the_docker_steps_and_the_way_out():
     hint = _hint("bundled", in_container=True)
 
-    assert "sh install-docker.sh --analytics" in hint
+    assert "switch Analytics on in the Admin Console" in hint
+    assert "install-docker.sh" not in hint
     assert "influxdb.enabled=false" in hint
     assert "python3 emsctl.py stack up" not in hint
 

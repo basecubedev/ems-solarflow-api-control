@@ -13,7 +13,7 @@ Related references: [control-logic.md](control-logic.md),
 
 ## Docker and container checks
 
-For the recommended Docker Bootstrap setup, run these checks first:
+On the host of a Docker installation, run these checks first:
 
 ```bash
 docker compose ps
@@ -1258,7 +1258,8 @@ read — typically Docker did not answer — so whether the build is a forward
 move is unproven. Nothing ran in either case; verify again once Docker
 answers.
 
-For Docker Bootstrap or advanced shell use, the equivalent manual recreate is:
+For advanced shell use on the host of an installation, the equivalent manual
+recreate is:
 
 ```bash
 docker compose pull ems

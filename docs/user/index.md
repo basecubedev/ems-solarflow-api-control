@@ -67,12 +67,11 @@ it changes, and what to do when the result differs.
 
 ## Setup paths
 
-Three user paths, all converging on the same standard `config/config.json`.
+Two user paths, both converging on the same standard `config/config.json`.
 
 | Path | Audience | Start |
 | --- | --- | --- |
 | Admin Console | Most users | [admin-console.md](admin-console.md) |
-| Docker Bootstrap | Shell-only Docker users | [docker-bootstrap.md](docker-bootstrap.md) |
 | Appliance image | A Raspberry Pi dedicated to EMS — Pi 3, 3B+, 4 or 5 | [appliance/index.md](appliance/index.md) |
 
 The appliance is a prepared image rather than an install onto an existing
@@ -82,6 +81,10 @@ image since 2026-08-29, without EMS on it — see
 
 Developer Setup is a source-checkout path for contributing, not a normal user
 setup: [developer-setup.md](../developer/developer-setup.md).
+
+Docker Bootstrap, the shell installer without the console, is discontinued
+since v0.11.0. An installation made with it keeps running; to manage it from
+the browser, [move it to the Admin Console](docker-bootstrap.md#move-to-the-admin-console).
 
 ## Reference and help
 

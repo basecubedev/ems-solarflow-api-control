@@ -756,7 +756,7 @@ class InfluxTelemetryWriter:
             if in_container:
                 return (
                     "InfluxDB is enabled but not reachable. To add the bundled "
-                    "InfluxDB run on the host: sh install-docker.sh --analytics."
+                    "InfluxDB, switch Analytics on in the Admin Console (Settings & devices, Features)."
                     + way_out
                 )
             return (
