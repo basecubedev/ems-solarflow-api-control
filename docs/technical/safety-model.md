@@ -250,9 +250,9 @@ which the reconciler does not write over (see
 [control-logic.md](control-logic.md#who-owns-a-devices-ac-direction)).
 
 `acMode`/`inputLimit` writes for the runtime AC role are owned exclusively by
-the runtime intent reconciler. Legacy role names (`normal_output`,
-`ac_input_charge`, `reserved`) are accepted defensively and mapped to
-`ac_output`/`ac_input`.
+the runtime intent reconciler. The role names older releases stored
+(`normal_output`, `ac_input_charge`, `reserved`) are rewritten to
+`ac_output`/`ac_input` once when the runtime state loads.
 
 ## socSet and inputLimit
 

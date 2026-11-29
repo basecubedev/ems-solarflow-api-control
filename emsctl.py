@@ -118,10 +118,7 @@ RUNTIME_EDIT_COMMANDS = frozenset(
     }
 )
 DEVICE_AC_MODE_ROLE_ALIASES = {
-    "normal_output": "ac_output",
     "ac_output": "ac_output",
-    "ac_input_charge": "ac_input",
-    "reserved": "ac_input",
     "ac_input": "ac_input",
 }
 COMPLETION_SHELLS = ("bash", "zsh")

@@ -43,13 +43,25 @@ from ems.retired_defaults import (
 )
 
 
-def _sanitized_device(state):
-    """Copy a loaded device entry, dropping the legacy offgrid_socket key."""
+RETIRED_RUNTIME_ROLES = {"normal_output": "ac_output", "ac_input_charge": "ac_input", "reserved": "ac_input"}
+
+
+def _current_device_shape(state, name, changes):
+    """Copy a loaded device entry, its runtime role named as v0.11.0 names it.
+
+    The role names releases before 2026-06-14 stored are rewritten here, once:
+    the entry is saved with the current name, and nothing else reads the old
+    one. Each rewrite is recorded in ``changes["roles"]``.
+    """
 
     if not isinstance(state, dict):
         return state
     entry = dict(state)
-    entry.pop("offgrid_socket", None)
+    stored = entry.get("runtime_role")
+    current = RETIRED_RUNTIME_ROLES.get(str(stored).strip().lower()) if isinstance(stored, str) else None
+    if current is not None:
+        entry["runtime_role"] = current
+        changes["roles"].append({"name": name, "from": stored, "to": current})
     return entry
 
 
@@ -116,10 +128,14 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
     device that gets a new entry here, once; what is left of it belongs to
     devices the config no longer names.
 
+    Every entry comes back with its runtime role named as v0.11.0 names it
+    (``RETIRED_RUNTIME_ROLES``).
+
     Returns ``(devices, changes)`` where ``changes`` carries ``added``,
-    ``renamed``, ``pruned``, ``rekeyed`` and ``restored`` lists for auditing. When no
-    configured devices are known (empty/unreadable config) reconciliation is a
-    fail-closed no-op: the loaded devices are kept verbatim and never pruned.
+    ``renamed``, ``pruned``, ``rekeyed``, ``restored`` and ``roles`` lists for
+    auditing. When no configured devices are known (empty/unreadable config)
+    reconciliation is fail-closed: the loaded devices are kept, their roles
+    renamed, and never pruned.
     """
 
     from ems.runtime_devices import names_a_runtime_entry
@@ -127,10 +143,10 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
     if not isinstance(loaded_devices, dict):
         loaded_devices = {}
 
-    changes = {"added": [], "renamed": [], "pruned": [], "rekeyed": [], "restored": []}
+    changes = {"added": [], "renamed": [], "pruned": [], "rekeyed": [], "restored": [], "roles": []}
 
     if not default_devices:
-        return {name: _sanitized_device(state) for name, state in loaded_devices.items()}, changes
+        return {name: _current_device_shape(state, name, changes) for name, state in loaded_devices.items()}, changes
 
     merged = {}
     consumed = set()
@@ -142,14 +158,13 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
 
         match_name = runtime_device_for(loaded_devices, cfg_name, ident)
         if match_name is not None and match_name not in consumed:
-            operator_state = dict(loaded_devices[match_name])
+            operator_state = _current_device_shape(loaded_devices[match_name], cfg_name, changes)
             prior_identity = _clean_identity(operator_state.pop("identity", None))
             entry = {**device_defaults, **operator_state}
             if ident is not None:
                 entry["identity"] = ident
             else:
                 entry.pop("identity", None)
-            entry.pop("offgrid_socket", None)
             merged[cfg_name] = entry
             consumed.add(match_name)
             if match_name != cfg_name:
@@ -160,7 +175,6 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
                 changes["rekeyed"].append({"name": cfg_name, "identity": ident})
         else:
             entry = dict(device_defaults) if isinstance(device_defaults, dict) else {}
-            entry.pop("offgrid_socket", None)
             merged[cfg_name] = entry
             changes["added"].append({"name": cfg_name, "identity": ident})
 
@@ -171,7 +185,7 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
             ident = _clean_identity(state.get("identity")) if isinstance(state, dict) else None
             changes["pruned"].append({"name": name, "identity": ident})
         elif name not in merged:
-            merged[name] = _sanitized_device(state)
+            merged[name] = _current_device_shape(state, name, changes)
 
     if parked:
         for added in changes["added"]:
@@ -781,7 +795,7 @@ class RuntimeState:
 
         merged, refreshed = self._refresh_retired_defaults(merged)
         released = _released_control_off_start(merged)
-        destructive = bool(changes["renamed"] or changes["pruned"])
+        destructive = bool(changes["renamed"] or changes["pruned"] or changes["roles"])
         changed = destructive or refreshed or parked_changed or released or bool(changes["added"] or changes["rekeyed"])
 
         if destructive:
@@ -812,6 +826,15 @@ class RuntimeState:
                 device=entry["name"],
                 identity=entry.get("identity"),
                 keys=",".join(entry["keys"]),
+            )
+        for entry in changes["roles"]:
+            log_event(
+                logging.INFO,
+                "runtime_role_renamed",
+                path=self.path,
+                device=entry["name"],
+                role_from=entry["from"],
+                role_to=entry["to"],
             )
         for entry in changes["added"]:
             log_event(

@@ -107,13 +107,9 @@ def ac_input_intent(
 
 def runtime_intent_from_role(device_name, role, reason: str | None = None):
     normalized = str(role or DeviceRuntimeRole.AC_OUTPUT.value).strip().lower()
-    if normalized in ("normal_output", DeviceRuntimeRole.AC_OUTPUT.value):
+    if normalized == DeviceRuntimeRole.AC_OUTPUT.value:
         return ac_output_intent(device_name, reason or "ac_output")
-    if normalized in (
-        "ac_input_charge",
-        "reserved",
-        DeviceRuntimeRole.AC_INPUT.value,
-    ):
+    if normalized == DeviceRuntimeRole.AC_INPUT.value:
         return ac_input_intent(device_name, reason or "runtime_state")
     return None
 
