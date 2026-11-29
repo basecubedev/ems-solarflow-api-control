@@ -286,7 +286,7 @@ from dashboard.auth import LoginRateLimiter, SessionStore, auth_file_fingerprint
 from dashboard.https import HANDSHAKE_TIMEOUT_SECONDS
 from dashboard.api_paths import is_ems_api_path
 from dashboard.console_address import CONSOLE_IDENTITY, CONSOLE_PATH
-from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path, modern_redirect
+from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path
 from ems import backup as backup_mod
 from ems import backup_staging
 from ems.device_identity import (
@@ -8407,16 +8407,8 @@ class AdminHandler(BaseHTTPRequestHandler):
         return parsed
 
     def _send_static(self, request_path, query=""):
-        """The console's front end at the root.
+        """The console's front end at the root."""
 
-        An old address (``/modern/...``, or the removed Classic console's
-        ``/classic/...``) is sent on, as the dashboard sends it.
-        """
-
-        moved = modern_redirect(request_path, query)
-        if moved is not None:
-            self._send_bytes(b"", "text/plain; charset=utf-8", status=302, headers={"Location": moved})
-            return
         asset_path = modern_asset_path(request_path or "/", SHARED_ROOT_FILES)
         assets = shared_root_assets() if asset_path.lstrip("/") in SHARED_ROOT_FILES else self.server.static_assets
         asset = lookup_static_asset(assets, asset_path)

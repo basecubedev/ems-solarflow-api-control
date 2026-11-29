@@ -132,10 +132,9 @@ The console needs Chrome or Edge 114, Firefox 125 or Safari 17 (iOS and
 iPadOS 17) or newer. An older browser shows a page that says so, in English,
 German, Dutch and French.
 
-The previous design, **Classic**, has been removed. An old bookmark of
-`/classic/` or `/modern/` opens the console at its address, and an address
-that named a Classic page (such as `#maintenance-upgrade` or
-`#maintenance-settings-features`) opens the same page here.
+The previous design, **Classic**, has been removed; since v0.11.0 an old
+bookmark of `/classic/` or `/modern/` answers nothing, so bookmark the
+console's own address.
 
 ## Deeper reference
 

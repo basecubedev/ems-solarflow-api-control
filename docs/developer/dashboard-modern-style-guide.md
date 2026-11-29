@@ -11,7 +11,7 @@ server:
 | Modern Appliance Manager | `frontend/appliance-modern/` | `appliance/static/modern/` | the Appliance Manager's `/` (Classic, deprecated, at `/classic/`) |
 
 The Classic dashboard and Admin console, the hand-written pages that came
-before, have been removed; `/classic/` on either server leads to `/`. The
+before, have been removed; since v0.11.0 their old addresses answer nothing. The
 Appliance Manager keeps its Classic page (`appliance/static/`), which follows
 its own stylesheet.
 
@@ -330,11 +330,9 @@ from what the Admin server is.
   confirmation dialog says what will change before anything is sent; a job is
   followed until it ends, and a read with no answer is retried and said so, as
   the job keeps running on the server.
-- **Old addresses still arrive.** An address of the removed Classic console
-  (`#maintenance-upgrade`, `#maintenance-settings-<tab>` and the like) opens
-  the same page here (`LEGACY_ADDRESSES` in `src/app/pages.js`). A guided
-  workflow that holds the console is shown on every page with the way to
-  continue it.
+- **An unknown address opens the first page.** The removed Classic console's
+  hash addresses are no pages any more. A guided workflow that holds the
+  console is shown on every page with the way to continue it.
 - **The Guided Upgrade runs here.** `state/upgrade.svelte.js` holds the one run
   this console follows, beside the pages, and sends: validate, the migration review, execute, resume, the job poll and the
   system-alignment recovery routes. Choosing a version verifies it and reads
@@ -401,8 +399,7 @@ from what the Admin server is.
   when the listing has answered, as its button needs it) and focus its button
   if it can be pressed then.
 - **The console answers at the root**; the Admin server maps the addresses as
-  the dashboard does (`dashboard/static_files.py`) and sends an old
-  `/modern/...` or `/classic/...` address to the root, never cached. The
+  the dashboard does (`dashboard/static_files.py`). The
   upgrade reloads at `/#/updates`.
 
 ## The Appliance Manager

@@ -6,14 +6,11 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
  * The saved settings as the Maintenance config view describes them
  * (admin/maintenance_config.py), and the editor's draft of them. The draft is
  * the same object the server handed out; only its ``features`` paths change
- * here, and the server's preview and apply check every change. Devices and
- * the grid meter stay with the Classic editor for now.
+ * here, and the server's preview and apply check every change.
  */
 
 export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "e3dc_modbus", "opendtu_http", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
-/** The Classic editor's tabs, which #maintenance-settings-<tab> opens. */
-export const SETTINGS_TABS = Object.freeze(["devices", "features", "safety", "expert"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
 export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "influxdb"]);
 
@@ -41,10 +38,10 @@ export const AUTOMATIC_FEATURES = Object.freeze(["zendure_mqtt"]);
 
 const mapping = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 
-/** The editor's tabs here; ``devices`` still opens the Classic editor. */
+/** The settings editor's tabs; devices and the grid meter have their own editor. */
 export const EDIT_TABS = Object.freeze(["features", "safety", "expert"]);
 
-/** Catalogue groups that make up the safety tab (ems/config_catalog.py), the same three Classic reads. */
+/** Catalogue groups that make up the safety tab (ems/config_catalog.py). */
 export const SAFETY_GROUPS = Object.freeze(["safety_gates", "safety_holds", "limits"]);
 
 const HIDDEN_LEVELS = new Set(["deprecated", "internal"]);

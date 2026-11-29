@@ -33,10 +33,9 @@ async function openModern(page, hash = "#/overview") {
 }
 
 test.describe("Modern dashboard @smoke", () => {
-  test("a browser too old for the dashboard is told so, and old addresses open the dashboard", async ({ page }) => {
-    await page.goto("/classic/?ui=classic", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/:\d+\/\?ui=classic$/);
-    await expect(page.getByTestId("ems-state")).toBeVisible();
+  test("a browser too old for the dashboard is told so, and the removed old addresses answer nothing", async ({ page, request }) => {
+    expect((await request.get("/classic/")).status()).toBe(404);
+    expect((await request.get("/modern/")).status()).toBe(404);
     await page.addInitScript(() => {
       delete HTMLElement.prototype.popover;
     });
@@ -104,12 +103,6 @@ test.describe("Modern dashboard @smoke", () => {
     await openModern(page);
     await expect(page.getByTestId("signpost")).toHaveCount(0);
     await expect(page.getByTestId("install-console")).toHaveAttribute("href", /\/user\/admin-console\.html$/);
-  });
-
-  test("a bookmark of the old Modern address opens the same page at the root", async ({ page }) => {
-    await page.goto("/modern/#/energy", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/:\d+\/#\/energy$/);
-    await expect(page.getByTestId("energy-periods")).toBeVisible();
   });
 
   test("the overview shows the status, the energy flow and the live values", async ({ page }) => {

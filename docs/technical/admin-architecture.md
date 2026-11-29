@@ -145,10 +145,11 @@ only the way to the console and starts nothing that reads the EMS
 socket, or one with the console's forwarding key, is answered in full. A page opened while the
 console was down starts over on the first `moved_to_console` it gets. Without a
 console, with an older one that carries no dashboard, or with
-`dashboard.signpost` off, the port answers in full. The server maps the addresses with `dashboard/static_files.py`
-(`modern_asset_path`, `modern_redirect`), as the dashboard does: an old
-`/modern/...` address, and one of the removed Classic console under
-`/classic/`, is sent to the root, never cached. `fallback.js` sends a browser
+`dashboard.signpost` off, the port answers in full.
+
+The console's own server maps the addresses with `dashboard/static_files.py`
+(`modern_asset_path`), as the dashboard does; the old `/modern/...` and
+`/classic/...` addresses answer nothing. `fallback.js` sends a browser
 without the Popover API to `/unsupported.html` before the first paint; see the
 [Modern front ends style guide](../developer/dashboard-modern-style-guide.md).
 

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Contracts of the Modern dashboard at ``/``, where the removed Classic dashboard's ``/classic/`` addresses lead.
+"""Contracts of the Modern dashboard at ``/``; the removed Classic dashboard's ``/classic/`` and the old ``/modern/`` addresses answer nothing.
 
 Modern is a build output committed under ``dashboard/static/modern/``. These
 tests hold that output to the server's CSP (no inline script or style), the
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from dashboard.server import start_dashboard_server
-from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path, modern_redirect
+from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path
 from tests.modern_frontend import (
     TOKENS_CSS,
     assert_build_matches_source,
@@ -54,9 +54,6 @@ class StoreStub:
     def latest(self):
         return {"timestamp": "2026-10-19T12:00:00+00:00", "pv_total_w": 1200}
 
-    def history(self, _range_name):
-        return []
-
 
 def _request(server, path):
     host, port = server.server_address
@@ -93,24 +90,6 @@ def test_modern_answers_at_the_root_and_nothing_under_classic():
     assert _served(assets, "/nowhere/") is None
 
 
-def test_the_old_addresses_move_to_the_new_ones():
-    assert modern_redirect("/modern") == "/"
-    assert modern_redirect("/modern/") == "/"
-    assert modern_redirect("/modern/assets/modern.js") == "/assets/modern.js"
-    assert modern_redirect("/classic") == "/"
-    assert modern_redirect("/classic/") == "/"
-    assert modern_redirect("/classic/app.js") == "/"
-    assert modern_redirect("/classic/", "demo=1") == "/?demo=1"
-    assert modern_redirect("/classical") is None
-    assert modern_redirect("/modernity") is None
-    assert modern_redirect("/") is None
-    assert modern_redirect("/modern/", "demo=1") == "/?demo=1"
-    assert modern_redirect("/modern/a\r\nSet-Cookie: x", "b=\n") == "/a%0D%0ASet-Cookie: x?b=%0A"
-    assert modern_redirect("/modern/\\evil.example") == "/evil.example"
-    assert modern_redirect("/modern//\\evil.example") == "/evil.example"
-    assert modern_redirect("/modern/a\\b", "c=\\") == "/a%5Cb?c=%5C"
-
-
 def test_the_bundle_is_served_with_types_nosniff_accepts():
     assets = build_static_asset_index(str(STATIC))
     assert _served(assets, "/assets/modern.js")[1].startswith("application/javascript")
@@ -126,10 +105,7 @@ def test_the_server_serves_modern_under_the_same_security_headers():
     except PermissionError as exc:
         pytest.skip(f"local socket creation is not permitted: {exc}")
     try:
-        status, headers, _ = _request(server, "/modern/?demo=1")
-        assert status == 302
-        assert headers["Location"] == "/?demo=1"
-        assert headers["Cache-Control"] == "no-store"
+        assert _request(server, "/modern/?demo=1")[0] == 404
         status, headers, body = _request(server, "/")
         assert status == 200
         assert b'<div id="app">' in body

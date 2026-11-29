@@ -136,7 +136,7 @@ Tags: `@smoke` (fast critical journeys), `@setup`, `@maintenance`,
   had been written off as a flake.
 
 - The console's address opens the console; the Classic console has been
-  removed, and `/classic/` leads to the address.
+  removed, and `/classic/` answers nothing.
 
 ## Covered lifecycle workflows
 

@@ -34,23 +34,11 @@ pytestmark = [
 
 
 class StoreStub:
-    def __init__(self):
-        self.history_ranges = []
-
     def latest(self):
         return {
             "timestamp": "2026-06-03T12:00:00+00:00",
             "pv_total_w": 1200,
         }
-
-    def history(self, range_name):
-        self.history_ranges.append(range_name)
-        return [
-            {
-                "timestamp": "2026-06-03T11:55:00+00:00",
-                "pv_total_w": 1000,
-            }
-        ]
 
     def energy_summary(self):
         return {
@@ -264,12 +252,6 @@ def test_dashboard_server_serves_read_only_api_endpoints():
         assert headers["Cache-Control"] == "no-store"
         assert live["pv_total_w"] == 1200
 
-        status, _, history = json_response(f"{base_url}/api/history?range=1h")
-        assert status == 200
-        assert history["range"] == "1h"
-        assert history["items"][0]["pv_total_w"] == 1000
-        assert store.history_ranges == ["1h"]
-
         status, _, energy = json_response(f"{base_url}/api/energy-stats")
         assert status == 200
         assert energy["yesterday"]["inverter_output_wh"] == 800
@@ -322,9 +304,7 @@ def test_read_only_gets_remain_public_when_auth_is_configured(tmp_path):
     auth_file = tmp_path / "dashboard-auth.json"
     write_password_file(auth_file, "secret-password")
 
-    status, headers, _ = direct_handler("/classic/", auth_file=auth_file)
-    assert status == 302
-    assert headers["Location"] == "/"
+    assert direct_handler("/classic/", auth_file=auth_file)[0] == 404
 
     status, headers, body = direct_handler("/", auth_file=auth_file)
     assert status == 200
@@ -1434,15 +1414,13 @@ def test_history_series_stays_sqlite_when_influx_enabled(tmp_path):
         server.server_close()
 
 
-def test_dashboard_server_rejects_invalid_history_range_and_write_methods():
+def test_dashboard_server_answers_no_legacy_history_list_and_refuses_write_methods():
     store = StoreStub()
     server, base_url = with_server(store)
 
     try:
-        status, _, payload = json_response(f"{base_url}/api/history?range=bad")
-        assert status == 400
-        assert payload["error"] == "unsupported_range"
-        assert "1h" in payload["supported"]
+        status, _, _ = read_response(f"{base_url}/api/history?range=1h")
+        assert status == 404
 
         for method in ("POST", "PUT", "PATCH", "DELETE"):
             if method == "PATCH":

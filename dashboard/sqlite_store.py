@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-MAX_HISTORY_POINTS = 2000
 
 DEFAULT_ENERGY_SAVINGS = {
     "enabled": True,
@@ -21,13 +20,6 @@ DEFAULT_ENERGY_SAVINGS = {
     "currency": "EUR",
     "max_sample_delta_seconds": 20,
     "timezone": "Europe/Berlin",
-}
-
-SUPPORTED_RANGES = {
-    "1h": timedelta(hours=1),
-    "6h": timedelta(hours=6),
-    "12h": timedelta(hours=12),
-    "24h": timedelta(hours=24),
 }
 
 MONTH_LABELS = (
@@ -467,33 +459,6 @@ class DashboardStore:
                     # worth having, and a restore that completed must not come
                     # back as a server error. The next write retries the pass.
                     self._schema_ready = False
-
-    def history(self, range_name="6h"):
-        """Snapshots of a range, thinned to at most ``MAX_HISTORY_POINTS``.
-
-        Runs without the store lock: ``record()`` is called by the control
-        loop and must not wait behind a long read. The rows to keep are picked
-        from the timestamp index and only their payloads are read, as in
-        ``ems.history.provider``.
-        """
-
-        delta = SUPPORTED_RANGES.get(range_name, SUPPORTED_RANGES["6h"])
-        cutoff = (datetime.now(timezone.utc) - delta).isoformat()
-
-        with contextlib.closing(self._connect()) as con:
-            rowids = [
-                rowid
-                for (rowid,) in con.execute(
-                    "SELECT rowid FROM snapshots WHERE timestamp >= ? ORDER BY timestamp ASC",
-                    (cutoff,),
-                )
-            ]
-            stride = max(1, -(-len(rowids) // MAX_HISTORY_POINTS))
-            rows = (
-                con.execute("SELECT payload FROM snapshots WHERE rowid = ?", (rowid,)).fetchone()
-                for rowid in rowids[::stride]
-            )
-            return [json.loads(row[0]) for row in rows if row is not None]
 
     def energy_summary(self, now=None):
         """Return the rollup, reusing the last one until a sample changes it.
