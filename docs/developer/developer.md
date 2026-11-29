@@ -253,7 +253,6 @@ value, and `MutationPolicy` carries the workflow half:
 |---|---|---|
 | `scope` | `setup` | `maintenance` |
 | `allow_secret` | yes (a new install enters its own credentials) | no (secrets never round-trip through the editor) |
-| `preserve_legacy_representations` | no — a generated config gets the canonical nested shape | yes — an existing flat MQTT grid meter is edited where it lives |
 | `allow_remove` | yes | yes |
 
 The `set`/`clear`/`keep` rules the core owns:

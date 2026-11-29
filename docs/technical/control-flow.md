@@ -55,7 +55,7 @@ flowchart TD
     S --> T[Zendure outputLimit API write]
 
     A -. config .-> A_CFG["system.enabled<br/>system.dry_run<br/>system.allow_hardware_writes"]
-    B -. config .-> B_CFG["shelly.ip<br/>system.loop_interval"]
+    B -. config .-> B_CFG["grid_meter<br/>system.loop_interval"]
     C -. config .-> C_CFG["devices[].ip<br/>devices[].sn<br/>system.output_control.telemetry_max_age_seconds"]
     D -. telemetry .-> D_CFG["PV, output, outputLimit, pack power<br/>socLimit, dcStatus, acStatus, packState"]
     E -. config .-> E_CFG["system.soc_reconcile_interval<br/>system.allow_state_reconciliation_writes<br/>devices[].min_soc<br/>devices[].max_soc<br/>devices[].smart_mode"]

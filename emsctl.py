@@ -1173,10 +1173,10 @@ def handle_grid_meter_command(args, config):
 
     import ems.config as cfg
 
+    config, _rewritten = cfg.rewrite_retired_config_shapes(config)
     grid_meter = config.get("grid_meter")
-    if not isinstance(grid_meter, dict) or not grid_meter:
-        shelly = config.get("shelly")
-        grid_meter = {"type": "shelly", **shelly} if isinstance(shelly, dict) else {}
+    if not isinstance(grid_meter, dict):
+        grid_meter = {}
 
     # Resolve a named broker profile (broker_ref) into an effective inline block
     # so the same code path works for legacy inline and broker_ref D0 configs.

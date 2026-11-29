@@ -193,16 +193,6 @@ def test_switching_into_d0_drops_the_generic_value_path(policy):
     assert grid["mqtt"]["topic"] == "t"
 
 
-def test_maintenance_edits_a_legacy_flat_meter_where_it_lives():
-    grid = _flat_mqtt_meter()
-    apply_grid_meter_changes(
-        grid, [ConfigChange("mqtt.topic", "new/topic")], MAINTENANCE_POLICY
-    )
-
-    assert grid["topic"] == "new/topic"
-    assert "mqtt" not in grid
-
-
 def test_setup_writes_the_canonical_nested_representation():
     grid = _flat_mqtt_meter()
     apply_grid_meter_changes(

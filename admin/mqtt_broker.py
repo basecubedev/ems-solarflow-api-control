@@ -27,7 +27,7 @@ import time
 from dataclasses import dataclass, field, replace
 
 from admin.deployment import DockerCompose, DockerError
-from ems.config import default_mqtt_port, grid_meter_mqtt_settings
+from ems.config import default_mqtt_port, grid_meter_mqtt_settings, rewrite_retired_config_shapes
 from ems.file_io import atomic_write_bytes
 from ems.zendure_mqtt.builtin_broker import (
     BUILTIN_CREDENTIALS_REF,
@@ -340,6 +340,7 @@ def grid_meter_topic(config, *, port=DEFAULT_PORT, host_addresses=()) -> str | N
 
     if not isinstance(config, dict):
         return None
+    config, _rewritten = rewrite_retired_config_shapes(config)
     settings = grid_meter_mqtt_settings(config.get("grid_meter"))
     ref = settings.get("broker_ref")
     if ref:

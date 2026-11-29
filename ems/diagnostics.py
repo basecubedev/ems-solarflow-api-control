@@ -1254,7 +1254,6 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
 
     diagnose_grid_meter_config(checks, config_data)
     diagnose_zendure_mqtt_runtime(checks, config_data)
-    diagnose_deprecated_keys(checks, config_data)
 
 
 def diagnose_control_ready_telemetry_only(item, *, broker_sources=None):
@@ -1587,14 +1586,11 @@ def diagnose_zendure_mqtt_runtime(checks, config_data):
 
 
 def diagnose_grid_meter_config(checks, config_data):
+    config_data, _rewritten = config_mod.rewrite_retired_config_shapes(config_data)
     grid_meter = config_data.get("grid_meter") if isinstance(config_data, dict) else None
     if not isinstance(grid_meter, dict):
-        legacy_shelly = config_data.get("shelly") if isinstance(config_data, dict) else None
-        if isinstance(legacy_shelly, dict):
-            grid_meter = {"type": "shelly", "ip": legacy_shelly.get("ip")}
-        else:
-            diagnose_add(checks, "config", "warning", "grid_meter_missing", "grid_meter config is missing or not an object")
-            return
+        diagnose_add(checks, "config", "warning", "grid_meter_missing", "grid_meter config is missing or not an object")
+        return
 
     meter_type = str(grid_meter.get("type", "shelly")).strip().lower()
     model, transport = config_mod.grid_meter_model_transport(meter_type)
@@ -1735,35 +1731,6 @@ def diagnose_grid_meter_config(checks, config_data):
         )
     else:
         diagnose_add(checks, "config", "warning", "grid_meter_type_unknown", f"Unknown grid meter type: {meter_type}", type=meter_type)
-
-
-def diagnose_deprecated_keys(checks, config_data):
-    if not isinstance(config_data, dict):
-        return
-    deprecated = {
-        "shelly": "grid_meter",
-        "system.runtime_state": "system.runtime_state_path",
-        "runtime_state_path": "system.runtime_state_path",
-    }
-    for key_path, replacement in deprecated.items():
-        current = config_data
-        found = True
-        for part in key_path.split("."):
-            if isinstance(current, dict) and part in current:
-                current = current[part]
-            else:
-                found = False
-                break
-        if found:
-            diagnose_add(
-                checks,
-                "config",
-                "warning",
-                "deprecated_config_key",
-                f"Deprecated config key: {key_path}; use {replacement}",
-                key=key_path,
-                replacement=replacement,
-            )
 
 
 RUNTIME_STATE_UNUSABLE_CAUSE = {
@@ -2543,11 +2510,10 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
     health = {"grid_meter": None, "devices": []}
     if not isinstance(config_data, dict):
         return health
+    config_data, _rewritten = config_mod.rewrite_retired_config_shapes(config_data)
     grid_meter = config_data.get("grid_meter")
     if not isinstance(grid_meter, dict):
-        grid_meter = config_data.get("shelly") if isinstance(config_data.get("shelly"), dict) else {}
-        if grid_meter:
-            grid_meter = {"type": "shelly", **grid_meter}
+        grid_meter = {}
     meter_type = str(grid_meter.get("type", "shelly")).strip().lower() if isinstance(grid_meter, dict) else "unknown"
 
     provider = GRID_METER_PROVIDERS.get(meter_type, meter_type or "unknown")

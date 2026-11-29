@@ -71,42 +71,6 @@ def _core_accepts_grid_meter(config):
 # --- Contract A: legacy flat MQTT grid meter survives a no-op --------------
 
 
-def test_legacy_flat_mqtt_grid_meter_survives_noop(tmp_path):
-    config = _base_config()
-    config["grid_meter"] = {
-        "type": "mqtt",
-        "host": "192.168.1.20",
-        "port": 1883,
-        "username": "meter",
-        "password": "meter-secret",
-        "topic": "meter/power",
-        "payload_format": "json",
-        "value_path": "power",
-        "max_age_seconds": 30,
-    }
-    original = copy.deepcopy(config)
-    _write_config(tmp_path, config)
-
-    loaded = load_maintenance_config(base_dir=str(tmp_path))
-    assert loaded["status"] == "ok"
-    draft = loaded["draft"]
-
-    preview = preview_maintenance_config(draft, base_dir=str(tmp_path))
-    assert preview["status"] == "ok"
-    assert preview["changed"] is False, preview["diff"]
-    # The stored secret must never reach the browser-facing preview.
-    assert "meter-secret" not in json.dumps(preview)
-
-    prepared = prepare_maintenance_config_apply(
-        draft, loaded["revision"], base_dir=str(tmp_path)
-    )
-    assert prepared["status"] == "ok", prepared
-    merged = json.loads(prepared["payload"])
-    assert merged == original, "flat MQTT grid meter fields must all survive a no-op"
-    # And the untouched config is still accepted by the EMS Core resolver.
-    assert _core_accepts_grid_meter(merged)
-
-
 # --- Contract B: Maintenance/Core validation parity -----------------------
 
 
@@ -184,31 +148,6 @@ def test_editing_nested_mqtt_topic_keeps_nested_representation(tmp_path):
     assert merged["grid_meter"]["mqtt"]["topic"] == "meter/total"
     assert "topic" not in merged["grid_meter"], "representation must stay nested"
     assert merged["grid_meter"]["mqtt"]["password"] == "meter-secret"
-    assert _core_accepts_grid_meter(merged)
-
-
-def test_editing_flat_mqtt_topic_keeps_flat_representation(tmp_path):
-    config = _base_config()
-    config["grid_meter"] = {
-        "type": "mqtt",
-        "host": "192.168.1.20",
-        "password": "meter-secret",
-        "topic": "meter/power",
-        "payload_format": "number",
-    }
-    _write_config(tmp_path, config)
-    loaded = load_maintenance_config(base_dir=str(tmp_path))
-    draft = loaded["draft"]
-    draft["grid_meter"]["mqtt"]["topic"] = "meter/total"
-
-    prepared = prepare_maintenance_config_apply(
-        draft, loaded["revision"], base_dir=str(tmp_path)
-    )
-    assert prepared["status"] == "ok", prepared
-    merged = json.loads(prepared["payload"])
-    assert merged["grid_meter"]["topic"] == "meter/total"
-    assert "mqtt" not in merged["grid_meter"], "representation must stay flat"
-    assert merged["grid_meter"]["password"] == "meter-secret"
     assert _core_accepts_grid_meter(merged)
 
 
