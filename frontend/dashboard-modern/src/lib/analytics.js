@@ -14,14 +14,14 @@ export const ANALYTICS_RANGES = Object.freeze(["1h", "6h", "24h", "7d", "30d", "
 
 export const ANALYTICS_VIEWS = Object.freeze([
   { id: "overview", series: ["pv", "output", "battery"], kpis: ["pv", "output", "charge", "discharge"] },
-  { id: "devices", series: ["pv", "output", "battery"], kpis: ["pv", "output", "charge", "discharge"], perDevice: true },
   { id: "grid", series: ["grid", "home", "ac_charge"], kpis: ["gridImport", "gridExport", "home", "acCharge"] },
-  { id: "battery", series: ["battery"], kpis: ["charge", "discharge"] },
   { id: "pv", series: ["pv", "output"], kpis: ["pv", "pvPeak", "output"] },
   // Modern only: the consumers that drew most, each its own series, stacked on
   // the rest of the house, which is Home less them (consumers.js restOfHouse).
   { id: "consumers", series: ["home"], kpis: [], consumers: true, modernOnly: true },
-  { id: "cells", series: [], kpis: [], cells: true, modernOnly: true },
+  // Everything about the battery: its power, charge, temperature, cells and
+  // winter, for every device or one (battery.js BATTERY_MEASURES).
+  { id: "battery", series: [], kpis: [], cells: true, modernOnly: true },
 ]);
 
 export const ANALYTICS_OVERLAYS = Object.freeze(["target", "grid", "ac_charge", "soc"]);

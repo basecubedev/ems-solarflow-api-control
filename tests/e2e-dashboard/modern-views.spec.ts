@@ -536,6 +536,15 @@ async function cellSeries(page, path) {
 const cellsRead = (path, check = () => true) => seriesRead(path, (params) => /cell_/.test(params.get("series") || "") && check(params));
 const batteryRead = (check = () => true) => seriesRead("/api/analytics/series", (params) => /pack_(temp|soc|power|voltage|current):|charge_avail/.test(params.get("series") || "") && check(params));
 
+/** Opens the battery view on one device's measure; the request that reads it. */
+async function oneDevice(page, device = "WR1", measure = "Temperature", check = () => true) {
+  const asked = page.waitForRequest(seriesRead("/api/analytics/series", (params) => params.get("devices") === device && check(params)));
+  await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Battery", exact: true }).click();
+  await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: measure, exact: true }).click();
+  await page.getByTestId("battery-device").selectOption(device);
+  return asked;
+}
+
 test.describe("Modern dashboard views: cell voltage @smoke", () => {
   test("a device card's Diagnosis names the states on in its title and only what the device reports", async ({ page }) => {
     await shapeLive(page, (body) => {
@@ -677,21 +686,17 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await cellSeries(page, "/api/analytics/series");
     await openModern(page, "#/analytics");
     await expect(page.locator(".chart .u-over")).toBeVisible();
-    const views = page.getByTestId("analytics-view-block").locator(".seg").first();
-    const [asked] = await Promise.all([
-      page.waitForRequest(batteryRead()),
-      views.getByRole("button", { name: "Batteries", exact: true }).click(),
-    ]);
+    const asked = await oneDevice(page);
     expect(new URL(asked.url()).searchParams.get("series")).toBe("pack_temp:1,device_temp,heat_state,low_temp");
     expect(new URL(asked.url()).searchParams.get("devices")).toBe("WR1");
-    const chart = page.getByRole("region", { name: "Batteries", exact: true });
+    const chart = page.getByTestId("analytics-chart");
     await expect(chart.locator(".legend-item")).toHaveText(["Pack 13.0 °C", "Inverter9.0 °C"]);
     await expect(chart.locator(".legend-item i.dash")).toHaveCount(0);
     const temps = page.getByTestId("analytics-temperature-kpi");
     await expect(temps.locator(".kpi-label")).toHaveText(["Coldest pack · 24 h", "Warmest pack · 24 h"]);
     await expect(temps.locator(".kpi-value")).toHaveText(["3.0 °C", "3.0 °C"]);
     const measures = page.getByRole("group", { name: "Measure" });
-    await expect(measures.getByRole("button")).toHaveText(["Temperature", "Pack state of charge", "Cell voltage", "Pack power", "Winter"]);
+    await expect(measures.getByRole("button")).toHaveText(["Power", "State of charge", "Temperature", "Cells", "Winter"]);
     const [both] = await Promise.all([
       page.waitForRequest(batteryRead((params) => params.get("devices") === "WR2")),
       page.getByRole("combobox", { name: "Device" }).selectOption("WR2"),
@@ -703,14 +708,14 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
 
     const [cells] = await Promise.all([
       page.waitForRequest(cellsRead("/api/analytics/series")),
-      measures.getByRole("button", { name: "Cell voltage", exact: true }).click(),
+      measures.getByRole("button", { name: "Cells", exact: true }).click(),
     ]);
     expect(new URL(cells.url()).searchParams.get("series")).toBe("cell_min:1,cell_max:1,cell_spread:1,heat_state,low_temp");
     await expect(chart.locator(".legend-item")).toHaveText(["Lowest cell3.10 V", "Highest cell3.15 V"]);
     await expect(page.getByTestId("analytics-temperature-kpi")).toHaveCount(0);
     await expect(page.getByTestId("analytics-cells-kpi").locator(".kpi-label")).toHaveText(["Lowest cell · 24 h", "Highest cell · 24 h", "Widest cell spread · 24 h"]);
     await expect(page.getByTestId("analytics-cells-kpi").locator(".kpi-value")).toHaveText(["3.10 V", "3.15 V", "12 mV"]);
-    await expect(page.getByRole("combobox", { name: "Device" }).locator("option")).toHaveText(["WR1", "WR2"]);
+    await expect(page.getByRole("combobox", { name: "Device" }).locator("option")).toHaveText(["All devices", "WR1", "WR2"]);
     const overlays = page.getByRole("group", { name: "Overlays" });
     await expect(overlays.getByRole("button")).toHaveText(["State of charge"]);
     const [withSoc] = await Promise.all([
@@ -734,21 +739,14 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await cellSeries(page, "/api/analytics/series");
     await openModern(page, "#/analytics");
     await expect(page.locator(".chart .u-over")).toBeVisible();
-    await Promise.all([
-      page.waitForRequest(batteryRead()),
-      page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click(),
-    ]);
-    const [both] = await Promise.all([
-      page.waitForRequest(batteryRead((params) => params.get("devices") === "WR2" && (params.get("series") || "").startsWith("pack_temp:"))),
-      page.getByRole("combobox", { name: "Device" }).selectOption("WR2"),
-    ]);
+    const both = await oneDevice(page, "WR2");
     expect(new URL(both.url()).searchParams.get("series")).toBe("pack_temp:1,pack_temp:2,device_temp,heat_state,low_temp");
     const [charge] = await Promise.all([
       page.waitForRequest(batteryRead((params) => (params.get("series") || "").startsWith("pack_soc:"))),
-      page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Pack state of charge", exact: true }).click(),
+      page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "State of charge", exact: true }).click(),
     ]);
     expect(new URL(charge.url()).searchParams.get("series")).toBe("pack_soc:1,pack_soc:2,heat_state,low_temp");
-    const chart = page.getByRole("region", { name: "Batteries", exact: true });
+    const chart = page.getByTestId("analytics-chart");
     await expect(chart.locator(".legend-item")).toHaveText(["Pack 125%", "Pack 245%"]);
     const kpis = page.getByTestId("analytics-charge-kpi");
     await expect(kpis.locator(".kpi-label")).toHaveText(["Emptiest pack · 24 h", "Fullest pack · 24 h"]);
@@ -768,10 +766,7 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await cellSeries(page, "/api/analytics/series");
     await openModern(page, "#/analytics");
     await expect(page.locator(".chart .u-over")).toBeVisible();
-    await Promise.all([
-      page.waitForRequest(batteryRead()),
-      page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click(),
-    ]);
+    await oneDevice(page);
     const states = page.getByTestId("battery-states");
     const fold = states.getByRole("button", { name: "States" });
     await expect(fold).toHaveAttribute("aria-expanded", "false");
@@ -792,44 +787,37 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect(lanes.filter({ hasText: "Battery first" }).locator(".source")).toHaveAttribute("title", "Decided by the EMS");
     await expect(page.getByRole("group", { name: "Overlays" }).getByRole("button")).toHaveText(["State of charge", "Minimum SoC", "Winter target"]);
     const measures = page.getByRole("group", { name: "Measure" });
-    await expect(measures.getByRole("button")).toHaveText(["Temperature", "Pack state of charge", "Cell voltage", "Pack power", "Winter", "Voltage", "Current", "Limits"]);
+    await expect(measures.getByRole("button")).toHaveText(["Power", "State of charge", "Temperature", "Cells", "Winter", "Voltage", "Current", "Limits"]);
     const [limits] = await Promise.all([
       page.waitForRequest(batteryRead((params) => (params.get("series") || "").startsWith("charge_avail"))),
       measures.getByRole("button", { name: "Limits", exact: true }).click(),
     ]);
     expect(new URL(limits.url()).searchParams.get("series")).toBe("charge_avail,discharge_avail,input_limit,heat_state,low_temp,ac_input,winter_hold,derate,error_flag");
-    await expect(page.getByRole("region", { name: "Batteries", exact: true }).locator(".legend-item")).toHaveText(["Charge accepted50 W", "Discharge accepted50 W", "AC charge limit50 W"]);
+    await expect(page.getByTestId("analytics-chart").locator(".legend-item")).toHaveText(["Charge accepted50 W", "Discharge accepted50 W", "AC charge limit50 W"]);
     await expect(page.getByRole("group", { name: "Overlays" }).getByRole("button")).toHaveText(["State of charge", "Minimum SoC", "Winter target"]);
 
     await page.reload();
-    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click();
+    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Battery", exact: true }).click();
     await expect(page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "Expert", exact: true })).toHaveAttribute("aria-pressed", "true");
     const [basic] = await Promise.all([
-      page.waitForRequest(batteryRead((params) => params.get("series") === "pack_temp:1,device_temp,heat_state,low_temp")),
+      page.waitForRequest(seriesRead("/api/analytics/series", (params) => params.get("series") === "battery@WR1,battery@WR2,heat_state@WR1,heat_state@WR2,low_temp@WR1,low_temp@WR2")),
       (async () => {
         await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Limits", exact: true }).click();
         await page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "Basic", exact: true }).click();
       })(),
     ]);
-    expect(new URL(basic.url()).searchParams.get("devices")).toBe("WR1");
-    await expect(page.getByRole("group", { name: "Measure" }).getByRole("button")).toHaveText(["Temperature", "Pack state of charge", "Cell voltage", "Pack power", "Winter"]);
+    expect(new URL(basic.url()).searchParams.has("devices")).toBe(false);
+    await expect(page.getByRole("group", { name: "Measure" }).getByRole("button")).toHaveText(["Power", "State of charge", "Temperature", "Cells", "Winter"]);
   });
 
   test("the batteries view's winter measure draws what charged the battery and where its power went over the packs' temperatures, both charts at one moment and one zoom", async ({ page }) => {
     await shapeLive(page, withCells);
     await openModern(page, "#/analytics");
     await expect(page.locator(".chart .u-over")).toBeVisible();
-    await Promise.all([
-      page.waitForRequest(batteryRead()),
-      page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click(),
-    ]);
-    const [winter] = await Promise.all([
-      page.waitForRequest(batteryRead((params) => (params.get("series") || "").startsWith("pv,"))),
-      page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Winter", exact: true }).click(),
-    ]);
+    const winter = await oneDevice(page, "WR1", "Winter", (params) => (params.get("series") || "").startsWith("pv,"));
     expect(new URL(winter.url()).searchParams.get("series")).toBe("pv,ac_charge,battery,output,soc,min_soc,winter_target,pack_temp:1,device_temp,heat_state,low_temp,ac_input,winter_hold");
     expect(new URL(winter.url()).searchParams.get("devices")).toBe("WR1");
-    const power = page.getByRole("region", { name: "Batteries", exact: true });
+    const power = page.getByTestId("analytics-chart");
     const temperature = page.getByRole("region", { name: "Temperature", exact: true });
     await expect(power.locator(".legend-item")).toHaveText([/^Solar\d/, /^AC charging\d+\sW$/, /^Battery(Charge \d|Discharge \d|0\sW)/, /^Output\d/, /^State of charge\d+%$/, /^Minimum SoC15%$/, /^Winter target25%$/]);
     await expect(power.locator(".card-sub")).toHaveText("From InfluxDB · what charged the battery, where its power went, and its charge");
@@ -885,9 +873,9 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await shapeLive(page, withCells);
     await openModern(page, "#/analytics");
     await expect(page.locator(".chart .u-over")).toBeVisible();
-    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click();
+    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Battery", exact: true }).click();
     await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Winter", exact: true }).click();
-    const power = page.getByRole("region", { name: "Batteries", exact: true });
+    const power = page.getByTestId("analytics-chart");
     const temperature = page.getByRole("region", { name: "Temperature", exact: true });
     const states = page.getByTestId("battery-states");
     await expect(power.locator(".legend-item")).toHaveCount(7);
@@ -975,11 +963,11 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
       await route.fulfill({ response, json: answer });
     });
     await openModern(page, "#/analytics");
-    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click();
+    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Battery", exact: true }).click();
     await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Winter", exact: true }).click();
     const temperature = page.getByRole("region", { name: "Temperature", exact: true });
     await expect(temperature.locator(".u-over")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Batteries", exact: true }).locator(".u-over")).toHaveCount(0);
+    await expect(page.getByTestId("analytics-chart").locator(".u-over")).toHaveCount(0);
     const states = page.getByTestId("battery-states");
     await states.getByRole("button", { name: "States" }).click();
     await expect(states.locator("[data-lane]")).toHaveCount(4);
@@ -1002,31 +990,80 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect.poll(spansTheCard).toBe(true);
   });
 
+  test("the battery view shows every device at once, a line and a lane each, and one device when picked", async ({ page }) => {
+    await shapeLive(page, withCells);
+    await openModern(page, "#/analytics");
+    await expect(page.locator(".chart .u-over")).toBeVisible();
+    const views = page.getByTestId("analytics-view-block").locator(".seg").first();
+    await expect(views.getByRole("button")).toHaveText(["Overview", "Grid", "Solar", "Consumers", "Battery"]);
+    const [every] = await Promise.all([
+      page.waitForRequest(seriesRead("/api/analytics/series", (params) => (params.get("series") || "").includes("@"))),
+      views.getByRole("button", { name: "Battery", exact: true }).click(),
+    ]);
+    const asked = new URL(every.url()).searchParams;
+    expect(asked.get("series")).toBe("battery@WR1,battery@WR2,heat_state@WR1,heat_state@WR2,low_temp@WR1,low_temp@WR2");
+    expect(asked.has("devices")).toBe(false);
+    const device = page.getByTestId("battery-device");
+    await expect(device).toHaveValue("");
+    await expect(device.locator("option")).toHaveText(["All devices", "WR1", "WR2"]);
+    const chart = page.getByTestId("analytics-chart");
+    await expect(chart.locator(".card-title")).toHaveText("Battery · Power");
+    await expect(chart.locator(".card-sub")).toHaveText("From InfluxDB · each device's battery power, below zero while it charges");
+    await expect(chart.locator(".legend-item")).toHaveText([/^WR1(Charge|Discharge|0)/, /^WR2(Charge|Discharge|0)/]);
+    await expect(page.getByTestId("analytics-power-kpi").locator(".kpi-label")).toHaveText(["Battery charged · 24 h", "Battery discharged · 24 h"]);
+    await expect(page.getByTestId("analytics-power-kpi").locator(".kpi-value")).toHaveText([/^\d+(\.\d+)?\s?kWh$/, /^\d+(\.\d+)?\s?kWh$/]);
+    await expect(page.getByTestId("analytics-power-kpi").locator(".kpi-value").first()).not.toHaveText(/^0(\.0)?\s?kWh$/);
+    const states = page.getByTestId("battery-states");
+    await states.getByRole("button", { name: "States" }).click();
+    await expect(states.locator("[data-lane] .name")).toHaveText([/^Heating · WR1/, /^Heating · WR2/, /^Too cold · WR1/, /^Too cold · WR2/]);
+
+    const measures = page.getByRole("group", { name: "Measure" });
+    const [warmest] = await Promise.all([
+      page.waitForRequest(seriesRead("/api/analytics/series", (params) => (params.get("series") || "").startsWith("pack_temp_max@"))),
+      measures.getByRole("button", { name: "Temperature", exact: true }).click(),
+    ]);
+    expect(new URL(warmest.url()).searchParams.get("series")).toBe("pack_temp_max@WR1,pack_temp_max@WR2,heat_state@WR1,heat_state@WR2,low_temp@WR1,low_temp@WR2");
+    await expect(chart.locator(".legend-item")).toHaveText([/^WR1.*°C$/, /^WR2.*°C$/]);
+    await expect(page.getByTestId("analytics-temperature-kpi").locator(".kpi-label")).toHaveText(["Warmest pack · 24 h"]);
+    await expect(page.getByTestId("analytics-temperature-kpi").locator(".kpi-value")).toHaveText(/^-?\d+\.\d\s°C$/);
+    const [charge] = await Promise.all([
+      page.waitForRequest(seriesRead("/api/analytics/series", (params) => (params.get("series") || "").startsWith("soc@"))),
+      measures.getByRole("button", { name: "State of charge", exact: true }).click(),
+    ]);
+    expect(new URL(charge.url()).searchParams.get("series")).toMatch(/^soc@WR1,soc@WR2,/);
+    await expect(page.getByTestId("analytics-charge-kpi").locator(".kpi-label")).toHaveText(["Emptiest device · 24 h", "Fullest device · 24 h"]);
+    await measures.getByRole("button", { name: "Temperature", exact: true }).click();
+    await page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "Expert", exact: true }).click();
+    await expect(page.getByRole("group", { name: "Overlays" }).getByRole("button")).toHaveText(["State of charge"]);
+
+    await measures.getByRole("button", { name: "Winter", exact: true }).click();
+    await expect(device.locator("option")).toHaveText(["WR1", "WR2"]);
+    await expect(device).toHaveValue("WR1");
+    await measures.getByRole("button", { name: "Power", exact: true }).click();
+    await expect(device).toHaveValue("");
+
+    const [one] = await Promise.all([
+      page.waitForRequest(seriesRead("/api/analytics/series", (params) => params.get("devices") === "WR2")),
+      device.selectOption("WR2"),
+    ]);
+    expect(new URL(one.url()).searchParams.get("series")).toMatch(/^pack_power:1,pack_power:2,battery,/);
+    await expect(chart.locator(".legend-item").last()).toHaveText(/^Battery/);
+  });
+
   test("the batteries view draws each pack's power below zero while it charges, as the battery, and in Expert its voltage beside the device's and its current", async ({ page }) => {
     await shapeLive(page, withCells);
     await cellSeries(page, "/api/analytics/series");
     await openModern(page, "#/analytics");
     await expect(page.locator(".chart .u-over")).toBeVisible();
-    await Promise.all([
-      page.waitForRequest(batteryRead()),
-      page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click(),
-    ]);
-    await Promise.all([
-      page.waitForRequest(batteryRead((params) => params.get("devices") === "WR2")),
-      page.getByRole("combobox", { name: "Device" }).selectOption("WR2"),
-    ]);
     const measures = page.getByRole("group", { name: "Measure" });
-    const chart = page.getByRole("region", { name: "Batteries", exact: true });
+    const chart = page.getByTestId("analytics-chart");
     const kpis = (id) => page.getByTestId(`analytics-${id}-kpi`);
-    const [power] = await Promise.all([
-      page.waitForRequest(batteryRead((params) => (params.get("series") || "").startsWith("pack_power"))),
-      measures.getByRole("button", { name: "Pack power", exact: true }).click(),
-    ]);
-    expect(new URL(power.url()).searchParams.get("series")).toBe("pack_power:1,pack_power:2,heat_state,low_temp");
-    await expect(chart.locator(".legend-item")).toHaveText(["Pack 1Charge 300 W", "Pack 2Discharge 100 W"]);
-    await expect(page.locator(".card-sub").filter({ hasText: "each pack's power" })).toHaveText("From InfluxDB · each pack's power, below zero while it charges");
-    await expect(kpis("power").locator(".kpi-label")).toHaveText(["Strongest discharge · 24 h", "Strongest charge · 24 h"]);
-    await expect(kpis("power").locator(".kpi-value")).toHaveText(["100 W", "300 W"]);
+    const power = await oneDevice(page, "WR2", "Power", (params) => (params.get("series") || "").startsWith("pack_power"));
+    expect(new URL(power.url()).searchParams.get("series")).toBe("pack_power:1,pack_power:2,battery,heat_state,low_temp");
+    await expect(chart.locator(".legend-item")).toHaveText(["Pack 1Charge 300 W", "Pack 2Discharge 100 W", "BatteryCharge 50 W"]);
+    await expect(chart.locator(".card-title")).toHaveText("Battery · Power");
+    await expect(page.locator(".card-sub").filter({ hasText: "each pack's" })).toHaveText("From InfluxDB · the battery's power and each pack's, below zero while it charges");
+    await expect(kpis("power").locator(".kpi-label")).toHaveText(["Battery charged · 24 h", "Battery discharged · 24 h"]);
 
     await page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "Expert", exact: true }).click();
     const [voltage] = await Promise.all([
@@ -1050,9 +1087,7 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
 });
 
 const ANALYTICS_VIEWS = [
-  { label: "Devices", series: ["pv", "output", "battery"], legend: ["Solar", "Output", "Battery"], kpis: ["Solar", "Output", "Battery charged", "Battery discharged"] },
   { label: "Grid", series: ["grid", "home", "ac_charge"], legend: ["Grid", "Home use", "AC charging"], kpis: ["Grid import", "Grid export", "Home use", "AC charging"] },
-  { label: "Battery", series: ["battery"], legend: ["Battery"], kpis: ["Battery charged", "Battery discharged"] },
   { label: "Solar", series: ["pv", "output"], legend: ["Solar", "Output"], kpis: ["Solar", "Solar peak", "Output"] },
   { label: "Overview", series: ["pv", "output", "battery"], legend: ["Solar", "Output", "Battery"], kpis: ["Solar", "Output", "Battery charged", "Battery discharged"] },
 ];
@@ -1384,7 +1419,7 @@ test.describe("Modern dashboard views: labels fit @smoke", () => {
       test.slow();
       await inLanguage(page, "#/analytics", lang);
       const views = page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button");
-      await expect(views).toHaveCount(7);
+      await expect(views).toHaveCount(5);
       for (let index = 0; index < await views.count(); index += 1) {
         await views.nth(index).click();
         await expect(page.locator(".kpi-label").first()).toBeVisible();

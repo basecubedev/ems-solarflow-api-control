@@ -184,7 +184,13 @@ export function withGapBreaks(time, seriesList, { maxGap } = {}) {
  */
 export function shownValue(id, raw) {
   if (raw === null || raw === undefined) return raw;
-  return id === "battery" || /^pack_(power|current):/.test(id) ? 0 - Number(raw) : raw;
+  return batteryPowerSeries(id) || /^pack_current:/.test(id) ? 0 - Number(raw) : raw;
+}
+
+/** Whether a series is a battery's power, the device's, one device's of several (``battery@<device>``) or a pack's: drawn below zero while it charges. */
+export function batteryPowerSeries(id) {
+  const text = String(id || "");
+  return text === "battery" || text.startsWith("battery@") || /^pack_power:/.test(text);
 }
 
 /**

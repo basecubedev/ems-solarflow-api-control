@@ -15,7 +15,7 @@
   import { analyticsCellDevices, cellStyle, shownPack } from "../lib/cells.js";
   import CellPicker from "../ui/CellPicker.svelte";
   import StateLanes from "../ui/StateLanes.svelte";
-  import { batteryChartIds, batteryMeasures, batteryOverlays, besideChartIds, batteryKpi, batteryKpiText, batteryRequest, batteryStyle, cardSeriesIds, laneSummary, lanesCoarse, laneTotals, packSeriesIds, shownMeasure, shownPacks, stateLanes } from "../lib/battery.js";
+  import { batteryChartIds, batteryMeasures, batteryOverlays, besideChartIds, batteryKpi, batteryKpiText, batteryRequest, batteryStyle, cardSeriesIds, deviceSeriesId, everyDeviceChartIds, laneSummary, lanesCoarse, laneTotals, measureForEveryDevice, packSeriesIds, shownMeasure, shownPacks, stateLanes, sumSeries } from "../lib/battery.js";
   import { analyticsDetail, setAnalyticsDetail } from "../state/prefs.svelte.js";
   import { chartConsumers, chartTokens, consumerPalette, consumerSeriesId, restOfHouse, OTHER_TOKEN } from "../lib/consumers.js";
   import { devices } from "../state/derived.svelte.js";
@@ -31,7 +31,7 @@
   let device = $state("");
   let wantedCellDevice = $state("");
   let wantedPack = $state(1);
-  let wantedMeasure = $state("temperature");
+  let wantedMeasure = $state("power");
   let statesOpen = $state(false);
   let overlays = $state([]);
   let data = $state.raw(null);
@@ -58,26 +58,32 @@
   const view = $derived(viewById(viewId));
   const names = $derived(devices().map((d) => d.name));
   const withCells = $derived(analyticsCellDevices(devices(), live.cellPacks));
-  const cellDevice = $derived(withCells.find((entry) => entry.name === wantedCellDevice) || withCells.find((entry) => entry.reporting) || withCells[0] || null);
-
-  $effect(() => {
-    if (!wantedCellDevice && cellDevice?.reporting) wantedCellDevice = cellDevice.name;
-  });
-  const pack = $derived(view.cells && cellDevice ? shownPack(cellDevice.cells, wantedPack) : null);
-  const shownDevice = $derived(view.cells ? cellDevice?.name || "" : device);
+  const deviceNames = $derived(withCells.map((entry) => entry.name));
   const expert = $derived(analyticsDetail.detail === "expert");
   const measure = $derived(shownMeasure(wantedMeasure, expert));
+  /** The device the battery view shows: the one picked, else every device for a measure that draws each, else the first reporting one. */
+  const cellDevice = $derived(
+    withCells.find((entry) => entry.name === wantedCellDevice) || (measureForEveryDevice(measure.id) ? null : withCells.find((entry) => entry.reporting) || withCells[0] || null),
+  );
+  const everyDevice = $derived(view.cells && !cellDevice && withCells.length > 0);
+  const pack = $derived(view.cells && cellDevice ? shownPack(cellDevice.cells, wantedPack) : null);
+  const shownDevice = $derived(view.cells ? cellDevice?.name || "" : device);
   const packList = $derived(view.cells && cellDevice ? shownPacks(devices().find((entry) => entry.name === cellDevice.name), cellDevice) : []);
-  const batteryIds = $derived(view.cells ? batteryChartIds(measure.id, packList, pack, overlays, expert) : []);
-  const perPackIds = $derived(view.cells ? packSeriesIds(measure.id, packList) : []);
-  const besideIds = $derived(view.cells ? besideChartIds(measure.id, packList) : []);
+  const batteryIds = $derived(view.cells ? (everyDevice ? everyDeviceChartIds(measure.id, deviceNames, overlays, expert) : batteryChartIds(measure.id, packList, pack, overlays, expert)) : []);
+  const eachIds = $derived(everyDevice ? deviceNames.map((name) => deviceSeriesId(measure.each, name)) : []);
+  const perPackIds = $derived(view.cells && !everyDevice ? packSeriesIds(measure.id, packList) : []);
+  const besideIds = $derived(view.cells && !everyDevice ? besideChartIds(measure.id, packList) : []);
   const besideSeries = $derived(
     besideIds.map((id) => {
       const { label, args, ...style } = batteryStyle(id, measure.beside) || { label: `series.${id}` };
       return { id, label: t(label, args), ...style };
     }),
   );
-  const overlayIds = $derived(view.cells ? batteryOverlays(expert, measure.id).map((entry) => entry.id) : ANALYTICS_OVERLAYS);
+  const overlayIds = $derived(view.cells ? batteryOverlays(expert, measure.id, everyDevice).map((entry) => entry.id) : ANALYTICS_OVERLAYS);
+  const energyCards = $derived(view.cells ? measure.energy || [] : []);
+  const measureKpis = $derived(view.cells ? (everyDevice ? measure.eachKpis || [] : measure.kpis) : []);
+  /** The answer the energy cards read: for every device the sum of the lines drawn, so the cards count the devices the chart shows. */
+  const energyData = $derived(everyDevice && data ? { ...data, series: { ...data.series, battery: sumSeries(eachIds.map((id) => data.series?.[id])) } } : data);
   const chosen = $derived(view.consumers ? chartConsumers(live.snapshot, live.snapshot?.energy_stats?.lifetime) : { shown: [], rest: false });
   const palette = $derived(view.consumers ? consumerPalette(live.snapshot, live.snapshot?.energy_stats?.lifetime) : null);
   // A string, so a live frame naming the same consumers in the same colours
@@ -85,7 +91,11 @@
   const consumerKey = $derived(JSON.stringify(chartTokens(chosen.shown, palette)));
   const consumers = $derived(JSON.parse(consumerKey));
   const rest = $derived(chosen.rest);
-  const seriesIds = $derived(view.cells ? batteryRequest([...batteryIds, ...besideIds], expert, cardSeriesIds(measure.id, pack), measure.id) : requestedSeries(view, overlays, consumers.map((item) => item.key), pack));
+  const seriesIds = $derived(
+    view.cells
+      ? [...new Set(batteryRequest([...batteryIds, ...besideIds], expert, [...(everyDevice ? [] : cardSeriesIds(measure.id, pack)), ...(energyCards.length && !everyDevice ? ["battery"] : [])], measure.id, everyDevice ? deviceNames : null))]
+      : requestedSeries(view, overlays, consumers.map((item) => item.key), pack),
+  );
   const chartIds = $derived(view.cells ? batteryIds : seriesIds);
   const seriesKey = $derived(seriesIds.join(","));
   const chartSeries = $derived(
@@ -96,8 +106,8 @@
         ]
       : view.cells
         ? chartIds.map((id) => {
-            const { label, args, ...style } = cellStyle(id) || batteryStyle(id, measure.id) || { label: `series.${id}` };
-            return { id, label: t(label, args), ...style };
+            const { label, args, text, ...style } = cellStyle(id) || batteryStyle(id, measure.id, deviceNames) || { label: `series.${id}` };
+            return { id, label: text ?? t(label, args), ...style };
           })
         : seriesIds.map((id) => ({ id, label: t(cellStyle(id)?.label || `series.${id}`), ...seriesStyle(view, id) })),
   );
@@ -111,8 +121,13 @@
   const laneRows = $derived(
     view.cells && data?.series
       ? stateLanes(expert, measure.id)
-          .filter((lane) => lane.id in data.series)
-          .map((lane) => ({ id: lane.id, token: lane.token, label: t(`series.${lane.id}`), source: lane.source, values: data.series[lane.id] }))
+          .flatMap((lane) =>
+            everyDevice
+              ? deviceNames.map((name) => ({ ...lane, key: deviceSeriesId(lane.id, name), label: `${t(`series.${lane.id}`)} · ${name}` }))
+              : [{ ...lane, key: lane.id, label: t(`series.${lane.id}`) }],
+          )
+          .filter((lane) => lane.key in data.series)
+          .map((lane) => ({ id: lane.key, token: lane.token, label: lane.label, source: lane.source, values: data.series[lane.key] }))
       : [],
   );
   const statesSummary = $derived(data ? laneSummary(laneTotals(data.time || [], laneRows), t, f, lanesCoarse(data.time || [])) : "");
@@ -314,7 +329,8 @@
   /** Where the window may travel: back to the oldest point InfluxDB holds, forward to the range's end, or to now from a range of its own. */
   const roam = $derived(liveSpan && Number.isFinite(earliest) ? [Math.min(earliest, liveSpan[0]), Math.max(latest ?? liveSpan[1], liveSpan[1])] : null);
   const zoomScope = $derived(`${view.id}|${measure.id}|${range}|${shownDevice}|${pack ?? ""}|${applied ? `${applied.start}-${applied.end}` : ""}|${zoomEpoch}`);
-  const kpiIds = $derived(measure.perPack ? perPackIds : chartIds.filter((id) => cellStyle(id)));
+  const kpiIds = $derived(everyDevice ? eachIds : measure.perPack ? perPackIds : chartIds.filter((id) => cellStyle(id)));
+  const chartTitle = $derived(view.cells ? `${t("analytics.view.battery")} · ${t(`battery.measure.${measure.id}`)}` : t(`analytics.view.${view.id}`));
 </script>
 
 {#snippet retrying()}
@@ -339,7 +355,16 @@
     <div class="controls">
       <Segmented options={ANALYTICS_VIEWS.map((v) => ({ value: v.id, label: t(`analytics.view.${v.id}`) }))} value={viewId} label={t("analytics.view")} onchange={setView} />
       {#if view.cells}
-        <CellPicker devices={withCells} device={shownDevice} {pack} pickPack={measure.id === "cells"} ondevice={(name) => (wantedCellDevice = name)} onpack={(value) => (wantedPack = value)} />
+        <label class="inline">
+          <span>{t("chart.device")}</span>
+          <select class="input" value={cellDevice?.name || ""} onchange={(event) => (wantedCellDevice = event.currentTarget.value)} data-testid="battery-device">
+            {#if measureForEveryDevice(measure.id)}<option value="">{t("chart.allDevices")}</option>{/if}
+            {#each withCells as entry (entry.name)}<option value={entry.name}>{entry.name}</option>{/each}
+          </select>
+        </label>
+        {#if cellDevice && measure.id === "cells"}
+          <CellPicker devices={[cellDevice]} device={cellDevice.name} {pack} ondevice={() => {}} onpack={(value) => (wantedPack = value)} />
+        {/if}
       {:else if !view.consumers}
         <label class="inline">
           <span>{t("chart.device")}</span>
@@ -385,7 +410,7 @@
     </button>
   {/snippet}
 
-  <Card icon={view.cells ? "battery-medium" : "chart-spline"} tone={unavailable || (error && !data) ? "c-warn" : view.cells ? "c-bat" : "c-out"} title={t(`analytics.view.${view.id}`)} subtitle={t(view.cells ? `analytics.sourceBattery.${measure.id}` : "analytics.source")} span="span-12" {actions}>
+  <Card icon={view.cells ? "battery-medium" : "chart-spline"} tone={unavailable || (error && !data) ? "c-warn" : view.cells ? "c-bat" : "c-out"} title={chartTitle} subtitle={t(view.cells ? `analytics.${everyDevice ? "sourceBatteryAll" : "sourceBattery"}.${measure.id}` : "analytics.source")} span="span-12" testid="analytics-chart" {actions}>
     {#if unavailable}
       {@render unavailableInfo(unavailable)}
       {@render retrying()}
@@ -395,7 +420,7 @@
     {:else if view.cells && !withCells.length}
       <Empty text={t("cells.none")} icon="battery-medium" />
     {:else}
-      <TimeChart series={chartSeries} unit={view.cells ? measure.unit : "W"} stacked={Boolean(view.consumers)} time={data?.time || []} values={chartData?.series || {}} {showTable} label={t(`analytics.view.${view.id}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {roam} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync={besideIds.length ? "battery" : ""} follow={besideIds.length ? zoom : undefined} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
+      <TimeChart series={chartSeries} unit={view.cells ? measure.unit : "W"} stacked={Boolean(view.consumers)} time={data?.time || []} values={chartData?.series || {}} {showTable} label={chartTitle} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {roam} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync={besideIds.length ? "battery" : ""} follow={besideIds.length ? zoom : undefined} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
       {#if error && data}<p class="note" role="status"><Icon name="circle-alert" />{t("chart.stale")}</p>{/if}
     {/if}
   </Card>
@@ -423,7 +448,13 @@
         <div class="kpi-value num">{f.energy(seriesKwh(chartData, item.id))}</div>
       </div>
     {/each}
-    {#each view.cells ? measure.kpis : [] as kpi (kpi.label)}
+    {#each energyCards as id (id)}
+      <div class="card kpi" style:--c={`var(${KPIS[id].token})`} data-testid={`analytics-${measure.id}-kpi`}>
+        <div class="kpi-label">{t(`analytics.kpi.${id}`)} · {rangeLabel}</div>
+        <div class="kpi-value num">{f.energy(computeKpi(id, energyData))}</div>
+      </div>
+    {/each}
+    {#each measureKpis as kpi (kpi.label)}
       <div class="card kpi c-bat" data-testid={`analytics-${measure.id}-kpi`}>
         <div class="kpi-label">{t(kpi.label)} · {rangeLabel}</div>
         <div class="kpi-value num">{batteryKpiText(batteryKpi(data, kpi.series ? [`${kpi.series}:${pack}`] : kpiIds, kpi.reach), kpi.format, f)}</div>

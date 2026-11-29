@@ -1004,22 +1004,32 @@ one combined chart, never a chart explosion.
 The views keep the same single chart and only change the visible series and the
 energy KPI cards (no extra chart pages):
 
-- **Overview** / **Devices** — Solar, Output, Battery; KPIs Solar, Output,
+- **Overview** — Solar, Output, Battery; KPIs Solar, Output,
   Battery charged, Battery discharged.
 - **Grid** — Grid, Home use and AC charging; KPIs Grid import, Grid export,
   Home use, AC charging.
-- **Battery** — Battery; KPIs Battery charged, Battery discharged.
 - **Solar** — Solar and Output; KPIs Solar, Solar peak, Output.
-- **Batteries** — one device's batteries, one measure at a time: every pack's
+- **Battery** — the batteries, one measure at a time, for **All devices** or
+  one. For all devices a measure draws one series per device, as
+  `<series>@<device>` ids (the device percent-encoded) that one request carries
+  and the analytics endpoint answers under the very id it was asked for:
+  `battery@<device>` for Power (KPIs Battery charged and discharged from the
+  plain `battery`, the request's sum), `soc@<device>` for State of charge,
+  `pack_temp_max@<device>`, the device's warmest pack, for Temperature (KPI
+  Warmest pack), `cell_low@<device>`, its lowest cell, for Cells (KPI Lowest
+  cell), and in Expert `device_voltage@<device>` for Voltage; the states'
+  lanes come once per device too (`heat_state@<device>`, …) and the only
+  overlay is `soc`. Winter, Current and Limits show one device, the first
+  when none is picked. For one device: every pack's `pack_power:<n>` with the
+  device's `battery`, both drawn below zero while they charge (KPIs Battery
+  charged, Battery discharged), every pack's
   `pack_temp:<n>` with the inverter's `device_temp` as a solid line (KPIs
   Coldest pack, Warmest pack), every pack's
   `pack_soc:<n>` on a 0–100 % axis (KPIs Emptiest pack, Fullest pack), one
   pack's
   `cell_min:<n>`/`cell_max:<n>` (KPIs Lowest cell, Highest cell, and Widest
   cell spread from the pack's `cell_spread:<n>`, which the request carries
-  beside them), every pack's `pack_power:<n>`, drawn below zero while it
-  charges as the battery is (KPIs Strongest discharge, Strongest charge),
-  Winter, or, in Expert,
+  beside them), Winter, or, in Expert,
   every pack's `pack_voltage:<n>` with the device's `device_voltage` (KPIs
   Lowest and Highest pack voltage), every pack's `pack_current:<n>` drawn like
   its power on an amp axis through 0 A (KPIs Strongest discharge, Strongest
@@ -1038,7 +1048,7 @@ energy KPI cards (no extra chart pages):
   them with it, and mark the moment under either chart's cursor (`oncursor`);
   while neither chart has anything to draw, they span the loaded data. Basic or Expert is kept in
   `localStorage` (`ems-modern.analyticsDetail`). See
-  [Batteries](user/dashboard/energy.md#batteries).
+  [Battery](user/dashboard/energy.md#battery).
 
 The chart's time axis spans the chosen range, as the response's `start` and
 `end` name it, up to now at most, whatever the data covers; a stretch at its

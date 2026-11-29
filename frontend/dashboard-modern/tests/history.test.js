@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { frameTicks, integrateKwh, hourlyKwh, gapRanges, shownSpan, withGapBreaks, sameTimeComparison, sampleSpacing, localDayStart, niceCeiling, zoomStep, zoomDiffers, zoomSpan, zoomCenter, panStep, wheelGesture, wheelZoomFactor, pinchWindow, ZOOM_STEP, escapeLeavesZoom, emptyKey, sourceKey, tickLabels, tickSpace, tickPad, atLeastAMinute, shownValue, batteryReading, axisPower } from "../src/lib/history.js";
+import { batteryPowerSeries, frameTicks, integrateKwh, hourlyKwh, gapRanges, shownSpan, withGapBreaks, sameTimeComparison, sampleSpacing, localDayStart, niceCeiling, zoomStep, zoomDiffers, zoomSpan, zoomCenter, panStep, wheelGesture, wheelZoomFactor, pinchWindow, ZOOM_STEP, escapeLeavesZoom, emptyKey, sourceKey, tickLabels, tickSpace, tickPad, atLeastAMinute, shownValue, batteryReading, axisPower } from "../src/lib/history.js";
 import { createFormat } from "../../shared/lib/format.js";
 
 const MIDNIGHT = localDayStart(new Date(1_800_000_000 * 1000));
@@ -399,4 +399,11 @@ test("the strip under a chart gets a tick for every grid line, labelled where th
   ]);
   assert.deepEqual(frameTicks(undefined, undefined), []);
   assert.deepEqual(frameTicks([5], undefined), [{ at: 5, text: "" }]);
+});
+
+test("a device's battery power among several is drawn below zero while it charges, as the battery's and a pack's are", () => {
+  assert.equal(shownValue("battery@WR1", 120), -120);
+  assert.equal(shownValue("soc@WR1", 40), 40);
+  assert.ok(batteryPowerSeries("battery") && batteryPowerSeries("battery@Grill") && batteryPowerSeries("pack_power:2"));
+  assert.ok(!batteryPowerSeries("batteryX") && !batteryPowerSeries("soc@battery") && !batteryPowerSeries(undefined));
 });

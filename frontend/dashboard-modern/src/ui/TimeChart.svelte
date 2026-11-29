@@ -5,7 +5,7 @@
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { prefs } from "../state/prefs.svelte.js";
   import Icon from "../../../shared/ui/Icon.svelte";
-  import { frameTicks, withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
+  import { batteryPowerSeries, frameTicks, withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
   import { voltRange } from "../lib/cells.js";
   import { ampRange, ampText, celsiusRange, celsiusTick, currentReading } from "../lib/batteryAxes.js";
 
@@ -174,7 +174,7 @@
     }
     if (unit === "A") return ampText(value, f);
     if (unit === "°C" && s?.unit !== "%") return f.temperature(value);
-    if ((s?.id === "battery" || /^pack_power:/.test(s?.id || "")) && Number.isFinite(Number(value))) {
+    if (batteryPowerSeries(s?.id) && Number.isFinite(Number(value))) {
       const reading = batteryReading(value);
       return reading.key ? t(reading.key, { v: f.power(reading.watts) }) : f.power(0);
     }

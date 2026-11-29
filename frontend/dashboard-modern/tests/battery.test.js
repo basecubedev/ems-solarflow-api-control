@@ -28,15 +28,45 @@ import {
   packExtreme,
   packSeriesIds,
   seriesPack,
+  sumSeries,
+  seriesDevice,
+  measureForEveryDevice,
+  laneSeriesIds,
+  everyDeviceChartIds,
+  deviceSeriesId,
   shownMeasure,
   stateLanes,
   shownPacks,
 } from "../src/lib/battery.js";
 import { ampRange, ampText, celsiusRange, celsiusTick, currentReading } from "../src/lib/batteryAxes.js";
 
-test("Basic offers temperature, charge, cell voltage, pack power and winter; Expert adds voltage, current and the limits", () => {
-  assert.deepEqual(batteryMeasures(false).map((m) => m.id), ["temperature", "charge", "cells", "power", "winter"]);
-  assert.deepEqual(batteryMeasures(true).map((m) => m.id), ["temperature", "charge", "cells", "power", "winter", "voltage", "current", "limits"]);
+test("Basic offers power, charge, temperature, cells and winter; Expert adds voltage, current and the limits", () => {
+  assert.deepEqual(batteryMeasures(false).map((m) => m.id), ["power", "charge", "temperature", "cells", "winter"]);
+  assert.deepEqual(batteryMeasures(true).map((m) => m.id), ["power", "charge", "temperature", "cells", "winter", "voltage", "current", "limits"]);
+});
+
+test("for every device a measure draws its series once per device, and only the charge of all of them as an overlay", () => {
+  assert.equal(measureForEveryDevice("power"), true);
+  assert.equal(measureForEveryDevice("voltage"), true);
+  assert.equal(measureForEveryDevice("winter"), false);
+  assert.equal(measureForEveryDevice("current"), false);
+  assert.equal(measureForEveryDevice("limits"), false);
+  assert.deepEqual(everyDeviceChartIds("temperature", ["WR1", "Grill (Süd)"], ["soc", "min_soc"], true), ["pack_temp_max@WR1", "pack_temp_max@Grill%20(S%C3%BCd)", "soc"]);
+  assert.deepEqual(everyDeviceChartIds("power", ["A"], [], false), ["battery@A"]);
+  assert.deepEqual(everyDeviceChartIds("cells", ["A"], [], false), ["cell_low@A"]);
+  assert.deepEqual(everyDeviceChartIds("winter", ["WR1"], [], true), []);
+  assert.deepEqual(everyDeviceChartIds("power", [], ["soc"], false), []);
+  assert.deepEqual(batteryOverlays(true, "charge", true).map((o) => o.id), ["soc"]);
+  assert.deepEqual(seriesDevice("pack_temp_max@Grill%20(S%C3%BCd)"), { series: "pack_temp_max", device: "Grill (Süd)" });
+  assert.equal(seriesDevice("soc"), null);
+  assert.equal(seriesDevice("soc@"), null);
+  assert.equal(seriesDevice("soc@%E0%A4%A"), null);
+  assert.equal(deviceSeriesId("soc", "a@b"), "soc@a%40b");
+  assert.deepEqual(seriesDevice(deviceSeriesId("soc", "a@b")), { series: "soc", device: "a@b" });
+  assert.deepEqual(laneSeriesIds([{ id: "heat_state" }, { id: "low_temp" }], ["A", "B"]), ["heat_state@A", "heat_state@B", "low_temp@A", "low_temp@B"]);
+  assert.deepEqual(laneSeriesIds([{ id: "heat_state" }]), ["heat_state"]);
+  assert.deepEqual(batteryStyle("soc@B", "charge", ["A", "B"]), { text: "B", token: "--pv", fill: false });
+  assert.deepEqual(batteryRequest(["soc@A"], false, [], "charge", ["A"]), ["soc@A", "heat_state@A", "low_temp@A"]);
 });
 
 test("the charge draws every pack's own state of charge on a percent axis, with the percent overlays", () => {
@@ -49,10 +79,10 @@ test("the charge draws every pack's own state of charge on a percent axis, with 
   assert.deepEqual(batteryStyle("pack_soc:3"), { label: "series.pack", args: { n: 3 }, token: "--output", fill: false });
 });
 
-test("a measure Basic does not offer falls back to the temperature", () => {
-  assert.equal(shownMeasure("limits", false).id, "temperature");
+test("a measure Basic does not offer falls back to the power", () => {
+  assert.equal(shownMeasure("limits", false).id, "power");
   assert.equal(shownMeasure("limits", true).id, "limits");
-  assert.equal(shownMeasure("nonsense", true).id, "temperature");
+  assert.equal(shownMeasure("nonsense", true).id, "power");
 });
 
 test("the temperature draws every pack and the inverter, the cell voltage one pack", () => {
@@ -70,12 +100,13 @@ test("an overlay is drawn only where the detail level offers it; the inverter is
   assert.deepEqual(batteryOverlays(true).map((o) => o.id), ["soc", "min_soc", "winter_target"]);
 });
 
-test("pack power, voltage and current draw every pack; the voltage the device's own beside them", () => {
-  assert.deepEqual(batteryChartIds("power", [1, 2], 1, ["soc"], false), ["pack_power:1", "pack_power:2", "soc"]);
+test("the power, voltage and current draw every pack; the power and the voltage the device's own beside them", () => {
+  assert.deepEqual(batteryChartIds("power", [1, 2], 1, ["soc"], false), ["pack_power:1", "pack_power:2", "battery", "soc"]);
+  assert.equal(batteryStyle("battery").label, "series.battery");
   assert.deepEqual(batteryChartIds("voltage", [1, 2], 1, [], true), ["pack_voltage:1", "pack_voltage:2", "device_voltage"]);
   assert.deepEqual(batteryChartIds("current", [2], 2, [], true), ["pack_current:2"]);
   assert.deepEqual(batteryChartIds("voltage", [], null, [], true), []);
-  assert.deepEqual(batteryMeasures(true).map((m) => m.unit), ["°C", "%", "V", "W", "W", "V", "A", "W"]);
+  assert.deepEqual(batteryMeasures(true).map((m) => m.unit), ["W", "%", "°C", "V", "W", "V", "A", "W"]);
   for (const id of ["device_temp", "device_voltage"]) {
     assert.deepEqual(batteryStyle(id), { label: `series.${id}`, token: "--inverter", fill: false });
   }
@@ -299,4 +330,9 @@ test("the temperature draws a pack that reports no cell voltage, and every pack 
   const uncounted = { packs: null, cells: [{ pack: 1, low: 3.2, high: 3.21 }, { pack: 2, low: null, high: null }] };
   assert.deepEqual(shownPacks(uncounted, offered), [1, 2]);
   assert.deepEqual(shownPacks({ packs: 40, cells: [] }, null).length, 16);
+});
+
+test("the battery of every device drawn is the sum of their lines, a point without any value none", () => {
+  assert.deepEqual(sumSeries([[1, null, 3, null], [10, 20, null], undefined]), [11, 20, 3, null]);
+  assert.deepEqual(sumSeries([]), []);
 });

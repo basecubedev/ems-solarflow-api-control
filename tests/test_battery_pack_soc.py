@@ -21,7 +21,7 @@ from dashboard.telemetry import _state_telemetry_fields
 from ems.clients import parse_device, zendure_pack_soc
 from ems.config import normalize_influxdb_config
 from ems.history import schema
-from ems.history.influx_provider import BATTERY_INFLUX_SERIES, PACK_INFLUX_SERIES, InfluxHistoryProvider
+from ems.history.influx_provider import BATTERY_INFLUX_SERIES, INFLUX_SERIES, PACK_INFLUX_SERIES, InfluxHistoryProvider
 from ems.history.influx_writer import build_telemetry_lines
 from ems.history.provider import (
     PACK_CELL_REDUCERS,
@@ -164,8 +164,12 @@ def test_every_pack_series_is_written_read_kept_and_drawn_by_the_same_name():
     battery_js = (ROOT / "frontend" / "dashboard-modern" / "src" / "lib" / "battery.js").read_text(encoding="utf-8")
     drawn = set(re.findall(r'(?:perPack|series): "(\w+)"', battery_js))
     assert {"pack_temp", "cell_spread"} <= drawn <= set(PACK_SERIES)
+    served = {name: spec for name, spec in {**INFLUX_SERIES, **BATTERY_INFLUX_SERIES}.items() if name in SERIES_CATALOG}
     beside = set(re.findall(r'device: "(\w+)"', battery_js))
-    assert beside and beside <= set(BATTERY_INFLUX_SERIES) & set(SERIES_CATALOG)
+    assert beside and beside <= set(served)
+    each = set(re.findall(r'(?<![a-z])each: "(\w+)"', battery_js))
+    assert {"battery", "pack_temp_max", "cell_low"} <= each <= set(served)
+    assert all(served[name]["device_scoped"] for name in each)
 
     preview = (ROOT / "scripts" / "dashboard_preview_data.py").read_text(encoding="utf-8")
     listed = re.search(r"_PREVIEW_PACK_SERIES = \(([^)]*)\)", preview).group(1)

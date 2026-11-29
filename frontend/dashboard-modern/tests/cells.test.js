@@ -197,11 +197,12 @@ test("the volt axis hugs the data on 50 mV steps", () => {
 });
 
 test("the batteries view leaves its series to battery.js, and a battery overlay stays out of the power views", () => {
-  const view = viewById("cells");
+  const view = viewById("battery");
   assert.ok(view.cells && view.modernOnly);
   assert.deepEqual(requestedSeries(view, ["target", "soc", "grid"], [], 2), ["cell_min:2", "cell_max:2"]);
   assert.deepEqual(requestedSeries(view, ["soc"], [], null), []);
-  assert.deepEqual(requestedSeries(viewById("battery"), ["min_soc", "soc", "winter_target", "device_temp"]), ["battery", "soc"]);
+  assert.deepEqual(requestedSeries(viewById("overview"), ["min_soc", "soc", "winter_target", "device_temp"]), ["pv", "output", "battery", "soc"]);
+  assert.deepEqual(ANALYTICS_VIEWS.map((item) => item.id), ["overview", "grid", "pv", "consumers", "battery"]);
   assert.deepEqual(seriesStyle(view, "cell_max:2"), { token: "--m-muted", fill: false });
   assert.deepEqual(seriesStyle(view, "soc").dash, [6, 4]);
   assert.ok(ANALYTICS_VIEWS.filter((item) => item.modernOnly).every((item) => item.consumers || item.cells));

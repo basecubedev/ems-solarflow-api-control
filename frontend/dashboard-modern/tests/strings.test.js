@@ -108,7 +108,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
   const text = sources().join("\n");
   const families = [
     "nav.", "page.", "rule.", "code.", "decision.", "fw.", "channel.", "energy.state.", "energy.detail.", "chart.range.",
-    "series.", "analytics.view.", "analytics.kpi.", "analytics.role.", "analytics.sourceBattery.", "battery.measure.", "diagnose.profile.", "diagnose.status.", "diagnose.global.", "diagnose.metric.",
+    "series.", "analytics.view.", "analytics.kpi.", "analytics.role.", "analytics.sourceBattery.", "analytics.sourceBatteryAll.", "battery.measure.", "diagnose.profile.", "diagnose.status.", "diagnose.global.", "diagnose.metric.",
     "maint.type.", "maint.kind.", "maint.influx.", "schedule.preset.", "schedule.weekday.", "schedule.freq.", "schedule.pos.",
     "schedule.status.", "schedule.group.", "schedule.action.", "schedule.choice.", "runtime.offgrid.", "runtime.role.", "runtime.bound.",
     "runtime.warn.", "setting.", "settingValue.", "control.write.", "control.stage.", "control.deviceStage.", "status.", "transport.",
@@ -134,9 +134,7 @@ const SAME_NAME = {
   batteryCharged: ["channel.battery_charge", "analytics.kpi.charge"],
   batteryDischarged: ["channel.battery_discharge", "analytics.kpi.discharge"],
   acCharging: ["series.ac_charge", "energy.acCharge", "analytics.kpi.acCharge", "assist.acCharge", "code.ac_charge", "runtime.acChargeTitle", "schedule.group.ac_charging"],
-  stateOfCharge: ["flow.soc", "series.soc"],
-  packStateOfCharge: ["device.packCharge", "battery.measure.charge"],
-  packPower: ["device.packPower", "battery.measure.power"],
+  stateOfCharge: ["flow.soc", "series.soc", "battery.measure.charge"],
   gridImportToday: ["today.gridImport", "flow.importedToday"],
   energyFlowsSince: ["energy.measuredSince", "energy.context.channelsSince"],
 };
