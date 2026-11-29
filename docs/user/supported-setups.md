@@ -35,7 +35,8 @@ is:
   been confirmed on real hardware by anyone.
 
 The maintainer tests on a **SolarFlow 800 Pro 2** and a **Shelly Pro** grid
-meter, so only that hardware is Validated first-hand. Everything else relies on
+meter and has read an **E3/DC S10 M4**, so only that hardware is Validated
+first-hand. Everything else relies on
 the shared ZenSDK protocol or on community help — please [report your results](#help-improve-compatibility)
 so more devices can move to Validated.
 
@@ -59,6 +60,7 @@ are not listed until a physical report confirms them.
 | SolarFlow 800 Plus | Local API | User | User reported |
 | SolarFlow 2400 Pro | Local API | User | User reported |
 | TSUN inverter via OpenDTU (MQTT mapping) | Local MQTT (`ems-solarflow/<id>/state`) | User | User reported |
+| E3/DC S10 M4 (grid meter, read-only device) | Local Modbus TCP (`e3dc_modbus`), read only | Maintainer | Maintainer hardware |
 
 ## Supported Zendure Devices (Local API / ZenSDK)
 
@@ -236,7 +238,7 @@ dashboard, the Admin console and the Appliance Manager links the same form.
 | ESPHome P1 reader (for example a SlimmeLezer) | `mqtt` | Reverse-engineered | The generic MQTT meter reading a template sensor the node publishes in W (power drawn minus power fed in); the configuration guide has the ESPHome snippet. Not confirmed on hardware. |
 | Swiss smart meter reader in the CH-SMR format | `mqtt` | Reverse-engineered | The generic MQTT meter on `dt/<group>/<id_ims>/ds` with JSON Pointers `/meter/1.7.0` and `/meter/2.7.0` and `value_scale` 1000 (kW to W), as the VSE recommendation CH-SMR specifies. Which readers send it is not confirmed; not confirmed on hardware. |
 | ESPHome DLMS reader (Austria, Switzerland) | `mqtt` | Reverse-engineered | ESPHome's `dlms_meter` component decrypts the customer interface on the node; a template sensor publishes `1.7.0` minus `2.7.0` in W over MQTT. Not confirmed on hardware. |
-| E3/DC storage system (S10 family) | `e3dc_modbus` | Reverse-engineered | **Read-only**: reads the grid power at the E3/DC root power meter over local Modbus TCP, once per control cycle, and never writes to the E3/DC. The same E3/DC can also be shown as a read-only device (PV and its two strings, battery, inverter, grid). Implemented from the vendor Modbus manual. The shared Modbus reader read an S10 M4 correctly through the diagnostic probe; the EMS grid meter, the device tile and the Admin network scan have not yet run against a real device. The E3/DC keeps regulating its own battery at the same grid point, so two controllers act on one value. Modbus TCP must be switched on at the device — see [configuration](../technical/configuration.md#e3dc-storage-system-via-modbus-tcp-e3dc_modbus). |
+| E3/DC storage system (S10 family) | `e3dc_modbus` | Validated (S10 M4; other S10: Family-supported) | **Read-only**: reads the grid power at the E3/DC root power meter over local Modbus TCP, once per control cycle, and never writes to the E3/DC. The same E3/DC can also be shown as a read-only device (PV and its two strings, battery, inverter, grid). Validated on an S10 M4: the EMS reads its grid power, and its tile shows its power; the Admin network scan has not yet run against a real device. The E3/DC keeps regulating its own battery at the same grid point, so two controllers act on one value. Modbus TCP must be switched on at the device — see [configuration](../technical/configuration.md#e3dc-storage-system-via-modbus-tcp-e3dc_modbus). |
 | SunSpec meter over Modbus TCP | `sunspec_modbus` | Reverse-engineered | **Read-only**: reads the total real power `W` of the first SunSpec meter model (201 to 204 with scale factor, 211 to 214 as float) a device serves at the configured unit ID, once per control cycle; implemented from the published SunSpec model definitions. Covers, for example, a Fronius Smart Meter through the Fronius inverter (unit ID 200), a Kostal Smart Energy Meter, a Kostal Plenticore G2/G3 (port 1502, unit ID 71, byte order set to SunSpec) or a SolarEdge inverter with its meter. Taken as positive when drawn from the grid; not confirmed on hardware, so check the sign once while exporting. |
 | Huawei SUN2000 with DTSU666 meter | `huawei_sun2000_modbus` | Reverse-engineered | **Read-only** over Modbus TCP: register 37113 from Huawei's Modbus interface definitions, sign turned (Huawei counts feed-in positive), meter status 37100 checked. Needs Modbus TCP enabled by an installer; the SDongle serves one client at a time. Not confirmed on hardware. |
 | Sungrow SH hybrid inverter with meter | `sungrow_sh_modbus` | Reverse-engineered | **Read-only** over Modbus TCP: input register 5601 from Sungrow's hybrid inverter protocol, valid only with the meter wired to the inverter. Not confirmed on hardware. |
