@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { integrateKwh, hourlyKwh, gapRanges, shownSpan, withGapBreaks, sameTimeComparison, sampleSpacing, localDayStart, niceCeiling, zoomStep, zoomDiffers, zoomSpan, zoomCenter, panStep, wheelGesture, wheelZoomFactor, pinchWindow, ZOOM_STEP, escapeLeavesZoom, emptyKey, sourceKey, tickLabels, tickSpace, tickPad, atLeastAMinute, shownValue, batteryReading, axisPower } from "../src/lib/history.js";
+import { frameTicks, integrateKwh, hourlyKwh, gapRanges, shownSpan, withGapBreaks, sameTimeComparison, sampleSpacing, localDayStart, niceCeiling, zoomStep, zoomDiffers, zoomSpan, zoomCenter, panStep, wheelGesture, wheelZoomFactor, pinchWindow, ZOOM_STEP, escapeLeavesZoom, emptyKey, sourceKey, tickLabels, tickSpace, tickPad, atLeastAMinute, shownValue, batteryReading, axisPower } from "../src/lib/history.js";
 import { createFormat } from "../../shared/lib/format.js";
 
 const MIDNIGHT = localDayStart(new Date(1_800_000_000 * 1000));
@@ -389,4 +389,14 @@ test("a series answer names the span it covers in epoch seconds, and none it can
     globalThis.fetch = original;
   }
   assert.deepEqual(spans, [[1795820400, 1795906800], null, null, null]);
+});
+
+test("the strip under a chart gets a tick for every grid line, labelled where the chart labelled it", () => {
+  assert.deepEqual(frameTicks([0, 60, 120], ["00:00", null, "00:02"]), [
+    { at: 0, text: "00:00" },
+    { at: 60, text: "" },
+    { at: 120, text: "00:02" },
+  ]);
+  assert.deepEqual(frameTicks(undefined, undefined), []);
+  assert.deepEqual(frameTicks([5], undefined), [{ at: 5, text: "" }]);
 });

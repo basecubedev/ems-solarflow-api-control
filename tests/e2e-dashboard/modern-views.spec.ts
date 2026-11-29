@@ -879,6 +879,129 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await expect(page.getByTestId("chart-zoom-reset")).toHaveCount(0);
   });
 
+  test("the batteries view's states lie on the chart's time axis, under its cursor and its zoom", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await shapeLive(page, withCells);
+    await openModern(page, "#/analytics");
+    await expect(page.locator(".chart .u-over")).toBeVisible();
+    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click();
+    await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Winter", exact: true }).click();
+    const power = page.getByRole("region", { name: "Batteries", exact: true });
+    const temperature = page.getByRole("region", { name: "Temperature", exact: true });
+    const states = page.getByTestId("battery-states");
+    await expect(power.locator(".legend-item")).toHaveCount(7);
+    await states.getByRole("button", { name: "States" }).click();
+    await expect(states.locator("[data-lane]")).toHaveCount(4);
+    const plot = power.locator(".u-over");
+    const tracks = states.locator("[data-lane] .track");
+    const scale = states.locator(".scale span");
+    const misplaced = async () => {
+      const chart = await plot.boundingBox();
+      const lanes = await tracks.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map((box) => [box.left, box.right]));
+      return lanes.some(([left, right]) => Math.abs(left - chart.x) > 1 || Math.abs(right - (chart.x + chart.width)) > 1);
+    };
+    const cursorOff = async (share) => {
+      const chart = await plot.boundingBox();
+      const x = chart.x + chart.width * share;
+      await page.mouse.move(x, chart.y + chart.height / 2);
+      const marks = states.getByTestId("lane-cursor");
+      await expect(marks).toHaveCount(4);
+      const centres = await marks.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map((box) => box.left + box.width / 2));
+      return Math.max(...centres.map((centre) => Math.abs(centre - x)));
+    };
+    const minutes = (text) => {
+      const [, hours, mins] = /(\d{2}):(\d{2})(?::\d{2})?$/.exec(text.trim()) || [];
+      return Number(hours) * 60 + Number(mins);
+    };
+    const theChartsLabels = async () => {
+      const texts = await scale.allTextContents();
+      expect(texts.length).toBeGreaterThan(2);
+      for (const text of texts) expect(minutes(text) % 5, text).toBe(0);
+      const label = scale.nth(1);
+      const box = await label.boundingBox();
+      const chart = await plot.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, chart.y + chart.height / 2);
+      const named = minutes((await label.textContent()) || "");
+      await expect.poll(async () => {
+        const gap = Math.abs(minutes((await power.locator(".legend-time").textContent()) || "") - named) % 1440;
+        return Math.min(gap, 1440 - gap);
+      }).toBeLessThanOrEqual(15);
+      expect(await tracks.first().locator(".grid").count()).toBeGreaterThanOrEqual(texts.length);
+      return texts;
+    };
+
+    await page.setViewportSize({ width: 1280, height: 2000 });
+    await expect.poll(misplaced).toBe(false);
+    const head = await states.locator("[data-lane] .head").first().boundingBox();
+    const bar = await tracks.first().boundingBox();
+    expect(bar.x - head.x).toBeGreaterThan(20);
+    expect(head.x + head.width - (bar.x + bar.width)).toBeGreaterThan(20);
+    const wide = await theChartsLabels();
+    expect(await cursorOff(0.3)).toBeLessThan(1.5);
+    const below = await temperature.locator(".u-over").boundingBox();
+    await page.mouse.move(below.x + below.width * 0.7, below.y + below.height / 2);
+    await expect(states.getByTestId("lane-cursor")).toHaveCount(4);
+    const marks = await states.getByTestId("lane-cursor").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left + 0.5));
+    for (const centre of marks) expect(Math.abs(centre - (below.x + below.width * 0.7))).toBeLessThan(1.5);
+    await page.mouse.move(below.x + below.width * 0.5, below.y - 60);
+    await expect(states.getByTestId("lane-cursor")).toHaveCount(0);
+
+    await power.getByTestId("chart-zoom-in").click();
+    await power.getByTestId("chart-zoom-in").click();
+    await expect(power.getByTestId("chart-zoom-reset")).toBeVisible();
+    await expect.poll(() => scale.allTextContents()).not.toEqual(wide);
+    await expect.poll(misplaced).toBe(false);
+    await theChartsLabels();
+    expect(await cursorOff(0.6)).toBeLessThan(1.5);
+
+    await power.getByTestId("chart-zoom-reset").click();
+    await expect.poll(() => scale.allTextContents()).toEqual(wide);
+    await page.setViewportSize({ width: 900, height: 2000 });
+    await expect.poll(misplaced).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test("the batteries view's states follow the temperature chart when the chart above it has nothing to draw, and the loaded data when neither has", async ({ page }) => {
+    await shapeLive(page, withCells);
+    let neither = false;
+    await page.route("**/api/analytics/series**", async (route) => {
+      const response = await route.fetch();
+      const answer = await response.json();
+      const empty = ["pv", "ac_charge", "battery", "output", "soc", "min_soc", "winter_target", ...(neither ? ["pack_temp:1", "pack_temp:2", "device_temp"] : [])];
+      for (const id of empty) {
+        if (Array.isArray(answer.series?.[id])) answer.series[id] = answer.series[id].map(() => null);
+      }
+      await route.fulfill({ response, json: answer });
+    });
+    await openModern(page, "#/analytics");
+    await page.getByTestId("analytics-view-block").locator(".seg").first().getByRole("button", { name: "Batteries", exact: true }).click();
+    await page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Winter", exact: true }).click();
+    const temperature = page.getByRole("region", { name: "Temperature", exact: true });
+    await expect(temperature.locator(".u-over")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Batteries", exact: true }).locator(".u-over")).toHaveCount(0);
+    const states = page.getByTestId("battery-states");
+    await states.getByRole("button", { name: "States" }).click();
+    await expect(states.locator("[data-lane]")).toHaveCount(4);
+    const misplaced = async () => {
+      const chart = await temperature.locator(".u-over").boundingBox();
+      const lanes = await states.locator("[data-lane] .track").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map((box) => [box.left, box.right]));
+      return lanes.some(([left, right]) => Math.abs(left - chart.x) > 1 || Math.abs(right - (chart.x + chart.width)) > 1);
+    };
+    await expect.poll(misplaced).toBe(false);
+
+    neither = true;
+    await page.getByRole("button", { name: "6 h", exact: true }).click();
+    await expect(temperature.locator(".u-over")).toHaveCount(0);
+    await expect(states.locator("[data-lane]")).toHaveCount(4);
+    const spansTheCard = async () => {
+      const head = await states.locator("[data-lane] .head").first().boundingBox();
+      const bar = await states.locator("[data-lane] .track").first().boundingBox();
+      return Math.abs(bar.x - head.x) < 1 && Math.abs(bar.x + bar.width - (head.x + head.width)) < 1;
+    };
+    await expect.poll(spansTheCard).toBe(true);
+  });
+
   test("the batteries view draws each pack's power below zero while it charges, as the battery, and in Expert its voltage beside the device's and its current", async ({ page }) => {
     await shapeLive(page, withCells);
     await cellSeries(page, "/api/analytics/series");

@@ -284,7 +284,10 @@ packs shared the work, and what the EMS decided for it.
   wanted. Folded, it names the states that were on and for how long, for
   example *Heating 40 min · Too cold 6.5 h*. Opened, each state is a lane on
   the chart's time axis with a bar where it was on and how long that was in
-  total. Each lane names where it comes from: *Device* for a state the device
+  total. The bars start and end where the chart's plot does, carry its grid
+  and time labels and follow its zoom, so a moment sits under itself in every
+  chart and lane; where the cursor rests on a chart, a line marks that moment
+  across the lanes too. Each lane names where it comes from: *Device* for a state the device
   reports, *EMS* for one the EMS decided.
   - **Heating** (Device) — the device reports its battery heating on.
   - **Too cold** (Device) — the device reports a pack too cold. Not every

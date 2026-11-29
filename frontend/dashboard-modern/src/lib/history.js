@@ -395,6 +395,16 @@ function isMidnight(ms) {
 }
 
 /**
+ * The time axis' ticks as a strip under the chart draws them: one per grid
+ * line the chart drew (``splits``), each with the label the chart wrote there,
+ * or an empty one where it left that line unlabelled (``values``).
+ */
+export function frameTicks(splits, values) {
+  if (!Array.isArray(splits)) return [];
+  return splits.map((at, index) => ({ at, text: values?.[index] == null ? "" : String(values[index]) }));
+}
+
+/**
  * The labels of a time axis, in the shortest form in which no two ticks share
  * one. Ticks a day or more apart: the date, else the date with its year. Closer
  * ones: the clock time (with its seconds for ticks less than a minute apart), a

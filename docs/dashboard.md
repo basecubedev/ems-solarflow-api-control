@@ -1005,7 +1005,11 @@ energy KPI cards (no extra chart pages):
   `pack_temp:<n>` with `device_temp`; the two share the cursor and the zoom,
   and one request carries both. The same request carries the state lanes of the folded
   **States** card: `heat_state` and `low_temp`, with Winter or in Expert also
-  `ac_input` and `winter_hold`, in Expert also `derate` and `error_flag`. Basic or Expert is kept in
+  `ac_input` and `winter_hold`, in Expert also `derate` and `error_flag`. The
+  lanes take the window, the plot's edges, the grid and the time labels from
+  either chart after every redraw (`TimeChart`'s `onframe`), so a zoom moves
+  them with it, and mark the moment under either chart's cursor (`oncursor`);
+  while neither chart has anything to draw, they span the loaded data. Basic or Expert is kept in
   `localStorage` (`ems-modern.analyticsDetail`). See
   [Batteries](user/dashboard/energy.md#batteries).
 

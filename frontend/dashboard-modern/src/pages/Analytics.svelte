@@ -46,6 +46,8 @@
   let failedKey = "";
   let zoomEpoch = $state(0);
   let liveExtent = $state.raw(null);
+  let plotFrame = $state.raw(null);
+  let cursorAt = $state(null);
   let liveSpan = $state.raw(null);
   let controller = null;
   let zoomTimer = null;
@@ -378,21 +380,21 @@
     {:else if view.cells && !withCells.length}
       <Empty text={t("cells.none")} icon="battery-medium" />
     {:else}
-      <TimeChart series={chartSeries} unit={view.cells ? measure.unit : "W"} stacked={Boolean(view.consumers)} time={data?.time || []} values={chartData?.series || {}} {showTable} label={t(`analytics.view.${view.id}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync={besideIds.length ? "battery" : ""} follow={besideIds.length ? zoom : undefined} />
+      <TimeChart series={chartSeries} unit={view.cells ? measure.unit : "W"} stacked={Boolean(view.consumers)} time={data?.time || []} values={chartData?.series || {}} {showTable} label={t(`analytics.view.${view.id}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync={besideIds.length ? "battery" : ""} follow={besideIds.length ? zoom : undefined} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
       {#if error && data}<p class="note" role="status"><Icon name="circle-alert" />{t("chart.stale")}</p>{/if}
     {/if}
   </Card>
 
   {#if besideIds.length && withCells.length && !unavailable && !(error && !data)}
     <Card icon="thermometer" tone="c-bat" title={t(`battery.measure.${measure.beside}`)} subtitle={t(`analytics.sourceBattery.${measure.beside}`)} span="span-12" testid="battery-beside">
-      <TimeChart series={besideSeries} unit={shownMeasure(measure.beside, true).unit} height={220} time={data?.time || []} values={data?.series || {}} {showTable} label={t(`battery.measure.${measure.beside}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync="battery" follow={zoom} alignPercent={chartSeries.some((entry) => entry.unit === "%")} />
+      <TimeChart series={besideSeries} unit={shownMeasure(measure.beside, true).unit} height={220} time={data?.time || []} values={data?.series || {}} {showTable} label={t(`battery.measure.${measure.beside}`)} scope={zoomScope} xRange={liveSpan} bounds={liveExtent} {onzoom} busy={loading && data !== null} emptyText={data ? "" : t("chart.loading")} sync="battery" follow={zoom} alignPercent={chartSeries.some((entry) => entry.unit === "%")} onframe={(next) => (plotFrame = next)} oncursor={(moment) => (cursorAt = moment)} />
     </Card>
   {/if}
 
   {#if view.cells && withCells.length && !unavailable}
     <Card icon="activity" tone="c-bat" title={t("battery.states")} subtitle={t(expert || measure.lanes ? "battery.statesExpert" : "battery.statesBasic")} span="span-12" fold bind:open={statesOpen} summary={statesSummary} testid="battery-states">
       {#if data}
-        <StateLanes time={data.time || []} lanes={laneRows} label={t("battery.states")} />
+        <StateLanes time={data.time || []} lanes={laneRows} label={t("battery.states")} frame={chartHasData ? plotFrame : null} cursor={chartHasData ? cursorAt : null} />
       {:else}
         <Empty text={t("chart.loading")} icon="loader" />
       {/if}

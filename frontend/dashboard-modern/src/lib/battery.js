@@ -249,6 +249,19 @@ export function laneSummary(rows, t, f, coarse = false) {
   return rows.some((row) => row.reported) ? t("lanes.noneOn") : "";
 }
 
+/**
+ * Where a stretch sits in a time window, as shares of its width: ``left`` and
+ * ``width`` cut to the window, or null for a stretch outside it, so a lane
+ * draws what the chart above it shows, zoomed or not.
+ */
+export function laneSpan(segment, start, end) {
+  if (!(end > start)) return null;
+  const from = Math.max(segment.start, start);
+  const to = Math.min(segment.end, end);
+  if (!(to > from)) return null;
+  return { left: (from - start) / (end - start), width: (to - from) / (end - start) };
+}
+
 /** Where the lanes' time scale is labelled: its start, its end and the points between, in epoch seconds. */
 export function laneTicks(start, end, count = 5) {
   if (!(end > start) || count < 2) return [];

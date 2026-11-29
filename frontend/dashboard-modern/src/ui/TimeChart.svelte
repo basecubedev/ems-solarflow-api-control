@@ -5,7 +5,7 @@
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { prefs } from "../state/prefs.svelte.js";
   import Icon from "../../../shared/ui/Icon.svelte";
-  import { withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
+  import { frameTicks, withGapBreaks, stackLists, gapRanges, sampleSpacing, shownValue, batteryReading, axisPower, tickLabels, tickPad, tickSpace, atLeastAMinute, ZOOM_STEP, PAN_STEP, escapeLeavesZoom, zoomCenter, zoomDiffers, zoomStep, panStep, pinchWindow, wheelGesture, wheelZoomFactor } from "../lib/history.js";
   import { voltRange } from "../lib/cells.js";
   import { ampRange, ampText, celsiusRange, celsiusTick, currentReading } from "../lib/batteryAxes.js";
 
@@ -45,6 +45,13 @@
    * zoom together; one without it keeps its own. ``alignPercent`` keeps the
    * room a percent scale takes on the right free, so a chart drawn under one
    * with that scale ends its time axis where that one does.
+   * ``onframe`` hears, after every redraw, the window the time axis shows
+   * (``min``, ``max``), how far the plot sits from the chart's left and right
+   * edges in pixels and the axis' ``ticks`` ``{at, text}`` -- one per grid
+   * line, ``text`` empty where the axis leaves it unlabelled -- so a strip
+   * drawn under it keeps its time axis; ``oncursor`` hears the moment under
+   * the cursor, or null once it leaves. Neither is told when the chart goes:
+   * the page knows when it has nothing to draw.
    */
   let {
     series,
@@ -64,6 +71,8 @@
     sync = "",
     follow = undefined,
     alignPercent = false,
+    onframe = null,
+    oncursor = null,
   } = $props();
 
   let host = $state();
@@ -152,6 +161,22 @@
 
   function onPercentScale(s) {
     return unit !== "%" && s.unit === "%";
+  }
+
+  /** Tells ``onframe`` the window, the plot's place in the chart and the time axis' labels just drawn. */
+  function reportFrame(u) {
+    if (!onframe || !host) return;
+    const plot = u.over.getBoundingClientRect();
+    const box = host.getBoundingClientRect();
+    const axis = u.axes[0];
+    const ticks = frameTicks(axis._splits, axis._values);
+    onframe({ min: u.scales.x.min, max: u.scales.x.max, left: plot.left - box.left, right: box.right - plot.right, ticks });
+  }
+
+  function reportCursor(u) {
+    if (!oncursor) return;
+    const left = u.cursor.left;
+    oncursor(Number.isFinite(left) && left >= 0 ? u.posToVal(left, "x") : null);
   }
 
   function drawGaps(u) {
@@ -457,9 +482,9 @@
         ],
         bands: stacked ? series.slice(1).map((s, index) => ({ series: [index + 2, index + 1], fill: alpha(token(s.token), 0.28) })) : [],
         hooks: {
-          setCursor: [(u) => (cursorIndex = u.cursor.idx ?? null)],
+          setCursor: [(u) => (cursorIndex = u.cursor.idx ?? null), reportCursor],
           setSelect: [zoomToSelection],
-          draw: [drawGaps],
+          draw: [drawGaps, reportFrame],
         },
       },
       [prepared.time, ...plotted],

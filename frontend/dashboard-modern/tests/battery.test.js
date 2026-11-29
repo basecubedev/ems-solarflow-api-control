@@ -19,6 +19,7 @@ import {
   laneReported,
   laneSeconds,
   laneSegments,
+  laneSpan,
   laneSummary,
   lanesCoarse,
   laneTicks,
@@ -277,6 +278,16 @@ test("the lanes' time scale is labelled at its ends and evenly between", () => {
   assert.deepEqual(laneTicks(0, 400), [0, 100, 200, 300, 400]);
   assert.deepEqual(laneTicks(10, 10), []);
   assert.deepEqual(laneTicks(0, 60, 2), [0, 60]);
+});
+
+test("a lane's stretch sits where the chart above shows its time, cut to the window it is zoomed to", () => {
+  assert.deepEqual(laneSpan({ start: 100, end: 200 }, 0, 400), { left: 0.25, width: 0.25 });
+  assert.deepEqual(laneSpan({ start: 100, end: 300 }, 200, 400), { left: 0, width: 0.5 });
+  assert.deepEqual(laneSpan({ start: 300, end: 500 }, 200, 400), { left: 0.5, width: 0.5 });
+  assert.deepEqual(laneSpan({ start: 0, end: 600 }, 200, 400), { left: 0, width: 1 });
+  assert.equal(laneSpan({ start: 0, end: 100 }, 200, 400), null);
+  assert.equal(laneSpan({ start: 400, end: 500 }, 200, 400), null);
+  assert.equal(laneSpan({ start: 100, end: 200 }, 300, 300), null);
 });
 
 test("the temperature draws a pack that reports no cell voltage, and every pack the device counts", () => {
