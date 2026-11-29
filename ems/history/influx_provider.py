@@ -35,7 +35,7 @@ from ems.history.provider import (
     normalize_series,
     pack_cells_of_series,
 )
-from ems.history.schema import bucket_name, planned_bucket_names
+from ems.history.schema import bucket_name, planned_bucket_names, retention_seconds_for_bucket
 
 # Maps catalog series ids to their InfluxDB source. ``collapse`` is how values
 # from multiple devices/sources combine within a window: power sums, SoC
@@ -149,31 +149,54 @@ CONSUMER_SERIES = {
 }
 
 
+PROFILE_SLACK_SECONDS = 60
+
+
 def select_query_profile(profiles, range_seconds):
     """Pick the profile for a range: smallest ``max_range`` that covers it.
 
     Profiles are expected sorted ascending by ``max_range`` (config
     normalization guarantees this). Ranges larger than every profile fall back
     to the coarsest (last) profile. Returns ``None`` when there are no profiles.
+    A range up to a minute longer counts as covered: a window the dashboard
+    moved or zoomed is rounded out to whole seconds at both ends, and a day
+    one second longer is still a day.
     """
     if not profiles:
         return None
 
     for profile in profiles:
-        if range_seconds <= influx_duration_seconds(profile["max_range"]):
+        if range_seconds <= influx_duration_seconds(profile["max_range"]) + PROFILE_SLACK_SECONDS:
             return profile
 
     return profiles[-1]
 
 
-def resolve_query_bucket(influx_config, range_seconds):
-    """Return (bucket_key, window) for a requested range via query profiles."""
-    profile = select_query_profile(
-        influx_config.get("query_profiles", []), range_seconds
-    )
+def resolve_query_bucket(influx_config, range_seconds, age_seconds=0):
+    """Return (bucket_key, window) for a requested range via query profiles.
+
+    The range's length picks the profile. A range that starts ``age_seconds``
+    ago, longer than that profile's bucket keeps its data, reads the next
+    coarser profile whose bucket still keeps it, so a zoom into older days
+    shows what a coarser bucket holds rather than an empty chart; a bucket
+    kept forever keeps everything.
+    """
+    profiles = influx_config.get("query_profiles", [])
+    profile = select_query_profile(profiles, range_seconds)
     if profile is None:
         return "raw", "1m"
-    return profile["bucket"], profile["window"]
+    for candidate in profiles[profiles.index(profile):]:
+        retention = retention_seconds_for_bucket(influx_config, candidate["bucket"])
+        if not retention or age_seconds <= retention:
+            return candidate["bucket"], candidate["window"]
+    return profiles[-1]["bucket"], profiles[-1]["window"]
+
+
+def window_age_seconds(start):
+    """How long ago a window starts, in seconds; a naive time counts as UTC."""
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    return max(0, int((datetime.now(timezone.utc) - start).total_seconds()))
 
 
 def build_device_filter(devices):
@@ -312,7 +335,7 @@ class InfluxHistoryProvider(HistoryProvider):
         """The bucket a query over this range reads, by the config's profiles."""
 
         range_seconds = max(0, int((end - start).total_seconds()))
-        bucket_key, _window = resolve_query_bucket(self.config, range_seconds)
+        bucket_key, _window = resolve_query_bucket(self.config, range_seconds, window_age_seconds(start))
 
         return bucket_name(self.config["bucket_prefix"], bucket_key)
 
@@ -455,7 +478,7 @@ class InfluxHistoryProvider(HistoryProvider):
         series = normalize_series(series)
         range_seconds = max(0, int((end - start).total_seconds()))
         bucket_key, profile_window = resolve_query_bucket(
-            self.config, range_seconds
+            self.config, range_seconds, window_age_seconds(start)
         )
         window = window or profile_window
         bucket = bucket_name(self.config["bucket_prefix"], bucket_key)

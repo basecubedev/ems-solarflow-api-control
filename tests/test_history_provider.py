@@ -189,6 +189,39 @@ class QueryProfileTest(unittest.TestCase):
         self.assertEqual((zoom2_bucket, zoom2_window), ("raw", "10s"))
 
 
+    def test_a_zoom_into_days_older_than_a_bucket_keeps_reads_the_finest_bucket_that_still_has_them(self):
+        day = 86400
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600, age_seconds=13 * day), ("raw", "1s"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600, age_seconds=20 * day), ("1m", "1m"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 2 * 3600, age_seconds=100 * day), ("5m", "5m"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 20 * 3600, age_seconds=400 * day), ("1h", "1h"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600, age_seconds=4000 * day), ("1h", "1h"))
+
+    def test_a_window_a_second_longer_than_a_profile_by_rounding_keeps_that_profile(self):
+        self.assertEqual(resolve_query_bucket(self.cfg, 86400 + 1), ("1m", "1m"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 3600 + 2), ("raw", "1s"))
+        self.assertEqual(resolve_query_bucket(self.cfg, 86400 + 61), ("5m", "5m"))
+
+    def test_a_window_without_a_time_zone_is_taken_as_utc(self):
+        naive = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=20)
+        self.assertAlmostEqual(influx_provider.window_age_seconds(naive), 20 * 86400, delta=5)
+
+    def test_a_raw_bucket_kept_for_months_serves_a_zoom_into_them(self):
+        cfg = normalize_influxdb_config({"enabled": True, "retention": {"raw_days": 92}})
+        self.assertEqual(resolve_query_bucket(cfg, 3600, age_seconds=60 * 86400), ("raw", "1s"))
+        forever = normalize_influxdb_config({"enabled": True, "retention": {"raw_days": 0}})
+        self.assertEqual(resolve_query_bucket(forever, 3600, age_seconds=600 * 86400), ("raw", "1s"))
+
+    def test_the_bucket_a_window_reads_counts_from_its_start(self):
+        provider = InfluxHistoryProvider(normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems"}), client=FakeQueryClient({}))
+        start = datetime.now(timezone.utc) - timedelta(days=20)
+        self.assertEqual(provider.bucket_for_range(start, start + timedelta(hours=1)), "ems_1m")
+        recent = datetime.now(timezone.utc) - timedelta(hours=2)
+        self.assertEqual(provider.bucket_for_range(recent, recent + timedelta(hours=1)), "ems_raw")
+        result = provider.query(start, start + timedelta(hours=1), series=["pv"])
+        self.assertEqual(result.meta["bucket"], "ems_1m")
+
+
 class DeviceFilterTest(unittest.TestCase):
     def test_no_devices_yields_empty_clause(self):
         self.assertEqual(build_device_filter(None), "")
@@ -347,11 +380,8 @@ class InfluxQueryTest(unittest.TestCase):
         client = FakeQueryClient({})
         provider = InfluxHistoryProvider(self.cfg, client=client)
         # 20h range -> 24h profile -> 1m bucket
-        result = provider.query(
-            _utc(2024, 1, 1, 0, 0),
-            _utc(2024, 1, 1, 20, 0),
-            series=["pv"],
-        )
+        start = datetime.now(timezone.utc) - timedelta(days=2)
+        result = provider.query(start, start + timedelta(hours=20), series=["pv"])
         self.assertEqual(result.meta["bucket"], "ems_1m")
         self.assertTrue(client.queries[0].startswith('from(bucket: "ems_1m")'))
 

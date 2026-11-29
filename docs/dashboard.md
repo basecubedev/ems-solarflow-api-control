@@ -1096,7 +1096,11 @@ Performance and refresh behavior:
   spikes visible instead of averaging them into a 10s mean. Because profile
   selection uses `end - start`, [zooming](#zooming-a-chart) into a sub-1h slice
   of a 24h / 7d / 30d view re-queries with the raw / `1s` detail profile, while
-  a ~2h zoom uses the raw / `10s` profile. Profiles are user-configurable;
+  a ~2h zoom uses the raw / `10s` profile. A window that starts longer ago
+  than its profile's bucket keeps data (`influxdb.retention`) reads the next
+  coarser profile whose bucket still keeps it: with the default 14 days of raw
+  data, a one-hour zoom three weeks back reads `1m`, so it shows minutes
+  rather than an empty chart. Profiles are user-configurable;
   custom `query_profiles` override these defaults.
 - Spike visibility is ultimately bounded by the actual sampling/write interval,
   not by the chart window. With the EMS writing roughly every 3s, a 1h chart can
