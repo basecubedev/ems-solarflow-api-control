@@ -1311,14 +1311,15 @@ def probe_dashboard_url(url, timeout=3.0):
 
 
 def probe_dashboard(url, socket_path=None, timeout=3.0):
-    """Return True when the EMS's dashboard server answers: on its socket file, else at ``url``.
+    """Return True when the EMS's dashboard server answers: on its socket file where one is named, else at ``url``.
 
-    The socket is how the console reaches the EMS; the port may be published
-    elsewhere or only on this host's loopback (``EMS_DASHBOARD_PUBLISH``).
+    The socket is the console's only way to the EMS (``admin.ems_forwarding``),
+    so an EMS that answers at its port but not on its socket does not count:
+    every request the console passes on would be refused.
     """
 
-    if socket_path is not None and _socket_answers(socket_path, timeout):
-        return True
+    if socket_path is not None:
+        return _socket_answers(socket_path, timeout)
     return probe_dashboard_url(url, timeout)
 
 

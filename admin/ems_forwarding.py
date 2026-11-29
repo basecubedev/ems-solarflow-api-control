@@ -21,24 +21,19 @@ server on this host, and its answer back:
 
 The EMS is reached through its local socket file in the installation's data
 directory (``ems.paths.resolve_dashboard_socket_path``), which this console
-mounts as the EMS does, so no port of the host's is needed. An EMS that has no
-socket, as one older than the console after going back a version, is found
-the way it reads its own settings: the port and the HTTPS switch of
-``dashboard`` in the installed ``config.json``, on this host's loopback, where
-the Admin's host network reaches the port the EMS container publishes; an
-Admin in a Docker bridge network reaches the host at its default gateway
-(``dashboard.host_reach``), or at the host ``EMS_ADMIN_EMS_HOST`` names. A
-refusal says why in its own code, so the app can tell an EMS that is not set up
-from one that does not answer.
+mounts as the EMS does, so no port of the host's is needed, whatever network
+the console runs in. v0.11.0 cannot go back to an EMS older than the socket,
+so there is no other way in: an EMS whose socket does not answer is refused.
+Only the browser tests' preview server is reached at a port of this host's
+loopback (``admin.test_support``). A refusal says why in its own code, so the
+app can tell an EMS that is not set up from one that does not answer.
 """
 
 import http.client
 import json
 import os
 import socket
-import ssl
 import threading
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,15 +44,12 @@ from dashboard.forwarding import (
     FORWARDING_KEY_NAME,
     ForwardingKey,
 )
-from dashboard.host_reach import first_answering, host_candidates, in_bridge_network
-from ems.config import normalize_dashboard_config, safe_bool, safe_int
+from dashboard.host_reach import in_bridge_network
+from ems.config import normalize_dashboard_config, safe_bool
 from ems.paths import resolve_dashboard_socket_path
 
 EMS_HOST_ENV = "EMS_ADMIN_EMS_HOST"
 LOOPBACK_EMS_HOST = "127.0.0.1"
-DEFAULT_EMS_PORT = 8080
-DEFAULT_CERT_FILE = "config/dashboard.crt"
-EMS_CONTAINER_ROOT = "/app/"
 MAX_FORWARD_BODY_BYTES = 1024 * 1024
 MAX_DISCARDED_BYTES = 4 * MAX_FORWARD_BODY_BYTES
 CONNECT_TIMEOUT_SECONDS = 3.0
@@ -96,76 +88,10 @@ class ForwardingRefusal(Exception):
 
 @dataclass(frozen=True)
 class EmsUpstream:
-    """Where the EMS's dashboard server answers on this host: its socket file first, else its port."""
+    """Where the EMS's dashboard server answers on this host: its socket file, or a port of the loopback for the browser tests' preview server."""
 
-    port: int
-    https: bool = False
-    cafile: Path | None = None
     socket: Path | None = None
-
-
-HOST_RECHECK_SECONDS = 60.0
-PROOF_TIMEOUT_SECONDS = 1.0
-_REACHED = {}
-_REACHED_LOCK = threading.Lock()
-
-
-def ems_host(upstream=None):
-    """The host the EMS's published port answers on, as this Admin's network reaches it.
-
-    The host ``EMS_ADMIN_EMS_HOST`` names, else this host's loopback when it
-    takes a connection, else, in a bridge network, the default gateway once it
-    has answered ``/api/ui-config`` as the EMS does (over HTTPS, with the EMS's
-    own certificate): nothing that carries a password or a session goes to a
-    host before it proved to be the EMS. A host found is kept a minute; when
-    none is found the loopback is used and nothing kept, so an EMS that was
-    restarting is found again at the next request.
-    """
-
-    configured = os.environ.get(EMS_HOST_ENV, "").strip()
-    if configured or upstream is None:
-        return configured or LOOPBACK_EMS_HOST
-    port = upstream.port
-    now = time.monotonic()
-    with _REACHED_LOCK:
-        known = _REACHED.get(port)
-        if known and known[0] > now:
-            return known[1]
-    host = next((candidate for candidate in host_candidates() if _answers_as_ems(candidate, upstream)), None)
-    if host is None:
-        return LOOPBACK_EMS_HOST
-    with _REACHED_LOCK:
-        _REACHED[port] = (now + HOST_RECHECK_SECONDS, host)
-    return host
-
-
-def _answers_as_ems(host, upstream):
-    """Whether ``host`` is the EMS: the loopback by taking a connection, any other by the EMS's own answer."""
-
-    if host == LOOPBACK_EMS_HOST:
-        return first_answering(upstream.port, [host]) is not None
-    try:
-        if upstream.https:
-            connection = http.client.HTTPSConnection(host, upstream.port, timeout=PROOF_TIMEOUT_SECONDS, context=_tls_context(upstream.cafile))
-        else:
-            connection = http.client.HTTPConnection(host, upstream.port, timeout=PROOF_TIMEOUT_SECONDS)
-    except (OSError, ssl.SSLError):
-        return False
-    try:
-        connection.request("GET", "/api/ui-config")
-        response = connection.getresponse()
-        body = response.read(4096)
-    except (OSError, http.client.HTTPException):
-        return False
-    finally:
-        connection.close()
-    if response.status != 200:
-        return False
-    try:
-        payload = json.loads(body)
-    except ValueError:
-        return False
-    return isinstance(payload, dict) and "animation_mode" in payload and "admin_console" in payload
+    port: int | None = None
 
 
 def shares_host_network():
@@ -178,10 +104,10 @@ def shares_host_network():
 
 
 def ems_upstream(context):
-    """The installed EMS's dashboard server, or a refusal naming why there is none.
+    """The installed EMS's dashboard socket, or a refusal naming why there is none.
 
     ``dashboard`` is read as the EMS reads it at its start: its defaults
-    filled in, the switches and the port parsed by the same helpers.
+    filled in, the switch parsed by the same helper.
     """
 
     if not getattr(context, "config_exists", False):
@@ -193,17 +119,7 @@ def ems_upstream(context):
     dashboard = normalize_dashboard_config(config.get("dashboard") if isinstance(config, dict) else None)
     if not safe_bool(dashboard.get("enabled"), False):
         raise ForwardingRefusal("ems_dashboard_disabled", 503, "The EMS dashboard is switched off.")
-    port = safe_int(dashboard.get("port"), DEFAULT_EMS_PORT, minimum=1)
-    if port > 65535:
-        port = DEFAULT_EMS_PORT
-    local = resolve_dashboard_socket_path(context.data_dir)
-    if not safe_bool(dashboard.get("ssl_enabled"), False):
-        return EmsUpstream(port=port, socket=local)
-    cert = str(dashboard.get("ssl_cert_file") or DEFAULT_CERT_FILE)
-    if cert.startswith(EMS_CONTAINER_ROOT):
-        cert = cert[len(EMS_CONTAINER_ROOT):]
-    cafile = Path(cert) if Path(cert).is_absolute() else Path(context.install_root) / cert
-    return EmsUpstream(port=port, https=True, cafile=cafile, socket=local)
+    return EmsUpstream(socket=resolve_dashboard_socket_path(context.data_dir))
 
 
 _KEYS = {}
@@ -233,14 +149,6 @@ def one_line(value):
     return str(value).replace("\r", " ").replace("\n", " ")
 
 
-def _tls_context(cafile):
-    context = ssl.create_default_context(cafile=str(cafile))
-    context.check_hostname = False
-    context.verify_flags &= ~getattr(ssl, "VERIFY_X509_STRICT", 0)
-    context.verify_flags |= getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
-    return context
-
-
 class SocketConnection(http.client.HTTPConnection):
     """HTTP to the EMS through its local socket file."""
 
@@ -261,19 +169,8 @@ class SocketConnection(http.client.HTTPConnection):
 
 def _connection(upstream, timeout):
     if upstream.socket is not None:
-        local = SocketConnection(upstream.socket, timeout)
-        try:
-            local.connect()
-            return local
-        except OSError:
-            local.close()
-    if not upstream.https:
-        return http.client.HTTPConnection(ems_host(upstream), upstream.port, timeout=timeout)
-    try:
-        context = _tls_context(upstream.cafile)
-    except (OSError, ssl.SSLError):
-        raise ForwardingRefusal("ems_certificate_unreadable", 502, "The EMS dashboard's certificate cannot be read.")
-    return http.client.HTTPSConnection(ems_host(upstream), upstream.port, timeout=timeout, context=context)
+        return SocketConnection(upstream.socket, timeout)
+    return http.client.HTTPConnection(LOOPBACK_EMS_HOST, upstream.port, timeout=timeout)
 
 
 def _request_target(handler):
@@ -351,8 +248,6 @@ def forward(handler, upstream, *, key, security_headers, operator=False):
             connection.request(handler.command, target, body=body, headers=_request_headers(handler, client, key, operator))
             connection.sock.settimeout(STREAM_TIMEOUT_SECONDS if streaming else READ_TIMEOUT_SECONDS)
             response = connection.getresponse()
-        except ssl.SSLError:
-            raise ForwardingRefusal("ems_certificate_mismatch", 502, "The EMS dashboard's certificate does not match.")
         except TimeoutError:
             raise ForwardingRefusal("ems_timeout", 504, "The EMS did not answer in time.")
         except (OSError, http.client.HTTPException):

@@ -44,7 +44,6 @@ from admin.ems_forwarding import (
     MAX_FORWARD_BODY_BYTES,
     EmsUpstream,
     ForwardingRefusal,
-    ems_host,
     one_line,
     ems_upstream,
     installed_ems,
@@ -62,7 +61,7 @@ from dashboard.console_address import (
     read_console_address,
     read_live_console,
 )
-from dashboard.host_reach import default_gateway, host_candidates, in_bridge_network
+from dashboard.host_reach import in_bridge_network
 from dashboard.auth import write_password_file
 from dashboard.forwarding import CONSOLE_OPERATOR_HEADER, FORWARDING_KEY_HEADER, FORWARDING_KEY_NAME, ForwardingKey, forwarded_client
 from dashboard.server import start_dashboard_server
@@ -325,16 +324,10 @@ def _context(tmp_path, dashboard):
     return SimpleNamespace(config_exists=True, config_path=config, install_root=tmp_path, data_dir=tmp_path / "data")
 
 
-def test_the_ems_is_found_from_the_installed_dashboard_settings(tmp_path):
+def test_the_ems_is_reached_on_its_socket_whatever_port_and_scheme_its_dashboard_has(tmp_path):
     local = tmp_path / "data" / "run" / "dashboard.sock"
-    assert ems_upstream(_context(tmp_path, {"port": 8085})) == EmsUpstream(port=8085, socket=local)
-    assert ems_upstream(_context(tmp_path, {})) == EmsUpstream(port=8080, socket=local)
-    assert ems_upstream(_context(tmp_path, {"port": "8086"})) == EmsUpstream(port=8086, socket=local)
-    assert ems_upstream(_context(tmp_path, {"port": 70000})) == EmsUpstream(port=8080, socket=local)
-    assert ems_upstream(_context(tmp_path, {"ssl_enabled": "true"})).https
-    assert ems_upstream(_context(tmp_path, {"enabled": "yes"})) == EmsUpstream(port=8080, socket=local)
-    secure = ems_upstream(_context(tmp_path, {"ssl_enabled": True}))
-    assert secure == EmsUpstream(port=8080, https=True, cafile=tmp_path / "config" / "dashboard.crt", socket=local)
+    for dashboard in ({"port": 8085}, {}, {"port": "8086"}, {"port": 70000}, {"ssl_enabled": True}, {"enabled": "yes"}):
+        assert ems_upstream(_context(tmp_path, dashboard)) == EmsUpstream(socket=local)
     for off in (False, "false", "off"):
         with pytest.raises(ForwardingRefusal) as refused:
             ems_upstream(_context(tmp_path, {"enabled": off}))
@@ -378,11 +371,14 @@ def test_a_key_file_left_broken_is_written_again(tmp_path, left):
     assert sorted(path.name for path in tmp_path.iterdir()) == [FORWARDING_KEY_NAME]
 
 
-def test_the_ems_is_reached_on_loopback_unless_the_admin_s_network_names_the_host(monkeypatch):
+def test_the_admin_shares_the_host_s_network_unless_its_compose_names_another_host(monkeypatch):
     monkeypatch.delenv("EMS_ADMIN_EMS_HOST", raising=False)
-    assert (ems_host(), shares_host_network()) == ("127.0.0.1", True)
+    monkeypatch.setattr("admin.ems_forwarding.in_bridge_network", lambda: False)
+    assert shares_host_network() is True
     monkeypatch.setenv("EMS_ADMIN_EMS_HOST", "host.docker.internal")
-    assert (ems_host(), shares_host_network()) == ("host.docker.internal", False)
+    assert shares_host_network() is False
+    monkeypatch.setenv("EMS_ADMIN_EMS_HOST", "127.0.0.1")
+    assert shares_host_network() is True
 
 
 @pytest.mark.parametrize("target", [b"/api/live?\x01", b"/api/schedule/\xff", b"/api/live?a=\x7f"])
@@ -514,20 +510,6 @@ def test_the_console_says_signed_out_that_it_carries_the_dashboard(console):
     assert (status, json.loads(body)) == (200, {"console": "ems-solarflow-admin", "dashboard": True})
 
 
-def test_the_host_is_the_loopback_then_the_default_gateway(tmp_path):
-    table = tmp_path / "route"
-    table.write_text(
-        "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\n"
-        "eth0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\n"
-        "eth0\t00000000\t010011AC\t0003\t0\t0\t0\t00000000\n",
-        encoding="ascii",
-    )
-    assert default_gateway(table) == "172.17.0.1"
-    assert host_candidates(table, bridged=True) == ["127.0.0.1", "172.17.0.1"]
-    assert host_candidates(table, bridged=False) == ["127.0.0.1"]
-    assert host_candidates(tmp_path / "missing", bridged=True) == ["127.0.0.1"]
-
-
 def test_the_gateway_is_a_candidate_only_inside_a_bridge_network(tmp_path):
     mark = tmp_path / "dockerenv"
     net = tmp_path / "net"
@@ -539,54 +521,6 @@ def test_the_gateway_is_a_candidate_only_inside_a_bridge_network(tmp_path):
     assert in_bridge_network(net, mark)
     (net / "docker0").mkdir()
     assert not in_bridge_network(net, mark)
-
-
-class _EmsUiConfig(BaseHTTPRequestHandler):
-    """An EMS's dashboard server as far as its start-up hints go."""
-
-    def log_message(self, *_args):
-        pass
-
-    def do_GET(self):
-        body = json.dumps({"animation_mode": "auto", "admin_console": None}).encode()
-        self.send_response(200 if self.path == "/api/ui-config" else 404)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-
-def test_a_host_other_than_the_loopback_is_used_only_once_it_answers_as_the_ems(monkeypatch, fake_ems):
-    import admin.ems_forwarding as forwarding
-
-    monkeypatch.delenv("EMS_ADMIN_EMS_HOST", raising=False)
-    monkeypatch.setattr(forwarding, "_REACHED", {})
-    monkeypatch.setattr(forwarding, "LOOPBACK_EMS_HOST", "127.0.0.3")
-    monkeypatch.setattr(forwarding, "host_candidates", lambda: ["127.0.0.3", "127.0.0.1"])
-    router = fake_ems.server_address[1]
-    assert forwarding.ems_host(EmsUpstream(port=router)) == "127.0.0.3"
-    assert forwarding._REACHED == {}
-    ems = _serve(_EmsUiConfig)
-    try:
-        assert forwarding.ems_host(EmsUpstream(port=ems.server_address[1])) == "127.0.0.1"
-    finally:
-        ems.shutdown()
-        ems.server_close()
-
-
-def test_a_miss_is_not_kept_so_an_ems_back_from_a_restart_is_found_at_once(monkeypatch, fake_ems):
-    import admin.ems_forwarding as forwarding
-
-    monkeypatch.delenv("EMS_ADMIN_EMS_HOST", raising=False)
-    monkeypatch.setattr(forwarding, "_REACHED", {})
-    candidates = [["127.0.0.2"]]
-    monkeypatch.setattr(forwarding, "host_candidates", lambda: candidates[0])
-    port = fake_ems.server_address[1]
-    assert forwarding.ems_host(EmsUpstream(port=port)) == "127.0.0.1"
-    assert forwarding._REACHED == {}
-    candidates[0] = ["127.0.0.2", "127.0.0.1"]
-    assert forwarding.ems_host(EmsUpstream(port=port)) == "127.0.0.1"
-    assert port in forwarding._REACHED
 
 
 @pytest.mark.parametrize(
@@ -617,18 +551,6 @@ def test_the_dashboard_page_may_ask_the_console_it_names_and_nothing_else(tmp_pa
     finally:
         server.shutdown()
         server.server_close()
-
-
-def test_the_ems_is_found_where_it_answers_and_named_hosts_win(monkeypatch, fake_ems):
-    import admin.ems_forwarding as forwarding
-
-    monkeypatch.delenv("EMS_ADMIN_EMS_HOST", raising=False)
-    monkeypatch.setattr(forwarding, "_REACHED", {})
-    monkeypatch.setattr(forwarding, "host_candidates", lambda: ["127.0.0.2", "127.0.0.1"])
-    port = fake_ems.server_address[1]
-    assert forwarding.ems_host(EmsUpstream(port=port)) == "127.0.0.1"
-    monkeypatch.setenv("EMS_ADMIN_EMS_HOST", "host.docker.internal")
-    assert forwarding.ems_host(EmsUpstream(port=port)) == "host.docker.internal"
 
 
 def test_the_console_serves_the_chart_library_the_dashboard_pages_load(console):
@@ -773,7 +695,7 @@ class _UnixEms(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         return request, ("local", 0)
 
 
-def test_the_console_reaches_the_ems_through_its_socket_and_by_its_port_when_it_has_none(short_dir, fake_ems):
+def test_the_console_reaches_the_ems_through_its_socket_only(short_dir, fake_ems):
     local = short_dir / "dashboard.sock"
     over_socket = _UnixEms(os.fspath(local), FakeEms)
     over_socket.seen = []
@@ -790,19 +712,20 @@ def test_the_console_reaches_the_ems_through_its_socket_and_by_its_port_when_it_
         over_socket.shutdown()
         over_socket.server_close()
         assert local.exists()
-        assert _call(f"{base}/api/runtime")[0] == 200
-        assert [seen["path"] for seen in fake_ems.seen] == ["/api/runtime"]
+        status, _headers, answer = _call(f"{base}/api/runtime")
+        assert (status, json.loads(answer)["error"]) == (502, "ems_unreachable")
         local.unlink()
-        assert _call(f"{base}/api/history")[0] == 200
-        assert [seen["path"] for seen in fake_ems.seen] == ["/api/runtime", "/api/history"]
+        status, _headers, answer = _call(f"{base}/api/history")
+        assert (status, json.loads(answer)["error"]) == (502, "ems_unreachable")
+        assert fake_ems.seen == []
     finally:
         over_socket.release.set()
         console.shutdown()
         console.server_close()
 
 
-def test_the_console_s_status_finds_the_ems_on_its_socket_wherever_its_port_is_published(short_dir):
-    from admin.deployment import probe_dashboard
+def test_the_console_s_status_finds_the_ems_on_its_socket_only(short_dir, fake_ems):
+    from admin.deployment import probe_dashboard, probe_dashboard_url
 
     gone = socket.socket()
     gone.bind(("127.0.0.1", 0))
@@ -810,6 +733,9 @@ def test_the_console_s_status_finds_the_ems_on_its_socket_wherever_its_port_is_p
     gone.close()
     local = short_dir / "dashboard.sock"
     assert probe_dashboard(nowhere, local, timeout=1.0) is False
+    answering = f"http://127.0.0.1:{fake_ems.server_address[1]}"
+    assert probe_dashboard_url(answering, timeout=1.0) is True
+    assert probe_dashboard(answering, local, timeout=1.0) is False
     over_socket = _UnixEms(os.fspath(local), FakeEms)
     over_socket.seen = []
     over_socket.release = threading.Event()

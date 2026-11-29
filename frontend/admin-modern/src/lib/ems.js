@@ -11,8 +11,6 @@ export const EMS_REFUSALS = Object.freeze(["ems_not_configured", "ems_dashboard_
 const READ_AS = Object.freeze({
   ems_config_unreadable: "ems_not_configured",
   ems_timeout: "ems_unreachable",
-  ems_certificate_unreadable: "ems_unreachable",
-  ems_certificate_mismatch: "ems_unreachable",
 });
 
 /** The state a failed read of the EMS says it is in. */
