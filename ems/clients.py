@@ -1325,9 +1325,6 @@ class ZendureGridMeterHttpClient:
         return self.last_value
 
 
-# Backward-compatible alias for external imports/tests that used the old,
-# 3CT-specific class name.
-ZendureSmartMeter3CTHttpClient = ZendureGridMeterHttpClient
 
 
 class MqttGridMeterClient:
@@ -2202,8 +2199,6 @@ def _parse_zendure_grid_meter_http_power(data):
     )
 
 
-# Backward-compatible alias for external imports/tests.
-_parse_zendure_smartmeter_3ct_power = _parse_zendure_grid_meter_http_power
 
 
 def _mqtt_rc_success(rc):
