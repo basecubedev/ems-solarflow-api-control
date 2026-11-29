@@ -1295,14 +1295,6 @@ def _wait_job(base, job_id, timeout=5.0):
     raise AssertionError("guided upgrade job did not finish in time")
 
 
-class _AllowAdminUpdate:
-    """Admin update stub that never blocks the EMS upgrade (self-update is a
-    separate concern, covered by tests/test_admin_update.py)."""
-
-    def ems_upgrade_allowed(self, target_release):
-        return {"allowed": True, "reason": "admin_update_not_required"}
-
-
 class _AlignedSystemBuild:
     """Strict paired-build gate used by the HTTP executor tests."""
 
@@ -1509,7 +1501,7 @@ class _AlignedSystemBuild:
         return {"status": self.stage, "operation_id": operation_id}
 
 
-def _server(guided_upgrade, admin_update=None, system_alignment=None,
+def _server(guided_upgrade, system_alignment=None,
             guided_upgrade_context=None):
     registry = ScanRegistry(scan_runner=lambda *a, **k: ([], []))
     srv = create_server(
@@ -1517,7 +1509,6 @@ def _server(guided_upgrade, admin_update=None, system_alignment=None,
         0,
         registry=registry,
         guided_upgrade=guided_upgrade,
-        admin_update=admin_update or _AllowAdminUpdate(),
         system_alignment=system_alignment or _AlignedSystemBuild(),
         guided_upgrade_context=guided_upgrade_context,
     )
@@ -1631,29 +1622,6 @@ def test_execute_after_abandonment_embeds_worker_aware_transition(tmp_path):
         assert transition["worker_status_available"] is True
     finally:
         srv.shutdown()
-
-
-class _WarnAdminUpdate:
-    """Admin update stub that recommends an update but does not block."""
-
-    def ems_upgrade_allowed(self, target_release):
-        return {
-            "allowed": True,
-            "severity": "warning",
-            "reason": "admin_update_recommended",
-            "message": "Admin Console update recommended.",
-        }
-
-
-class _InProgressAdminUpdate:
-    """Admin update stub for a genuinely in-flight Admin self-update (blocks)."""
-
-    def ems_upgrade_allowed(self, target_release):
-        return {
-            "allowed": False,
-            "error": "admin_update_in_progress",
-            "message": "An Admin Console update is currently running.",
-        }
 
 
 class _RejectingPreflightExecutor:
@@ -1922,7 +1890,6 @@ def test_execute_uses_strict_system_alignment_not_legacy_advisory_gate(tmp_path)
     alignment = _AlignedSystemBuild()
     srv, base = _server(
         executor,
-        admin_update=_WarnAdminUpdate(),
         system_alignment=alignment,
     )
     try:
@@ -1944,7 +1911,6 @@ def test_execute_waits_for_shared_admin_alignment_before_ems_upgrade(tmp_path):
     alignment = _AlignedSystemBuild(stage="admin_reconnect_pending")
     srv, base = _server(
         executor,
-        admin_update=_InProgressAdminUpdate(),
         system_alignment=alignment,
     )
     try:

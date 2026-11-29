@@ -334,17 +334,11 @@ Concretely:
   (`v0.7.0;rm`, `v0.7.0$(x)`, `../v0.7.0`) — is rejected. When a release catalogue
   is available the tag must also be a known, selectable release. The browser never
   supplies an image ref, a compose path, or a command.
-- **Digest decision.** `decide_admin_update` compares the running Admin image
-  identity against the target by digest. The identity is read from the running
-  Admin container (`EMS_ADMIN_CONTAINER_NAME`, else `ems-solarflow-admin`) by its
-  immutable image id, as `probe_running_admin` reads its release, never from the
-  image string `docker ps` reports (a short id, or on Docker 26 the bare
-  repository that resolves to a local `:latest`); its `image_ref` is the reference
-  the container was created from. A running Admin whose image nothing names is
-  unknown. `EMS_ADMIN_IMAGE`+`EMS_ADMIN_TAG` answer only when no Admin container
-  runs. Equal digests mean the release only retagged an unchanged Admin image (no
-  update). Unknown digests are treated as uncertain and require explicit
-  confirmation.
+- **Running identity.** The running Admin's identity is read from its container
+  (`EMS_ADMIN_CONTAINER_NAME`, else `ems-solarflow-admin`) by its immutable
+  image id, as `probe_running_admin` reads its release, never from the image
+  string `docker ps` reports (a short id, or on Docker 26 the bare repository
+  that resolves to a local `:latest`).
 - **Strict EMS-upgrade gate.** Fresh Setup, Automated Setup and Guided Upgrade
   resolve the same Admin/EMS pair and call `SystemAlignmentService`. Config and
   EMS mutations remain blocked until the transition reaches
@@ -357,32 +351,24 @@ Concretely:
   `compose_unreadable`. Both are logged refusals that release the plan. The
   failure they replace was silent: a sidecar that died inside the rewrite with no
   `FAILED` line, leaving a transition claimed until its deadline expired.
-- **Pending state.** `data/admin/state/pending-admin-update.json` is written
-  atomically (temp file + fsync + rename), tolerates a missing file, and surfaces
-  a clear recovery error for corrupt JSON instead of crashing. It holds no
-  passwords or secrets. `execute` refuses a no-op plan (`update_required=false`).
-- **Out-of-request updater.** `POST …/admin-update/execute` writes the pending
-  state, launches the updater, and returns `admin_update_started` with a reconnect
-  hint *before* any pull or recreate. The default launcher (`AdminUpdateLauncher`)
-  runs a detached `docker run --rm` sidecar built from the pending target image so
-  the process running `docker compose up` is never the container being replaced;
-  the same-process thread worker is opt-in via `EMS_ADMIN_UPDATE_LOCAL_WORKER=1`
-  (dev/tests). The updater pulls the target image, keeps the Admin image and tag
-  metadata in sync (`image:`, compose `EMS_ADMIN_TAG`, `.env.admin`), and runs
-  `docker compose … up -d --no-deps --force-recreate` on the Admin **compose
-  service** (`EMS_ADMIN_COMPOSE_SERVICE`, distinct from the inspect-only
-  `EMS_ADMIN_CONTAINER_NAME`).
-- **Resume.** After the restart (which drops the in-memory Admin session), the new
-  Admin proves success by observing that its own running image now matches the
-  plan target, moves the pending state to `admin_update_succeeded`, and the
-  browser resumes the EMS upgrade via `…/admin-update/resume` (selecting the
-  resumed release so a fresh plan cannot overwrite it).
+- **Out-of-request updater.** The transition's Admin step launches the updater
+  and returns a reconnect hint *before* any pull or recreate. The default
+  launcher (`SystemTransitionLauncher`) runs a detached `docker run --rm` sidecar
+  built from the target image so the process running `docker compose up` is
+  never the container being replaced; the same-process thread worker is opt-in
+  via `EMS_ADMIN_UPDATE_LOCAL_WORKER=1` (dev/tests). The updater pulls the target
+  image, keeps the Admin image and tag metadata in sync (`image:`, compose
+  `EMS_ADMIN_TAG`, `.env.admin`), and runs `docker compose … up -d --no-deps
+  --force-recreate` on the Admin **compose service**
+  (`EMS_ADMIN_COMPOSE_SERVICE`, distinct from the inspect-only
+  `EMS_ADMIN_CONTAINER_NAME`). The per-release self-update with its own
+  `admin-update/{status,plan,execute,resume}` routes and
+  `pending-admin-update.json` ended with v0.11.0.
 
 The updater only touches the Admin image, the Admin compose/env tag, and the
 Admin service. It never pulls or recreates the EMS/InfluxDB containers and never
 touches EMS config or data — those changes belong to the Guided EMS Upgrade,
-after user confirmation. All Admin update APIs require a valid Admin session and,
-for POST, the `X-CSRF-Token`.
+after user confirmation.
 
 ## System Build compatibility modes
 

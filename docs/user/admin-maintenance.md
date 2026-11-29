@@ -211,9 +211,7 @@ alignment (or leave the Admin on a different build) in the normal flow.
 names the EMS container's release and the Admin's own release; the latter is
 read the same way, from the running Admin container's build labels by its
 immutable image id — the answer the Appliance Manager gives too. The Overview's
-**Versions**, the update's **Runs now** and
-`/api/admin/maintenance/admin-update/status` (`current_admin.release`) all use
-it; the Admin's environment is read only when no Admin container runs to
+**Versions** and the update's **Runs now** both use it; the Admin's environment is read only when no Admin container runs to
 answer.
 
 The System Build known-good record follows what runs and passes the health check

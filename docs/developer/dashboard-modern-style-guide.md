@@ -481,7 +481,6 @@ the change that adds the action.
 The server also has routes the console does not call. They are probably for the
 CLI; check before building on them:
 
-- GET `admin-update/{status,resume}` and POST `admin-update/{plan,execute}`
 - `/api/setup/releases/prepare`
 - `discovery/connections/local-api`
 - `discovery/connections/mqtt-brokers` POST and DELETE

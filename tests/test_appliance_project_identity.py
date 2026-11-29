@@ -237,10 +237,10 @@ def test_the_appliance_looks_for_the_transition_file_admin_writes():
 def test_the_appliance_looks_in_the_state_directory_admin_uses():
     from appliance import admin_transition
 
-    source = (ROOT / "admin" / "admin_update.py").read_text(encoding="utf-8")
+    source = (ROOT / "admin" / "server.py").read_text(encoding="utf-8")
 
-    assert f'/ "{admin_transition.STATE_SUBDIR}"' in source, (
-        "admin_update.py no longer resolves its state directory the way the appliance expects"
+    assert f'PendingTransitionStore(Path(admin_data_dir) / "{admin_transition.STATE_SUBDIR}")' in source, (
+        "the Admin no longer keeps its transition record where the appliance looks for it"
     )
 
 
