@@ -513,8 +513,12 @@ Manual no-write validation flags:
 
 ## Battery Full-Charge Assist
 
-`battery_full_charge_assist.enabled` defaults to `true` for new configs; set it
-to `false` in `config.json` to opt out. When enabled, EMS tracks battery-backed
+`battery_full_charge_assist.enabled` defaults to `true` for new configs. The
+switch and every setting below but `state_database_path` are operating values:
+they live in `runtime-state.json` (the first live start moves them out of
+`config.json`), the Admin console changes them under **Features**,
+`emsctl.py full-charge-assist enable|disable` switches the assist, and the EMS
+takes a change in its next cycle, without a restart. When enabled, EMS tracks battery-backed
 devices in the core state database and can temporarily request `socSet=1000` so
 firmware reaches its Max-SoC state within `interval_days`.
 

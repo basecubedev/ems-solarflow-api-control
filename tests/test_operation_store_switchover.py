@@ -445,6 +445,7 @@ def test_config_init_on_an_installed_config_asks_for_no_value_the_runtime_state_
 
     assert "enabled" not in updated["system"] and "min_output_limit" not in updated["system"]
     assert "enabled" not in updated["winter"]
+    assert "enabled" not in updated.get("battery_full_charge_assist", {})
     assert not {"pv_priority_factor", "ac_charge_enabled", "ac_discharge_enabled"} & set(updated["devices"][0])
     assert "runtime-state.json" in capsys.readouterr().out
 

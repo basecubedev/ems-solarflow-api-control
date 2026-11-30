@@ -1947,7 +1947,7 @@ def diagnose_battery_full_charge_status(device_state, assist_config, now, held_b
 def diagnose_battery_full_charge_assist_report(config_data, runtime_data):
     """The assist's settings and per-device state, its status read with ``runtime_data``'s switches."""
 
-    assist_config = diagnose_battery_full_charge_assist_config(config_data)
+    assist_config = config_mod.full_charge_assist_over(diagnose_battery_full_charge_assist_config(config_data), runtime_data)
     database_path = diagnose_battery_state_database_path(config_data)
     rows, error = diagnose_read_battery_full_charge_rows(database_path)
     devices = []

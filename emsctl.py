@@ -59,6 +59,7 @@ TOP_LEVEL_COMMANDS = (
     "winter",
     "ac-charge",
     "battery-care",
+    "full-charge-assist",
     "schedule",
     "dashboard",
     "influx",
@@ -110,6 +111,7 @@ RUNTIME_EDIT_COMMANDS = frozenset(
         "winter",
         "ac-charge",
         "battery-care",
+        "full-charge-assist",
         "schedule",
         "interactive",
         "menu",
@@ -451,6 +453,28 @@ Examples:
         help="One of: enable, disable, status.",
     )
     ac_charge.add_argument("value", nargs="?", help=argparse.SUPPRESS)
+
+    full_charge_assist = subparsers.add_parser(
+        "full-charge-assist",
+        help="Edit full-charge assist runtime state.",
+        description=(
+            "Enable, disable, or inspect the full-charge assist. A change "
+            "applies in the next cycle, without a restart; its plan is set "
+            "in the Admin console."
+        ),
+        epilog="""\
+Examples:
+  python3 emsctl.py full-charge-assist status
+  python3 emsctl.py full-charge-assist disable
+""",
+        formatter_class=EMSHelpFormatter,
+    )
+    full_charge_assist.add_argument(
+        "action",
+        choices=["enable", "disable", "status"],
+        help="One of: enable, disable, status.",
+    )
+    full_charge_assist.add_argument("value", nargs="?", help=argparse.SUPPRESS)
 
     schedule_cli.add_schedule_parser(subparsers, EMSHelpFormatter)
 
@@ -1662,6 +1686,13 @@ def runtime_defaults(config, existing=None):
         "battery_care": config_mod.normalize_battery_care_config(
             config.get("battery_care")
         ),
+        "battery_full_charge_assist": {
+            key: value
+            for key, value in config_mod.readable_full_charge_assist_config(
+                config.get("battery_full_charge_assist")
+            ).items()
+            if key != "state_database_path"
+        },
         "devices": devices
     }
 
@@ -4599,6 +4630,15 @@ def main(argv=None):
                 runtime_state.save_atomic()
             print_status(runtime_path, {
                 "battery_care": state.get("battery_care", {})
+            })
+            return 0
+
+        if args.command == "full-charge-assist" and args.action == "status":
+            ensure_no_value(args)
+            if created:
+                runtime_state.save_atomic()
+            print_status(runtime_path, {
+                "battery_full_charge_assist": state.get("battery_full_charge_assist", {})
             })
             return 0
 

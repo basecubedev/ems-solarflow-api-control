@@ -1356,5 +1356,10 @@ def build_runtime_defaults(devices, config_devices=None):
             "enabled": cfg.ac_charge_control_enabled()
         },
         "battery_care": dict(cfg.BATTERY_CARE_CONFIG),
+        "battery_full_charge_assist": {
+            key: value
+            for key, value in cfg.full_charge_assist_settings().items()
+            if key != "state_database_path"
+        },
         "devices": device_defaults
     }

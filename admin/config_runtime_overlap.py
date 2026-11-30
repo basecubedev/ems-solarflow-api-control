@@ -335,6 +335,8 @@ def _coerce(value, value_type):
         return cfg.safe_float(value, 0.0)
     if value_type == "month_list":
         return cfg.winter_operating_values({"months": value})["months"]
+    if value_type == "time" and cfg.readable_time_of_day(value):
+        return cfg.normalize_force_time(value)
     return "" if value is None else str(value).strip().lower()
 
 
@@ -425,8 +427,11 @@ def compute_overlap_provenance(config, runtime_data):
             config_value = config_section.get(key)
             if config_value is not None and (section, key) in _EMS_SECTION_READS:
                 config_value = _EMS_SECTION_READS[(section, key)](config_value)
+            held = runtime_section
+            if value_type == "time" and isinstance(held, dict) and key in held and not cfg.readable_time_of_day(held[key]):
+                held = {name: value for name, value in held.items() if name != key}
             result[section + "." + key] = _entry(
-                config_value, runtime_section, key, value_type,
+                config_value, held, key, value_type,
                 _SECTION_DEFAULTS.get(section, {}).get(key),
             )
 

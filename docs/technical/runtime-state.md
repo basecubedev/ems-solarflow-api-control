@@ -103,6 +103,15 @@ Example:
     "pv_margin_percent": 20,
     "pv_margin_min_w": 35
   },
+  "battery_full_charge_assist": {
+    "enabled": true,
+    "interval_days": 28,
+    "assist_window_days": 7,
+    "assist_start_soc": 80,
+    "force_time": "14:00",
+    "ac_charge_power": 600,
+    "enable_ac_charge_mode": true
+  },
   "devices": {
     "WR1": {
       "enabled": true,
@@ -613,6 +622,27 @@ The EMS reads them every cycle, so a change applies without a restart.
 Like every operating value they live here alone; the first start moves them
 out of `config.json`. The Admin console changes them; the scheduler offers
 none of them. The policy per device type stays in `config.json`.
+
+## Full-Charge Assist Fields
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Switches the [full-charge assist](../battery-full-charge-assist.md) on or off |
+| `interval_days` | Days after the last full charge the next assist is due, 1 to 90 |
+| `assist_window_days` | Days before the due date an early start may come, 0 to 30 |
+| `assist_start_soc` | The charge from which an early start may come, in percent |
+| `force_time` | The local time, `HH:MM`, from which a running assist may charge from AC |
+| `ac_charge_power` | The AC charge power of the assist, 0 to 2400 W |
+| `enable_ac_charge_mode` | Whether a running assist may charge from AC at all |
+
+The EMS reads them once at the start of every cycle, so a change applies in the
+next one, without a restart. A changed interval moves the next due date at the
+next full charge or start of tracking, and an assist that already charges from
+AC keeps doing so when `force_time` moves later. Like every operating value
+they live here alone; the first start moves them out of `config.json`, whose
+`state_database_path` stays there. The Admin console
+changes them, `emsctl.py full-charge-assist enable|disable` switches the
+assist, and the scheduler offers none of them.
 
 ## AC Charging Fields
 

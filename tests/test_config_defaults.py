@@ -603,7 +603,8 @@ def test_config_template_upgrade_adds_missing_template_keys():
 
     assert result["dashboard"]["animation_mode"] == "normal"
     assert result["influxdb"]["raw_write_interval_seconds"] == 0
-    assert result["battery_full_charge_assist"]["ac_charge_power"] == 600
+    assert result["battery_full_charge_assist"]["state_database_path"] == "data/ems_state.sqlite"
+    assert "ac_charge_power" not in result["battery_full_charge_assist"]
 
 
 def test_config_template_upgrade_uses_legacy_shelly_ip_for_grid_meter():

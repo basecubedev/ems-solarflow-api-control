@@ -414,8 +414,12 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
             "pv_margin_min_w",
         ),
         "winter": ("summer_min_soc", "winter_min_soc", "ramp_step_percent", "adjust_hour"),
+        "battery_full_charge_assist": ("interval_days", "assist_window_days", "assist_start_soc", "ac_charge_power"),
     }
-    prefixes = {"system": "system", "devices": "devices[]", "battery_care": "battery_care", "winter": "winter"}
+    prefixes = {
+        "system": "system", "devices": "devices[]", "battery_care": "battery_care", "winter": "winter",
+        "battery_full_charge_assist": "battery_full_charge_assist",
+    }
     assert runtime_commands.catalogue_runtime_defaults() == {
         scope: {key: index[f"{prefixes[scope]}.{key}"]["default"] for key in keys}
         for scope, keys in expected.items()

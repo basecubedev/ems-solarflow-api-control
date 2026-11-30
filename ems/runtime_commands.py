@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 from dataclasses import dataclass
 
@@ -67,6 +68,8 @@ DEVICE_SETTING_FIELDS = {
 
 WRITABLE_DEVICE_FIELDS = {**DEVICE_FIELDS, **DEVICE_AC_FIELDS, **DEVICE_SETTING_FIELDS}
 
+TIME_OF_DAY = re.compile(r"([0-9]{1,2}):([0-9]{2})")
+
 SECTION_FIELDS = {
     "winter": {
         "enabled": ("bool", None),
@@ -87,6 +90,15 @@ SECTION_FIELDS = {
         "min_discharge_w": ("int", (0, BATTERY_CARE_MAX_WATTS)),
         "pv_margin_percent": ("int", (0, BATTERY_CARE_MAX_PERCENT)),
         "pv_margin_min_w": ("int", (0, BATTERY_CARE_MAX_WATTS)),
+    },
+    "battery_full_charge_assist": {
+        "enabled": ("bool", None),
+        "interval_days": ("int", (1, 90)),
+        "assist_window_days": ("int", (0, 30)),
+        "assist_start_soc": ("int", (0, 100)),
+        "force_time": ("time", None),
+        "ac_charge_power": ("int", (0, 2400)),
+        "enable_ac_charge_mode": ("bool", None),
     },
 }
 
@@ -163,6 +175,7 @@ EMSCTL_SCOPES = {
     "winter": "winter",
     "ac-charge": "ac_charge_control",
     "battery-care": "battery_care",
+    "full-charge-assist": "battery_full_charge_assist",
 }
 
 
@@ -839,6 +852,9 @@ def _validate_value(key, value, value_type, rule):
     if value_type == "month_list":
         return _validated_months(key, value, rule)
 
+    if value_type == "time":
+        return _validated_time(key, value)
+
     if value_type == "setting":
         if _unmanaged(value):
             return None
@@ -849,6 +865,15 @@ def _validate_value(key, value, value_type, rule):
         return normalized
 
     raise RuntimeWriteError(f"unsupported validator for {key}")
+
+
+def _validated_time(key, value):
+    """A local time of day as ``HH:MM``, written with two digits each."""
+
+    match = TIME_OF_DAY.fullmatch(value.strip()) if isinstance(value, str) else None
+    if match and int(match.group(1)) <= 23 and int(match.group(2)) <= 59:
+        return f"{int(match.group(1)):02d}:{match.group(2)}"
+    raise RuntimeWriteError(f"{key} must be a time of day as HH:MM")
 
 
 def _validated_months(key, value, rule):

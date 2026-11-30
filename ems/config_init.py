@@ -1013,14 +1013,21 @@ def apply_system_basics(config, *, noninteractive=False, installed=False):
             bool(winter.get("enabled", config_mod.WINTER_DEFAULTS["enabled"])),
             noninteractive=noninteractive,
         )
-    if installed and not all(_asks(installed, block, key) for block, key in ((system, "enabled"), (system, "min_output_limit"), (winter, "enabled"))):
-        print("Control on or off, the minimum output limit and winter mode run from runtime-state.json;")
-        print("change them on the dashboard or with emsctl (system enable|disable, system min-output-limit, winter enable|disable).")
-    assist["enabled"] = ask_confirm(
-        "Battery full-charge assist enabled?",
-        bool(assist.get("enabled", False)),
-        noninteractive=noninteractive,
-    )
+    if _asks(installed, assist, "enabled"):
+        assist["enabled"] = ask_confirm(
+            "Battery full-charge assist enabled?",
+            bool(assist.get("enabled", False)),
+            noninteractive=noninteractive,
+        )
+    if installed and not all(
+        _asks(installed, block, key)
+        for block, key in ((system, "enabled"), (system, "min_output_limit"), (winter, "enabled"), (assist, "enabled"))
+    ):
+        print("Control on or off, the minimum output limit, winter mode and the full-charge assist run from runtime-state.json;")
+        print(
+            "change them on the dashboard or with emsctl (system enable|disable, system min-output-limit, "
+            "winter enable|disable, full-charge-assist enable|disable)."
+        )
     influxdb["enabled"] = ask_confirm(
         "InfluxDB analytics enabled?",
         config_mod.resolve_influxdb_config({"influxdb": influxdb})["enabled"],
@@ -1176,10 +1183,10 @@ def print_summary(config, config_path):
         print(f"  winter mode: {'enabled' if winter.get('enabled') else 'disabled'}")
     else:
         print("  winter mode: as set in runtime-state.json")
-    print(
-        "  battery full-charge assist: "
-        f"{'enabled' if assist.get('enabled') else 'disabled'}"
-    )
+    if "enabled" in assist:
+        print(f"  battery full-charge assist: {'enabled' if assist.get('enabled') else 'disabled'}")
+    else:
+        print("  battery full-charge assist: as set in runtime-state.json")
     print(
         "  InfluxDB analytics: "
         f"{'enabled' if influxdb.get('enabled') else 'disabled'}"

@@ -37,8 +37,8 @@ Owner decisions (2026-11-25):
   today (winter months, minimum SoC, full-charge assist, control tuning) move
   later, one by one, each with live reading in the EMS. Owner decision
   (2026-11-27): each such move makes the values editable in the Admin console
-  first; the dashboard and `emsctl` get their fields later. Winter has moved;
-  the full-charge assist and the control tuning are next.
+  first; the dashboard and `emsctl` get their fields later. Winter and the
+  full-charge assist have moved; the control tuning is next.
 - Hard caps stay in `config.json` and change only in the Admin's Safety tab:
   the total (`system.max_total_power`, or `system.max_total_power_limit`
   where a config sets it) and each device's own
@@ -63,6 +63,10 @@ Into the operation store, out of `config.json`:
   `config.json` for a rollback to an earlier v0.10 release; v0.11.0, which
   cannot be rolled back to v0.10, moves them like every other operating
   value.
+- `battery_full_charge_assist.enabled`, `interval_days`,
+  `assist_window_days`, `assist_start_soc`, `force_time`, `ac_charge_power`,
+  `enable_ac_charge_mode` (the state database stays installation;
+  `emsctl full-charge-assist enable|disable` switches it)
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
@@ -116,9 +120,9 @@ All four phases are done. The steps as built:
 Phase 2, Admin reads and writes operating values where the dashboard does:
 
 - `ems.runtime_commands` names the operating settings once:
-  `OPERATION_SETTING_PATHS` (system, winter, AC charging and battery care
-  paths) and `OPERATION_DEVICE_KEYS` (the device keys without `enabled` and
-  `max_power`), derived from the whitelists, and one accessor that answers
+  `OPERATION_SETTING_PATHS` (system, winter, AC charging, battery care and
+  full-charge assist paths) and `OPERATION_DEVICE_KEYS` (the device keys
+  without `enabled` and `max_power`), derived from the whitelists, and one accessor that answers
   each operating value as the EMS takes it (runtime first, then the config,
   then the default). Its `field_specs()` gives each field's type, range and
   choices as the writer checks them; they reach the dashboard in the

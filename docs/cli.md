@@ -684,6 +684,18 @@ what a battery may discharge one point above PV only. Up to `pv-only` a battery
 adds `pv-margin` percent of its PV on top of it, at least `pv-margin-min` watts
 and never more than the PV itself.
 
+## Full-Charge Assist Commands
+
+```bash
+python3 emsctl.py full-charge-assist status
+python3 emsctl.py full-charge-assist enable
+python3 emsctl.py full-charge-assist disable
+```
+
+The switch of the [full-charge assist](battery-full-charge-assist.md), taken in
+the EMS's next cycle; its plan (interval, window, start charge, AC charge time,
+power and mode) is set in the Admin console under **Features**.
+
 ## Removed HA Commands
 
 The Home Assistant integration is removed, and with it `ha` and `ha-control`.
