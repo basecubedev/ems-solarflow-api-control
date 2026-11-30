@@ -321,15 +321,17 @@ contract tests for any incompatible change to these.
 
 ## Dashboard UI Work
 
-The dashboard and the Admin console are Svelte 5 + Vite front ends built from
-the shared design system in `frontend/shared/`: the Modern dashboard
-(`frontend/dashboard-modern/`, served at the dashboard's `/`) and the Modern
-Admin console (`frontend/admin-modern/`, served at the Admin server's `/`). The
-Classic dashboard and Admin console have been removed, and with v0.11.0 their
-old addresses answer nothing. Do not introduce a new visual system. Read
-`docs/developer/dashboard-modern-style-guide.md` first, and commit every source
-change together with `npm run build:dashboard-modern` and/or
-`npm run build:admin-modern` output.
+The dashboard, the Admin console and the Appliance Manager are Svelte 5 + Vite
+front ends built from the shared design system in `frontend/shared/`: the
+Modern dashboard (`frontend/dashboard-modern/`, served at the dashboard's `/`),
+the Modern Admin console (`frontend/admin-modern/`, served at the Admin
+server's `/`) and the Modern Appliance Manager (`frontend/appliance-modern/`,
+served at the Manager's `/`). Their Classic front ends have been removed, and
+with v0.11.0 their old addresses answer nothing. Do not introduce a new visual
+system. Read `docs/developer/dashboard-modern-style-guide.md` first, and commit
+every source change together with the output of `npm run build:dashboard-modern`,
+`npm run build:admin-modern` and/or `npm run build:appliance-modern`
+(`npm run build:modern` builds all three).
 
 ## Documentation Index
 

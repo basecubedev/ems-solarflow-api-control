@@ -544,9 +544,6 @@ Two traps worth knowing:
   adopted as the sign-in state. The preview answers it with the scenario's own
   sign-in state; an answer without one signs the page out mid-capture.
 
-The demo videos in `docs/assets/videos/admin/` were recorded from the Classic
-console, which has been removed; they can no longer be rendered again as they are.
-
 After a run, review `git status --short docs/assets` before committing.
 
 ## Appliance tiers that need a real machine

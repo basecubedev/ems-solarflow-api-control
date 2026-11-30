@@ -8,7 +8,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(git -C "$SCRIPT_DIR/.." rev-parse --show-toplevel)
 CONFIG=$REPO_ROOT/.gitnexusrc
 META=$REPO_ROOT/.gitnexus/meta.json
-TARGET=admin/static/admin.js
+TARGET=frontend/admin-modern/src/i18n/strings.js
 
 [ -x "$SCRIPT_DIR/gitnexus-project" ] || {
   printf '%s\n' 'GitNexus project launcher is not executable.' >&2

@@ -105,8 +105,7 @@ buzzer, battery heating).
 3. **Switch-over.** At a live start, behind a backup and only after the
    old-defaults refresh, the moving settings leave `config.json` for the
    operation store, the running value winning; template and setup seed the
-   operation store. A rollback still reads the same values, since older
-   releases merge the runtime state over the config's defaults.
+   operation store.
 4. **Caps.** The Safety tab shows and edits the caps; every surface shows cap
    and operating value apart.
 
