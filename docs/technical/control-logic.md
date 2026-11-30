@@ -115,7 +115,7 @@ Then it applies:
 - target deadband
 - median/EMA filtering, while `filter_enabled` is on with the `median_ema`
   method and `median_window` is above 1 or `ema_alpha` below 1 (by default the
-  filter is on and passes every reading unchanged)
+  filter is off)
 - optional sign-change fast response for large import/export direction flips
 - total ramp limit
 - per-device ramp limit, when `device_ramp_enabled` switches it on (off by

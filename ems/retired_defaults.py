@@ -12,13 +12,14 @@ exactly an old default before the refresh cannot be told apart and moves too.
 Only tuning values are listed. A switch, a write gate, a path or an identity is
 never refreshed, and neither is ``system.min_output_limit`` 0, which switches
 the standby floor off and is as likely chosen. Two switches are moved, the
-owner's call (2026-11-23), each with its reason in ``switch_reason`` and only
-while its own settings show it was left as shipped (``shipped_with``): the
-per-device ramp is switched off, and a load filter that main's template had
-switched off for one day is switched on again. The shipped filter passes every
-reading unchanged (a window of 1, an EMA of 1.0) rather than being off, because
-a release before 2026-11-23 reads a filter switched off as no surplus charge,
-so a rollback keeps charging.
+owner's call (2026-11-23 and 2026-11-27), each with its reason in
+``switch_reason`` and only while its own settings show it was left as shipped
+(``shipped_with``): the per-device ramp is switched off, and so is a load
+filter left as a release shipped it. v0.10.8 to v0.10.10 shipped the filter on
+with a window of 1 and an EMA of 1.0, which pass every reading unchanged, only
+so a rollback to a release that reads a filter switched off as no surplus
+charge kept charging; v0.11.0 cannot go back to v0.10 and ships it off, with a
+window of 2 and an EMA of 0.85 for whoever switches it on.
 Each entry was the template's value in the releases it names. Two are the
 owner's call (2026-11-13): battery
 care's first points, which main carried that day only, its PV-only 0 among
@@ -37,7 +38,7 @@ Import-side-effect-free.
 import copy
 from dataclasses import dataclass
 
-DEFAULTS_REVISION = 4
+DEFAULTS_REVISION = 5
 CONFIG_REVISION_KEY = "config_defaults_revision"
 RUNTIME_REVISION_KEY = "defaults_revision"
 
@@ -92,12 +93,16 @@ RETIRED_DEFAULTS = (
     RetiredDefault("battery_care.winter_full_points", (10,), "main 2026-11-13"),
     RetiredDefault("battery_care.pv_only_points", (0,), "main 2026-11-13"),
     RetiredDefault(
-        "system.output_control.median_window", (2,), "v0.5.0-v0.10.7", revision=2,
-        shipped_with=(("system.output_control.ema_alpha", (0.85,)),),
-    ),
-    RetiredDefault(
-        "system.output_control.ema_alpha", (0.85,), "v0.4.1-v0.10.7", revision=2,
-        shipped_with=(("system.output_control.median_window", (2,)),),
+        "system.output_control.filter_enabled", (True,), "v0.4.0-v0.10.7", revision=2,
+        switch_reason=(
+            "Releases up to v0.10.7 shipped the load filter on with a window of 2 and an EMA of 0.85; "
+            "measured on a SolarFlow 800 Pro 2 it counted a load step twice (issue #341), so it ships off "
+            "and keeps those settings for whoever switches it on."
+        ),
+        shipped_with=(
+            ("system.output_control.median_window", (2,)),
+            ("system.output_control.ema_alpha", (0.85,)),
+        ),
     ),
     RetiredDefault(
         "system.output_control.device_ramp_enabled", (True,), "v0.4.0-v0.10.7", revision=3,
@@ -112,30 +117,29 @@ RETIRED_DEFAULTS = (
         ),
     ),
     RetiredDefault(
-        "system.output_control.filter_enabled", (False,), "main 2026-11-23", revision=4,
-        shipped_from_revision=2,
+        "system.output_control.filter_enabled", (True,), "v0.10.8-v0.10.10", revision=5, shipped_from_revision=4,
         switch_reason=(
-            "Main's template switched the load filter off (issue #341); a release before that reads "
-            "a filter switched off as no surplus charge, so the shipped filter is on again and "
-            "passes every reading unchanged."
+            "v0.10.8 to v0.10.10 shipped the load filter on with a window of 1 and an EMA of 1.0, which pass "
+            "every reading unchanged, only so a rollback to a release that reads a filter switched off as no "
+            "surplus charge kept charging; v0.11.0 cannot go back to v0.10."
         ),
         shipped_with=(
-            ("system.output_control.median_window", (2,)),
-            ("system.output_control.ema_alpha", (0.85,)),
-        ),
-    ),
-    RetiredDefault(
-        "system.output_control.median_window", (2,), "main 2026-11-23", revision=4, shipped_from_revision=2,
-        shipped_with=(
-            ("system.output_control.filter_enabled", (False,)),
-            ("system.output_control.ema_alpha", (0.85,)),
+            ("system.output_control.median_window", (1,)),
+            ("system.output_control.ema_alpha", (1.0,)),
         ),
     ),
     RetiredDefault(
-        "system.output_control.ema_alpha", (0.85,), "main 2026-11-23", revision=4, shipped_from_revision=2,
+        "system.output_control.median_window", (1,), "v0.10.8-v0.10.10", revision=5, shipped_from_revision=4,
         shipped_with=(
-            ("system.output_control.filter_enabled", (False,)),
-            ("system.output_control.median_window", (2,)),
+            ("system.output_control.filter_enabled", (True,)),
+            ("system.output_control.ema_alpha", (1.0,)),
+        ),
+    ),
+    RetiredDefault(
+        "system.output_control.ema_alpha", (1.0,), "v0.10.8-v0.10.10", revision=5, shipped_from_revision=4,
+        shipped_with=(
+            ("system.output_control.filter_enabled", (True,)),
+            ("system.output_control.median_window", (1,)),
         ),
     ),
 )
