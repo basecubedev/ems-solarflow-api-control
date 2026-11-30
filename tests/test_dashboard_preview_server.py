@@ -100,13 +100,19 @@ def test_api_live_returns_devices(preview_server):
     assert wr4["ac_status"] == 9  # unknown value preserved for label fallback
 
 
-def test_api_history_returns_items(preview_server):
+def test_the_legacy_history_list_is_gone(preview_server):
     _, base = preview_server()
-    payload = _get_json(base, "/api/history?range=6h")
-    assert payload["range"] == "6h"
-    assert isinstance(payload["items"], list)
-    assert len(payload["items"]) > 0
-    assert "timestamp" in payload["items"][0]
+    with pytest.raises(urllib.error.HTTPError) as gone:
+        _get_json(base, "/api/history?range=6h")
+    assert gone.value.code == 404
+
+
+@pytest.mark.parametrize("path", ["/classic/", "/classic", "/modern/", "/modern/assets/modern.js"])
+def test_the_removed_addresses_answer_nothing(preview_server, path):
+    _, base = preview_server()
+    with pytest.raises(urllib.error.HTTPError) as gone:
+        urllib.request.urlopen(base + path.split("#", 1)[0], timeout=5)
+    assert gone.value.code == 404
 
 
 def test_api_runtime_returns_runtime_state(preview_server):

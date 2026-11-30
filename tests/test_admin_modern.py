@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Contracts of the Modern Admin console at ``/``, where the removed Classic console's ``/classic/`` addresses lead.
+"""Contracts of the Modern Admin console at ``/``; the removed Classic console's ``/classic/`` and the old ``/modern/`` addresses answer nothing.
 
 Modern is a build output committed under ``admin/static/modern/``, made from
 ``frontend/admin-modern/`` and the shared design system in ``frontend/shared/``.
@@ -92,7 +92,7 @@ def _get(base, path):
         conn.close()
 
 
-def test_the_admin_serves_modern_at_the_root_and_sends_classic_addresses_there(admin):
+def test_the_admin_serves_modern_at_the_root(admin):
     for path in ("/", "/index.html"):
         status, headers, body = _get(admin, path)
         assert status == 200
@@ -102,27 +102,12 @@ def test_the_admin_serves_modern_at_the_root_and_sends_classic_addresses_there(a
     assert _get(admin, "/assets/admin.js")[1]["Content-Type"].startswith("application/javascript")
     assert _get(admin, "/assets/inter-latin-wght-normal.woff2")[1]["Content-Type"] == "font/woff2"
     assert _get(admin, "/fallback.js")[1]["Content-Type"].startswith("application/javascript")
-    for path in ("/classic/", "/classic/admin.js"):
-        status, headers, _ = _get(admin, path)
-        assert status == 302, path
-        assert headers["Location"] == "/", path
     assert _get(admin, "/admin.js")[0] == 404
 
 
-def test_the_old_addresses_move_to_the_new_ones_and_are_never_cached(admin):
-    for path, location in (
-        ("/modern/", "/"),
-        ("/modern", "/"),
-        ("/modern/?ui=x", "/?ui=x"),
-        ("/classic", "/"),
-        ("/classic/", "/"),
-        ("/classic/admin.js", "/"),
-        ("/classic/?x=1", "/?x=1"),
-    ):
-        status, headers, _ = _get(admin, path)
-        assert status == 302, path
-        assert headers["Location"] == location, path
-        assert headers["Cache-Control"] == "no-store", path
+@pytest.mark.parametrize("path", ["/modern/", "/modern", "/classic", "/classic/", "/classic/admin.js"])
+def test_the_old_addresses_answer_nothing(admin, path):
+    assert _get(admin, path)[0] == 404
 
 
 def test_the_modern_page_needs_no_session_but_every_api_still_does(admin):

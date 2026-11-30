@@ -797,13 +797,6 @@ def test_a_rejected_token_is_not_cached_past_the_failed_query(monkeypatch):
     assert tokens_used == ["stale", "rotated"]
 
 
-def test_the_dashboard_store_thins_to_the_same_point_budget_as_the_provider():
-    from dashboard import sqlite_store
-    from ems.history import provider
-
-    assert sqlite_store.MAX_HISTORY_POINTS == provider.MAX_HISTORY_POINTS
-
-
 def test_device_soc_series_leaves_out_a_device_without_packs():
     """The SQLite path must agree with Influx, which stores no SoC for it."""
 

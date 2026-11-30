@@ -53,7 +53,6 @@ from dashboard.static_files import (  # noqa: E402
     build_static_asset_index,
     lookup_static_asset,
     modern_asset_path,
-    modern_redirect,
 )
 from dashboard_preview_data import (  # noqa: E402
     DEFAULT_SCENARIO,
@@ -296,12 +295,6 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/events":
             self._send_events()
-            return
-        if path == "/api/history":
-            self._send_json({
-                "range": parse_qs(parsed.query).get("range", ["6h"])[0],
-                "items": self._scenario()["history"],
-            })
             return
         if path == "/api/history/series":
             self._send_json(
@@ -665,14 +658,6 @@ class PreviewHandler(BaseHTTPRequestHandler):
         })
 
     def _send_static(self, request_path, query=""):
-        moved = modern_redirect(request_path, query)
-        if moved is not None:
-            self.send_response(302)
-            self.send_header("Location", moved)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
         asset_path = modern_asset_path(request_path, SHARED_ROOT_FILES)
         asset = lookup_static_asset(STATIC_ASSETS, asset_path) if asset_path else None
         if asset is None:

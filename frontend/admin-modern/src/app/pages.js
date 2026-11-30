@@ -52,29 +52,3 @@ export const { pinnedPages, pageById } = pageSet;
 
 /** Whether a page needs the console's sign-in. */
 export const needsConsole = (page) => page?.area === "admin";
-
-/**
- * The pages old addresses named, so a bookmark still opens the same page
- * here: the removed Classic console's (#maintenance-upgrade,
- * #maintenance-settings-features and the like, the longest matching prefix
- * wins; #maintenance-manual was its services panel) and the dashboard's
- * Diagnose page, which this app folds into its own Diagnostics.
- */
-export const LEGACY_ADDRESSES = Object.freeze({
-  maintenance: "status",
-  "maintenance-upgrade": "updates",
-  "maintenance-settings": "settings",
-  "maintenance-status": "services",
-  "maintenance-manual": "services",
-  "maintenance-backup": "backups",
-});
-const FOLDED_PAGES = Object.freeze({ diagnose: "diagnostics" });
-
-/** The page an old address names, or null for any other address. */
-export function legacyPage(id) {
-  if (Object.hasOwn(FOLDED_PAGES, id)) return FOLDED_PAGES[id];
-  const match = Object.keys(LEGACY_ADDRESSES)
-    .filter((prefix) => id === prefix || id.startsWith(`${prefix}-`))
-    .sort((a, b) => b.length - a.length)[0];
-  return match ? LEGACY_ADDRESSES[match] : null;
-}

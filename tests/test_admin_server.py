@@ -185,9 +185,7 @@ def test_root_serves_html(server):
         conn.request("GET", "/classic/")
         resp = conn.getresponse()
         resp.read()
-        assert resp.status == 302
-        assert resp.getheader("Location") == "/"
-        assert resp.getheader("Cache-Control") == "no-store"
+        assert resp.status == 404
     finally:
         conn.close()
 

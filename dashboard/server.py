@@ -29,8 +29,7 @@ from dashboard.auth import (
 from dashboard.console_address import CONSOLE_ADDRESS_NAME, read_live_console
 from dashboard.forwarding import FORWARDING_KEY_NAME, ForwardingKey, forwarded_client, sent_by_console, vouched_by_console
 from dashboard.https import HANDSHAKE_TIMEOUT_SECONDS, wrap_listening_socket
-from dashboard.sqlite_store import SUPPORTED_RANGES
-from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path, modern_redirect
+from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path
 
 
 BACKUP_FILE_RE = re.compile(r"^ems-[A-Za-z0-9._-]+\.tar\.gz(?:\.enc)?$")
@@ -853,31 +852,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 _external_mqtt_status_payload(
                     self.server, self.server.store.latest()
-                )
-            )
-            return
-
-        if parsed.path == "/api/history":
-            query = parse_qs(parsed.query)
-            range_name = query.get("range", ["6h"])[0]
-
-            if range_name not in SUPPORTED_RANGES:
-                self._send_json(
-                    {
-                        "error": "unsupported_range",
-                        "supported": sorted(SUPPORTED_RANGES.keys()),
-                    },
-                    status=400,
-                )
-                return
-
-            self._send_json(
-                _external_mqtt_status_payload(
-                    self.server,
-                    {
-                        "range": range_name,
-                        "items": self.server.store.history(range_name),
-                    },
                 )
             )
             return
@@ -2150,16 +2124,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self.server.sse_limiter.release(remote)
 
     def _send_static(self, request_path, query=""):
-        moved = modern_redirect(request_path, query)
-        if moved is not None:
-            self.send_response(302)
-            self._send_security_headers()
-            self.send_header("Location", moved)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-
         asset_path = modern_asset_path(request_path, SHARED_ROOT_FILES)
         asset = lookup_static_asset(STATIC_ASSETS, asset_path) if asset_path else None
         if asset is None:

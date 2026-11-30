@@ -175,6 +175,11 @@ def insert_coverage(path, first_date, last_date, channel_ids=None):
         )
 
 
+def _stored(store):
+    with sqlite3.connect(store.path) as con:
+        return [json.loads(payload) for (payload,) in con.execute("SELECT payload FROM snapshots ORDER BY timestamp")]
+
+
 def test_store_records_latest_and_history(tmp_path):
     store = DashboardStore(tmp_path / "dashboard.sqlite", retention_hours=48)
     timestamp = datetime.now(timezone.utc).isoformat()
@@ -182,7 +187,7 @@ def test_store_records_latest_and_history(tmp_path):
     store.record(snapshot(timestamp, pv=345))
 
     assert store.latest()["pv_total_w"] == 345
-    assert store.history("1h")[0]["devices"]["WR1"]["soc"] == 61
+    assert _stored(store)[0]["devices"]["WR1"]["soc"] == 61
     assert store.latest()["control_explain"] is None
 
 
@@ -215,7 +220,7 @@ def test_a_device_that_reports_no_charge_level_records_none(tmp_path):
     assert "soc" not in fields["Garage"]
     assert "output_w" in fields["Garage"]
     assert latest == {"WR1": 61, "Garage": None}
-    assert store.history("1h")[0]["devices"]["Garage"]["soc_reported"] is False
+    assert _stored(store)[0]["devices"]["Garage"]["soc_reported"] is False
 
 def test_dashboard_database_recreates_configured_data_path(tmp_path):
     db_path = tmp_path / "data" / "ems_dashboard.sqlite"
@@ -313,7 +318,7 @@ def test_store_cleanup_uses_retention(tmp_path):
     store.record(snapshot(old, pv=10))
     store.record(snapshot(fresh, pv=20))
 
-    history = store.history("24h")
+    history = _stored(store)
 
     assert [item["pv_total_w"] for item in history] == [20]
 

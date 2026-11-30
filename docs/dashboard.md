@@ -24,8 +24,8 @@ The address opens the dashboard's pages — **Overview**, **Devices**,
 **Logs** and **Maintenance** — in English, German, Dutch or French. The
 [step-by-step guides](user/dashboard/index.md) walk through each of them; this
 page is the reference for what they show, how they are configured and the API
-behind them. The previous Classic dashboard has been removed; `/classic/` and
-`/modern/`, earlier addresses, redirect to `/`. A browser too old for the
+behind them. The previous Classic dashboard has been removed, and since
+v0.11.0 its `/classic/` and the earlier `/modern/` addresses answer nothing. A browser too old for the
 dashboard (no Popover API: before Chrome or Edge 114, Firefox 125 or Safari 17)
 is sent to `/unsupported.html`, which says so. A page left open across an
 update reads `/build.json` again every ten seconds and whenever its tab comes
@@ -514,9 +514,7 @@ reads as unknown rather than as zero.
 The stored snapshot rows do **not** carry `energy_stats`: the rollup is derived
 from the daily table and attached by `/api/live`, `/api/events` and
 `/api/energy-stats` instead, which keeps a 2 KB aggregate out of each row
-written per dashboard write interval. The legacy `/api/history` list returns the
-stored rows as they are, so its items no longer carry the field; read it from
-one of the three endpoints above.
+written per dashboard write interval.
 
 Energy statistics integrate measured inverter AC output over real elapsed time.
 Intervals above `energy_savings.max_sample_delta_seconds` are skipped and the
@@ -795,17 +793,6 @@ Energy statistics only:
 GET /api/energy-stats
 ```
 
-Short-term history (legacy snapshot list, used by older clients):
-
-```text
-GET /api/history?range=6h
-```
-
-Supported ranges are `1h`, `6h`, `12h`, and `24h`. A range holding more than
-2000 snapshots is thinned to an even subset of at most 2000; the history chart
-endpoint (`/api/history/series`) does the same and reports the step as
-`meta.stride`.
-
 ### Two history sources: SQLite (operational) vs InfluxDB (analytics)
 
 The dashboard deliberately keeps two **independent** time-series sources so the
@@ -904,7 +891,9 @@ GET /api/history/series?start=1717200000&end=1717286400&series=pv
 
 Supported ranges are `1h`, `6h`, `24h`, `7d`, `30d`, `365d`. `series` and
 `devices` are optional comma-separated lists; an empty/invalid `series` falls
-back to the default `pv,output,battery`. Besides the catalog series
+back to the default `pv,output,battery`. A range holding more than 2,000
+snapshots is thinned to an even subset of at most 2,000, and `meta.stride`
+names the step. Besides the catalog series
 (`ems/history/provider.py`, including `consumers` and `home_other`),
 `consumer:<key>` reads one consumer's power by its history key, up to 32 of
 them in a request; the key is percent-encoded (`consumer:plug%40Dryer`), because

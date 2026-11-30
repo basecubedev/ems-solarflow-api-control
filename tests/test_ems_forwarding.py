@@ -727,7 +727,7 @@ def test_the_console_reaches_the_ems_through_its_socket_only(short_dir, fake_ems
         status, _headers, answer = _call(f"{base}/api/runtime")
         assert (status, json.loads(answer)["error"]) == (502, "ems_unreachable")
         local.unlink()
-        status, _headers, answer = _call(f"{base}/api/history")
+        status, _headers, answer = _call(f"{base}/api/energy-stats")
         assert (status, json.loads(answer)["error"]) == (502, "ems_unreachable")
         assert fake_ems.seen == []
     finally:

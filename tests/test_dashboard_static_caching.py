@@ -27,9 +27,6 @@ class StoreStub:
     def latest(self):
         return {"timestamp": "2026-06-03T12:00:00+00:00", "pv_total_w": 1200}
 
-    def history(self, _range_name):
-        return []
-
 
 def with_server(**kwargs):
     try:

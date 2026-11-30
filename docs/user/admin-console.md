@@ -38,7 +38,7 @@ links to the page for anything else you came to do. See
 
 The console works in English, German, Dutch or French, and on a phone; see the
 [step-by-step guides](admin/index.md). Its previous design, **Classic**, has
-been removed; an old `/classic/` address opens the console.
+been removed.
 
 Changing actions show what they will do and ask for confirmation. Saving
 settings, the guided upgrade and a restore back up what they replace first.
