@@ -631,7 +631,6 @@ section. A runtime state that still carries `ha.enabled` /
 `ha.control_enabled` loads unchanged, and the fields stay in the file as any key
 the EMS does not know: the merge with the defaults keeps unknown keys, and only
 device entries are reconciled on load, so the next EMS write leaves them as they
-are. Nothing reads them; a rollback to a release that still had the
-integration finds them as they were. The dashboard and `emsctl` no longer write
+are. Nothing reads them. The dashboard and `emsctl` no longer write
 them (`PATCH /api/runtime/ha` is answered `404 not_found`, as any unknown
 section is).

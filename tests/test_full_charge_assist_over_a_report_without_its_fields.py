@@ -734,7 +734,7 @@ def test_once_the_device_left_the_charge_the_assist_holds_no_direction(tmp_path)
     assert {"acMode": 2} in rig.written_since(before)
 
 
-PARKS = {"park": "ac_input", "legacy reserved": "reserved"}
+PARKS = {"park": "ac_input"}
 
 
 @pytest.mark.parametrize("hidden", NO_AC_MODE.values(), ids=NO_AC_MODE.keys())

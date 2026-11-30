@@ -93,9 +93,9 @@ test("device names survive the endpoint round trip", () => {
   assert.equal(endpointDevice(deviceEndpoint("WR 1/Garage")), "WR 1/Garage");
 });
 
-test("legacy AC role names map to input or output", () => {
-  assert.equal(acRole({ runtime_role: "ac_input_charge" }), "ac_input");
-  assert.equal(acRole({ runtime_role: "reserved" }), "ac_input");
+test("the AC role is input only for ac_input; any other name reads as output", () => {
+  assert.equal(acRole({ runtime_role: "ac_input" }), "ac_input");
+  assert.equal(acRole({ runtime_role: "ac_input_charge" }), "ac_output");
   assert.equal(acRole({}), "ac_output");
 });
 

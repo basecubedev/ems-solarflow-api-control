@@ -248,9 +248,10 @@ Each device gets a runtime AC role: `ac_output` (`acMode=2`, normal output
 regulation) or `ac_input` (`acMode=1`, excluded from output regulation, may
 carry `ac_charge_power_w` reconciled as `inputLimit`). *State reconciliation*
 writes of `acMode`/`inputLimit` are owned exclusively by the runtime intent
-reconciler in `runtime_intents.py` — don't add a second writer. Legacy role
-names (`normal_output`, `ac_input_charge`, `reserved`) are accepted defensively
-and mapped to `ac_output`/`ac_input`.
+reconciler in `runtime_intents.py` — don't add a second writer. The role names
+releases before 2026-06-14 stored (`normal_output`, `ac_input_charge`,
+`reserved`) are rewritten once when the runtime state loads; nothing else reads
+them.
 
 The AC-charging power command is the one other path that sets `acMode`, and it
 does so atomically together with `outputLimit`/`inputLimit` (a direction change

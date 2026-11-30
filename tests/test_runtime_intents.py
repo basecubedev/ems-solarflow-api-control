@@ -77,17 +77,11 @@ def test_runtime_intent_from_role_accepts_normalized_roles():
     assert charge.output_control_allowed is False
 
 
-def test_runtime_intent_from_role_maps_legacy_roles_safely():
-    normal = runtime_intent_from_role("WR1", "normal_output")
-    charge = runtime_intent_from_role("WR1", "ac_input_charge")
-    reserved = runtime_intent_from_role("WR1", "reserved")
+def test_runtime_intent_from_role_reads_only_the_current_role_names():
+    """The runtime state rewrites older names at load; nothing here maps them."""
 
-    assert normal.role is DeviceRuntimeRole.AC_OUTPUT
-    assert normal.output_control_allowed is True
-    assert charge.role is DeviceRuntimeRole.AC_INPUT
-    assert charge.output_control_allowed is False
-    assert reserved.role is DeviceRuntimeRole.AC_INPUT
-    assert reserved.output_control_allowed is False
+    for retired in ("normal_output", "ac_input_charge", "reserved"):
+        assert runtime_intent_from_role("WR1", retired) is None
 
 
 def test_runtime_intent_from_role_unknown_returns_none():

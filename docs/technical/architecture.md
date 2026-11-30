@@ -101,10 +101,10 @@ the operator set in runtime state is written, for example
 `emsctl device WR1 ac-mode output`; the per-cycle default `ac_output` claim and
 the full-charge assist write nothing, and the controller logs `unknown_ac_mode`
 once per device until the mode is known again.
-Legacy runtime role names from the development branch are accepted defensively:
-`normal_output` is treated as `ac_output`, while `ac_input_charge` and
-`reserved` are treated as `ac_input` so older blocked states never become output
-providers silently.
+The runtime role names older releases stored are rewritten once when the
+runtime state loads, with a backup: `normal_output` becomes `ac_output`, and
+`ac_input_charge` and `reserved` become `ac_input`, so an older blocked state
+never becomes an output provider silently. Nothing else reads the old names.
 
 `ac_charge_power_w` may remain in runtime-state while the role is `ac_output`;
 it does not drive charging until the role becomes `ac_input`.

@@ -754,33 +754,6 @@ ZENDURE_MQTT_BROKER_FIELDS = (
     },
 )
 
-LEGACY_CONFIG_PATHS = {
-    "shelly.ip": {
-        "replacement": "grid_meter.ip",
-        "description": "Old grid meter path migrated to grid_meter.",
-    },
-    "grid_meter.host": {"replacement": "grid_meter.mqtt.host"},
-    "grid_meter.port": {"replacement": "grid_meter.mqtt.port"},
-    "grid_meter.username": {"replacement": "grid_meter.mqtt.username"},
-    "grid_meter.password": {"replacement": "grid_meter.mqtt.password"},
-    "grid_meter.topic": {"replacement": "grid_meter.mqtt.topic"},
-    "grid_meter.payload_format": {
-        "replacement": "grid_meter.mqtt.payload_format"
-    },
-    "grid_meter.value_path": {"replacement": "grid_meter.mqtt.value_path"},
-    "grid_meter.max_age_seconds": {
-        "replacement": "grid_meter.mqtt.max_age_seconds"
-    },
-    "/app/config.template.json": {
-        "status": "runtime_compatibility",
-        "replacement": "config/config.template.json",
-    },
-    "config.template.json": {
-        "status": "legacy_release_archive",
-        "replacement": "config/config.template.json",
-    },
-}
-
 _SECTIONS = [
     _section(
         "system",
@@ -2854,7 +2827,6 @@ def get_config_catalog():
         "sections": copy.deepcopy(_SECTIONS),
         "grid_meter_variants": copy.deepcopy(GRID_METER_VARIANTS),
         "inverter_connection_variants": copy.deepcopy(INVERTER_CONNECTION_VARIANTS),
-        "legacy_paths": copy.deepcopy(LEGACY_CONFIG_PATHS),
         "template": copy.deepcopy(_DEFAULT_TEMPLATE),
     }
 
