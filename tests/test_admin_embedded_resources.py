@@ -17,7 +17,6 @@ import pytest
 from admin.embedded_resources import (
     EmbeddedReleaseResources,
     EmbeddedResourcesError,
-    ReleaseArchiveResources,
     sha256_bytes,
     write_release_resources,
 )
@@ -65,18 +64,6 @@ def _running(
         "ems_image": ems_image
         or f"ghcr.io/basecubedev/ems-solarflow-api-control:{tag}",
     }
-
-
-def test_legacy_archive_requires_an_explicit_ems_image_revision():
-    class _Manager:
-        def prepare(self, *_args, **_kwargs):
-            raise AssertionError("unverified legacy resources must not be prepared")
-
-    service = ReleaseArchiveResources(release_manager=_Manager())
-    build = _running(revision=None, build_id="123456789-1", tag="v0.7.0")
-
-    with pytest.raises(EmbeddedResourcesError, match="revision.*unverified"):
-        service.import_into_cache(running_build=build)
 
 
 def _write_bundle(

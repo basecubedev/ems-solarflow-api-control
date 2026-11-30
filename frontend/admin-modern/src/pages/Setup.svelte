@@ -227,8 +227,7 @@
           {#if checks}
             <ul class="checks" data-testid="setup-checks">
               {#each CHECKS as key (key)}
-                {@const archive = key === "embedded_resources_match" && setup.build.result?.embedded_resources_applicable === false}
-                <li data-passed={archive ? "n/a" : checks[key] === true ? "yes" : "no"}><Icon name={archive ? "circle-minus" : checks[key] === true ? "circle-check" : "circle-x"} size="sm" /><span>{archive ? t("setup.check.releaseArchive") : t(`setup.check.${key}`)}</span></li>
+                <li data-passed={checks[key] === true ? "yes" : "no"}><Icon name={checks[key] === true ? "circle-check" : "circle-x"} size="sm" /><span>{t(`setup.check.${key}`)}</span></li>
               {/each}
             </ul>
           {/if}

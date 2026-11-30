@@ -43,12 +43,10 @@ the gated `POST /api/admin/test/reset` route. That route exists only when
 `EMS_ADMIN_TEST_MODE` is set (the hook is `None` and the route 404s in a normal
 deployment) and still requires a valid session + CSRF token.
 
-The deterministic catalog offers four installable System Builds:
+The deterministic catalog offers two installable versioned System Builds:
 
 - `v9.9.9` — modern, aligned with the running Admin (embedded strategy).
 - `v9.9.10` — modern, requires an Admin update.
-- `v0.7.0` — legacy release installable by the modern Admin (release archive).
-- `v0.6.9` — legacy whose historical archive cannot be verified.
 
 ## Local commands
 

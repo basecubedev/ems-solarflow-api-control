@@ -234,11 +234,10 @@ def is_development_build_tag(tag: str) -> bool:
 #
 # A resolved System Build belongs to one compatibility mode, decided purely by
 # its build-id kind. Modern paired builds get strict Admin+EMS pairing and
-# embedded-resource verification. A legacy release (a pre-contract CI build id)
-# and a local checkout are deliberate compatibility exceptions.
+# embedded-resource verification. A local checkout is the one deliberate
+# compatibility exception.
 
 COMPAT_MODERN_PAIRED = "modern_paired"
-COMPAT_LEGACY_RELEASE = "legacy_release"
 COMPAT_LOCAL = "local"
 
 
@@ -261,44 +260,24 @@ def system_build_compatibility(build) -> str:
         return COMPAT_MODERN_PAIRED
     if parsed.is_local:
         return COMPAT_LOCAL
-    if parsed.is_legacy:
-        return COMPAT_LEGACY_RELEASE
     return COMPAT_MODERN_PAIRED
-
-
-def system_build_keeps_current_admin(build) -> bool:
-    """True when the running modern Admin must stay the orchestration layer.
-
-    A legacy release predates the embedded-resource bundle and the modern
-    transition/resume protocol, so replacing the running Admin with the
-    historical Admin image would break the workflow. The historical EMS image
-    still remains the install target and the resources come from the exact
-    historical tag/revision.
-    """
-
-    return system_build_compatibility(build) == COMPAT_LEGACY_RELEASE
 
 
 # --- resource strategy ----------------------------------------------------
 #
 # A compatibility mode also decides *where* a build's Setup resources come from.
-# Modern paired builds (and a local checkout) carry a verified embedded bundle
-# inside the running Admin image. A legacy release predates that bundle, so its
-# resources must be fetched from the exact historical release archive instead —
-# never the running Admin's embedded copy and never ``main``.
-
+# Modern paired builds and a local checkout carry a verified embedded bundle
+# inside the running Admin image.
 
 class BuildResourceStrategy(str, Enum):
     """Where a System Build's Setup resources are sourced from."""
 
     EMBEDDED = "embedded"
-    RELEASE_ARCHIVE = "release_archive"
 
 
 _COMPAT_RESOURCE_STRATEGY = {
     COMPAT_MODERN_PAIRED: BuildResourceStrategy.EMBEDDED,
     COMPAT_LOCAL: BuildResourceStrategy.EMBEDDED,
-    COMPAT_LEGACY_RELEASE: BuildResourceStrategy.RELEASE_ARCHIVE,
 }
 
 

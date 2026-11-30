@@ -126,11 +126,6 @@ class _Embedded:
         return running_build.get("canonical_tag")
 
 
-class _ReleaseArchive:
-    def import_into_cache(self, *, running_build):
-        return running_build.get("canonical_tag")
-
-
 class _ReleaseManager:
     def __init__(self, data_dir):
         self.data_dir = data_dir
@@ -293,7 +288,6 @@ def _serve_fresh_install(tmp_path):
         resolver=_Resolver(build),
         transition_store=store,
         embedded_resources=_Embedded(),
-        release_archive_resources=_ReleaseArchive(),
         known_good_store=known_good,
         current_identity=lambda: ImageIdentity(
             image_ref=build.admin_image,

@@ -91,8 +91,6 @@ and **Continue** opens step 02.
   **Update the Admin console**. The page waits for the new console and reloads
   from it; the setup continues where it was. See
   [First start](first-start.md#session-reconnect-and-sign-out).
-- *This Admin console can install this older EMS version.* — an older release
-  installs from its verified release archive; continue.
 - The registry limited the downloads — nothing was changed. Wait, then **Check
   again**.
 - You choose another build afterwards — the earlier check is cleared on

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Guided Setup in the Modern Admin console, against the deterministic
 // test-mode Admin whose catalogue offers Latest (aligned with the running
-// Admin), v9.9.10 (needs an Admin update) and v0.7.0 (a legacy release the
-// running Admin installs from its release archive).
+// Admin) and v9.9.10 (needs an Admin update).
 import { expect, test, ADMIN_PASSWORD } from "./fixtures/admin";
 import type { Page, Route } from "@playwright/test";
 import { SHELLY_METER, apiInverter, cloudInverter, setDiscoveryPriority } from "./helpers/discovery-state";
@@ -52,14 +51,6 @@ test.describe("Modern Admin: guided setup, the System Build", { tag: ["@smoke", 
     await expect(page.getByTestId("setup-left")).toBeEnabled();
     await expect(page.getByTestId("setup-left")).toHaveText("Update the Admin console");
     await expect(page.getByTestId("setup-right")).toBeDisabled();
-  });
-
-  test("a legacy release continues with the running Admin console, its resources from the release archive", async ({ page }) => {
-    await openSetup(page);
-    await choose(page, "v0.7.0");
-    await expect(page.getByTestId("setup-build-message")).toContainText("older EMS version");
-    await expect(page.getByTestId("setup-checks")).toContainText("Resources from the verified release archive");
-    await expect(page.getByTestId("setup-right")).toBeEnabled();
   });
 
   test("starting over returns to the first step under a new workflow", async ({ page }) => {

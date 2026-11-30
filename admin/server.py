@@ -97,10 +97,7 @@ from admin.setup_planner import (
 from admin.ems_cli import EmsCliDiagnostics
 from admin.ems_device_states import ems_device_states, pv_input_hints
 from admin.ems_forwarding import ForwardingRefusal, forward, installed_ems
-from admin.embedded_resources import (
-    EmbeddedReleaseResources,
-    ReleaseArchiveResources,
-)
+from admin.embedded_resources import EmbeddedReleaseResources
 from admin.backup_restore import (
     BackupJob,
     BackupJobRegistry,
@@ -955,9 +952,6 @@ def _build_system_alignment(
         ),
         transition_store=transition_store,
         embedded_resources=EmbeddedReleaseResources(release_manager=release_manager),
-        release_archive_resources=ReleaseArchiveResources(
-            release_manager=release_manager
-        ),
         known_good_store=known_good_store,
         current_identity=lambda: _running_admin_identity(docker),
         current_ems_identity=lambda: _running_ems_identity(docker),

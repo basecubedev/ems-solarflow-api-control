@@ -2,16 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Authoritative parsing/validation for Admin/EMS System Build identifiers.
 
-A build id is one of a small set of strictly-shaped, Docker-tag-safe kinds. The
-modern kinds are the paired-build contract (a version/latest/dev/local build id
-that binds the two images of one System Build). ``LEGACY_CI`` is the *original*
-CI build id (``<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>``, e.g. ``123456789-1``)
-stamped on images published before that contract existed; it is recognized so a
-historical release can still be identity-verified, but it is deliberately never
-equated with a modern build id (see ``docs/technical/admin-architecture.md``).
+A build id is one of a small set of strictly-shaped, Docker-tag-safe kinds, the
+paired-build contract (a version/latest/dev/local build id that binds the two
+images of one System Build). Images published before v0.8.0 carried the original
+CI build id ``<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>``; that shape is not a build
+id this Admin installs, so it is refused like any other unknown shape (see
+``docs/technical/admin-architecture.md``).
 
-One central parser (:func:`parse_system_build_id`) owns every pattern so no
-module has to carry its own legacy regex.
+One central parser (:func:`parse_system_build_id`) owns every pattern.
 """
 
 from __future__ import annotations
@@ -38,9 +36,6 @@ _DEVELOPMENT = re.compile(
     rf"{_HEX_REVISION}-{_POSITIVE_INTEGER}-{_POSITIVE_INTEGER}$"
 )
 _LOCAL = re.compile(rf"^local-{_HEX_REVISION}(?:-dirty)?$")
-# The pre-contract CI build id: a positive run id and a positive run attempt.
-# ``[1-9][0-9]*`` on both sides rejects a zero or leading-zero run id/attempt.
-_LEGACY_CI = re.compile(rf"^{_POSITIVE_INTEGER}-{_POSITIVE_INTEGER}$")
 
 
 class SystemBuildIdKind(Enum):
@@ -50,7 +45,6 @@ class SystemBuildIdKind(Enum):
     MODERN_LATEST = "modern_latest"
     DEVELOPMENT = "development"
     LOCAL = "local"
-    LEGACY_CI = "legacy_ci"
 
 
 _MODERN_KINDS = frozenset(
@@ -63,7 +57,6 @@ _KIND_PATTERNS = (
     (SystemBuildIdKind.MODERN_LATEST, _LATEST),
     (SystemBuildIdKind.DEVELOPMENT, _DEVELOPMENT),
     (SystemBuildIdKind.LOCAL, _LOCAL),
-    (SystemBuildIdKind.LEGACY_CI, _LEGACY_CI),
 )
 
 
@@ -73,10 +66,6 @@ class ParsedSystemBuildId:
 
     value: str
     kind: SystemBuildIdKind
-
-    @property
-    def is_legacy(self) -> bool:
-        return self.kind is SystemBuildIdKind.LEGACY_CI
 
     @property
     def is_local(self) -> bool:

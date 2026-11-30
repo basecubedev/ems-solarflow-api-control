@@ -10,6 +10,7 @@ after Admin + EMS are verified and health checks pass.
 """
 
 import dataclasses
+import json
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -117,25 +118,9 @@ class FakeEmbedded:
         return "v0.8.0"
 
 
-class FakeReleaseArchive:
-    """Stand-in for the exact-historical-release resource preparer."""
-
-    def __init__(self, fail=False):
-        self._fail = fail
-        self.prepared = []
-
-    def import_into_cache(self, *, running_build):
-        if self._fail:
-            from admin.releases import ReleaseError
-
-            raise ReleaseError("release resources could not be verified", 422)
-        self.prepared.append(running_build)
-        return running_build.get("canonical_tag")
-
-
 def _service(tmp_path, *, build=None, resolver_error=None, running=None,
              persistent_ref=None, embedded=None, launched=None, known_good=None,
-             running_ems=None, release_archive=None, launcher=None,
+             running_ems=None, launcher=None,
              replacement_activity=None, current_ems_identity=None, now=None,
              installed_ems_identity=None, image_retention=None):
     running = running or ImageIdentity(
@@ -159,7 +144,6 @@ def _service(tmp_path, *, build=None, resolver_error=None, running=None,
             resolver=FakeResolver(build=build, error=resolver_error),
             transition_store=transitions,
             embedded_resources=embedded or FakeEmbedded(),
-            release_archive_resources=release_archive or FakeReleaseArchive(),
             known_good_store=known_good,
             current_identity=lambda: running,
             current_ems_identity=current_ems_identity or (lambda: running_ems),
@@ -955,10 +939,9 @@ def test_confirm_setup_build_persists_and_imports_exactly_once(tmp_path):
     assert embedded.imported == [build.as_dict()]
 
 
-def test_modern_admin_update_flow_unchanged_by_legacy_support(tmp_path):
-    # Regression: a modern paired build that needs an Admin update still launches
-    # the replacement, records no orchestrator override (the selected Admin
-    # becomes the running Admin), and keeps the embedded strategy end to end.
+def test_a_modern_admin_update_flow_keeps_the_embedded_strategy(tmp_path):
+    # A modern paired build that needs an Admin update launches the replacement
+    # and keeps the embedded strategy end to end.
     build = _build(admin_digest="sha256:v080admin")  # running != target -> update
     service, transitions, _, launched = _service(tmp_path, build=build)
 
@@ -976,7 +959,6 @@ def test_modern_admin_update_flow_unchanged_by_legacy_support(tmp_path):
     assert record.admin_alignment_required is True
     assert record.compatibility_mode == "modern_paired"
     assert record.resource_strategy == "embedded"
-    assert record._orchestrator_override() is None
 
     # After the reconnect the running Admin is the target build; resume aligns.
     aligned = ImageIdentity(
@@ -987,106 +969,6 @@ def test_modern_admin_update_flow_unchanged_by_legacy_support(tmp_path):
         operation_id=started["operation_id"], running_admin=aligned
     )
     assert resumed["stage"] == STAGE_ADMIN_ALIGNED
-
-
-def test_validate_then_confirm_legacy_release_agree(tmp_path):
-    # Phase 3: validation and confirmation must use the same effective decision.
-    # A legacy release that validate() reports Continue-able must confirm without
-    # an Admin alignment step and without replacing the running modern Admin.
-    build = _legacy_build()
-    service, transitions, _, launched = _service(tmp_path, build=build)
-
-    validated = service.validate(requested_tag="v0.7.0")
-    assert validated["next_allowed"] is True
-    assert validated["confirmation_allowed"] is True
-
-    confirmed = service.confirm_setup_build(
-        requested_tag="v0.7.0", mode="fresh_install"
-    )
-
-    assert confirmed["resources_verified"] is True
-    assert confirmed["next_allowed"] is True
-    assert launched == []
-    assert transitions.read().stage == STAGE_RESOURCES_VERIFIED
-    assert transitions.read().admin_alignment_required is False
-
-
-def test_legacy_verify_resources_uses_release_archive_not_embedded(tmp_path):
-    # Phase 4: a legacy release prepares its resources from the exact historical
-    # archive; the running Admin's embedded bundle is never substituted.
-    build = _legacy_build()
-    embedded = FakeEmbedded()
-    archive = FakeReleaseArchive()
-    service, transitions, *_ = _service(
-        tmp_path, build=build, running=_modern_running_admin(),
-        embedded=embedded, release_archive=archive,
-    )
-
-    service.confirm_setup_build(requested_tag="v0.7.0", mode="fresh_install")
-
-    assert [b.get("canonical_tag") for b in archive.prepared] == ["v0.7.0"]
-    assert [b.get("revision") for b in archive.prepared] == [build.revision]
-    assert embedded.imported == []
-    assert transitions.read().stage == STAGE_RESOURCES_VERIFIED
-
-
-def test_modern_verify_resources_uses_embedded_not_release_archive(tmp_path):
-    build = _build(admin_digest="sha256:aligned")
-    embedded = FakeEmbedded()
-    archive = FakeReleaseArchive()
-    service, *_ = _service(
-        tmp_path, build=build, running=_aligned_running(),
-        persistent_ref=f"{ADMIN_IMAGE_REPO}:v0.8.0",
-        embedded=embedded, release_archive=archive,
-    )
-
-    service.confirm_setup_build(requested_tag="v0.8.0", mode="fresh_install")
-
-    assert embedded.imported == [build.as_dict()]
-    assert archive.prepared == []
-
-
-def test_legacy_release_archive_failure_fails_closed_before_ems(tmp_path):
-    # A release that cannot be verified stops at failed_recoverable; it never
-    # advances to resource-verified, so no config/EMS mutation can follow.
-    build = _legacy_build()
-    archive = FakeReleaseArchive(fail=True)
-    service, transitions, *_ = _service(
-        tmp_path, build=build, running=_modern_running_admin(),
-        release_archive=archive,
-    )
-
-    with pytest.raises(SystemAlignmentError) as excinfo:
-        service.confirm_setup_build(requested_tag="v0.7.0", mode="fresh_install")
-
-    assert excinfo.value.code == "system_build_resources_invalid"
-    record = transitions.read()
-    assert record.stage == STAGE_FAILED_RECOVERABLE
-    assert record.error_code == "system_build_resources_invalid"
-
-
-def test_legacy_release_archive_unavailable_fails_closed(tmp_path):
-    # No configured release-archive provider must fail closed rather than fall
-    # back to the embedded bundle (which would substitute main-branch resources).
-    build = _legacy_build()
-    service = SystemAlignmentService(
-        resolver=FakeResolver(build=build),
-        transition_store=PendingTransitionStore(tmp_path / "state"),
-        embedded_resources=FakeEmbedded(),
-        release_archive_resources=None,
-        known_good_store=KnownGoodStore(tmp_path / "state"),
-        current_identity=_modern_running_admin,
-        current_ems_identity=lambda: _running_ems_identity(
-            tag="v0.7.0", digest="sha256:oldems"
-        ),
-        persistent_ref=lambda: f"{ADMIN_IMAGE_REPO}:latest",
-        launcher=lambda record: None,
-        now=lambda: T0,
-    )
-
-    with pytest.raises(SystemAlignmentError) as excinfo:
-        service.confirm_setup_build(requested_tag="v0.7.0", mode="fresh_install")
-    assert excinfo.value.code == "system_build_resources_invalid"
 
 
 def test_confirm_setup_build_refuses_admin_mismatch_without_transition(tmp_path):
@@ -1121,7 +1003,6 @@ def _service_with_mutable_admin(tmp_path, *, build, running):
         resolver=FakeResolver(build=build),
         transition_store=transitions,
         embedded_resources=FakeEmbedded(),
-        release_archive_resources=FakeReleaseArchive(),
         known_good_store=known_good,
         current_identity=lambda: holder["admin"],
         current_ems_identity=lambda: running_ems,
@@ -1130,86 +1011,6 @@ def _service_with_mutable_admin(tmp_path, *, build, running):
         now=lambda: T0,
     )
     return service, transitions, holder
-
-
-def test_legacy_discovery_authorized_for_current_orchestrator_admin(tmp_path):
-    # Phase 7: discovery is authorised for a confirmed legacy transition against
-    # the running modern orchestrator Admin — never against the historical build.
-    build = _legacy_build()
-    service, transitions, holder = _service_with_mutable_admin(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-    confirmed = service.confirm_setup_build(
-        requested_tag="v0.7.0", mode="fresh_install"
-    )
-
-    result = service.validate_setup_discovery_operation(
-        operation_id=confirmed["operation_id"]
-    )
-
-    assert result["operation_id"] == confirmed["operation_id"]
-    assert result["system_tag"] == "v0.7.0"
-
-
-def test_legacy_discovery_rejects_a_different_running_admin(tmp_path):
-    build = _legacy_build()
-    service, transitions, holder = _service_with_mutable_admin(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-    confirmed = service.confirm_setup_build(
-        requested_tag="v0.7.0", mode="fresh_install"
-    )
-    # The Admin now reports a different modern identity than the authorised one.
-    holder["admin"] = ImageIdentity(
-        image_ref=f"{ADMIN_IMAGE_REPO}:v0.9.0", digest="sha256:other-admin",
-        version_label="v0.9.0", revision="b" * 40, build_id="v0.9.0-bbbbbbb",
-        release_tag="v0.9.0",
-    )
-
-    with pytest.raises(SystemAlignmentError) as excinfo:
-        service.validate_setup_discovery_operation(
-            operation_id=confirmed["operation_id"]
-        )
-    assert excinfo.value.code == "system_build_mismatch"
-
-
-def test_legacy_discovery_rejects_a_different_selected_ems_build(tmp_path):
-    build = _legacy_build()
-    service, transitions, holder = _service_with_mutable_admin(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-    confirmed = service.confirm_setup_build(
-        requested_tag="v0.7.0", mode="fresh_install"
-    )
-    # The selected release now resolves to a different EMS image/digest.
-    service._resolver._build = dataclasses.replace(
-        _legacy_build(), ems_digest="sha256:tampered"
-    )
-
-    with pytest.raises(SystemAlignmentError) as excinfo:
-        service.validate_setup_discovery_operation(
-            operation_id=confirmed["operation_id"]
-        )
-    assert excinfo.value.code == "system_build_mismatch"
-
-
-def test_legacy_discovery_rejects_a_stale_transition_stage(tmp_path):
-    build = _legacy_build()
-    service, transitions, holder = _service_with_mutable_admin(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-    confirmed = service.confirm_setup_build(
-        requested_tag="v0.7.0", mode="fresh_install"
-    )
-    # Advancing past resources_verified makes the operation ineligible for a
-    # fresh discovery authorization.
-    service.begin_ems_operation(operation_id=confirmed["operation_id"])
-
-    with pytest.raises(SystemAlignmentError) as excinfo:
-        service.validate_setup_discovery_operation(
-            operation_id=confirmed["operation_id"]
-        )
-    assert excinfo.value.code == "system_alignment_incomplete"
 
 
 def test_setup_discovery_operation_requires_matching_verified_transition(tmp_path):
@@ -2086,36 +1887,6 @@ def test_successful_healthcheck_writes_known_good_then_completes_once(tmp_path):
 # --- known-good separates the running Admin from the installed EMS (Phase 9) --
 
 
-def _legacy_completed_service(tmp_path):
-    build = _legacy_build()
-    service, transitions, known_good, launched = _service(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-    service.confirm_setup_build(requested_tag="v0.7.0", mode="fresh_install")
-    operation_id = transitions.read().operation_id
-    service.begin_ems_operation(operation_id=operation_id)
-    assert service.claim_ems_operation(operation_id=operation_id) is True
-    service.finish_ems_operation(operation_id=operation_id, succeeded=True)
-    service.finish_healthcheck(operation_id=operation_id, passed=True)
-    return service, transitions, known_good, build, operation_id
-
-
-def test_legacy_known_good_records_modern_admin_and_legacy_ems(tmp_path):
-    service, transitions, known_good, build, _ = _legacy_completed_service(tmp_path)
-
-    kg = known_good.current()
-    modern = _modern_running_admin()
-    assert kg["system_tag"] == "v0.7.0"
-    assert kg["ems_digest"] == build.ems_digest
-    assert kg["compatibility_mode"] == "legacy_release"
-    assert kg["resource_strategy"] == "release_archive"
-    # The recorded running Admin is the modern orchestrator, never v0.7.0's Admin.
-    assert kg["admin_digest"] == modern.digest
-    assert kg["admin_build_id"] == modern.build_id
-    assert kg["admin_digest"] != build.admin_digest
-    assert transitions.read().stage == STAGE_COMPLETED
-
-
 def test_modern_known_good_records_selected_admin_as_running(tmp_path):
     service, transitions, known_good, build, operation_id = (
         _healthcheck_pending_service(tmp_path)
@@ -2126,41 +1897,6 @@ def test_modern_known_good_records_selected_admin_as_running(tmp_path):
     assert kg["admin_digest"] == build.admin_digest
     assert kg["ems_digest"] == build.ems_digest
     assert kg["compatibility_mode"] == "modern_paired"
-
-
-def test_failed_legacy_install_writes_no_known_good_and_keeps_modern_admin(tmp_path):
-    build = _legacy_build()
-    service, transitions, known_good, _ = _service(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-    service.confirm_setup_build(requested_tag="v0.7.0", mode="fresh_install")
-    operation_id = transitions.read().operation_id
-    service.begin_ems_operation(operation_id=operation_id)
-    assert service.claim_ems_operation(operation_id=operation_id) is True
-    service.finish_ems_operation(
-        operation_id=operation_id, succeeded=False,
-        error_code="ems_deployment_failed", error_message="compose failed",
-    )
-
-    record = transitions.read()
-    assert record.stage == STAGE_FAILED_RECOVERABLE
-    assert known_good.current() is None
-    # The orchestrator Admin identity is preserved and never downgraded.
-    assert record.orchestrator_admin["digest"] == _modern_running_admin().digest
-
-
-def test_legacy_recovery_realign_never_downgrades_admin(tmp_path):
-    # A recovery re-alignment for a legacy build keeps the modern Admin: no
-    # Admin-replacement launcher runs.
-    build = _legacy_build()
-    service, transitions, _, launched = _service(
-        tmp_path, build=build, running=_modern_running_admin()
-    )
-
-    started = service.start(requested_tag="v0.7.0", mode="align_existing_install")
-
-    assert launched == []
-    assert started["stage"] == STAGE_ADMIN_ALIGNED
 
 
 def test_healthcheck_reconstructs_target_build_from_transition(tmp_path):
@@ -2369,52 +2105,7 @@ def _running_ems_identity(*, tag, digest, revision="a" * 40, build_id=None):
     )
 
 
-def _legacy_build(tag="v0.7.0"):
-    return SystemBuild(
-        requested_tag=tag, canonical_tag=tag, channel="stable",
-        revision="a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
-        build_id="123456789-1",
-        admin_image=f"{ADMIN_IMAGE_REPO}:{tag}", admin_digest="sha256:oldadmin",
-        ems_image=f"{EMS_IMAGE_REPO}:{tag}", ems_digest="sha256:oldems",
-        release_tag=tag,
-    )
-
-
-def _modern_running_admin():
-    return ImageIdentity(
-        image_ref=f"{ADMIN_IMAGE_REPO}:v0.8.0",
-        digest="sha256:modern-admin",
-        version_label="v0.8.0",
-        revision=REVISION,
-        channel="stable",
-        build_id="v0.8.0-f7265fc",
-        release_tag="v0.8.0",
-    )
-
-
-def test_confirm_legacy_records_modern_orchestrator_and_selected_ems(tmp_path):
-    # Phase 6: the transition separates the running modern orchestrator Admin from
-    # the selected historical EMS build; the historical Admin image is never run.
-    build = _legacy_build()
-    running_admin = _modern_running_admin()
-    service, transitions, _, launched = _service(
-        tmp_path, build=build, running=running_admin
-    )
-
-    service.confirm_setup_build(requested_tag="v0.7.0", mode="fresh_install")
-
-    record = transitions.read()
-    assert record.compatibility_mode == "legacy_release"
-    assert record.resource_strategy == "release_archive"
-    assert record.orchestrator_admin["digest"] == running_admin.digest
-    assert record.orchestrator_admin["build_id"] == running_admin.build_id
-    assert record.orchestrator_admin["digest"] != build.admin_digest
-    assert record.selected_ems_build["digest"] == build.ems_digest
-    assert record.selected_ems_build["version"] == "v0.7.0"
-    assert launched == []
-
-
-def test_confirm_modern_records_selected_admin_as_orchestrator(tmp_path):
+def test_confirm_records_the_selected_build_and_its_admin(tmp_path):
     build = _build(admin_digest="sha256:aligned")
     service, transitions, *_ = _service(
         tmp_path,
@@ -2428,9 +2119,8 @@ def test_confirm_modern_records_selected_admin_as_orchestrator(tmp_path):
     record = transitions.read()
     assert record.compatibility_mode == "modern_paired"
     assert record.resource_strategy == "embedded"
-    # No override: the orchestrator is the selected Admin.
-    assert record._orchestrator_override() is None
-    assert record.orchestrator_admin["digest"] == build.admin_digest
+    assert record.admin_digest == build.admin_digest
+    assert "orchestrator_admin" not in record.as_dict()
 
 
 def test_validate_upgrade_target_allows_unprepared_forward_build(tmp_path):
@@ -2515,66 +2205,6 @@ def test_validate_upgrade_target_reports_aligned_when_embedded_valid(tmp_path):
     assert result["admin_update_required"] is False
 
 
-def test_validate_upgrade_target_legacy_release_keeps_modern_admin(tmp_path):
-    build = _legacy_build()
-    running_ems = _running_ems_identity(tag="v0.6.0", digest="sha256:older-ems")
-    service, transitions, *_ = _service(
-        tmp_path, build=build, running_ems=running_ems
-    )
-
-    result = service.validate_upgrade_target(requested_tag="v0.7.0")
-
-    assert result["compatibility_mode"] == "legacy_release"
-    # The modern Admin stays the orchestrator; it is never downgraded to the
-    # historical Admin image.
-    assert result["admin_update_required"] is False
-    # The historical EMS image remains the selected deployment target.
-    assert result["system_build"]["ems_image"] == build.ems_image
-    assert result["system_build"]["ems_digest"] == build.ems_digest
-    assert transitions.read() is None
-
-
-def test_validate_legacy_release_reports_compat_and_keeps_admin(tmp_path):
-    build = _legacy_build()
-    # The default running Admin (modern, different digest) would otherwise force
-    # an admin update; the legacy compatibility mode keeps it in place.
-    service, transitions, _, launched = _service(tmp_path, build=build)
-
-    result = service.validate(requested_tag="v0.7.0")
-
-    assert result["compatibility_mode"] == "legacy_release"
-    assert result["admin_update_required"] is False
-    assert launched == []
-
-
-def test_validate_legacy_release_does_not_deadlock_step1(tmp_path):
-    # Regression: selecting v0.7.0 must never leave both Update Admin Server and
-    # Continue disabled while the status reports the Admin ready. The historical
-    # release uses the release-archive strategy, so an embedded-resource mismatch
-    # can never gate it.
-    build = _legacy_build()
-    service, transitions, _, launched = _service(tmp_path, build=build)
-
-    result = service.validate(requested_tag="v0.7.0")
-
-    assert result["compatibility_mode"] == "legacy_release"
-    assert result["resource_strategy"] == "release_archive"
-    # Not-applicable is represented explicitly, never as a failed embedded check.
-    assert result["embedded_resources_applicable"] is False
-    assert result["embedded_resources_valid"] is None
-    assert result["resource_status"] == "ready"
-    # The modern Admin stays; no downgrade to the historical Admin is offered.
-    assert result["admin_update_required"] is False
-    # The user can proceed straight to confirmation.
-    assert result["next_allowed"] is True
-    assert result["confirmation_allowed"] is True
-    # The deadlock contract: never both actions disabled while reporting ready.
-    assert not (
-        result["admin_update_required"] is False and result["next_allowed"] is False
-    )
-    assert launched == []
-
-
 def test_validate_modern_paired_reports_embedded_strategy(tmp_path):
     build = _build(admin_digest="sha256:aligned")
     service, *_ = _service(
@@ -2588,13 +2218,13 @@ def test_validate_modern_paired_reports_embedded_strategy(tmp_path):
 
     assert result["compatibility_mode"] == "modern_paired"
     assert result["resource_strategy"] == "embedded"
-    assert result["embedded_resources_applicable"] is True
+    assert "embedded_resources_applicable" not in result
     assert result["embedded_resources_valid"] is True
     assert result["resource_status"] == "ready"
     assert result["next_allowed"] is True
 
 
-def test_validate_modern_embedded_mismatch_still_blocks_and_is_not_applicable_free(
+def test_validate_modern_embedded_mismatch_still_blocks(
     tmp_path,
 ):
     # An embedded build whose bundle is stale is a real failure (recreate), not a
@@ -2611,7 +2241,7 @@ def test_validate_modern_embedded_mismatch_still_blocks_and_is_not_applicable_fr
     result = service.validate(requested_tag="v0.8.0")
 
     assert result["resource_strategy"] == "embedded"
-    assert result["embedded_resources_applicable"] is True
+    assert "embedded_resources_applicable" not in result
     assert result["embedded_resources_valid"] is False
     assert result["admin_update_required"] is True
     assert result["next_allowed"] is False
@@ -2831,69 +2461,6 @@ def _assert_action_state_invariant(result):
     assert result["admin_update_allowed"] is action["admin_update_allowed"]
 
 
-def test_action_state_matrix_latest_development_legacy_and_update(tmp_path):
-    latest = dataclasses.replace(
-        _build(tag="latest", admin_digest="sha256:latest"),
-        channel="latest",
-        build_id="latest-f7265fc",
-        release_tag="latest",
-    )
-    development = _development_build()
-    legacy = _legacy_build()
-    cases = (
-        (
-            "latest-aligned",
-            latest,
-            _running_for(latest),
-            latest.admin_image,
-            "continue",
-        ),
-        (
-            "latest-update",
-            latest,
-            _aligned_running(),
-            latest.admin_image,
-            "admin_update",
-        ),
-        (
-            "development-aligned",
-            development,
-            _running_for(development),
-            development.admin_image,
-            "continue",
-        ),
-        (
-            "development-update",
-            development,
-            _aligned_running(),
-            development.admin_image,
-            "admin_update",
-        ),
-        (
-            "v070-legacy",
-            legacy,
-            _aligned_running(),
-            f"{ADMIN_IMAGE_REPO}:latest",
-            "continue",
-        ),
-    )
-
-    for name, build, running, persistent_ref, expected in cases:
-        service, *_ = _service(
-            tmp_path / name,
-            build=build,
-            running=running,
-            persistent_ref=persistent_ref,
-        )
-        result = service.validate(requested_tag=build.canonical_tag)
-        _assert_action_state_invariant(result)
-        action = result["action_state"]
-        assert action[f"{expected}_allowed"] is True
-        assert action["selected_build"]["tag"] == build.canonical_tag
-        assert action["selected_build"]["channel"] == build.channel
-        assert action["selection_fingerprint"]
-
-
 @pytest.mark.parametrize(
     "stage",
     (
@@ -2986,34 +2553,6 @@ def test_action_state_verified_forward_stages_allow_continue(tmp_path, stage):
 
     _assert_action_state_invariant(result)
     assert result["action_state"]["continue_allowed"] is True
-
-
-def test_action_state_other_build_is_actionable_terminal_error(tmp_path):
-    selected = _legacy_build()
-    other = _build(tag="v0.9.0", admin_digest="sha256:other")
-    service, transitions, *_ = _service(tmp_path, build=selected)
-    transitions.begin(
-        make_transition_record(
-            mode="fresh_install",
-            system_tag=other.canonical_tag,
-            build_id=other.build_id,
-            revision=other.revision,
-            admin_image=other.admin_image,
-            admin_digest=other.admin_digest,
-            ems_image=other.ems_image,
-            ems_digest=other.ems_digest,
-            stage=STAGE_RESOURCES_VERIFIED,
-            now=T0,
-        )
-    )
-
-    result = service.validate(requested_tag=selected.canonical_tag)
-
-    _assert_action_state_invariant(result)
-    error = result["action_state"]["terminal_error"]
-    assert error["code"] == "transition_active_for_another_build"
-    assert other.canonical_tag in error["message"]
-    assert selected.canonical_tag in error["message"]
 
 
 def test_action_state_stale_build_fingerprint_is_actionable_terminal_error(tmp_path):
@@ -3477,3 +3016,135 @@ def test_abandon_and_worker_claim_never_both_win_through_the_service(tmp_path):
     assert outcome["token"] is None
     assert transitions.read().stage == STAGE_CANCELLED
     assert coordinator.is_active(operation_id) is False
+
+
+def test_action_state_matrix_latest_development_and_update(tmp_path):
+    latest = dataclasses.replace(
+        _build(tag="latest", admin_digest="sha256:latest"),
+        channel="latest",
+        build_id="latest-f7265fc",
+        release_tag="latest",
+    )
+    development = _development_build()
+    cases = (
+        (
+            "latest-aligned",
+            latest,
+            _running_for(latest),
+            latest.admin_image,
+            "continue",
+        ),
+        (
+            "latest-update",
+            latest,
+            _aligned_running(),
+            latest.admin_image,
+            "admin_update",
+        ),
+        (
+            "development-aligned",
+            development,
+            _running_for(development),
+            development.admin_image,
+            "continue",
+        ),
+        (
+            "development-update",
+            development,
+            _aligned_running(),
+            development.admin_image,
+            "admin_update",
+        ),
+    )
+
+    for name, build, running, persistent_ref, expected in cases:
+        service, *_ = _service(
+            tmp_path / name,
+            build=build,
+            running=running,
+            persistent_ref=persistent_ref,
+        )
+        result = service.validate(requested_tag=build.canonical_tag)
+        _assert_action_state_invariant(result)
+        action = result["action_state"]
+        assert action[f"{expected}_allowed"] is True
+        assert action["selected_build"]["tag"] == build.canonical_tag
+        assert action["selected_build"]["channel"] == build.channel
+        assert action["selection_fingerprint"]
+
+
+def test_action_state_other_build_is_actionable_terminal_error(tmp_path):
+    selected = _build(admin_digest="sha256:aligned")
+    other = _build(tag="v0.9.0", admin_digest="sha256:other")
+    service, transitions, *_ = _service(
+        tmp_path,
+        build=selected,
+        running=_aligned_running(),
+        persistent_ref=f"{ADMIN_IMAGE_REPO}:v0.8.0",
+    )
+    transitions.begin(
+        make_transition_record(
+            mode="fresh_install",
+            system_tag=other.canonical_tag,
+            build_id=other.build_id,
+            revision=other.revision,
+            admin_image=other.admin_image,
+            admin_digest=other.admin_digest,
+            ems_image=other.ems_image,
+            ems_digest=other.ems_digest,
+            stage=STAGE_RESOURCES_VERIFIED,
+            now=T0,
+        )
+    )
+
+    result = service.validate(requested_tag=selected.canonical_tag)
+
+    _assert_action_state_invariant(result)
+    error = result["action_state"]["terminal_error"]
+    assert error["code"] == "transition_active_for_another_build"
+    assert other.canonical_tag in error["message"]
+    assert selected.canonical_tag in error["message"]
+
+
+def test_a_transition_a_v0_10_admin_opened_for_v0_7_reads_as_unreadable(tmp_path):
+    build = _build()
+    service, transitions, *_ = _service(tmp_path, build=build)
+    transitions.begin(
+        make_transition_record(
+            mode="fresh_install",
+            system_tag=build.canonical_tag,
+            build_id=build.build_id,
+            revision=build.revision,
+            admin_image=build.admin_image,
+            admin_digest=build.admin_digest,
+            ems_image=build.ems_image,
+            ems_digest=build.ems_digest,
+            stage=STAGE_RESOURCES_VERIFIED,
+            now=T0,
+        )
+    )
+    raw = json.loads(transitions.path.read_text(encoding="utf-8"))
+    raw.update(system_tag="v0.7.0", build_id="123456789-1")
+    transitions.path.write_text(json.dumps(raw), encoding="utf-8")
+
+    status = service.status()
+
+    assert status["ok"] is False
+    assert status["error"] == "state_malformed"
+
+
+def test_a_known_good_record_that_is_no_longer_read_prunes_nothing(tmp_path):
+    service, _transitions, known_good, _launched = _service(tmp_path)
+    known_good.path.parent.mkdir(parents=True, exist_ok=True)
+    known_good.path.write_text(
+        json.dumps({"build_id": "123456789-1", "system_tag": "v0.7.0", "ems_digest": "sha256:old-ems"}),
+        encoding="utf-8",
+    )
+
+    assert service._outgoing_known_good_digests() is None
+
+
+def test_no_known_good_record_names_no_digest(tmp_path):
+    service, *_ = _service(tmp_path)
+
+    assert service._outgoing_known_good_digests() == set()
