@@ -472,7 +472,7 @@ def test_the_ems_dashboard_names_the_console_only_while_its_lease_is_renewed(tmp
     config.parent.mkdir()
     config.write_text("{}", encoding="utf-8")
     server = start_dashboard_server(
-        _Store(), host="127.0.0.1", port=0, config_path=str(config), auth_file=str(tmp_path / "auth.json"),
+        _Store(), host="127.0.0.1", port=0, config_path=str(config), auth_file=str(tmp_path / "auth.json"), signpost=True,
     )
     base = f"http://127.0.0.1:{server.server_address[1]}"
     lease = config.parent / CONSOLE_ADDRESS_NAME
@@ -538,7 +538,7 @@ def test_the_dashboard_page_may_ask_the_console_it_names_and_nothing_else(tmp_pa
     config.parent.mkdir()
     config.write_text("{}", encoding="utf-8")
     server = start_dashboard_server(
-        _Store(), host="127.0.0.1", port=0, config_path=str(config), auth_file=str(tmp_path / "auth.json"),
+        _Store(), host="127.0.0.1", port=0, config_path=str(config), auth_file=str(tmp_path / "auth.json"), signpost=True,
     )
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
@@ -602,6 +602,7 @@ def _local_call(path, target, method="GET", headers=None):
 def _dashboard(config, tmp, socket_path):
     return start_dashboard_server(
         _Store(), host="127.0.0.1", port=0, config_path=str(config), auth_file=str(tmp / "auth.json"), socket_path=socket_path,
+        signpost=True,
     )
 
 
@@ -651,6 +652,17 @@ def test_a_socket_file_no_one_answers_on_is_replaced_and_anything_else_is_left(s
         assert server.socket_listener is None
         assert other.read_text(encoding="utf-8") == "not a socket"
         assert _call(f"http://127.0.0.1:{server.server_address[1]}/api/live")[0] == 200
+    finally:
+        _stop(server)
+
+
+def test_the_dashboard_s_port_is_no_signpost_unless_it_is_switched_on(short_dir):
+    record = console_address(8090)
+    config = _installation(short_dir, record=record, key=KEY)
+    server = start_dashboard_server(_Store(), host="127.0.0.1", port=0, config_path=str(config), auth_file=str(short_dir / "auth.json"))
+    try:
+        status, _, body = _call(f"http://127.0.0.1:{server.server_address[1]}/api/ui-config")
+        assert status == 200 and "signpost" not in json.loads(body)
     finally:
         _stop(server)
 

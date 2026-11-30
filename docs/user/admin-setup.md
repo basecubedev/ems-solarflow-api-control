@@ -12,8 +12,8 @@ template and your choices alone: a config already in place is replaced, not
 merged, and the only thing taken from it is where the shared password file
 lives, so the password you signed in with keeps working. Everything else in the
 config starts at the release defaults unless you choose otherwise in Setup: dry
-run is off and the write gates are open, the dashboard listens on port 8080
-without HTTPS, data file locations are the standard ones, and broker profiles
+run is off and the write gates are open, the EMS's own dashboard listens on
+port 8080 without HTTPS, published on the host only, data file locations are the standard ones, and broker profiles
 are only those Setup builds from what you select. What the dashboard keeps in
 `data/runtime-state.json` -- system on/off, the total power limit, loop interval
 and minimum output, each device's on/off and limits, winter and AC charging
@@ -103,10 +103,11 @@ confirmation — *Set up over the existing installation?* — before any replace
 or reset behaviour. When another guided workflow holds the console, it asks
 *End the current workflow and start setup?* first.
 
-Docker Bootstrap and Developer Setup are documentation-level alternatives
-([docker-bootstrap.md](docker-bootstrap.md),
-[developer-setup.md](../developer/developer-setup.md)); they are not selectable
-flows inside the Admin Console.
+Developer Setup ([developer-setup.md](../developer/developer-setup.md)) is a
+source-checkout path for contributors, not a selectable flow inside the Admin
+Console. Docker Bootstrap is discontinued since v0.11.0; an installation made
+with it is taken over where it stands; see
+[Move to the Admin Console](docker-bootstrap.md#move-to-the-admin-console).
 
 ## Steps (Set up a new system)
 
@@ -242,7 +243,8 @@ its default, a power limit included. The step-by-step guide shows each card.
    then run the checks under **Diagnostics**, or `emsctl.py diagnose`, to
    confirm the install.
 
-After setup, **Open the dashboard** opens it at `http://<host-ip>:8080`. Work
+After setup, **Open the dashboard** opens the dashboard's pages in the app at
+`http://<host-ip>:8090`. Work
 through the
 [first-run checklist](../first-run-checklist.md), and use
 [admin-maintenance.md](admin-maintenance.md) for later updates and backups.

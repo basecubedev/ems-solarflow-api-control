@@ -660,7 +660,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         sse_max_connection_seconds=SSE_MAX_CONNECTION_SECONDS,
         schedule_api=None,
         device_settings=None,
-        signpost=True,
+        signpost=False,
         built_devices=None,
     ):
         super().__init__(address, handler)
@@ -2016,7 +2016,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
     def _named_console(self):
         """The Admin console's ports, only while it keeps renewing its lease (``dashboard.console_address``) and ``dashboard.signpost`` is on."""
 
-        if not getattr(self.server, "signpost", True):
+        if not getattr(self.server, "signpost", False):
             return None
         config_dir = getattr(self.server, "config_dir", None)
         return read_live_console(os.path.join(config_dir, CONSOLE_ADDRESS_NAME)) if config_dir else None
@@ -2285,7 +2285,7 @@ def start_dashboard_server(
     schedule_api=None,
     device_settings=None,
     socket_path=None,
-    signpost=True,
+    signpost=False,
     built_devices=None,
 ):
     server = DashboardHTTPServer(

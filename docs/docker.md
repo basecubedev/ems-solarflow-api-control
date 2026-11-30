@@ -152,7 +152,7 @@ normal host user is usually enough: EMS detects the owner of these mounted
 directories and runs as that UID/GID.
 
 The recommended Compose file uses service name `ems`, port mapping
-`"${EMS_DASHBOARD_PUBLISH:-8080}:8080"`, and bind mounts
+`"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"`, and bind mounts
 `./config:/app/config` and `./data:/app/data`.
 
 ### Published ports
@@ -164,7 +164,7 @@ InfluxDB's as well:
 
 | Line | Default | Means |
 | --- | --- | --- |
-| `EMS_DASHBOARD_PUBLISH` | `8080` | The EMS's own port on every address. While the Admin Console runs in the host's network it is only a signpost to the console; `127.0.0.1:8080` keeps it off the network, `18080` moves it when another program holds 8080. |
+| `EMS_DASHBOARD_PUBLISH` | `127.0.0.1:8080` | The EMS's own port on this host only: the app is the Admin Console's, at port 8090. `8080` opens it to the network, for a reverse proxy that needs it; `127.0.0.1:18080` moves it when another program holds 8080. |
 | `EMS_INFLUX_PUBLISH` | `127.0.0.1:8086` | InfluxDB on this host only: the EMS reaches it inside Docker, the Admin Console through `docker exec`, `emsctl` on the host at `127.0.0.1:8086`. `8086` opens it to the network, for a Grafana on another machine. |
 
 The Admin Console reaches the EMS through the socket file

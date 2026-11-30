@@ -78,6 +78,20 @@ INFLUX_PORT_CLOSED_LATER = (
     "keep reaching it from another machine, for a Grafana, set "
     "EMS_INFLUX_PUBLISH=8086 in .env beside docker-compose.yml."
 )
+EMS_PORT_CLOSED = (
+    "docker-compose.yml now publishes the EMS's own port as EMS_DASHBOARD_PUBLISH "
+    "in .env says, and on this host only (127.0.0.1:8080) where .env does not set "
+    "it; the EMS runs that way now, and the app stays at port 8090. To reach port "
+    "8080 from another machine, for a reverse proxy, set EMS_DASHBOARD_PUBLISH=8080 "
+    "in .env beside docker-compose.yml, then run docker compose up -d ems there."
+)
+EMS_PORT_CLOSED_LATER = (
+    "docker-compose.yml now publishes the EMS's own port as EMS_DASHBOARD_PUBLISH "
+    "in .env says, and on this host only (127.0.0.1:8080) where .env does not set "
+    "it; the EMS takes that once Docker Compose next creates its container, and "
+    "the app stays at port 8090. To keep reaching port 8080 from another machine, "
+    "set EMS_DASHBOARD_PUBLISH=8080 in .env beside docker-compose.yml."
+)
 INFLUX_RECREATE_FAILED = (
     "InfluxDB could not be recreated to match its entry in docker-compose.yml "
     "and may be stopped. Start it with docker compose --profile with-analytics "
@@ -844,6 +858,7 @@ class GuidedUpgradeExecutor:
         if step["status"] == "error":
             return failed()
         moved_influx = INFLUX_SERVICE in step.get("ports", ())
+        moved_ems = EMS_SERVICE in step.get("ports", ())
 
         # 07 align_influxdb, then recreate_ems: EMS starts last, against the
         # InfluxDB it writes to, as the Maintenance container sync orders them.
@@ -860,8 +875,12 @@ class GuidedUpgradeExecutor:
                     _step("recreate_ems", "error", "Recreate EMS",
                           detail=exc.message, code=exc.code)
                 )
+                if moved_ems:
+                    warnings.append(EMS_PORT_CLOSED_LATER)
                 return failed(reason=exc.code, message=exc.message)
             steps.append(_step("recreate_ems", "ok", "Recreate EMS"))
+            if moved_ems:
+                warnings.append(EMS_PORT_CLOSED)
 
         # 08 diagnostics
         diagnostics = None

@@ -485,7 +485,7 @@ def main():
                 device_settings=lambda: offered_by_device(devices),
                 built_devices=[dev.name for dev in devices],
                 socket_path=resolve_dashboard_socket_path(resolve_data_dir(base_dir=base_dir)),
-                signpost=cfg.safe_bool(cfg.DASHBOARD_CONFIG.get("signpost", True), True),
+                signpost=cfg.safe_bool(cfg.DASHBOARD_CONFIG.get("signpost"), cfg.DASHBOARD_DEFAULTS["signpost"]),
             )
         except Exception as e:
             log_event(

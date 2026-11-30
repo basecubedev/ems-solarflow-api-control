@@ -6,16 +6,13 @@ Console. It shows what the EMS is measuring, what it decided and why, and, once
 you sign in, lets you change a small set of runtime values, set up schedules and
 use the operator tools.
 
-The EMS keeps its own copy of the dashboard at port `8080`. While an Admin
-Console runs on this host in its network, as the installer sets it up, port
-8080 is only a signpost: it shows where the
-app is and, once this browser reaches the console too, goes there after five
-seconds, to the same page. It shows no data and takes no sign-in then, so a
-bookmark or a tablet on the wall moves to `http://<host>:8090`. Without an
-Admin Console (a [Docker Bootstrap](../docker-bootstrap.md) installation) or
-while it is down, port 8080 is the dashboard, with **Maintenance** and
+The dashboard is part of the Admin Console's app at `http://<host>:8090`. The
+EMS keeps its own copy at port `8080`, published on the host only, for a check
+on the host itself or a reverse proxy; there it has **Maintenance** and
 **Diagnose** in its menu and **About the Admin console** at the foot of the
-menu.
+menu. Switched on (`dashboard.signpost`), and while the console runs, port 8080
+is only a signpost to the console: it shows no data and takes no sign-in, and
+once this browser reaches the console too it goes there, to the same page.
 
 ![EMS Dashboard Overview with the side menu, the four status tiles, the energy flow, the batteries card and the active rules](../../assets/screenshots/dashboard/dashboard-overview.png)
 

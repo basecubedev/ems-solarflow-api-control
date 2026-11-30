@@ -1,15 +1,15 @@
 # Live Dashboard
 
-The EMS includes an optional standalone dashboard at:
+The EMS includes its own dashboard, published on the host only:
 
 ```text
-http://<ems-host>:8080
+http://127.0.0.1:8080
 ```
 
 With an Admin Console, the dashboard's pages are part of the console's app at
-`http://<host>:8090`, and while the console runs in the host's network this
-port only points there
-(`dashboard.signpost`, see [Configuration](technical/configuration.md)).
+`http://<host>:8090`. This port is published on the host only; where it is
+opened to the network, `dashboard.signpost` makes it only point to the console
+(see [Configuration](technical/configuration.md)).
 
 The dashboard is read-only by default. Runtime write mode is unavailable until a
 local dashboard password is configured. There is no default password. The
@@ -630,11 +630,10 @@ Do not expose the built-in dashboard directly to the public internet.
 
 ## API
 
-While an Admin Console runs in the host's network, this port refuses every API
-path below except
-`/api/ui-config` with `410` and `{"error": "moved_to_console"}`; the same API is
-reached through the console at `http://<host>:8090/api/...`. A reverse proxy or
-script that must keep using this port sets `dashboard.signpost` to `false`.
+The same API is reached through the console at `http://<host>:8090/api/...`.
+With `dashboard.signpost` on, while an Admin Console runs in the host's
+network, this port refuses every API path below except `/api/ui-config` with
+`410` and `{"error": "moved_to_console"}`.
 
 Live snapshot:
 

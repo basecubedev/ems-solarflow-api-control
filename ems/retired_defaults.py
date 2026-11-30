@@ -11,11 +11,12 @@ exactly an old default before the refresh cannot be told apart and moves too.
 
 Only tuning values are listed. A switch, a write gate, a path or an identity is
 never refreshed, and neither is ``system.min_output_limit`` 0, which switches
-the standby floor off and is as likely chosen. Two switches are moved, the
-owner's call (2026-11-23 and 2026-11-27), each with its reason in
+the standby floor off and is as likely chosen. Three switches are moved, the
+owner's call (2026-11-23, 2026-11-27 and 2026-11-29), each with its reason in
 ``switch_reason`` and only while its own settings show it was left as shipped
 (``shipped_with``): the per-device ramp is switched off, and so is a load
-filter left as a release shipped it. v0.10.8 to v0.10.10 shipped the filter on
+filter left as a release shipped it, and the signpost on the dashboard's own
+port that v0.10.7 to v0.10.10 shipped. v0.10.8 to v0.10.10 shipped the filter on
 with a window of 1 and an EMA of 1.0, which pass every reading unchanged, only
 so a rollback to a release that reads a filter switched off as no surplus
 charge kept charging; v0.11.0 cannot go back to v0.10 and ships it off, with a
@@ -140,6 +141,14 @@ RETIRED_DEFAULTS = (
         shipped_with=(
             ("system.output_control.filter_enabled", (True,)),
             ("system.output_control.median_window", (1,)),
+        ),
+    ),
+    RetiredDefault(
+        "dashboard.signpost", (True,), "v0.10.7-v0.10.10", revision=5,
+        switch_reason=(
+            "v0.10.7 to v0.10.10 made the dashboard's own port a signpost to the Admin console, "
+            "for installations that still opened it on the network; v0.11.0 publishes it on the "
+            "host only, where it needs none."
         ),
     ),
 )

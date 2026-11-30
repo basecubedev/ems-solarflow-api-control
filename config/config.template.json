@@ -335,11 +335,11 @@
     ],
     "animation_mode": "normal",
     "_comment_signpost": [
-      "While the Admin console runs, the dashboard port only points to it:",
-      "no data, no sign-in there. Set false where a proxy or a VPN reaches",
-      "the dashboard at this port and cannot reach the console."
+      "Set true to have the dashboard port only point to the Admin console",
+      "while it runs: no data, no sign-in there. Off by default, since the",
+      "port is published on this host only."
     ],
-    "signpost": true
+    "signpost": false
   },
 
   "influxdb": {
