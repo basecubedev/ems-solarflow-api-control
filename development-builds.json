@@ -1,3 +1,19 @@
 {
-  "builds": []
+  "builds": [
+    {
+      "admin_digest": "sha256:8c21c27bd8eaadad6b27281ea098e885d6ac59e9278df03a8e3742ea0e9430fc",
+      "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-v0-11-clean-state-93918366b3-d8ed9b7-46474125436-1",
+      "build_id": "dev-feat-v0-11-clean-state-93918366b3-d8ed9b7-46474125436-1",
+      "channel": "development",
+      "created_at": "2026-11-30T17:43:32Z",
+      "display_name": "Feature feat-v0-11-clean-state",
+      "ems_digest": "sha256:7b961281be8a07936971cc444ed9abbaeeac3af81c0502d1a625ca731d9441e0",
+      "ems_image": "ghcr.io/basecubedev/ems-solarflow-api-control:dev-feat-v0-11-clean-state-93918366b3-d8ed9b7-46474125436-1",
+      "installable": true,
+      "revision": "d8ed9b752d696cdf2a6e65f1ea2d9342946b8bfe",
+      "run_attempt": 1,
+      "run_id": "46474125436",
+      "tag": "dev-feat-v0-11-clean-state-93918366b3-d8ed9b7-46474125436-1"
+    }
+  ]
 }
