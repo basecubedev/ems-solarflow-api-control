@@ -502,12 +502,11 @@ def test_alignment_different_tag_different_digest_needs_update():
     assert decision.decision == ALIGN_ADMIN_UPDATE_REQUIRED
 
 
-# --- historical (legacy CI) build identity --------------------------------
+# --- the build id of images before v0.8.0 ----------------------------------
 #
-# Images published before the modern build-ID contract stamp the original CI
-# ``<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>`` build id (e.g. ``123456789-1``). These
-# are recognized as their own kind and accepted only for a strictly matched
-# non-development pair; they are never treated as modern build ids.
+# Images published before v0.8.0 stamp the original CI
+# ``<GITHUB_RUN_ID>-<GITHUB_RUN_ATTEMPT>`` build id (e.g. ``123456789-1``). That
+# shape is no build id this Admin parses, so such a pair never resolves.
 
 from admin.system_build_id import (  # noqa: E402
     SystemBuildIdKind,
@@ -515,19 +514,18 @@ from admin.system_build_id import (  # noqa: E402
     validate_system_build_id,
 )
 
-LEGACY_REVISION = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
-LEGACY_BUILD_ID = "123456789-1"
+PRE_V0_8_REVISION = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+PRE_V0_8_BUILD_ID = "123456789-1"
 
 
-def test_parse_recognizes_legacy_ci_build_id():
-    parsed = parse_system_build_id("123456789-1")
-    assert parsed.kind is SystemBuildIdKind.LEGACY_CI
-    assert parsed.value == "123456789-1"
-    assert parsed.is_legacy is True
-    assert parsed.is_modern is False
+def test_the_build_id_of_an_image_before_v0_8_is_refused():
+    with pytest.raises(ValueError):
+        parse_system_build_id(PRE_V0_8_BUILD_ID)
+    with pytest.raises(ValueError):
+        validate_system_build_id(PRE_V0_8_BUILD_ID)
 
 
-def test_parse_distinguishes_modern_kinds_from_legacy():
+def test_parse_names_every_kind():
     assert (
         parse_system_build_id("v0.8.0-f7265fc").kind
         is SystemBuildIdKind.MODERN_RELEASE
@@ -537,92 +535,31 @@ def test_parse_distinguishes_modern_kinds_from_legacy():
     )
     assert parse_system_build_id(DEV_TAG).kind is SystemBuildIdKind.DEVELOPMENT
     assert parse_system_build_id("local-f7265fc").kind is SystemBuildIdKind.LOCAL
+    assert {kind.name for kind in SystemBuildIdKind} == {
+        "MODERN_RELEASE", "MODERN_LATEST", "DEVELOPMENT", "LOCAL",
+    }
 
 
 @pytest.mark.parametrize(
     "bad", ("0-1", "1-0", "01-1", "1-01", "12-", "-1", "1-2-3", "abc-1", "123456789")
 )
-def test_parse_rejects_malformed_legacy_numeric_ids(bad):
+def test_parse_rejects_bare_numeric_ids(bad):
     with pytest.raises(ValueError):
         parse_system_build_id(bad)
 
 
-def test_legacy_ci_build_id_passes_format_validation():
-    assert validate_system_build_id("123456789-1") == "123456789-1"
-
-
-def test_resolves_legacy_ci_pair_when_all_labels_match():
+def test_a_v0_7_pair_does_not_resolve():
     docker = FakeDocker(
         _pair(
             "v0.7.0",
             channel="stable",
-            build_id=LEGACY_BUILD_ID,
-            revision=LEGACY_REVISION,
+            build_id=PRE_V0_8_BUILD_ID,
+            revision=PRE_V0_8_REVISION,
             release_tag="v0.7.0",
         )
     )
-    build = SystemBuildResolver(docker=docker).resolve("v0.7.0")
-    assert build.canonical_tag == "v0.7.0"
-    assert build.build_id == LEGACY_BUILD_ID
-    assert build.revision == LEGACY_REVISION
-    assert build.channel == "stable"
-
-
-def test_rejects_legacy_pair_with_different_build_ids():
-    admin_labels = _labels(
-        build_id="123456789-1", revision=LEGACY_REVISION,
-        release_tag="v0.7.0", version="v0.7.0",
-    )
-    ems_labels = _labels(
-        build_id="123456789-2", revision=LEGACY_REVISION,
-        release_tag="v0.7.0", version="v0.7.0",
-    )
-    docker = FakeDocker(
-        _pair("v0.7.0", admin_labels=admin_labels, ems_labels=ems_labels)
-    )
-    with pytest.raises(SystemBuildError) as exc:
+    with pytest.raises(SystemBuildError):
         SystemBuildResolver(docker=docker).resolve("v0.7.0")
-    assert exc.value.code == "system_build_mismatch"
-
-
-def test_rejects_legacy_pair_with_different_revisions():
-    admin_labels = _labels(
-        build_id=LEGACY_BUILD_ID, revision=LEGACY_REVISION,
-        release_tag="v0.7.0", version="v0.7.0",
-    )
-    ems_labels = _labels(
-        build_id=LEGACY_BUILD_ID,
-        revision="0000000ffff0000000000000000000000000aaaa",
-        release_tag="v0.7.0", version="v0.7.0",
-    )
-    docker = FakeDocker(
-        _pair("v0.7.0", admin_labels=admin_labels, ems_labels=ems_labels)
-    )
-    with pytest.raises(SystemBuildError) as exc:
-        SystemBuildResolver(docker=docker).resolve("v0.7.0")
-    assert exc.value.code == "system_build_mismatch"
-
-
-def test_rejects_legacy_pair_with_wrong_tag():
-    labels = _labels(
-        build_id=LEGACY_BUILD_ID, revision=LEGACY_REVISION,
-        release_tag="v0.7.0", version="v0.7.1",
-    )
-    docker = FakeDocker(_pair("v0.7.0", admin_labels=labels, ems_labels=labels))
-    with pytest.raises(SystemBuildError) as exc:
-        SystemBuildResolver(docker=docker).resolve("v0.7.0")
-    assert exc.value.code == "system_build_mismatch"
-
-
-def test_rejects_legacy_pair_with_wrong_release_tag():
-    labels = _labels(
-        build_id=LEGACY_BUILD_ID, revision=LEGACY_REVISION,
-        release_tag="v0.7.1", version="v0.7.0",
-    )
-    docker = FakeDocker(_pair("v0.7.0", admin_labels=labels, ems_labels=labels))
-    with pytest.raises(SystemBuildError) as exc:
-        SystemBuildResolver(docker=docker).resolve("v0.7.0")
-    assert exc.value.code == "system_build_mismatch"
 
 
 def test_legacy_build_id_not_accepted_for_development_build():
@@ -641,22 +578,10 @@ def test_legacy_build_id_not_accepted_for_development_build():
 # --- compatibility mode ---------------------------------------------------
 
 from admin.system_build import (  # noqa: E402
-    COMPAT_LEGACY_RELEASE,
     COMPAT_LOCAL,
     COMPAT_MODERN_PAIRED,
     system_build_compatibility,
-    system_build_keeps_current_admin,
 )
-
-
-def _legacy_system_build():
-    return SystemBuild(
-        requested_tag="v0.7.0", canonical_tag="v0.7.0", channel="stable",
-        revision=LEGACY_REVISION, build_id=LEGACY_BUILD_ID,
-        admin_image=f"{ADMIN_IMAGE_REPO}:v0.7.0", admin_digest="sha256:oldadmin",
-        ems_image=f"{EMS_IMAGE_REPO}:v0.7.0", ems_digest="sha256:oldems",
-        release_tag="v0.7.0",
-    )
 
 
 def _local_system_build():
@@ -669,10 +594,6 @@ def _local_system_build():
     )
 
 
-def test_compatibility_mode_classifies_legacy_release():
-    assert system_build_compatibility(_legacy_system_build()) == COMPAT_LEGACY_RELEASE
-
-
 def test_compatibility_mode_classifies_modern_paired():
     assert system_build_compatibility(_target()) == COMPAT_MODERN_PAIRED
 
@@ -683,15 +604,9 @@ def test_compatibility_mode_classifies_local():
 
 def test_compatibility_mode_accepts_plain_dict():
     assert (
-        system_build_compatibility(_legacy_system_build().as_dict())
-        == COMPAT_LEGACY_RELEASE
+        system_build_compatibility(_local_system_build().as_dict())
+        == COMPAT_LOCAL
     )
-
-
-def test_legacy_release_keeps_current_admin_but_modern_does_not():
-    assert system_build_keeps_current_admin(_legacy_system_build()) is True
-    assert system_build_keeps_current_admin(_target()) is False
-    assert system_build_keeps_current_admin(_local_system_build()) is False
 
 
 # --- resource strategy ----------------------------------------------------
@@ -718,19 +633,10 @@ def test_resource_strategy_local_uses_embedded():
     )
 
 
-def test_resource_strategy_legacy_release_uses_release_archive():
-    # A legacy release predates the embedded bundle: its resources come from the
-    # exact historical release archive, never the running Admin's embedded copy.
-    assert (
-        system_build_resource_strategy(_legacy_system_build())
-        == BuildResourceStrategy.RELEASE_ARCHIVE.value
-    )
-
-
 def test_resource_strategy_accepts_plain_dict():
     assert (
-        system_build_resource_strategy(_legacy_system_build().as_dict())
-        == BuildResourceStrategy.RELEASE_ARCHIVE.value
+        system_build_resource_strategy(_target().as_dict())
+        == BuildResourceStrategy.EMBEDDED.value
     )
 
 

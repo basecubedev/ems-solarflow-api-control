@@ -27,13 +27,16 @@ from admin.config_runtime_overlap import (
 )
 from admin.runtime_convergence import device_holder, write_targets
 from ems.read_only_devices import is_read_only_device_config
-from ems.config import apply_runtime_config_defaults, template_placeholder_paths
+from ems.config import (
+    apply_runtime_config_defaults,
+    operation_setting_section,
+    template_placeholder_paths,
+)
 from ems.runtime_devices import clean_identity, device_name, device_serial, new_runtime_entry
 from ems.runtime_state import PLACEHOLDER_SEEDED_KEY, owned_runtime_device, runtime_reset_pending
 from ems.runtime_commands import (
     OPERATION_DEVICE_KEYS,
     OPERATION_SETTING_PATHS,
-    ROLLBACK_CONFIG_COPIES,
     RuntimeWriteError,
     build_validation_context,
     validate_device_values,
@@ -228,31 +231,6 @@ def operating_feature_edits(draft):
     }
 
 
-def rollback_copy_edits(draft):
-    """The operating settings a draft changes that ``config.json`` keeps a copy of.
-
-    An earlier v0.10 release reads them only from ``config.json``; the apply
-    writes them there besides the runtime state, so a rollback runs the same
-    values (``ROLLBACK_CONFIG_COPIES``, gone in v0.11.0). Each as the runtime
-    service stores it; one it refuses is left to the operating change, which
-    names the refusal.
-    """
-
-    base = draft.get(OPERATING_BASE_KEY) if isinstance(draft.get(OPERATING_BASE_KEY), dict) else {}
-    copies = {}
-    for path, value in operating_feature_edits(draft).items():
-        if path not in ROLLBACK_CONFIG_COPIES:
-            continue
-        section, _, key = path.partition(".")
-        try:
-            stored = validate_section_values(section, {key: value})[key]
-        except RuntimeWriteError:
-            continue
-        if path not in base or values_differ(base[path], stored):
-            copies[path] = stored
-    return copies
-
-
 def _edited(base, key, value):
     """Whether this page changed ``key`` from the value it loaded; a draft that carries none changed nothing.
 
@@ -293,7 +271,7 @@ def operation_changes(context, current, draft, *, merged=None, resolved=None):
         before, after = features.get(path), drafted[path]
         if not _edited(base, path, after) or not values_differ(before, after):
             continue
-        section, _, key = path.partition(".")
+        section, key = operation_setting_section(path)
         try:
             if section == "system":
                 value = validate_system_values({key: after}, validation_context)[key]

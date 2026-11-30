@@ -49,7 +49,7 @@ def _build(*, channel, tag=None, declares=None, serial=None, digest="sha256:x"):
     )
 
 
-def _move(running, target, *, rolling=False, allow_unverified=False):
+def _move(running, target, *, rolling=False):
     def own_version(side):
         tag = side.release_tag or side.version_label
         return _version(tag) if tag else None
@@ -59,7 +59,6 @@ def _move(running, target, *, rolling=False, allow_unverified=False):
         target,
         current_version=own_version(running),
         target_version=None if rolling else own_version(target),
-        allow_unverified=allow_unverified,
         target_rolling=rolling,
         target_contains_version=(
             _version(target.contains_release) if target.contains_release else None
@@ -253,18 +252,3 @@ def test_only_a_refused_move_is_a_blocked_one(rule, running, target, state, basi
         IDENTITY_UNKNOWN,
     )
     assert verdict.blocked is expected_block, rule
-
-
-def test_the_test_override_never_turns_a_downgrade_into_an_upgrade():
-    """Step 6's escape hatch reaches only what no rule above it decided."""
-
-    running = _build(**STABLE, tag="v0.8.4", serial=1300)
-    lower_line = _build(**STABLE, tag="v0.7.0", serial=900, digest="sha256:t")
-    assert _move(running, lower_line, allow_unverified=True).state == DOWNGRADE_BLOCKED
-
-    unknowable = _build(channel=None, digest="sha256:t")
-    assert (
-        _move(_build(channel=None, digest="sha256:r"), unknowable,
-              allow_unverified=True).state
-        == UPGRADE_AVAILABLE
-    )

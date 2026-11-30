@@ -8,12 +8,11 @@ server:
 | --- | --- | --- | --- |
 | Modern dashboard | `frontend/dashboard-modern/` | `dashboard/static/modern/` | the dashboard's `/` |
 | Modern Admin console | `frontend/admin-modern/` | `admin/static/modern/` | the Admin server's `/` |
-| Modern Appliance Manager | `frontend/appliance-modern/` | `appliance/static/modern/` | the Appliance Manager's `/` (Classic, deprecated, at `/classic/`) |
+| Modern Appliance Manager | `frontend/appliance-modern/` | `appliance/static/modern/` | the Appliance Manager's `/` |
 
-The Classic dashboard and Admin console, the hand-written pages that came
-before, have been removed; `/classic/` on either server leads to `/`. The
-Appliance Manager keeps its Classic page (`appliance/static/`), which follows
-its own stylesheet.
+The Classic dashboard, Admin console and Appliance Manager page, the
+hand-written pages that came before, have been removed; since v0.11.0 their old
+addresses answer nothing.
 
 A browser too old for the app -- one without the Popover API, which no engine
 shipped before the syntax and the modal dialogs the apps also rely on -- is sent
@@ -21,15 +20,14 @@ by `fallback.js` to `unsupported.html`, which names the browser versions the
 app needs in its four languages. Both files, and the page's stylesheet, come
 from `frontend/shared/unsupported/` through the build recipe
 (`modernPage({ unsupported: true })` in `frontend/shared/vite/page.js`), so the
-dashboard and the Admin console ship the same ones.
+three apps ship the same ones.
 
 All three are built from one design system in `frontend/shared/`, so they read
 as one product -- and the dashboard and the Admin console will keep doing so
 when one web container serves them both.
 
 Modern is a visual system of its own, and this guide is its rule set, for every
-app alike. It never borrows the Appliance Manager's Classic classes, nor they
-Modern's.
+app alike.
 
 ## The console carries the dashboard's pages
 
@@ -38,8 +36,7 @@ dashboard's pages (**Dashboard**) beside its own (**Admin**), with
 `area: "ems"` or `"admin"` in `frontend/admin-modern/src/app/pages.js`. The
 dashboard's page components are imported from `frontend/dashboard-modern/src/`
 and stay the dashboard's: the EMS's own server still builds and serves the
-dashboard app from the same sources, as the way in while the console is down,
-and sends a reader on to the console (`src/app/MovedNotice.svelte`).
+dashboard app from the same sources, published on the host only.
 
 - **Data.** The pages call the EMS's API on the console's origin, and the
   console forwards it ([Admin architecture](../technical/admin-architecture.md)).
@@ -81,7 +78,7 @@ app adds only what is its own:
 - **The shell** gets what it needs from the app through one context
   (`shell/context.js`): the page set and router, the word under the folded mark,
   which pages need a sign-in, the session (signed-in state, its label and icon,
-  sign in and out), the Appliance Manager's switch to its Classic page, and
+  sign in and out), and
   extra links (the Admin console's link to the dashboard). The top bar takes the app's status pills as a snippet.
 - **Strings** live in one table each: the shared parts' table and the app's.
   A key lives in one of them only; `app.name` and `app.sub` are the two every
@@ -103,10 +100,9 @@ app adds only what is its own:
 | The server's vocabulary: rule list, control codes, decision sentences, schedule presets and statuses, setup and workflow refusals | Appearance choices: Modern's keys carry the `ems-modern.` prefix |
 
 The shared colours keep the names and values of the shared token contract
-(`docs/developer/agent-rules.md`, *Shared design-token invariant*);
-`tests/test_dashboard_modern.py` compares them with the Appliance Manager's
-Classic `:root`. Every other Modern token is surface-specific and says so with
-its `--m-` prefix.
+(`docs/developer/agent-rules.md`, *Shared design-token invariant*), defined
+once in `frontend/shared/styles/tokens.css` for all three apps. Every other
+Modern token is surface-specific and says so with its `--m-` prefix.
 
 A list of codes the server writes is paired with its source, the
 paired-registry rule in `agent-rules.md`: the rule list with `rule_states` in
@@ -330,11 +326,9 @@ from what the Admin server is.
   confirmation dialog says what will change before anything is sent; a job is
   followed until it ends, and a read with no answer is retried and said so, as
   the job keeps running on the server.
-- **Old addresses still arrive.** An address of the removed Classic console
-  (`#maintenance-upgrade`, `#maintenance-settings-<tab>` and the like) opens
-  the same page here (`LEGACY_ADDRESSES` in `src/app/pages.js`). A guided
-  workflow that holds the console is shown on every page with the way to
-  continue it.
+- **An unknown address opens the first page.** The removed Classic console's
+  hash addresses are no pages any more. A guided workflow that holds the
+  console is shown on every page with the way to continue it.
 - **The Guided Upgrade runs here.** `state/upgrade.svelte.js` holds the one run
   this console follows, beside the pages, and sends: validate, the migration review, execute, resume, the job poll and the
   system-alignment recovery routes. Choosing a version verifies it and reads
@@ -401,8 +395,7 @@ from what the Admin server is.
   when the listing has answered, as its button needs it) and focus its button
   if it can be pressed then.
 - **The console answers at the root**; the Admin server maps the addresses as
-  the dashboard does (`dashboard/static_files.py`) and sends an old
-  `/modern/...` or `/classic/...` address to the root, never cached. The
+  the dashboard does (`dashboard/static_files.py`). The
   upgrade reloads at `/#/updates`.
 
 ## The Appliance Manager
@@ -419,13 +412,13 @@ from what the Manager is: the recovery console of a Raspberry Pi, served by
   `tests/assistant.test.js` walks them. `App.svelte` lands a console opened at
   its bare address there once per load (always while nothing is installed,
   else unless `ems-modern.welcome` is `off`, which waits for the status), with
-  `location.replace`, never after the reader left for Classic; `data-landed`
+  `location.replace`; `data-landed`
   marks the decision.
 
 - **One bundle, no chunks.** The Manager updates itself as one package, and a
   page split across two versions of it is worse than a larger file: every page
   is in `assets/appliance.js`. `appliance/web.py` serves the build directory at
-  the root by extension, under the same CSP as Classic, and
+  the root by extension, under the Manager's CSP, and
   `packaging/appliance/build-deb.sh` ships the tree and refuses to build
   without it.
 - **Everything is behind the sign-in**, as in the Admin console: create the
@@ -440,34 +433,31 @@ from what the Manager is: the recovery console of a Raspberry Pi, served by
   `widgets/OperationBanner.svelte` until it is acknowledged. Closing the dialog
   cancels and acknowledges the plan; a plan whose answer was lost is picked up
   with `resume-plan`; a restart or shutdown of the Pi hands the page to a
-  waiting screen. The bodies are Classic's, built in `src/lib/plans.js`.
+  waiting screen. The bodies are built in `src/lib/plans.js`.
 - **The host state is polled, the rest is held.** Operations every two
   seconds, the status and the Manager state every fifth tick
   (`src/state/host.svelte.js`); the release lists, the Manager index, the
   backup state and the host settings are read once and dropped when an
-  operation settles or the installed version moves, as in Classic.
+  operation settles or the installed version moves.
 - **The backend's words, translated by their codes.** Findings, operation types
   and states, verification failures, plan fields, Manager verdicts and
   outcomes, export states and log sources are closed sets the console has words
   for; `tests/test_appliance_modern.py` walks each against the backend. The
   executor's step names, blockers and refusals without a known code keep the
   appliance's English, marked `lang="en"`.
-- **Basic and Expert** are Classic's detail levels, kept per browser
+- **Basic and Expert** are the detail levels, kept per browser
   (`ems-modern.detail`).
-- **Modern answers at the root**, the deprecated Classic at `/classic/` (its
-  page and three files); `appliance/web.py` sends an old `/modern/...` address
-  to the root, never cached. Nothing is remembered. Modern's
-  `public/fallback.js` sends `?ui=classic` and a browser without the Popover
-  API to `/classic/`. A Manager version change reloads the page from the
-  address, so the version that answers decides what loads. Classic's Playwright
-  specs open `/classic/`; the Modern spec is
-  `tests/e2e-appliance/modern.spec.ts`.
+- **Modern answers at the root**; since v0.11.0 the removed Classic page at
+  `/classic/` and the earlier `/modern/...` answer nothing. A browser without
+  the Popover API gets the shared `unsupported.html`, which on a Pi leaves it
+  without a console. A Manager version change reloads the page from the
+  address, so the version that answers decides what loads. The Playwright spec
+  is `tests/e2e-appliance/modern.spec.ts`.
 
 ## What the Admin console only shows
 
-Every workflow the removed Classic console had runs here;
-`docs/developer/modern-parity.md` keeps the inventory taken before it was
-removed. What remains are details shown without an action. Remove an entry in
+Every workflow the removed Classic console had runs here. What remains are
+details shown without an action. Remove an entry in
 the change that adds the action.
 
 ### Display-only details
@@ -491,11 +481,7 @@ the change that adds the action.
 The server also has routes the console does not call. They are probably for the
 CLI; check before building on them:
 
-- GET `admin-update/{status,resume}` and POST `admin-update/{plan,execute}`
 - `/api/setup/releases/prepare`
-- `discovery/connections/local-api`
-- `discovery/connections/mqtt-brokers` POST and DELETE
-- `/api/admin/maintenance/backups/diff`
 
 ## Building and testing
 

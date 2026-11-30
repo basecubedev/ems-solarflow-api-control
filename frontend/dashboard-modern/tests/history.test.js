@@ -67,7 +67,7 @@ test("a chart's span marks the stretch before the first sample and after the las
   assert.deepEqual(gapRanges(time, [values]), []);
 });
 
-test("the gap limit is three typical steps, as in Classic, without a floor", () => {
+test("the gap limit is three typical steps, without a floor", () => {
   const time = [];
   for (let t = 0; t <= 3600; t += 5) if (t < 1800 || t > 1905) time.push(t);
   const values = time.map(() => 1000);
@@ -202,7 +202,7 @@ test("an empty chart says whether it loads, has no answer or no samples; the bad
   assert.deepEqual([sourceKey("sqlite"), sourceKey("influxdb"), sourceKey("other")], ["source.sqlite", "source.influxdb", null]);
 });
 
-test("a zoomed window is named by its length as Classic names the KPI period", () => {
+test("a zoomed window is named by its length as the KPI period is named", () => {
   assert.deepEqual(zoomSpan(20), { key: "chart.span.m", n: 1 });
   assert.deepEqual(zoomSpan(45 * 60), { key: "chart.span.m", n: 45 });
   assert.deepEqual(zoomSpan(3600 * 9.46), { key: "chart.span.h", n: 9.5 });

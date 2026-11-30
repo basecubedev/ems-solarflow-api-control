@@ -33,45 +33,15 @@ async function openModern(page, hash = "#/overview") {
 }
 
 test.describe("Modern dashboard @smoke", () => {
-  test("a browser too old for the dashboard is told so, and old addresses open the dashboard", async ({ page }) => {
-    await page.goto("/classic/?ui=classic", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/:\d+\/\?ui=classic$/);
-    await expect(page.getByTestId("ems-state")).toBeVisible();
+  test("a browser too old for the dashboard is told so, and the removed old addresses answer nothing", async ({ page, request }) => {
+    expect((await request.get("/classic/")).status()).toBe(404);
+    expect((await request.get("/modern/")).status()).toBe(404);
     await page.addInitScript(() => {
       delete HTMLElement.prototype.popover;
     });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/unsupported\.html$/);
     await expect(page.getByTestId("browser-too-old")).toContainText("Firefox 125");
-  });
-
-  test("with an Admin console, this address only shows the way to the app, reads nothing, and goes there", async ({ page, context, baseURL }) => {
-    await context.addCookies([{ name: "ems-preview-console", value: "8093", url: baseURL as string }]);
-    await page.route("http://127.0.0.1:8093/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>console</title>" }));
-    const asked: string[] = [];
-    page.on("request", (request) => {
-      const url = new URL(request.url());
-      if (url.port !== "8093" && url.pathname.startsWith("/api/")) asked.push(url.pathname);
-    });
-    await page.goto("/#/energy", { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("signpost")).toBeVisible();
-    await expect(page.getByTestId("moved-notice")).toContainText("http://127.0.0.1:8093");
-    await expect(page.getByTestId("moved-go")).toHaveAttribute("href", "http://127.0.0.1:8093/#/energy");
-    await expect(page.getByTestId("ems-state")).toHaveCount(0);
-    await expect(page.getByRole("navigation")).toHaveCount(0);
-    await page.waitForURL("http://127.0.0.1:8093/#/energy", { timeout: 15_000 });
-    expect(asked).toEqual(["/api/ui-config"]);
-  });
-
-  test("a console the EMS names but this browser does not reach is offered, never opened by itself", async ({ page, context, baseURL }) => {
-    await context.addCookies([{ name: "ems-preview-console", value: "8094", url: baseURL as string }]);
-    await page.route("http://127.0.0.1:8094/**", (route) => route.abort("connectionrefused"));
-    await page.clock.install();
-    await page.goto("/#/energy", { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("moved-go")).toHaveAttribute("href", "http://127.0.0.1:8094/#/energy");
-    await page.clock.fastForward(10_000);
-    await expect(page.getByTestId("moved-countdown")).toHaveCount(0);
-    expect(new URL(page.url()).port).not.toBe("8094");
   });
 
   test("a session is kept alive by the reader's activity, at most once a minute, only signed in, with its CSRF token", async ({ page }) => {
@@ -100,16 +70,9 @@ test.describe("Modern dashboard @smoke", () => {
     expect(refreshes).toHaveLength(2);
   });
 
-  test("without an Admin console, the menu leads to installing one", async ({ page }) => {
+  test("the menu leads to the Admin console's documentation", async ({ page }) => {
     await openModern(page);
-    await expect(page.getByTestId("signpost")).toHaveCount(0);
     await expect(page.getByTestId("install-console")).toHaveAttribute("href", /\/user\/admin-console\.html$/);
-  });
-
-  test("a bookmark of the old Modern address opens the same page at the root", async ({ page }) => {
-    await page.goto("/modern/#/energy", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/:\d+\/#\/energy$/);
-    await expect(page.getByTestId("energy-periods")).toBeVisible();
   });
 
   test("the overview shows the status, the energy flow and the live values", async ({ page }) => {

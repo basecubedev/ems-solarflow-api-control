@@ -387,14 +387,15 @@ def test_the_browser_form_imposes_no_length_either():
 
     from pathlib import Path
 
-    static = Path(__file__).resolve().parents[1] / "appliance" / "static"
-    html = (static / "index.html").read_text(encoding="utf-8")
-    app_js = (static / "app.js").read_text(encoding="utf-8")
+    import re
 
-    assert "minlength" not in html
-    for text in ("at least", "characters long", "password_too_short"):
-        assert text not in html
-        assert text not in app_js
+    source = Path(__file__).resolve().parents[1] / "frontend" / "appliance-modern" / "src"
+    for path in sorted(source.rglob("*.svelte")) + sorted(source.rglob("*.js")):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"minlength", text, re.I), path
+        assert not re.search(r"(?i)(password|pw|secret)\w*(\.trim\(\))?\.length\s*(<|>=?)\s*[1-9]", text), path
+        for words in ("characters long", "password_too_short"):
+            assert words not in text, path
 
 
 def _appliance_doc(name):
@@ -459,11 +460,9 @@ def test_the_owner_is_resolved_at_every_write_not_once_at_start(tmp_path):
 
 
 def test_the_manager_ui_never_calls_the_shared_password_independent():
-    """The docs were corrected; two strings in the UI still said the opposite."""
+    """The docs were corrected; two strings in the UI once said the opposite."""
 
     from pathlib import Path
 
-    app_js = (
-        Path(__file__).resolve().parents[1] / "appliance" / "static" / "app.js"
-    ).read_text(encoding="utf-8").lower()
-    assert "independent from the ems admin password" not in app_js
+    strings = (Path(__file__).resolve().parents[1] / "frontend" / "appliance-modern" / "src" / "i18n" / "strings.js").read_text(encoding="utf-8").lower()
+    assert "independent from the ems admin password" not in strings

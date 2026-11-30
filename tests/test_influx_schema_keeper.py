@@ -610,7 +610,7 @@ def test_the_moment_the_settings_were_read_is_taken_before_reading_them(tmp_path
     from ems import config as cfg
 
     seen = {}
-    real_read = cfg._read_raw_config
+    real_read = cfg._read_raw_config_and_sha256
 
     def reading(path):
         seen["read_at"] = cfg.SETTINGS_READ_AT
@@ -618,7 +618,7 @@ def test_the_moment_the_settings_were_read_is_taken_before_reading_them(tmp_path
         return real_read(path)
 
     (tmp_path / "config.json").write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(cfg, "_read_raw_config", reading)
+    monkeypatch.setattr(cfg, "_read_raw_config_and_sha256", reading)
     monkeypatch.setattr(cfg, "SETTINGS_READ_AT", None)
     monkeypatch.setattr(cfg, "LOADED_DEVICES", [])
     args = SimpleNamespace(config=str(tmp_path / "config.json"), simulate=False, replay=None, self_test=False)

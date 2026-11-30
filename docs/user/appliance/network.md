@@ -132,7 +132,7 @@ Windows configurations do not answer.
 | 8088 | Appliance Manager — the box itself |
 | 8090 | EMS Admin console — EMS management, once installed |
 | 8091 | EMS Admin console over HTTPS, if enabled |
-| 8080 | The EMS dashboard, once EMS runs |
+| 8080 | The EMS's own dashboard, on the box itself only (127.0.0.1), once EMS runs |
 
 **Settings** shows the two ports this appliance uses for itself and for EMS
 Admin.

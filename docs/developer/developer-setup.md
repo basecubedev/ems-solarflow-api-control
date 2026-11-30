@@ -2,7 +2,8 @@
 
 Only for development, debugging and contributing from a Git checkout with a local
 Python environment. This is not the normal user path — for a home install, use
-the [Admin Console](../user/admin-setup.md) or [Docker Bootstrap](../user/docker-bootstrap.md).
+the [Admin Console](../user/admin-setup.md) or the
+[appliance image](../user/appliance/index.md).
 
 ## Layout
 
@@ -12,8 +13,8 @@ Data:    ./data/
 ```
 
 New developer setups use the standard `config/config.json` layout. Older
-checkouts may still use a root `config.json`; that is supported as a fallback,
-but new setups should use `config/config.json`.
+checkouts may still have a root `config.json`: the next EMS start moves it to
+`config/config.json`, see [Config Layout](../user/config-layout.md).
 
 ## Steps
 

@@ -172,7 +172,7 @@ package plus systemd units that manage a Raspberry Pi host running the EMS in
 Docker. It is not part of the EMS control loop and must not import from `ems/`.
 
 - Two processes, one privilege boundary: an unprivileged web service
-  (`web.py`, `static/app.js`) talks over a unix socket to a root agent
+  (`web.py`, the console built into `static/modern/`) talks over a unix socket to a root agent
   (`agent.py`, `commands.py`) that executes an allowlisted set of operations.
   The allowlist is enforced on the agent side (`protocol.py`,
   `operation_schema.py`); reaching that socket as an allowed uid is an
@@ -214,7 +214,7 @@ Docker. It is not part of the EMS control loop and must not import from `ems/`.
 Compile check and tests:
 
 ```bash
-python3 -m py_compile appliance/*.py && node --check appliance/static/app.js
+python3 -m py_compile appliance/*.py
 pytest tests/ -k appliance -m "not docker and not browser and not slow"
 npx playwright test --config=playwright.appliance.config.ts
 ```
@@ -248,9 +248,10 @@ Each device gets a runtime AC role: `ac_output` (`acMode=2`, normal output
 regulation) or `ac_input` (`acMode=1`, excluded from output regulation, may
 carry `ac_charge_power_w` reconciled as `inputLimit`). *State reconciliation*
 writes of `acMode`/`inputLimit` are owned exclusively by the runtime intent
-reconciler in `runtime_intents.py` — don't add a second writer. Legacy role
-names (`normal_output`, `ac_input_charge`, `reserved`) are accepted defensively
-and mapped to `ac_output`/`ac_input`.
+reconciler in `runtime_intents.py` — don't add a second writer. The role names
+releases before 2026-06-14 stored (`normal_output`, `ac_input_charge`,
+`reserved`) are rewritten once when the runtime state loads; nothing else reads
+them.
 
 The AC-charging power command is the one other path that sets `acMode`, and it
 does so atomically together with `outputLimit`/`inputLimit` (a direction change
@@ -320,15 +321,17 @@ contract tests for any incompatible change to these.
 
 ## Dashboard UI Work
 
-The dashboard and the Admin console are Svelte 5 + Vite front ends built from
-the shared design system in `frontend/shared/`: the Modern dashboard
-(`frontend/dashboard-modern/`, served at the dashboard's `/`) and the Modern
-Admin console (`frontend/admin-modern/`, served at the Admin server's `/`). The
-Classic dashboard and Admin console have been removed; `/classic/` leads to
-`/`. Do not introduce a new visual system. Read
-`docs/developer/dashboard-modern-style-guide.md` first, and commit every source
-change together with `npm run build:dashboard-modern` and/or
-`npm run build:admin-modern` output.
+The dashboard, the Admin console and the Appliance Manager are Svelte 5 + Vite
+front ends built from the shared design system in `frontend/shared/`: the
+Modern dashboard (`frontend/dashboard-modern/`, served at the dashboard's `/`),
+the Modern Admin console (`frontend/admin-modern/`, served at the Admin
+server's `/`) and the Modern Appliance Manager (`frontend/appliance-modern/`,
+served at the Manager's `/`). Their Classic front ends have been removed, and
+with v0.11.0 their old addresses answer nothing. Do not introduce a new visual
+system. Read `docs/developer/dashboard-modern-style-guide.md` first, and commit
+every source change together with the output of `npm run build:dashboard-modern`,
+`npm run build:admin-modern` and/or `npm run build:appliance-modern`
+(`npm run build:modern` builds all three).
 
 ## Documentation Index
 

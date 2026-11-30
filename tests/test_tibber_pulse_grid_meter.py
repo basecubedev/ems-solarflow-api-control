@@ -774,6 +774,8 @@ def test_the_factory_holds_the_reading_to_the_configured_telemetry_age(monkeypat
     client = clients.create_grid_meter_client({"type": TYPE, "ip": "192.0.2.7", "credentials_ref": "bridge"}, None)
     try:
         assert client.max_age_seconds == 4
+        monkeypatch.setattr(cfg, "OUTPUT_CONTROL_CONFIG", {**cfg.OUTPUT_CONTROL_CONFIG, "telemetry_max_age_seconds": 25})
+        assert client.max_age_seconds == 25
     finally:
         clients.close_grid_meter_client(client)
 

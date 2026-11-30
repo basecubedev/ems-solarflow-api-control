@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Plan Admin Console self-updates and own the pending-update state.
+"""The Admin Console's replacement of itself within a System Build transition.
 
-Before a Guided EMS Upgrade the Admin Console may need to replace *itself*. This
-module derives the target Admin image server-side from a trusted release *tag*
-(the browser never sends an image ref), decides whether an update is required by
-digest/build identity (never by tag name alone), and persists a small pending
-record so the replacement Admin can resume the upgrade after it restarts.
+A System Build may need to replace the running Admin Console. This module owns
+the transition record (schema v2) that carries the operation across the
+restart, and the launcher of the out-of-request updater. The pending-update
+store is the record the updater writes for one replacement. The per-release
+self-update with its own plan and execute routes (schema v1) ended with
+v0.11.0.
 
 The disruptive pull/recreate work lives in ``admin.update_apply`` and runs out of
 the HTTP request. Nothing here stops the running Admin or touches the EMS
@@ -27,11 +28,9 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
 
-from admin.image_identity import ImageIdentity, identify_image
-from admin.installed_release import probe_running_release, running_container_identity
-from admin.models import utc_now_iso
+from admin.installed_release import probe_running_release
 from admin.releases import TAG_PATTERN
-from admin.system_build_id import SystemBuildIdKind, parse_system_build_id
+from admin.system_build_id import parse_system_build_id
 
 # Trusted image repositories. The browser never supplies an image ref; the target
 # is always ``<repo>:<validated-tag>`` derived here.
@@ -53,76 +52,10 @@ DEFAULT_ADMIN_COMPOSE_FILE = "docker-compose.admin.yml"
 # can drive the daemon to recreate the Admin container.
 DOCKER_SOCKET_PATH = "/var/run/docker.sock"
 
-# Lifecycle stages for one pending update. The happy path is
-# planned -> admin_update_started -> admin_update_succeeded, with
-# admin_update_failed as the recoverable failure branch. resume_ready/completed/
-# cancelled are terminal housekeeping states.
-STAGE_PLANNED = "planned"
 STAGE_STARTED = "admin_update_started"
 STAGE_FAILED = "admin_update_failed"
 STAGE_SUCCEEDED = "admin_update_succeeded"
-STAGE_RESUME_READY = "resume_ready"
-STAGE_COMPLETED = "completed"
-STAGE_CANCELLED = "cancelled"
-
-VALID_STAGES = frozenset(
-    {
-        STAGE_PLANNED,
-        STAGE_STARTED,
-        STAGE_FAILED,
-        STAGE_SUCCEEDED,
-        STAGE_RESUME_READY,
-        STAGE_COMPLETED,
-        STAGE_CANCELLED,
-    }
-)
-
-# Stages that let the browser resume the EMS upgrade after the Admin restart.
-RESUMABLE_STAGES = frozenset({STAGE_SUCCEEDED, STAGE_RESUME_READY})
-
 NEXT_STEP_RESUME_EMS = "resume_ems_upgrade"
-
-# Server-side EMS-upgrade gate outcomes. Admin version/self-update status is a
-# compatibility *warning*, not a hard block — a local/dev Admin build must still
-# be able to upgrade EMS. The only remaining hard block is a genuinely in-flight
-# Admin self-update, which cannot safely run concurrently with an EMS upgrade.
-GATE_NOT_REQUIRED = "admin_update_not_required"
-GATE_COMPLETED = "admin_update_completed"
-GATE_RECOMMENDED = "admin_update_recommended"
-GATE_UNAVAILABLE = "admin_update_unavailable"
-GATE_IN_PROGRESS = "admin_update_in_progress"
-
-SEVERITY_OK = "ok"
-SEVERITY_WARNING = "warning"
-
-_EMS_WARN_RECOMMENDED = (
-    "This Admin Console may not match the selected EMS release. You can still "
-    "continue, but if the upgrade fails, update or restart the Admin Console and retry."
-)
-_EMS_WARN_UNAVAILABLE = (
-    "The Admin Console cannot update itself in this environment. EMS upgrade can "
-    "continue, but verify the result after the upgrade."
-)
-_EMS_IN_PROGRESS_MESSAGE = (
-    "An Admin Console update is currently running. Wait for it to finish before "
-    "starting the EMS upgrade."
-)
-
-# Decision reason codes (stable; surfaced to the UI and tests).
-REASON_DIGEST_MATCH = "digest_match"
-REASON_DIGEST_CHANGED = "digest_changed"
-REASON_DIGEST_UNKNOWN = "digest_unknown"
-REASON_CURRENT_UNKNOWN = "current_identity_unknown"
-
-_CURRENT_UNKNOWN_WARNING = (
-    "Current Admin image could not be detected. The update will be attempted "
-    "after explicit confirmation."
-)
-_TARGET_DIGEST_UNKNOWN_WARNING = (
-    "Target Admin image digest could not be verified. Confirm to update the "
-    "Admin Console before the EMS upgrade."
-)
-
 
 def validate_release_tag(release_tag: str) -> str:
     """Return the trimmed tag or raise ``ValueError`` for anything unsafe.
@@ -147,80 +80,11 @@ def target_admin_image_for_release(release_tag: str) -> str:
     return f"{ADMIN_IMAGE_REPO}:{validate_release_tag(release_tag)}"
 
 
-def target_ems_image_for_release(release_tag: str) -> str:
-    """Derive the EMS image ref for the same tag (metadata only)."""
-
-    return f"{EMS_IMAGE_REPO}:{validate_release_tag(release_tag)}"
-
-
-@dataclass(frozen=True)
-class AdminImageTarget:
-    """The Admin image a release resolves to, with any known build identity."""
-
-    release_tag: str
-    image_ref: str
-    digest: str | None = None
-    revision: str | None = None
-    build_serial: int | None = None
-
-    def as_dict(self) -> dict:
-        return {
-            "release_tag": self.release_tag,
-            "image_ref": self.image_ref,
-            "digest": self.digest,
-            "revision": self.revision,
-            "build_serial": self.build_serial,
-        }
-
-
-@dataclass(frozen=True)
-class AdminUpdateDecision:
-    """Whether the running Admin must update before the EMS upgrade, and why."""
-
-    update_required: bool
-    reason: str
-    current: dict
-    target: dict
-    warning: str | None = None
-
-    def as_dict(self) -> dict:
-        return {
-            "update_required": self.update_required,
-            "reason": self.reason,
-            "current": dict(self.current),
-            "target": dict(self.target),
-            "warning": self.warning,
-        }
-
-
 def _clean(value) -> str | None:
     if not isinstance(value, str):
         return None
     text = value.strip()
     return text or None
-
-
-def _identity_view(identity: ImageIdentity) -> dict:
-    """Compact, JSON-safe view of a build identity for state/decision output."""
-
-    identity = identity or ImageIdentity()
-    return {
-        "image_ref": identity.image_ref,
-        "digest": identity.digest,
-        "revision": identity.revision,
-        "build_serial": identity.build_serial,
-    }
-
-
-def _plan_summary(pending: dict) -> dict:
-    """Compact view of a pending record for the EMS-upgrade gate response."""
-
-    return {
-        "target_release": pending.get("target_release"),
-        "stage": pending.get("stage"),
-        "update_required": pending.get("update_required"),
-        "reason": pending.get("reason"),
-    }
 
 
 def admin_image_ref_from_env(environ=None) -> str | None:
@@ -247,35 +111,6 @@ def _admin_container_name(environ):
     return _clean(environ.get("EMS_ADMIN_CONTAINER_NAME")) or DEFAULT_ADMIN_CONTAINER
 
 
-def detect_current_admin_identity(docker=None, environ=None):
-    """Detect the running Admin image identity and how it was found.
-
-    A running Admin container answers for itself, read as
-    :func:`probe_running_admin` reads it: by its immutable image id, never by
-    the image string ``docker ps`` reports, which for a digest-pinned container
-    is a short id or a bare repository Docker resolves to ``:latest``. One whose
-    image nothing names is unknown. The ``EMS_ADMIN_IMAGE``/``EMS_ADMIN_TAG``
-    environment answers only when no Admin container runs. Never raises.
-    """
-
-    environ = os.environ if environ is None else environ
-    if docker is not None:
-        running, identity = running_container_identity(
-            docker, _admin_container_name(environ)
-        )
-        if running:
-            if identity is None:
-                return ImageIdentity(), "unknown"
-            return identity, "docker_inspect"
-
-    image_ref = admin_image_ref_from_env(environ)
-    if image_ref is None:
-        return ImageIdentity(), "unknown"
-    if docker is not None:
-        return identify_image(docker, image_ref), "env"
-    return ImageIdentity(image_ref=image_ref), "env"
-
-
 def probe_running_admin(docker, environ=None):
     """Probe the running Admin container as the running EMS container is probed.
 
@@ -286,67 +121,6 @@ def probe_running_admin(docker, environ=None):
 
     environ = os.environ if environ is None else environ
     return probe_running_release(docker, _admin_container_name(environ))
-
-
-def resolve_admin_image_target(release_tag, docker=None) -> AdminImageTarget:
-    """Derive the target Admin image and read any locally-known build identity.
-
-    The digest is only populated when the target image is already present
-    locally (``inspect_image`` never pulls); a not-yet-pulled target keeps a
-    ``None`` digest, which the decision treats as "uncertain".
-    """
-
-    image_ref = target_admin_image_for_release(release_tag)
-    identity = ImageIdentity(image_ref=image_ref)
-    if docker is not None:
-        identity = identify_image(docker, image_ref)
-    return AdminImageTarget(
-        release_tag=str(release_tag).strip(),
-        image_ref=image_ref,
-        digest=identity.digest,
-        revision=identity.revision,
-        build_serial=identity.build_serial,
-    )
-
-
-def decide_admin_update(current: ImageIdentity, target: ImageIdentity) -> AdminUpdateDecision:
-    """Decide whether the Admin Console must update, preferring digest identity.
-
-    Policy, in order:
-
-    1. Current identity undetectable -> update required, uncertain (warning).
-    2. Both digests known and equal -> no update needed (the release retagged an
-       unchanged Admin image).
-    3. Both digests known and different -> update required.
-    4. Either digest unknown -> update required but uncertain (warning); the
-       caller must require explicit confirmation. Tag names alone never settle
-       it.
-    """
-
-    current = current or ImageIdentity()
-    target = target or ImageIdentity()
-    current_view = _identity_view(current)
-    target_view = _identity_view(target)
-
-    if not current.image_ref and not current.digest:
-        return AdminUpdateDecision(
-            True, REASON_CURRENT_UNKNOWN, current_view, target_view,
-            warning=_CURRENT_UNKNOWN_WARNING,
-        )
-
-    if current.digest and target.digest:
-        if current.digest == target.digest:
-            return AdminUpdateDecision(
-                False, REASON_DIGEST_MATCH, current_view, target_view
-            )
-        return AdminUpdateDecision(
-            True, REASON_DIGEST_CHANGED, current_view, target_view
-        )
-
-    return AdminUpdateDecision(
-        True, REASON_DIGEST_UNKNOWN, current_view, target_view,
-        warning=_TARGET_DIGEST_UNKNOWN_WARNING,
-    )
 
 
 class PendingUpdateStateError(Exception):
@@ -431,8 +205,8 @@ class PendingAdminUpdateStore:
 
 # --- staged system-build transition record (schema v2) -------------------
 #
-# v1 (the pending-admin-update plan above) is the legacy per-release Admin
-# self-update record; the v2 transition record below is the single-use form the
+# The pending-update record above is what the updater writes for one Admin
+# replacement; the v2 transition record below is the single-use form the
 # paired-system-build flows persist for the whole Admin+EMS operation. It reuses
 # the same state directory and atomic-write discipline, but commits each
 # externally-visible stage so reconnect and job polling never consume or
@@ -610,57 +384,10 @@ def _short_revision(revision) -> str:
     return text[:7]
 
 
-def _build_id_embeds_revision(build_id, kind, revision) -> bool:
-    """True when ``build_id`` is consistent with ``revision`` for its kind.
+def _build_id_embeds_revision(build_id, revision) -> bool:
+    """True when ``build_id`` embeds the short ``revision``, as every build id does."""
 
-    A modern build id embeds the short revision; a legacy CI build id
-    (``<run>-<attempt>``) predates that convention and carries no revision, so
-    only the modern kinds are held to the embedding rule.
-    """
-
-    if kind is SystemBuildIdKind.LEGACY_CI:
-        return True
     return _short_revision(revision) in build_id
-
-
-def _parse_orchestrator_admin(raw, *, selected):
-    """Validate an optional orchestrator-Admin block; return override fields or None.
-
-    ``selected`` is the selected-build Admin identity. When the block is absent
-    or identical to it there is no override (a modern paired build, or an older
-    record). Otherwise it is a legacy orchestrator override, held to the same
-    build-id integrity rules as the selected build.
-    """
-
-    if raw is None:
-        return None
-    if not isinstance(raw, dict):
-        raise TransitionStateError(
-            "state_malformed", "transition orchestrator_admin is not an object"
-        )
-    fields = {}
-    for key in ("build_id", "revision", "image", "digest"):
-        value = raw.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise TransitionStateError(
-                "state_malformed",
-                f"transition orchestrator_admin field '{key}' is missing or invalid",
-            )
-        fields[key] = value.strip()
-    try:
-        kind = parse_system_build_id(fields["build_id"]).kind
-    except (TypeError, ValueError) as exc:
-        raise TransitionStateError(
-            "state_malformed", "transition orchestrator_admin build_id is invalid"
-        ) from exc
-    if not _build_id_embeds_revision(fields["build_id"], kind, fields["revision"]):
-        raise TransitionStateError(
-            "state_tampered",
-            "transition orchestrator_admin build_id does not match its revision",
-        )
-    if all(fields[key] == selected[key] for key in fields):
-        return None
-    return fields
 
 
 def _parse_iso(value):
@@ -731,52 +458,8 @@ class TransitionRecord:
     request_fingerprint: str | None = None
     development_risk_acknowledged: bool = False
     development_risk_acknowledged_for_tag: str | None = None
-    # Compatibility-aware identity separation. For a modern paired build the
-    # running Admin *becomes* the selected Admin, so these stay ``None`` and the
-    # orchestrator identity falls back to the selected Admin fields. For a legacy
-    # release the running modern Admin orchestrates the historical EMS install,
-    # so it is recorded here — never collapsed into the selected build's Admin
-    # image, which is never run.
     compatibility_mode: str | None = None
     resource_strategy: str | None = None
-    orchestrator_build_id: str | None = None
-    orchestrator_revision: str | None = None
-    orchestrator_admin_image: str | None = None
-    orchestrator_admin_digest: str | None = None
-
-    def _orchestrator_override(self) -> dict | None:
-        """The persisted legacy orchestrator override, or ``None`` (modern paired).
-
-        Only a genuine override is persisted; a modern record stores nothing here
-        so a tampered ``admin_digest`` can never be masked by a duplicate copy.
-        """
-
-        if self.orchestrator_admin_digest is None:
-            return None
-        return {
-            "build_id": self.orchestrator_build_id,
-            "revision": self.orchestrator_revision,
-            "image": self.orchestrator_admin_image,
-            "digest": self.orchestrator_admin_digest,
-        }
-
-    @property
-    def orchestrator_admin(self) -> dict:
-        """The effective Admin identity that orchestrates this transition.
-
-        Falls back to the selected Admin fields, so a record persisted before the
-        orchestrator block existed keeps the correct (modern paired) meaning.
-        """
-
-        override = self._orchestrator_override()
-        if override is not None:
-            return dict(override)
-        return {
-            "build_id": self.build_id,
-            "revision": self.revision,
-            "image": self.admin_image,
-            "digest": self.admin_digest,
-        }
 
     @property
     def selected_ems_build(self) -> dict:
@@ -827,11 +510,6 @@ class TransitionRecord:
             ),
             "compatibility_mode": self.compatibility_mode,
             "resource_strategy": self.resource_strategy,
-            # The persisted orchestrator override (``None`` for a modern paired
-            # build, where the orchestrator is the selected Admin) and the derived
-            # selected EMS build. Persisting only a genuine override keeps a
-            # tampered admin_digest from hiding behind a duplicate copy.
-            "orchestrator_admin": self._orchestrator_override(),
             "selected_ems_build": self.selected_ems_build,
         }
 
@@ -917,7 +595,6 @@ def parse_transition_record(data) -> TransitionRecord:
             "state_malformed", "transition field 'build_id' is invalid"
         ) from exc
     values["build_id"] = parsed_build_id.value
-    build_id_kind = parsed_build_id.kind
     if values["mode"] not in SUPPORTED_TRANSITION_MODES:
         raise TransitionStateError(
             "unsupported_mode", f"unsupported transition mode: {values['mode']!r}"
@@ -926,26 +603,12 @@ def parse_transition_record(data) -> TransitionRecord:
         raise TransitionStateError(
             "invalid_stage", f"unsupported transition stage: {values['stage']!r}"
         )
-    # Integrity: a modern build id embeds the short revision, so a tampered
-    # build_id that no longer matches the revision is rejected before resume. A
-    # legacy CI build id (``<run>-<attempt>``) predates that convention and does
-    # not embed a revision; its format is validated above and its release
-    # identity is verified upstream, so the embedding rule is not applied to it.
-    if not _build_id_embeds_revision(
-        values["build_id"], build_id_kind, values["revision"]
-    ):
+    # Integrity: a build id embeds the short revision, so a tampered build_id
+    # that no longer matches the revision is rejected before resume.
+    if not _build_id_embeds_revision(values["build_id"], values["revision"]):
         raise TransitionStateError(
             "state_tampered", "transition build_id does not match its revision"
         )
-    orchestrator = _parse_orchestrator_admin(
-        data.get("orchestrator_admin"),
-        selected={
-            "build_id": values["build_id"],
-            "revision": values["revision"],
-            "image": values["admin_image"],
-            "digest": values["admin_digest"],
-        },
-    )
     compatibility_mode = _optional_transition_str(data, "compatibility_mode")
     resource_strategy = _optional_transition_str(data, "resource_strategy")
     next_step = data.get("next_step")
@@ -1040,10 +703,6 @@ def parse_transition_record(data) -> TransitionRecord:
         development_risk_acknowledged_for_tag=development_risk_acknowledged_for_tag,
         compatibility_mode=compatibility_mode,
         resource_strategy=resource_strategy,
-        orchestrator_build_id=orchestrator["build_id"] if orchestrator else None,
-        orchestrator_revision=orchestrator["revision"] if orchestrator else None,
-        orchestrator_admin_image=orchestrator["image"] if orchestrator else None,
-        orchestrator_admin_digest=orchestrator["digest"] if orchestrator else None,
     )
 
 
@@ -1090,14 +749,10 @@ def running_admin_matches(record: TransitionRecord, running_admin) -> None:
     """
 
     running = running_admin or {}
-    # Match the *orchestrator* Admin — the Admin that actually runs. For a modern
-    # paired build this is the selected Admin; for a legacy release it is the
-    # running modern Admin, never the historical Admin image that is never run.
-    orchestrator = record.orchestrator_admin
     checks = (
-        ("digest", orchestrator["digest"], running.get("digest")),
-        ("build_id", orchestrator["build_id"], running.get("build_id")),
-        ("revision", orchestrator["revision"], running.get("revision")),
+        ("digest", record.admin_digest, running.get("digest")),
+        ("build_id", record.build_id, running.get("build_id")),
+        ("revision", record.revision, running.get("revision")),
     )
     if any(not actual for _name, _expected, actual in checks):
         raise TransitionStateError(
@@ -1154,7 +809,6 @@ def make_transition_record(
     development_risk_acknowledged_for_tag=None,
     compatibility_mode=None,
     resource_strategy=None,
-    orchestrator_admin=None,
     ttl_seconds=DEFAULT_TRANSITION_TTL_SECONDS,
     now=None,
 ) -> TransitionRecord:
@@ -1206,7 +860,6 @@ def make_transition_record(
         ),
         "compatibility_mode": compatibility_mode,
         "resource_strategy": resource_strategy,
-        "orchestrator_admin": orchestrator_admin,
     }
     # Reuse the structural validator so make/parse stay consistent.
     return parse_transition_record(candidate)
@@ -1682,421 +1335,6 @@ class PendingTransitionStore:
     def clear(self) -> None:
         with self._locked():
             self.clear_locked()
-
-
-class AdminUpdateService:
-    """Plan/execute/resume Admin Console self-updates behind the HTTP API.
-
-    Read-only status and planning are always safe; execution only writes the
-    pending record and hands the disruptive pull/recreate to an out-of-request
-    worker (``admin.update_apply``). Injectable ``docker``/``store``/
-    ``worker_launcher`` keep it fully testable without a real daemon.
-    """
-
-    def __init__(
-        self,
-        *,
-        docker=None,
-        release_manager=None,
-        store=None,
-        state_dir=None,
-        environ=None,
-        worker_launcher=None,
-    ):
-        self._docker = docker
-        self._release_manager = release_manager
-        self._environ = environ
-        if store is not None:
-            self._store = store
-        else:
-            resolved_state_dir = state_dir or self._default_state_dir()
-            self._store = PendingAdminUpdateStore(resolved_state_dir)
-        self._worker_launcher = worker_launcher or self._default_launch
-
-    # --- helpers ---------------------------------------------------------
-
-    def _env(self):
-        return os.environ if self._environ is None else self._environ
-
-    def _default_state_dir(self):
-        data_dir = getattr(self._release_manager, "data_dir", None)
-        if data_dir is not None:
-            return Path(data_dir) / "state"
-        from admin.releases import default_admin_data_dir
-
-        return default_admin_data_dir() / "state"
-
-    def _docker_supported(self):
-        if self._docker is None:
-            return False
-        probe = getattr(self._docker, "probe", None)
-        if not callable(probe):
-            # No probe available (a bare test double): assume usable.
-            return True
-        try:
-            return probe().get("state") == "ready"
-        except Exception:
-            return False
-
-    def _current_identity(self):
-        return detect_current_admin_identity(docker=self._docker, environ=self._env())
-
-    def _validate_target_release(self, target_release):
-        """Return the trimmed tag or raise ``ValueError`` for an unsafe target.
-
-        Syntax is always enforced. When a release catalogue is available it is
-        authoritative: an unknown or non-selectable tag is rejected. A transient
-        catalogue failure falls back to syntax-only so a GitHub outage never
-        blocks a legitimate update.
-        """
-
-        tag = validate_release_tag(target_release)
-        if self._release_manager is None:
-            return tag
-        list_releases = getattr(self._release_manager, "list_releases", None)
-        if not callable(list_releases):
-            return tag
-        try:
-            listing = list_releases(for_upgrade=True)
-            releases = listing.get("releases") if isinstance(listing, dict) else None
-        except Exception:
-            return tag  # catalogue unavailable: rely on syntax + digest decision
-        if not releases:
-            return tag
-        match = next((item for item in releases if item.get("tag") == tag), None)
-        if match is None:
-            raise ValueError(f"release tag is not an available release: {tag}")
-        if match.get("selectable") is False:
-            raise ValueError(f"release tag is not a selectable release: {tag}")
-        return tag
-
-    def _ems_target_view(self, release_tag):
-        try:
-            image_ref = target_ems_image_for_release(release_tag)
-        except ValueError:
-            return {"image_ref": None, "digest": None}
-        digest = None
-        if self._docker is not None:
-            digest = identify_image(self._docker, image_ref).digest
-        return {"image_ref": image_ref, "digest": digest}
-
-    # --- read APIs -------------------------------------------------------
-
-    def status(self):
-        if not self._docker_supported():
-            return {
-                "ok": True,
-                "supported": False,
-                "reason": "docker_unavailable",
-                "message": "Admin update requires Docker access.",
-                "current_admin": None,
-                "pending": None,
-            }
-        current, source = self._current_identity()
-        running = probe_running_admin(self._docker, self._env())
-        current_admin = {
-            **_identity_view(current),
-            "release": running.identity.tag if running.identity is not None else None,
-            "source": source,
-        }
-        try:
-            pending = self._reconcile_pending(self._store.read())
-        except PendingUpdateStateError as exc:
-            return {
-                "ok": False,
-                "supported": True,
-                "error": exc.reason,
-                "message": exc.message,
-                "current_admin": current_admin,
-                "pending": None,
-            }
-        return {
-            "ok": True,
-            "supported": True,
-            "current_admin": current_admin,
-            "pending": pending,
-        }
-
-    def update_in_progress(self):
-        """Whether an Admin replacement was started and has not been seen to finish.
-
-        An unreadable pending record counts as one in progress.
-        """
-
-        try:
-            pending = self._reconcile_pending(self._store.read())
-        except PendingUpdateStateError:
-            return True
-        return isinstance(pending, dict) and pending.get("stage") == STAGE_STARTED
-
-    def resume(self):
-        try:
-            pending = self._reconcile_pending(self._store.read())
-        except PendingUpdateStateError as exc:
-            return {
-                "ok": False,
-                "error": exc.reason,
-                "message": exc.message,
-                "pending": None,
-                "resume_available": False,
-            }
-        if pending is None:
-            return {"ok": True, "pending": None, "resume_available": False}
-        stage = pending.get("stage")
-        return {
-            "ok": True,
-            "pending": pending,
-            "resume_available": stage in RESUMABLE_STAGES,
-            "next_step": pending.get("next_step", NEXT_STEP_RESUME_EMS),
-        }
-
-    # --- EMS-upgrade gate ------------------------------------------------
-
-    def ems_upgrade_allowed(self, target_release):
-        """Server-side compatibility signal for the EMS upgrade of ``target_release``.
-
-        Admin image/version status is advisory: a mismatched, unknown, or
-        self-update-incapable Admin returns ``allowed: True`` with a
-        ``severity: "warning"`` so a local/dev Admin build can still upgrade EMS.
-        The only hard block (``allowed: False``) is a genuinely in-flight Admin
-        self-update, which must not run concurrently with an EMS upgrade. Never
-        raises.
-        """
-
-        try:
-            tag = validate_release_tag(target_release)
-        except ValueError as exc:
-            return {"allowed": False, "error": "invalid_release", "message": str(exc)}
-
-        # A pending update for THIS release settles the signal directly.
-        try:
-            pending = self._reconcile_pending(self._store.read())
-        except PendingUpdateStateError:
-            pending = None
-        if isinstance(pending, dict) and pending.get("target_release") == tag:
-            if pending.get("update_required") is False:
-                return {"allowed": True, "severity": SEVERITY_OK, "reason": GATE_NOT_REQUIRED}
-            if pending.get("stage") in RESUMABLE_STAGES:
-                return {"allowed": True, "severity": SEVERITY_OK, "reason": GATE_COMPLETED}
-            if pending.get("stage") == STAGE_STARTED:
-                # An Admin self-update is actively running: block concurrency.
-                return {
-                    "allowed": False,
-                    "error": GATE_IN_PROGRESS,
-                    "reason": GATE_IN_PROGRESS,
-                    "message": _EMS_IN_PROGRESS_MESSAGE,
-                    "plan": _plan_summary(pending),
-                }
-            # planned / failed for this release: recommend, do not block.
-            return {
-                "allowed": True,
-                "severity": SEVERITY_WARNING,
-                "reason": GATE_RECOMMENDED,
-                "message": _EMS_WARN_RECOMMENDED,
-                "plan": _plan_summary(pending),
-            }
-
-        # No settled pending state for this release: decide from image identity.
-        if not self._docker_supported():
-            return {
-                "allowed": True,
-                "severity": SEVERITY_WARNING,
-                "reason": GATE_UNAVAILABLE,
-                "message": _EMS_WARN_UNAVAILABLE,
-            }
-        try:
-            target = resolve_admin_image_target(tag, docker=self._docker)
-            current, _source = self._current_identity()
-        except Exception:
-            return {
-                "allowed": True,
-                "severity": SEVERITY_WARNING,
-                "reason": GATE_UNAVAILABLE,
-                "message": _EMS_WARN_UNAVAILABLE,
-            }
-        decision = decide_admin_update(
-            current,
-            ImageIdentity(
-                image_ref=target.image_ref,
-                digest=target.digest,
-                revision=target.revision,
-                build_serial=target.build_serial,
-            ),
-        )
-        if not decision.update_required:
-            return {"allowed": True, "severity": SEVERITY_OK, "reason": GATE_NOT_REQUIRED}
-        # update_required (including the uncertain digest/current-unknown cases):
-        # recommend an Admin update but let the EMS upgrade proceed.
-        return {
-            "allowed": True,
-            "severity": SEVERITY_WARNING,
-            "reason": GATE_RECOMMENDED,
-            "message": _EMS_WARN_RECOMMENDED,
-            "plan": decision.as_dict(),
-        }
-
-    # --- planning --------------------------------------------------------
-
-    def plan(self, target_release):
-        """Create a pending plan for ``target_release`` and return its summary.
-
-        Raises ``ValueError`` for an invalid/absent/unknown release tag (the
-        caller maps that to a 400). The tag is validated against the release
-        catalogue when available; the target image is always derived server-side.
-        """
-
-        target_release = self._validate_target_release(target_release)
-        target = resolve_admin_image_target(target_release, docker=self._docker)
-        current, source = self._current_identity()
-        target_identity = ImageIdentity(
-            image_ref=target.image_ref,
-            digest=target.digest,
-            revision=target.revision,
-            build_serial=target.build_serial,
-        )
-        decision = decide_admin_update(current, target_identity)
-
-        plan_id = uuid.uuid4().hex
-        now = utc_now_iso()
-        state = {
-            "schema_version": PENDING_SCHEMA_VERSION,
-            "id": plan_id,
-            "stage": STAGE_PLANNED,
-            "created_at": now,
-            "updated_at": now,
-            "target_release": str(target_release).strip(),
-            "current_admin": {**_identity_view(current), "source": source},
-            "target_admin": target.as_dict(),
-            "target_ems": self._ems_target_view(target_release),
-            "update_required": decision.update_required,
-            "reason": decision.reason,
-            "warning": decision.warning,
-            "next_step": NEXT_STEP_RESUME_EMS,
-            "message": "Admin update planned.",
-        }
-        self._store.write(state)
-        return {
-            "ok": True,
-            "plan_id": plan_id,
-            "target_release": state["target_release"],
-            "current_admin": state["current_admin"],
-            "target_admin": state["target_admin"],
-            "update_required": decision.update_required,
-            "reason": decision.reason,
-            "warning": decision.warning,
-        }
-
-    # --- execution -------------------------------------------------------
-
-    def execute(self, plan_id, confirm):
-        """Mark the plan started and launch the out-of-request updater.
-
-        Returns before any image is pulled or container replaced: the browser
-        gets a reconnect response and polls auth/resume while the Admin restarts.
-        """
-
-        if confirm is not True:
-            return {
-                "ok": False,
-                "error": "confirm_required",
-                "message": "Explicit confirmation is required to update the Admin Console.",
-            }
-        plan_id = _clean(plan_id)
-        if not plan_id:
-            return {
-                "ok": False,
-                "error": "plan_required",
-                "message": "A plan id is required.",
-            }
-        try:
-            pending = self._store.read()
-        except PendingUpdateStateError as exc:
-            return {"ok": False, "error": exc.reason, "message": exc.message}
-        if pending is None or pending.get("id") != plan_id:
-            return {
-                "ok": False,
-                "error": "unknown_plan",
-                "message": "No matching Admin update plan was found. Plan again.",
-            }
-        # A no-op plan (image unchanged for this release) must not launch the
-        # updater, even if the button was bypassed and confirm was posted.
-        if pending.get("update_required") is False:
-            return {
-                "ok": False,
-                "error": "admin_update_not_required",
-                "message": "Admin Console image is unchanged for this release.",
-            }
-
-        pending["stage"] = STAGE_STARTED
-        pending["updated_at"] = utc_now_iso()
-        pending["message"] = "Admin Console update started."
-        self._store.write(pending)
-
-        try:
-            self._worker_launcher(plan_id)
-        except Exception as exc:  # updater could not even start; keep old Admin
-            pending["stage"] = STAGE_FAILED
-            pending["updated_at"] = utc_now_iso()
-            pending["message"] = f"Admin Console update could not start: {exc}"
-            self._store.write(pending)
-            return {
-                "ok": False,
-                "error": "updater_start_failed",
-                "message": "The Admin Console updater could not be started. "
-                "The current Admin Console is still running.",
-            }
-
-        return {
-            "ok": True,
-            "status": STAGE_STARTED,
-            "reconnect": True,
-            "poll_url": "/api/admin/auth/status",
-            "resume_url": "/api/admin/maintenance/admin-update/resume",
-            "message": "Admin Console update started. This page will reconnect "
-            "automatically.",
-        }
-
-    # --- reconcile / launch ---------------------------------------------
-
-    def _reconcile_pending(self, pending):
-        """Promote a started update to succeeded once the new Admin is running.
-
-        Success is proven by the running image matching the plan target (by
-        digest when known, else image ref) — never by tag name alone.
-        """
-
-        if not isinstance(pending, dict) or pending.get("stage") != STAGE_STARTED:
-            return pending
-        current, source = self._current_identity()
-        target = pending.get("target_admin") or {}
-        target_digest = target.get("digest")
-        target_ref = target.get("image_ref")
-        matched = False
-        if target_digest and current.digest and target_digest == current.digest:
-            matched = True
-        elif target_ref and current.image_ref and target_ref == current.image_ref:
-            matched = True
-        if not matched:
-            return pending
-        pending["stage"] = STAGE_SUCCEEDED
-        pending["updated_at"] = utc_now_iso()
-        pending["message"] = "Admin Console updated."
-        pending["current_admin"] = {**_identity_view(current), "source": source}
-        try:
-            self._store.write(pending)
-        except OSError:
-            pass
-        return pending
-
-    def _default_launch(self, plan_id):
-        """Launch the updater out of the request, preferring a sidecar container."""
-
-        AdminUpdateLauncher(
-            store=self._store,
-            docker=self._docker,
-            release_manager=self._release_manager,
-            environ=self._env(),
-        ).launch(plan_id)
 
 
 def _flag(value) -> bool:

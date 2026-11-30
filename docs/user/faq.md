@@ -12,8 +12,12 @@ control logic. See [Admin Console](admin-console.md).
 
 ### Do I have to use the Admin Console?
 
-No. It is recommended for most users, but you can also use the Docker Bootstrap
-installer with Docker commands and `emsctl.py`.
+For a normal installation, yes: since v0.11.0 the Admin Console and the EMS
+are one product, and the console installs the EMS. Docker Bootstrap, the shell
+installer without the console, is discontinued; an installation made with it
+keeps running and can [move to the Admin Console](docker-bootstrap.md#move-to-the-admin-console).
+The appliance image brings the console with it. On the host of an
+installation, `docker compose` and `emsctl.py` still work as before.
 
 ### How do I start the Admin Console?
 
@@ -71,22 +75,23 @@ with ones built from that config; to keep your settings, change them on
 
 ### Which setup path should I choose?
 
-There are three. Use the **Admin Console** if you want a browser-guided setup
-with device discovery and maintenance. Use **Docker Bootstrap** if you prefer
-copy/paste shell commands without the browser wizard. Use the **appliance
+There are two. Use the **Admin Console** on a machine you already run: a
+browser-guided setup with device discovery and maintenance. Use the **appliance
 image** if you want a Raspberry Pi that does nothing else and manages itself.
-The first two use the same `config/config.json` layout, so you can switch later.
-See the [Docker Bootstrap guide](docker-bootstrap.md) and the
-[appliance guides](appliance/index.md).
+Both use the same `config/config.json` layout. See the
+[Admin Console guide](admin-console.md) and the
+[appliance guides](appliance/index.md). **Docker Bootstrap**, the shell
+installer without the console, is discontinued since v0.11.0; see
+[Docker Bootstrap (discontinued)](docker-bootstrap.md).
 
 ### Do I need Docker?
 
-For the Admin Console and Docker Bootstrap, yes — both run EMS in containers and
-neither installer brings a runtime with it. You need Docker Engine with the
+For the Admin Console, yes — it runs EMS in containers and its installer
+brings no runtime with it. You need Docker Engine with the
 Compose v2 plugin, v2.24.0 or newer, and a daemon your user can reach; on
 Windows, Docker Desktop with Linux containers. `docker compose version` and
-`docker info` answer both questions before you start. The installers check this
-first and stop with the reason, so a host without Docker fails at once rather
+`docker info` answer both questions before you start. The installer checks this
+first and stops with the reason, so a host without Docker fails at once rather
 than half-way.
 
 The **appliance image is the exception**: it ships an operating system with
@@ -213,10 +218,11 @@ layout.
 
 ### I already have `config.json` in the project root. What should I do?
 
-That is the legacy layout. New Docker and Admin Console setups use
-`config/config.json`. The Admin Console's **System** page names a legacy root
-config under **Files on this machine** and offers **Move the settings**. See the
-[config layout guide](config-layout.md).
+That is the layout before 2026-07-05. Since v0.11.0 the EMS at its start, and
+`emsctl` with any command but `diagnose`, move it into `config/config.json` and
+keep the old file as `config.json.moved-to-config`. Before that, the Admin Console's
+**System** page names it under **Files on this machine** and offers **Move the
+settings**. See the [config layout guide](config-layout.md).
 
 ## Updates and backups
 
@@ -229,8 +235,8 @@ confirmation before changing the system. A backup of your own is **Create
 backup** on **Backups**. See [Guided Upgrade](admin/guided-upgrade.md), and
 [Maintenance](admin/maintenance.md) for the other pages of an installed system.
 
-For Docker Bootstrap or advanced shell use, create a backup and run diagnostics
-before updating:
+For advanced shell use on the host of an installation, create a backup and run
+diagnostics before updating:
 
 ```bash
 docker compose exec ems python3 emsctl.py backup create --type config
@@ -369,15 +375,15 @@ If you installed through the Admin Console, first check its **Services** page
 for the EMS container's state; **Open the dashboard** on its **Overview** uses
 the dashboard's address.
 
-For Docker Bootstrap or shell checks:
+On the host of an installation:
 
 ```bash
 docker compose ps
 docker compose logs -f ems
 ```
 
-Then open `http://127.0.0.1:8080` (or `http://<host-ip>:8080`) and confirm port
-`8080` is reachable on the host.
+Then open `http://127.0.0.1:8080` on the host itself: the EMS's own port answers
+there, and only there ([published ports](../docker.md#published-ports)).
 
 ### Device discovery does not find my devices. What should I try?
 
@@ -401,7 +407,7 @@ The Admin Console has no support-bundle action. Signed in to the dashboard,
 [Diagnostics](dashboard/diagnostics.md#3--export). On the appliance, use
 **Create support archive** on the Appliance Manager's **Diagnostics** page.
 
-For Docker Bootstrap or advanced shell use:
+For advanced shell use on the host of an installation:
 
 ```bash
 docker compose exec ems python3 emsctl.py diagnose --support-bundle
@@ -488,7 +494,8 @@ exist. Existing `config/config.json` is not overwritten.
 If you changed config through the Admin Console, follow the shown restart and
 diagnostic result.
 
-For Docker Bootstrap or manual file edits, restart EMS and run diagnostics:
+For manual file edits on the host of an installation, restart EMS and run
+diagnostics:
 
 ```bash
 docker compose restart

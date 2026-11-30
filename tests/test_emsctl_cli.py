@@ -230,7 +230,7 @@ def test_emsctl_runtime_state_override_wins(tmp_path, monkeypatch):
     assert emsctl.resolve_runtime_path(args, config) == str(override)
 
 
-def test_emsctl_missing_runtime_state_path_falls_back_to_legacy_default(
+def test_emsctl_missing_runtime_state_path_falls_back_to_the_data_folder(
     tmp_path,
     monkeypatch,
 ):
@@ -242,7 +242,7 @@ def test_emsctl_missing_runtime_state_path_falls_back_to_legacy_default(
     config = emsctl.load_config(selected)
 
     assert emsctl.resolve_runtime_path(args, config) == str(
-        tmp_path / "runtime-state.json"
+        tmp_path / "data" / "runtime-state.json"
     )
 
 
@@ -372,7 +372,7 @@ def test_emsctl_completion_bash_contains_commands_and_configured_device(tmp_path
     result = run_emsctl(tmp_path, "completion", "bash")
 
     assert result.returncode == 0, result.stderr
-    assert "status system device winter ac-charge battery-care schedule dashboard influx stack diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
+    assert "status system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
     assert "set-password change-password disable-auth auth-status" in result.stdout
     assert "off eco standard" in result.stdout
     assert "output input" in result.stdout
@@ -467,7 +467,8 @@ def test_the_completion_reads_the_first_word_of_each_command_from_its_parser():
     assert COMMAND_FIRST_WORDS["config"] == ["init", "upgrade", "migrate-zendure-mqtt"]
     assert COMMAND_FIRST_WORDS["completion"] == ["bash", "zsh"]
     assert {"list", "status", "pause", "resume", "add", "move", "skip"} <= set(COMMAND_FIRST_WORDS["schedule"])
-    assert {"influx", "stack", "grid-meter"} <= set(COMMAND_FIRST_WORDS)
+    assert {"influx", "grid-meter"} <= set(COMMAND_FIRST_WORDS)
+    assert "stack" not in COMMAND_FIRST_WORDS
     assert not {"device", "status", "diagnose", "help"} & set(COMMAND_FIRST_WORDS)
 
 
@@ -608,7 +609,7 @@ def test_emsctl_completion_zsh_contains_commands_and_configured_device(tmp_path)
     result = run_emsctl(tmp_path, "completion", "zsh")
 
     assert result.returncode == 0, result.stderr
-    assert "commands=(status system device winter ac-charge battery-care schedule dashboard influx stack diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
+    assert "commands=(status system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
     assert "devices=(WR1)" in result.stdout
     assert not (tmp_path / "runtime-state.json").exists()
 
@@ -990,26 +991,6 @@ def test_config_init_fresh_creates_standard_config_layout(tmp_path, monkeypatch)
     assert standard.exists()
     assert (tmp_path / "config").is_dir()
     assert not (tmp_path / "config.json").exists()
-
-
-def test_config_init_legacy_root_only_warns_before_editing(
-    tmp_path,
-    monkeypatch,
-    capsys,
-):
-    patch_emsctl_base(monkeypatch, tmp_path)
-    shutil.copy(ROOT / "config" / "config.template.json", tmp_path / "config.template.json")
-    legacy = tmp_path / "config.json"
-    shutil.copy(ROOT / "config" / "config.template.json", legacy)
-
-    code = emsctl.main(["config", "init", "--dry-run"])
-
-    output = capsys.readouterr()
-    assert code == 0
-    assert "Legacy root config.json detected." in output.out
-    assert str(tmp_path / "config" / "config.json") in output.out
-    # Dry run must not create the standard-layout config as a side effect.
-    assert not (tmp_path / "config" / "config.json").exists()
 
 
 def test_config_init_standard_layout_does_not_warn_about_legacy(
@@ -2357,6 +2338,20 @@ def test_ac_charge_can_be_switched_off_at_runtime(tmp_path):
     status = run_emsctl(tmp_path, "ac-charge", "status")
     assert status.returncode == 0
     assert "ac_charge_control" in status.stdout
+
+
+def test_the_full_charge_assist_can_be_switched_off_at_runtime(tmp_path):
+    """Its plan is set in the Admin console; on and off is an emsctl command too."""
+
+    assert run_emsctl(tmp_path, "full-charge-assist", "disable").returncode == 0
+    assert runtime_state(tmp_path)["battery_full_charge_assist"]["enabled"] is False
+
+    assert run_emsctl(tmp_path, "full-charge-assist", "enable").returncode == 0
+    assert runtime_state(tmp_path)["battery_full_charge_assist"]["enabled"] is True
+
+    status = run_emsctl(tmp_path, "full-charge-assist", "status")
+    assert status.returncode == 0
+    assert "battery_full_charge_assist" in status.stdout and "force_time" in status.stdout
 
 
 def test_a_single_device_can_be_taken_out_of_charging(tmp_path):

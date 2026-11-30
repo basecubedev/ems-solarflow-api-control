@@ -221,7 +221,6 @@ def _service(
         resolver=resolver or _Resolver(build),
         transition_store=transitions,
         embedded_resources=resources,
-        release_archive_resources=resources,
         known_good_store=known_good,
         current_identity=lambda: running or _identity_for(build),
         current_ems_identity=lambda: running_ems or _ems_identity_for(build),
@@ -742,68 +741,6 @@ def test_retry_clears_the_claim_and_restores_cancellability(tmp_path):
     assert retried["stage"] == "admin_aligned"
     assert transitions.read().resources_claimed_at is None
     assert _transition_status(service)["cancel_available"] is True
-
-
-def _legacy_build(tag="v0.7.0"):
-    return SystemBuild(
-        requested_tag=tag,
-        canonical_tag=tag,
-        channel="stable",
-        revision="a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
-        build_id="123456789-1",
-        admin_image=f"{ADMIN_IMAGE_REPO}:{tag}",
-        admin_digest="sha256:legacy-admin",
-        ems_image=f"{EMS_IMAGE_REPO}:{tag}",
-        ems_digest="sha256:legacy-ems",
-        release_tag=tag,
-    )
-
-
-def test_release_archive_strategy_shares_the_resource_claim(tmp_path):
-    """Both resource strategies claim the same durable slot, so both block cancel."""
-
-    build = _legacy_build()
-    archive = _Resources()
-    transitions = PendingTransitionStore(tmp_path / "state")
-    service = SystemAlignmentService(
-        resolver=_Resolver(build),
-        transition_store=transitions,
-        embedded_resources=_Resources(),
-        release_archive_resources=archive,
-        known_good_store=KnownGoodStore(tmp_path / "state"),
-        current_identity=lambda: ImageIdentity(
-            image_ref=f"{ADMIN_IMAGE_REPO}:v0.9.0",
-            digest="sha256:modern-admin",
-            revision="b" * 40,
-            build_id="v0.9.0-bbbbbbb",
-        ),
-        current_ems_identity=lambda: _ems_identity_for(build),
-        persistent_ref=lambda: f"{ADMIN_IMAGE_REPO}:v0.9.0",
-        launcher=lambda record: None,
-        now=lambda: T0,
-    )
-    started = service.start_resolved(system_build=build, mode="fresh_install")
-    operation_id = started["operation_id"]
-    assert started["stage"] == "admin_aligned"
-
-    archive.hold()
-    worker = threading.Thread(
-        target=lambda: service.verify_resources(operation_id=operation_id),
-        daemon=True,
-    )
-    worker.start()
-    assert archive.entered.wait(TIMEOUT), "the release archive import never started"
-
-    assert _transition_status(service)["cancel_available"] is False
-    with pytest.raises(SystemAlignmentError) as exc:
-        service.cancel(operation_id=operation_id)
-    assert exc.value.code == "mutation_in_progress"
-
-    archive.release.set()
-    worker.join(TIMEOUT)
-    assert not worker.is_alive()
-    assert archive.imported, "the legacy strategy prepares the release archive"
-    assert transitions.read().stage == "resources_verified"
 
 
 def _setup_workflow_for(store, operation_id, *, tag="v0.8.0"):
@@ -1792,23 +1729,11 @@ def test_expired_setup_abandon_waits_for_live_resource_worker(tmp_path):
     assert resources.imported
 
 
-@pytest.mark.parametrize("strategy_tag", ["v0.8.0", "v0.7.0"])
-def test_expired_live_resource_worker_blocks_cancel_for_both_strategies(
-    tmp_path, strategy_tag
-):
-    """Embedded bundle and release archive share the one worker claim."""
+def test_an_expired_live_resource_worker_blocks_cancel(tmp_path):
+    """The embedded bundle import holds the one worker claim."""
 
-    build = _build() if strategy_tag == "v0.8.0" else _legacy_build()
-    running = (
-        _identity_for(build)
-        if strategy_tag == "v0.8.0"
-        else ImageIdentity(
-            image_ref=f"{ADMIN_IMAGE_REPO}:v0.9.0",
-            digest="sha256:modern-admin",
-            revision="b" * 40,
-            build_id="v0.9.0-bbbbbbb",
-        )
-    )
+    build = _build()
+    running = _identity_for(build)
     clock = _Clock()
     coordinator = OperationCoordinator()
     resources = _Resources()

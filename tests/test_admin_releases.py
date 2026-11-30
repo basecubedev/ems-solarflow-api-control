@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Release discovery and setup-resource cache tests."""
 
+import hashlib
 import io
 import json
 import os
@@ -20,8 +21,6 @@ from admin.releases import (
     REPO,
     ReleaseError,
     ReleaseManager,
-    legacy_release_resource_ref,
-    legacy_release_resource_url,
 )
 from admin.system_build import SystemBuildError, SystemBuildResolver
 
@@ -31,10 +30,6 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.simulation,
 ]
-
-LEGACY_REVISION = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
-OTHER_LEGACY_REVISION = "b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
-
 
 class _Response(io.BytesIO):
     def __enter__(self):
@@ -64,36 +59,36 @@ def _archive(extra=None):
 def _github_payload():
     return [
         {
-            "tag_name": "v0.6.1-rc1",
-            "name": "0.6.1 release candidate",
+            "tag_name": "v0.8.1-rc1",
+            "name": "0.8.1 release candidate",
             "published_at": "2026-06-20T10:00:00Z",
             "prerelease": False,
             "draft": False,
-            "zipball_url": "https://example.test/v0.6.1-rc1.zip",
+            "zipball_url": "https://example.test/v0.8.1-rc1.zip",
         },
         {
-            "tag_name": "v0.6.1",
-            "name": "v0.6.1",
+            "tag_name": "v0.8.1",
+            "name": "v0.8.1",
             "published_at": "2026-06-21T10:00:00Z",
             "prerelease": False,
             "draft": False,
-            "zipball_url": "https://example.test/v0.6.1.zip",
+            "zipball_url": "https://example.test/v0.8.1.zip",
         },
         {
-            "tag_name": "v0.6.0",
-            "name": "v0.6.0",
+            "tag_name": "v0.8.0",
+            "name": "v0.8.0",
             "published_at": "2026-06-01T10:00:00Z",
             "prerelease": False,
             "draft": False,
-            "zipball_url": "https://example.test/v0.6.0.zip",
+            "zipball_url": "https://example.test/v0.8.0.zip",
         },
         {
-            "tag_name": "v0.5.9",
-            "name": "v0.5.9",
+            "tag_name": "v0.7.9",
+            "name": "v0.7.9",
             "published_at": "2026-05-01T10:00:00Z",
             "prerelease": False,
             "draft": False,
-            "zipball_url": "https://example.test/v0.5.9.zip",
+            "zipball_url": "https://example.test/v0.7.9.zip",
         },
     ]
 
@@ -129,7 +124,7 @@ def _opener(archive=None, payload=None):
     return open_url
 
 
-def _write_cached(data_dir, tag="v0.6.0"):
+def _write_cached(data_dir, tag="v0.8.0"):
     root = data_dir / "releases" / tag
     (root / "deploy" / "docker").mkdir(parents=True)
     (root / "config.template.json").write_text('{"devices": []}', encoding="utf-8")
@@ -141,8 +136,8 @@ def _write_cached(data_dir, tag="v0.6.0"):
     )
     manifest = {
         "tag": tag,
-        "source": "github",
-        "downloaded_at": "2026-06-01T10:00:00Z",
+        "release": tag,
+        "source": "embedded",
         "repo": REPO,
         "resources": {},
     }
@@ -155,24 +150,24 @@ def test_release_list_maps_stable_and_prerelease_metadata(tmp_path):
     result = manager.list_releases()
 
     assert result["latest"] == "latest"
-    assert result["latest_stable"] == "v0.6.1"
-    assert result["default_release"] == "v0.6.1"
-    # ``latest`` sorts first; pre-v0.6.0 releases (v0.5.9) are hidden entirely.
+    assert result["latest_stable"] == "v0.8.1"
+    assert result["default_release"] == "v0.8.1"
+    # ``latest`` sorts first; pre-v0.8.0 releases (v0.7.9) are hidden entirely.
     assert [item["tag"] for item in result["releases"]] == [
         "latest",
-        "v0.6.1",
-        "v0.6.0",
-        "v0.6.1-rc1",
+        "v0.8.1",
+        "v0.8.0",
+        "v0.8.1-rc1",
     ]
     assert result["releases"][0]["tag"] == "latest"
     by_tag = {item["tag"]: item for item in result["releases"]}
-    assert by_tag["v0.6.1"]["stable"] is True
-    assert by_tag["v0.6.1-rc1"]["prerelease"] is True
-    assert by_tag["v0.6.1-rc1"]["channel"] == "rc"
-    assert by_tag["v0.6.1-rc1"]["admin_supported"] is True
+    assert by_tag["v0.8.1"]["stable"] is True
+    assert by_tag["v0.8.1-rc1"]["prerelease"] is True
+    assert by_tag["v0.8.1-rc1"]["channel"] == "rc"
+    assert by_tag["v0.8.1-rc1"]["admin_supported"] is True
     assert by_tag["latest"]["stable"] is False
     assert by_tag["latest"]["selectable"] is True
-    assert "v0.5.9" not in by_tag
+    assert "v0.7.9" not in by_tag
 
 
 def test_every_channel_group_is_ordered_newest_first(tmp_path):
@@ -180,7 +175,7 @@ def test_every_channel_group_is_ordered_newest_first(tmp_path):
 
     The sort key dropped the prerelease part, so the RC number fell through to
     the tag-string tiebreaker and ran the opposite way from the versions above
-    it: ``v0.8.0`` before ``v0.7.0``, but ``v0.8.0-RC1`` before ``v0.8.0-RC2``.
+    it: ``v0.10.0`` before ``v0.9.0``, but ``v0.10.0-RC1`` before ``v0.10.0-RC2``.
     """
 
     payload = [
@@ -192,7 +187,7 @@ def test_every_channel_group_is_ordered_newest_first(tmp_path):
             "draft": False,
             "zipball_url": f"https://example.test/{tag}.zip",
         }
-        for tag in ("v0.7.0-RC1", "v0.8.0-RC2", "v0.8.0-RC1", "v0.7.0", "v0.8.0")
+        for tag in ("v0.9.0-RC1", "v0.10.0-RC2", "v0.10.0-RC1", "v0.9.0", "v0.10.0")
     ]
     manager = ReleaseManager(data_dir=tmp_path, urlopen=_opener(payload=payload))
 
@@ -200,11 +195,11 @@ def test_every_channel_group_is_ordered_newest_first(tmp_path):
 
     assert tags == [
         "latest",
-        "v0.8.0",
-        "v0.7.0",
-        "v0.8.0-RC2",
-        "v0.8.0-RC1",
-        "v0.7.0-RC1",
+        "v0.10.0",
+        "v0.9.0",
+        "v0.10.0-RC2",
+        "v0.10.0-RC1",
+        "v0.9.0-RC1",
     ]
 
 
@@ -215,7 +210,7 @@ def test_release_default_prefers_stable_over_rolling_latest(tmp_path):
     result = manager.list_releases()
 
     assert result["releases"][0]["tag"] == "latest"
-    assert result["default_release"] == "v0.6.1"
+    assert result["default_release"] == "v0.8.1"
     assert result["default_release"] != "latest"
 
 
@@ -225,12 +220,12 @@ def test_without_a_stable_release_only_a_setup_falls_back_to_latest(tmp_path):
     # proposes nothing, since it proposes stable releases only.
     payload = [
         {
-            "tag_name": "v0.6.1-rc1",
-            "name": "0.6.1 release candidate",
+            "tag_name": "v0.8.1-rc1",
+            "name": "0.8.1 release candidate",
             "published_at": "2026-06-20T10:00:00Z",
             "prerelease": True,
             "draft": False,
-            "zipball_url": "https://example.test/v0.6.1-rc1.zip",
+            "zipball_url": "https://example.test/v0.8.1-rc1.zip",
         }
     ]
     manager = ReleaseManager(data_dir=tmp_path, urlopen=_opener(payload=payload))
@@ -244,6 +239,67 @@ def test_without_a_stable_release_only_a_setup_falls_back_to_latest(tmp_path):
     assert manager.list_releases(for_upgrade=False)["default_release"] == "latest"
 
 
+def _archive_download_manifest(root, verification):
+    """The manifest the release-archive download of an Admin before v0.11 wrote, its hashes valid."""
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    (root / ".source-archive").write_bytes(b"zip")
+    manifest = {
+        "tag": root.name,
+        "source": "github",
+        "downloaded_at": "2026-06-01T10:00:00Z",
+        "repo": REPO,
+        "resources": {},
+    }
+    if verification is not None:
+        manifest.update(
+            identity_verification=verification,
+            archive_sha256=digest(root / ".source-archive"),
+            resource_hashes={
+                path.relative_to(root).as_posix(): digest(path)
+                for path in root.rglob("*")
+                if path.is_file() and path.name not in {".source-archive", "manifest.json"}
+            },
+        )
+    return manifest
+
+
+@pytest.mark.parametrize("verification", [None, "unverified"])
+def test_a_cache_the_release_archive_download_wrote_is_not_installed_from(tmp_path, verification):
+    root = _write_cached(tmp_path, tag="v0.7.0")
+    (root / "manifest.json").write_text(json.dumps(_archive_download_manifest(root, verification)), encoding="utf-8")
+    manager = ReleaseManager(data_dir=tmp_path)
+
+    assert manager._cached_manifests() == {}
+    assert manager.prepared_release() is None
+
+
+def test_the_config_template_of_a_cache_an_earlier_admin_downloaded_is_not_offered(tmp_path):
+    root = _write_cached(tmp_path, tag="v0.7.0")
+    (root / "manifest.json").write_text(json.dumps(_archive_download_manifest(root, None)), encoding="utf-8")
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "selected-release.json").write_text(json.dumps({"tag": "v0.7.0"}), encoding="utf-8")
+
+    with pytest.raises(ReleaseError) as raised:
+        ReleaseManager(data_dir=tmp_path).config_template()
+
+    assert raised.value.status == 404
+
+
+def test_without_a_selection_the_newest_cached_release_is_the_prepared_one(tmp_path):
+    cached = {tag: {"tag": tag, "source": "embedded"} for tag in ("v0.9.0", "latest", "v0.10.0", "v0.10.1")}
+
+    assert ReleaseManager(data_dir=tmp_path)._selected_release(cached) == "v0.10.1"
+
+
+def test_a_cache_the_embedded_import_wrote_is_installed_from(tmp_path):
+    _write_cached(tmp_path)
+
+    assert set(ReleaseManager(data_dir=tmp_path)._cached_manifests()) == {"v0.8.0"}
+
+
 def test_offline_release_list_still_returns_cached_release(tmp_path):
     _write_cached(tmp_path)
 
@@ -252,114 +308,13 @@ def test_offline_release_list_still_returns_cached_release(tmp_path):
 
     result = ReleaseManager(data_dir=tmp_path, urlopen=offline).list_releases()
 
-    assert result["prepared_release"] == "v0.6.0"
+    assert result["prepared_release"] == "v0.8.0"
     assert next(
-        item for item in result["releases"] if item["tag"] == "v0.6.0"
+        item for item in result["releases"] if item["tag"] == "v0.8.0"
     )["prepared"] is True
     latest = next(item for item in result["releases"] if item["tag"] == "latest")
     assert latest["selectable"] is False
     assert "unavailable" in result["warnings"][0]
-
-
-def test_prepare_extracts_only_whitelisted_resources_and_writes_manifest(tmp_path):
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=_opener())
-    manager.list_releases()
-    result = manager.prepare("v0.6.0")
-    root = tmp_path / "releases" / "v0.6.0"
-
-    assert result["status"] == "ready"
-    assert result["config_template_loaded"] is True
-    assert result["docker_image"].endswith(":v0.6.0")
-    assert result["resources"]["config_template_available"] is True
-    assert (root / "install-docker.sh").is_file()
-    assert (root / "deploy" / "docker" / "compose.influxdb.yml").is_file()
-    assert not (root / "README.md").exists()
-    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["tag"] == "v0.6.0"
-    assert manifest["release"] == "v0.6.0"
-    assert manifest["prepared_at"]
-    assert manifest["config_template"] == "config.template.json"
-    assert manifest["docker_compose_template"] == "docker-compose.example.yml"
-    assert manifest["docker_image"].endswith(":v0.6.0")
-    assert manifest["resources"]["config_template"] == "config.template.json"
-    selected = json.loads(
-        (tmp_path / "state" / "selected-release.json").read_text(encoding="utf-8")
-    )
-    assert selected["tag"] == "v0.6.0"
-    assert not (tmp_path / "selected-release.json").exists()
-
-
-def test_prepare_accepts_config_directory_template(tmp_path):
-    # Newer release archives ship the template at config/config.template.json;
-    # it is flattened into the cache as config.template.json.
-    content = {
-        "repo/config/config.template.json": b'{"devices": []}\n',
-        "repo/docker-compose.example.yml": b"services: {}\n",
-        "repo/install-docker.sh": b"#!/bin/sh\n",
-        "repo/install-docker.ps1": b"Write-Host install\n",
-        "repo/deploy/docker/compose.influxdb.yml": b"services: {}\n",
-    }
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w") as handle:
-        for name, value in content.items():
-            handle.writestr(name, value)
-
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=_opener(output.getvalue()))
-    manager.list_releases()
-    result = manager.prepare("v0.6.0")
-    root = tmp_path / "releases" / "v0.6.0"
-
-    assert result["status"] == "ready"
-    assert result["config_template_loaded"] is True
-    assert (root / "config.template.json").is_file()
-    assert not (root / "config").exists()
-
-
-def test_archive_path_traversal_is_rejected(tmp_path):
-    archive = _archive({"repo/../../outside.txt": b"unsafe"})
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=_opener(archive))
-    manager.list_releases()
-
-    with pytest.raises(ReleaseError, match="unsafe path"):
-        manager.prepare("v0.6.0")
-    assert not (tmp_path / "outside.txt").exists()
-
-
-def test_reprepare_reuses_complete_cache_without_download(tmp_path):
-    root = _write_cached(tmp_path)
-
-    def no_network(_request, timeout=None):
-        raise AssertionError("complete cache must not use the network")
-
-    result = ReleaseManager(data_dir=tmp_path, urlopen=no_network).prepare("v0.6.0")
-    assert result["reused"] is True
-    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["release"] == "v0.6.0"
-    assert manifest["config_template"] == "config.template.json"
-    assert manifest["docker_image"].endswith(":v0.6.0")
-
-
-def test_archive_download_error_becomes_structured_release_error(tmp_path):
-    calls = 0
-
-    def failing_download(request, timeout=None):
-        nonlocal calls
-        calls += 1
-        if calls == 1:
-            return _Response(json.dumps(_github_payload()).encode())
-        raise urllib.error.HTTPError(
-            request.full_url, 503, "unavailable", hdrs=None, fp=None
-        )
-
-    manager = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=failing_download,
-        resource_checker=lambda _ref: True,
-    )
-    manager.list_releases()
-    with pytest.raises(ReleaseError, match="Could not download") as raised:
-        manager.prepare("v0.6.0")
-    assert raised.value.status == 502
 
 
 def test_active_release_detected_from_compose_image(tmp_path):
@@ -367,11 +322,11 @@ def test_active_release_detected_from_compose_image(tmp_path):
     project.mkdir()
     (project / "docker-compose.yml").write_text(
         "services:\n  ems:\n"
-        "    image: ghcr.io/basecubedev/ems-solarflow-api-control:v0.6.0\n",
+        "    image: ghcr.io/basecubedev/ems-solarflow-api-control:v0.8.0\n",
         encoding="utf-8",
     )
     manager = ReleaseManager(data_dir=tmp_path / "data", project_dir=project)
-    assert manager.detect_active_release() == "v0.6.0"
+    assert manager.detect_active_release() == "v0.8.0"
 
 
 def test_latest_compose_image_is_not_claimed_as_concrete_active_release(tmp_path):
@@ -383,43 +338,20 @@ def test_latest_compose_image_is_not_claimed_as_concrete_active_release(tmp_path
     assert manager.detect_active_release() is None
 
 
-def test_prepare_blocks_downgrade_from_newer_active_release(tmp_path):
-    _write_cached(tmp_path, "v0.5.0")
-    project = tmp_path / "project"
-    project.mkdir()
-    (project / "docker-compose.yml").write_text(
-        "image: ghcr.io/basecubedev/ems-solarflow-api-control:v0.6.0\n",
-        encoding="utf-8",
-    )
-    manager = ReleaseManager(data_dir=tmp_path, project_dir=project)
-
-    with pytest.raises(ReleaseError, match="Downgrade") as raised:
-        manager.prepare("v0.5.0")
-    assert raised.value.status == 409
-
-
-def test_prepare_rejects_pre_v060_release_as_unsupported(tmp_path):
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=_opener())
-
-    with pytest.raises(ReleaseError, match="from v0.6.0 onward") as raised:
-        manager.prepare("v0.5.9")
-    assert raised.value.status == 400
-
-
 def test_missing_docker_resources_disable_supported_release(tmp_path):
     manager = ReleaseManager(
         data_dir=tmp_path,
         urlopen=_opener(),
-        resource_checker=lambda ref: ref != "v0.6.1",
+        resource_checker=lambda ref: ref != "v0.8.1",
     )
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.6.1"]["admin_supported"] is True
-    assert by_tag["v0.6.1"]["docker_supported"] is False
-    assert by_tag["v0.6.1"]["selectable"] is False
-    assert "resources are missing" in by_tag["v0.6.1"]["reason"]
-    assert result["default_release"] == "v0.6.0"
+    assert by_tag["v0.8.1"]["admin_supported"] is True
+    assert by_tag["v0.8.1"]["docker_supported"] is False
+    assert by_tag["v0.8.1"]["selectable"] is False
+    assert "resources are missing" in by_tag["v0.8.1"]["reason"]
+    assert result["default_release"] == "v0.8.0"
 
 
 def test_latest_is_the_setup_fallback_when_no_stable_resources_verify(tmp_path):
@@ -530,224 +462,6 @@ def test_no_local_images_means_no_local_entry(tmp_path):
     assert all(r["tag"] != "local" for r in result["releases"])
 
 
-def test_legacy_versioned_resources_come_from_exact_tag():
-    ref = legacy_release_resource_ref(
-        tag="v0.7.0", channel="stable", revision=LEGACY_REVISION
-    )
-    assert ref == "v0.7.0"
-    url = legacy_release_resource_url(
-        tag="v0.7.0", channel="stable", revision=LEGACY_REVISION
-    )
-    assert url == f"https://codeload.github.com/{REPO}/zip/refs/tags/v0.7.0"
-
-
-def test_legacy_latest_resources_come_from_exact_revision():
-    ref = legacy_release_resource_ref(
-        tag="latest", channel="latest", revision=LEGACY_REVISION
-    )
-    assert ref == LEGACY_REVISION
-    url = legacy_release_resource_url(
-        tag="latest", channel="latest", revision=LEGACY_REVISION
-    )
-    assert url == f"https://codeload.github.com/{REPO}/zip/{LEGACY_REVISION}"
-    assert "refs/heads/main" not in url
-
-
-def test_legacy_latest_without_pinned_revision_is_rejected():
-    with pytest.raises(ReleaseError):
-        legacy_release_resource_ref(tag="latest", channel="latest", revision=None)
-
-
-def test_legacy_latest_preparation_pins_to_revision_never_main(tmp_path):
-    urls = []
-    base_opener = _opener()
-
-    def tracking_opener(request, timeout=None):
-        urls.append(request.full_url)
-        return base_opener(request, timeout=timeout)
-
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=tracking_opener)
-    manager.list_releases()
-    result = manager.prepare("latest", revision=LEGACY_REVISION)
-
-    assert result["status"] == "ready"
-    assert result["manifest"]["resource_ref"] == LEGACY_REVISION
-    assert result["manifest"]["resolved_revision"] == LEGACY_REVISION
-    assert result["manifest"]["expected_ems_revision"] == LEGACY_REVISION
-    assert any(f"/zip/{LEGACY_REVISION}" in url for url in urls)
-    assert all("/zip/refs/heads/main" not in url for url in urls)
-
-
-def test_legacy_tag_revision_matches_image_and_is_recorded(tmp_path):
-    manager = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=_opener(),
-        revision_resolver=lambda _ref: LEGACY_REVISION,
-    )
-    manager.list_releases()
-
-    result = manager.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-    manifest = result["manifest"]
-    assert manifest["resource_ref"] == "refs/tags/v0.6.0"
-    assert manifest["resolved_revision"] == LEGACY_REVISION
-    assert manifest["expected_ems_revision"] == LEGACY_REVISION
-    assert len(manifest["archive_sha256"]) == 64
-    assert manifest["resource_hashes"]["config.template.json"]
-    assert result["legacy_identity_verified"] is True
-
-
-def test_legacy_tag_revision_mismatch_fails_before_download(tmp_path):
-    downloads = []
-
-    def opener(request, timeout=None):
-        if "/zip/" in request.full_url:
-            downloads.append(request.full_url)
-        return _opener()(request, timeout=timeout)
-
-    manager = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=opener,
-        revision_resolver=lambda _ref: OTHER_LEGACY_REVISION,
-    )
-    manager.list_releases()
-
-    with pytest.raises(ReleaseError, match="revision") as raised:
-        manager.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-    assert raised.value.status == 409
-    assert downloads == []
-
-
-def test_moved_legacy_tag_invalidates_verified_cache(tmp_path):
-    first = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=_opener(),
-        revision_resolver=lambda _ref: LEGACY_REVISION,
-    )
-    first.list_releases()
-    first.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-    moved = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=_opener(),
-        revision_resolver=lambda _ref: OTHER_LEGACY_REVISION,
-    )
-    with pytest.raises(ReleaseError, match="revision"):
-        moved.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-
-def test_verified_cache_from_another_ems_revision_is_rejected_offline(tmp_path):
-    first = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=_opener(),
-        revision_resolver=lambda _ref: LEGACY_REVISION,
-    )
-    first.list_releases()
-    first.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-    def offline(*_args, **_kwargs):
-        raise urllib.error.URLError("offline")
-
-    second = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=offline,
-        revision_resolver=offline,
-    )
-    with pytest.raises(ReleaseError):
-        second.prepare("v0.6.0", revision=OTHER_LEGACY_REVISION)
-
-
-def test_archive_hash_mismatch_rejects_offline_cache_reuse(tmp_path):
-    first = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=_opener(),
-        revision_resolver=lambda _ref: LEGACY_REVISION,
-    )
-    first.list_releases()
-    first.prepare("v0.6.0", revision=LEGACY_REVISION)
-    (tmp_path / "releases" / "v0.6.0" / ".source-archive").write_bytes(
-        b"tampered archive"
-    )
-
-    def offline(*_args, **_kwargs):
-        raise urllib.error.URLError("offline")
-
-    second = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=offline,
-        revision_resolver=offline,
-    )
-    with pytest.raises(ReleaseError):
-        second.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-
-def test_fully_verified_legacy_cache_is_reusable_offline(tmp_path):
-    first = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=_opener(),
-        revision_resolver=lambda _ref: LEGACY_REVISION,
-    )
-    first.list_releases()
-    first.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-    def offline(*_args, **_kwargs):
-        raise urllib.error.URLError("offline")
-
-    second = ReleaseManager(
-        data_dir=tmp_path,
-        urlopen=offline,
-        revision_resolver=offline,
-    )
-    result = second.prepare("v0.6.0", revision=LEGACY_REVISION)
-
-    assert result["reused"] is True
-    assert result["legacy_identity_verified"] is True
-
-
-def test_latest_preparation_downloads_main_branch_resources(tmp_path):
-    urls = []
-    base_opener = _opener()
-
-    def tracking_opener(request, timeout=None):
-        urls.append(request.full_url)
-        return base_opener(request, timeout=timeout)
-
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=tracking_opener)
-    manager.list_releases()
-    result = manager.prepare("latest")
-
-    assert result["status"] == "ready"
-    assert result["legacy_identity_verified"] is False
-    assert any("unverified" in warning for warning in result["warnings"])
-    assert any("/zip/refs/heads/main" in url for url in urls)
-
-
-def test_release_preparation_does_not_pull_docker_image(tmp_path):
-    urls = []
-    base_opener = _opener()
-
-    def tracking_opener(request, timeout=None):
-        urls.append(request.full_url)
-        return base_opener(request, timeout=timeout)
-
-    manager = ReleaseManager(data_dir=tmp_path, urlopen=tracking_opener)
-    manager.list_releases()
-    result = manager.prepare("v0.6.0")
-
-    assert result["docker_image"] == "ghcr.io/basecubedev/ems-solarflow-api-control:v0.6.0"
-    assert all(urlparse(url).hostname != "ghcr.io" for url in urls)
-
-
-def test_prepared_newer_release_also_blocks_downgrade(tmp_path):
-    _write_cached(tmp_path, "v0.7.0")
-    manager = ReleaseManager(data_dir=tmp_path)
-
-    with pytest.raises(ReleaseError, match="Downgrades") as raised:
-        manager.prepare("v0.6.0")
-    assert raised.value.status == 409
-
-
 def test_incomparable_active_tag_warns_without_blocking_release(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
@@ -759,21 +473,9 @@ def test_incomparable_active_tag_warns_without_blocking_release(tmp_path):
         data_dir=tmp_path / "data", project_dir=project, urlopen=_opener()
     ).list_releases()
 
-    # v0.5.9 is filtered out; every remaining release stays selectable.
+    # v0.7.9 is filtered out; every remaining release stays selectable.
     assert all(item["selectable"] for item in result["releases"])
     assert any("cannot be compared safely" in warning for warning in result["warnings"])
-
-
-def test_config_template_comes_from_selected_cached_release(tmp_path):
-    _write_cached(tmp_path)
-    manager = ReleaseManager(data_dir=tmp_path)
-    manager.prepare("v0.6.0")
-    result = manager.config_template()
-
-    assert result["tag"] == "v0.6.0"
-    assert result["template"] == {"devices": []}
-    assert result["source"].endswith("v0.6.0/config.template.json")
-    assert result["docker_image"].endswith(":v0.6.0")
 
 
 def test_config_template_requires_prepared_release(tmp_path):
@@ -799,9 +501,9 @@ def test_config_template_reports_selected_release_resource_error(
     state = tmp_path / "state"
     state.mkdir()
     (state / "selected-release.json").write_text(
-        json.dumps({"tag": "v0.6.0"}), encoding="utf-8"
+        json.dumps({"tag": "v0.8.0"}), encoding="utf-8"
     )
-    release = tmp_path / "releases" / "v0.6.0"
+    release = tmp_path / "releases" / "v0.8.0"
     release.mkdir(parents=True)
     if content is not None:
         (release / "config.template.json").write_text(content, encoding="utf-8")
@@ -877,7 +579,7 @@ def _identity_release(tmp_path, running_tag, images):
 # --- a rolling install still knows where it stands -------------------------
 #
 # Reported from a live console: `latest` was installed and Maintenance ->
-# Upgrade proposed v0.7.0 by itself. `detect_active_release` deliberately calls a
+# Upgrade proposed v0.9.0 by itself. `detect_active_release` deliberately calls a
 # rolling tag non-concrete, so there was no version on the running side, the
 # SemVer guard compared against nothing, and the default walked down the list to
 # the one release that happened to be downloaded already.
@@ -896,14 +598,14 @@ def _two_line_payload():
             "zipball_url": f"https://example.test/{tag}.zip",
         }
         for tag, published in (
-            ("v0.8.3", "2026-09-12T21:00:00Z"),
-            ("v0.8.1", "2026-09-05T22:00:00Z"),
-            ("v0.7.0", "2026-07-07T15:00:00Z"),
+            ("v0.10.3", "2026-09-12T21:00:00Z"),
+            ("v0.10.1", "2026-09-05T22:00:00Z"),
+            ("v0.9.0", "2026-07-07T15:00:00Z"),
         )
     ]
 
 
-def _rolling_install(tmp_path, *, cached="v0.7.0", resource_checker=None, payload=None):
+def _rolling_install(tmp_path, *, cached="v0.9.0", resource_checker=None, payload=None):
     """A console running the rolling ``latest`` with one older release cached."""
 
     data = tmp_path / "data"
@@ -925,15 +627,15 @@ def test_a_rolling_latest_is_placed_in_the_newest_release_line(tmp_path):
     """
 
     manager = _rolling_install(
-        tmp_path, cached="v0.7.0", payload=_two_line_payload()
+        tmp_path, cached="v0.9.0", payload=_two_line_payload()
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.7.0"]["selectable"] is False
-    assert "Downgrade" in by_tag["v0.7.0"]["reason"]
+    assert by_tag["v0.9.0"]["selectable"] is False
+    assert "Downgrade" in by_tag["v0.9.0"]["reason"]
     # One line up is a patch rollback from where `latest` stands, which is
     # allowed -- the placement has to be precise enough to tell them apart.
-    assert by_tag["v0.8.1"]["selectable"] is True
+    assert by_tag["v0.10.1"]["selectable"] is True
 
 
 def test_a_rolling_install_is_never_defaulted_to_an_older_release(tmp_path):
@@ -949,9 +651,9 @@ def test_a_rolling_install_is_never_defaulted_to_an_older_release(tmp_path):
 
     result = _rolling_install(
         tmp_path,
-        cached="v0.7.0",
+        cached="v0.9.0",
         payload=_two_line_payload(),
-        resource_checker=lambda ref: ref not in ("v0.8.3", "v0.8.1"),
+        resource_checker=lambda ref: ref not in ("v0.10.3", "v0.10.1"),
     ).list_releases()
 
     assert result["default_release"] is None
@@ -970,13 +672,13 @@ def test_evidence_about_the_running_build_outranks_the_rolling_inference(tmp_pat
         "latest",
         {
             _ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest"),
-            _ref("v0.6.0"): _image(digest="sha256:s", build_serial=1300),
+            _ref("v0.8.0"): _image(digest="sha256:s", build_serial=1300),
         },
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.6.0"]["upgrade_state"] == "upgrade_available"
-    assert by_tag["v0.6.0"]["selectable"] is True
+    assert by_tag["v0.8.0"]["upgrade_state"] == "upgrade_available"
+    assert by_tag["v0.8.0"]["selectable"] is True
 
 
 def test_a_release_that_could_not_be_checked_stays_in_the_catalogue(tmp_path):
@@ -991,12 +693,12 @@ def test_a_release_that_could_not_be_checked_stays_in_the_catalogue(tmp_path):
     def refuses(ref):
         raise urllib.error.URLError("rate limit exceeded")
 
-    manager = _rolling_install(tmp_path, cached="v0.6.0", resource_checker=refuses)
+    manager = _rolling_install(tmp_path, cached="v0.8.0", resource_checker=refuses)
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.6.1"]["docker_supported"] is False
-    assert by_tag["v0.6.1"]["selectable"] is True
-    assert "could not be verified" in by_tag["v0.6.1"]["reason"]
+    assert by_tag["v0.8.1"]["docker_supported"] is False
+    assert by_tag["v0.8.1"]["selectable"] is True
+    assert "could not be verified" in by_tag["v0.8.1"]["reason"]
 
 
 def test_running_latest_blocks_older_build_serial_stable_target(tmp_path):
@@ -1005,14 +707,14 @@ def test_running_latest_blocks_older_build_serial_stable_target(tmp_path):
         "latest",
         {
             _ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest"),
-            _ref("v0.6.0"): _image(digest="sha256:s", build_serial=1180),
+            _ref("v0.8.0"): _image(digest="sha256:s", build_serial=1180),
         },
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.6.0"]["upgrade_state"] == "older_than_running_build"
-    assert by_tag["v0.6.0"]["selectable"] is False
-    assert "older than the running EMS build" in by_tag["v0.6.0"]["reason"]
+    assert by_tag["v0.8.0"]["upgrade_state"] == "older_than_running_build"
+    assert by_tag["v0.8.0"]["selectable"] is False
+    assert "older than the running EMS build" in by_tag["v0.8.0"]["reason"]
 
 
 def test_running_latest_allows_newer_build_serial_stable_target(tmp_path):
@@ -1021,13 +723,13 @@ def test_running_latest_allows_newer_build_serial_stable_target(tmp_path):
         "latest",
         {
             _ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest"),
-            _ref("v0.6.0"): _image(digest="sha256:s", build_serial=1300),
+            _ref("v0.8.0"): _image(digest="sha256:s", build_serial=1300),
         },
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.6.0"]["upgrade_state"] == "upgrade_available"
-    assert by_tag["v0.6.0"]["selectable"] is True
+    assert by_tag["v0.8.0"]["upgrade_state"] == "upgrade_available"
+    assert by_tag["v0.8.0"]["selectable"] is True
 
 
 def test_same_digest_target_is_reported_already_current(tmp_path):
@@ -1037,29 +739,29 @@ def test_same_digest_target_is_reported_already_current(tmp_path):
         "latest",
         {
             _ref("latest"): _image(digest=shared, build_serial=1200, channel="latest"),
-            _ref("v0.6.0"): _image(digest=shared, build_serial=1200),
+            _ref("v0.8.0"): _image(digest=shared, build_serial=1200),
         },
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.6.0"]["upgrade_state"] == "already_current"
-    assert by_tag["v0.6.0"]["selectable"] is False
-    assert by_tag["v0.6.0"]["reason"] == "Already running this EMS build."
+    assert by_tag["v0.8.0"]["upgrade_state"] == "already_current"
+    assert by_tag["v0.8.0"]["selectable"] is False
+    assert by_tag["v0.8.0"]["reason"] == "Already running this EMS build."
 
 
 # --- release list must never dead-end / latest is a rolling channel ------
 
 
 def test_running_newest_stable_keeps_latest_selectable_when_same_build(tmp_path):
-    # Regression: right after cutting v0.6.1 the ``latest`` image is the same
+    # Regression: right after cutting v0.8.1 the ``latest`` image is the same
     # build as the running release. It must still be selectable (rolling
     # channel) so the upgrade list is never empty -> "No EMS releases available".
     shared = "sha256:" + "1" * 64
     manager = _identity_release(
         tmp_path,
-        "v0.6.1",
+        "v0.8.1",
         {
-            _ref("v0.6.1"): _image(digest=shared, build_serial=1300, channel="stable"),
+            _ref("v0.8.1"): _image(digest=shared, build_serial=1300, channel="stable"),
             _ref("latest"): _image(digest=shared, build_serial=1300, channel="latest"),
         },
     )
@@ -1067,7 +769,7 @@ def test_running_newest_stable_keeps_latest_selectable_when_same_build(tmp_path)
     by_tag = {item["tag"]: item for item in result["releases"]}
 
     assert by_tag["latest"]["selectable"] is True
-    assert by_tag["v0.6.1"]["selectable"] is False  # already current
+    assert by_tag["v0.8.1"]["selectable"] is False  # already current
     assert any(item["selectable"] for item in result["releases"])
 
 
@@ -1078,16 +780,16 @@ def test_running_newest_stable_is_offered_no_rolling_latest_by_default(tmp_path)
 
     manager = _identity_release(
         tmp_path,
-        "v0.6.1",
+        "v0.8.1",
         {
-            _ref("v0.6.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable"),
+            _ref("v0.8.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable"),
             _ref("latest"): _image(digest="sha256:bbb", build_serial=1400, channel="latest"),
         },
     )
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.6.1"]["active"] is True
+    assert by_tag["v0.8.1"]["active"] is True
     assert by_tag["latest"]["selectable"] is True
     assert result["latest_stable"] is None
     assert result["default_release"] is None
@@ -1097,14 +799,14 @@ def test_a_release_candidate_install_is_offered_the_newer_stable_release_or_noth
     (tmp_path / "newer").mkdir()
     newer = _identity_release(
         tmp_path / "newer",
-        "v0.6.1-rc1",
+        "v0.8.1-rc1",
         {
-            _ref("v0.6.1-rc1"): _image(digest="sha256:aaa", build_serial=1300, channel="rc"),
-            _ref("v0.6.1"): _image(digest="sha256:ccc", build_serial=1350, channel="stable"),
+            _ref("v0.8.1-rc1"): _image(digest="sha256:aaa", build_serial=1300, channel="rc"),
+            _ref("v0.8.1"): _image(digest="sha256:ccc", build_serial=1350, channel="stable"),
             _ref("latest"): _image(digest="sha256:bbb", build_serial=1400, channel="latest"),
         },
     )
-    assert newer.list_releases()["default_release"] == "v0.6.1"
+    assert newer.list_releases()["default_release"] == "v0.8.1"
 
     payload = [
         {
@@ -1115,17 +817,17 @@ def test_a_release_candidate_install_is_offered_the_newer_stable_release_or_noth
             "draft": False,
             "zipball_url": f"https://example.test/{tag}.zip",
         }
-        for tag in ("v0.6.2-rc1", "v0.6.1")
+        for tag in ("v0.8.2-rc1", "v0.8.1")
     ]
     (tmp_path / "newest").mkdir()
     manager = ReleaseManager(
         data_dir=tmp_path / "newest" / "data",
-        project_dir=_project_compose(tmp_path / "newest", "v0.6.2-rc1"),
+        project_dir=_project_compose(tmp_path / "newest", "v0.8.2-rc1"),
         urlopen=_opener(payload=payload),
         docker=_FakeDocker(
-            container=_running_container("v0.6.2-rc1"),
+            container=_running_container("v0.8.2-rc1"),
             images={
-                _ref("v0.6.2-rc1"): _image(digest="sha256:aaa", build_serial=1300, channel="rc"),
+                _ref("v0.8.2-rc1"): _image(digest="sha256:aaa", build_serial=1300, channel="rc"),
                 _ref("latest"): _image(digest="sha256:bbb", build_serial=1400, channel="latest"),
             },
         ),
@@ -1133,7 +835,7 @@ def test_a_release_candidate_install_is_offered_the_newer_stable_release_or_noth
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.6.2-rc1"]["active"] is True
+    assert by_tag["v0.8.2-rc1"]["active"] is True
     assert by_tag["latest"]["selectable"] is True
     assert result["default_release"] is None
 
@@ -1141,26 +843,26 @@ def test_a_release_candidate_install_is_offered_the_newer_stable_release_or_noth
 def test_a_setup_over_a_running_newest_stable_still_starts_on_it(tmp_path):
     manager = _identity_release(
         tmp_path,
-        "v0.6.1",
+        "v0.8.1",
         {
-            _ref("v0.6.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable"),
+            _ref("v0.8.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable"),
             _ref("latest"): _image(digest="sha256:bbb", build_serial=1400, channel="latest"),
         },
     )
     result = manager.list_releases(for_upgrade=False)
 
-    assert result["latest_stable"] == "v0.6.1"
-    assert result["default_release"] == "v0.6.1"
+    assert result["latest_stable"] == "v0.8.1"
+    assert result["default_release"] == "v0.8.1"
 
 
 def test_the_running_release_is_never_its_own_proposal_even_without_an_identity(tmp_path):
-    manager = _identity_release(tmp_path, "v0.6.1", {})
+    manager = _identity_release(tmp_path, "v0.8.1", {})
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.6.1"]["active"] is True
-    assert result["latest_stable"] != "v0.6.1"
-    assert result["default_release"] != "v0.6.1"
+    assert by_tag["v0.8.1"]["active"] is True
+    assert result["latest_stable"] != "v0.8.1"
+    assert result["default_release"] != "v0.8.1"
 
 
 def test_running_newest_stable_keeps_latest_selectable_when_latest_is_older(tmp_path):
@@ -1168,9 +870,9 @@ def test_running_newest_stable_keeps_latest_selectable_when_latest_is_older(tmp_
     # freshly-released running stable must not be blocked as older-than-running.
     manager = _identity_release(
         tmp_path,
-        "v0.6.1",
+        "v0.8.1",
         {
-            _ref("v0.6.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable"),
+            _ref("v0.8.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable"),
             _ref("latest"): _image(digest="sha256:bbb", build_serial=1250, channel="latest"),
         },
     )
@@ -1185,8 +887,8 @@ def test_verify_target_latest_older_serial_is_allowed_channel_switch(tmp_path):
     # allowed even when its build serial is lower than the running release.
     manager = _verify_manager(
         tmp_path,
-        "v0.6.1",
-        images={_ref("v0.6.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable")},
+        "v0.8.1",
+        images={_ref("v0.8.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable")},
         pullable={_ref("latest"): _image(digest="sha256:bbb", build_serial=1250, channel="latest")},
     )
 
@@ -1202,20 +904,20 @@ def test_verify_target_latest_older_serial_is_allowed_channel_switch(tmp_path):
 
 def test_setup_flow_offers_every_supported_release_ignoring_running_build(tmp_path):
     # Regression: a fresh install (for_upgrade=False) must offer every supported
-    # release even while a newer EMS is running -- including legacy v0.6.x images
-    # without build-identity labels -- and must not gate on the running build.
+    # release even while a newer EMS is running -- including images without
+    # build-identity labels -- and must not gate on the running build.
     manager = _identity_release(
         tmp_path,
-        "v0.6.1",
-        {_ref("v0.6.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable")},
+        "v0.8.1",
+        {_ref("v0.8.1"): _image(digest="sha256:aaa", build_serial=1300, channel="stable")},
     )
     result = manager.list_releases(for_upgrade=False)
     by_tag = {item["tag"]: item for item in result["releases"]}
 
     assert by_tag["latest"]["selectable"] is True
-    assert by_tag["v0.6.1"]["selectable"] is True
-    assert by_tag["v0.6.0"]["selectable"] is True  # legacy, older than running
-    assert "v0.5.9" not in by_tag  # pre-v0.6.0 still hidden
+    assert by_tag["v0.8.1"]["selectable"] is True
+    assert by_tag["v0.8.0"]["selectable"] is True  # legacy, older than running
+    assert "v0.7.9" not in by_tag  # pre-v0.8.0 still hidden
     assert result["releases"][0]["tag"] == "latest"  # latest still first
 
 
@@ -1231,7 +933,7 @@ def test_setup_flow_does_not_inspect_the_running_container(tmp_path):
 
     manager = ReleaseManager(
         data_dir=tmp_path / "data",
-        project_dir=_project_compose(tmp_path, "v0.6.1"),
+        project_dir=_project_compose(tmp_path, "v0.8.1"),
         urlopen=_opener(),
         docker=_ExplodingDocker(),
     )
@@ -1240,63 +942,29 @@ def test_setup_flow_does_not_inspect_the_running_container(tmp_path):
     assert all(
         item["selectable"] for item in result["releases"] if item["docker_supported"]
     )
-    assert {"latest", "v0.6.1", "v0.6.0"}.issubset(
+    assert {"latest", "v0.8.1", "v0.8.0"}.issubset(
         {item["tag"] for item in result["releases"]}
     )
 
 
-def test_prepare_blocks_semver_downgrade_even_when_target_build_is_newer(tmp_path):
-    # v0.7.0 -> v0.6.9 stays blocked even though the target build serial is higher.
-    manager = ReleaseManager(
-        data_dir=tmp_path / "data",
-        project_dir=_project_compose(tmp_path, "v0.7.0"),
-        docker=_FakeDocker(
-            container=_running_container("v0.7.0"),
-            images={
-                _ref("v0.7.0"): _image(build_serial=1),
-                _ref("v0.6.9"): _image(build_serial=9999),
-            },
-        ),
-    )
-    with pytest.raises(ReleaseError, match="Downgrade") as raised:
-        manager.prepare("v0.6.9")
-    assert raised.value.status == 409
-
-
-def test_prepare_blocks_when_upgrade_cannot_be_proven(tmp_path):
-    # Running latest with a known build, but the target image is not present
-    # locally, so Guided Upgrade cannot prove the move is an upgrade.
-    manager = ReleaseManager(
-        data_dir=tmp_path / "data",
-        project_dir=_project_compose(tmp_path, "latest"),
-        docker=_FakeDocker(
-            container=_running_container("latest"),
-            images={_ref("latest"): _image(build_serial=1200, channel="latest")},
-        ),
-    )
-    with pytest.raises(ReleaseError, match="cannot verify") as raised:
-        manager.prepare("v0.6.0")
-    assert raised.value.status == 409
-
-
 def test_running_stable_allows_unlabeled_semver_upgrade_with_warning(tmp_path):
-    # Legacy v0.6.0 -> v0.6.1 with no build labels: SemVer proves the upgrade and
+    # Legacy v0.8.0 -> v0.8.1 with no build labels: SemVer proves the upgrade and
     # the release stays selectable, carrying the SemVer-fallback warning.
     manager = _identity_release(
         tmp_path,
-        "v0.6.0",
-        {_ref("v0.6.0"): _image(digest="sha256:a")},
+        "v0.8.0",
+        {_ref("v0.8.0"): _image(digest="sha256:a")},
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.6.1"]["upgrade_state"] == "upgrade_available"
-    assert by_tag["v0.6.1"]["selectable"] is True
-    assert "SemVer" in by_tag["v0.6.1"]["upgrade_warning"]
-    assert by_tag["v0.6.1"]["reason"] == by_tag["v0.6.1"]["upgrade_warning"]
+    assert by_tag["v0.8.1"]["upgrade_state"] == "upgrade_available"
+    assert by_tag["v0.8.1"]["selectable"] is True
+    assert "SemVer" in by_tag["v0.8.1"]["upgrade_warning"]
+    assert by_tag["v0.8.1"]["reason"] == by_tag["v0.8.1"]["upgrade_warning"]
 
 
 def test_running_stable_offers_a_patch_rollback_without_proposing_it(tmp_path):
-    """v0.6.1 -> v0.6.0 with no labels: one patch back, inside the line.
+    """v0.8.1 -> v0.8.0 with no labels: one patch back, inside the line.
 
     This used to be refused along with every other lower version. It is now
     reachable -- undoing a bad patch is a move an operator has to be able to
@@ -1305,71 +973,16 @@ def test_running_stable_offers_a_patch_rollback_without_proposing_it(tmp_path):
 
     manager = _identity_release(
         tmp_path,
-        "v0.6.1",
-        {_ref("v0.6.1"): _image(digest="sha256:a")},
+        "v0.8.1",
+        {_ref("v0.8.1"): _image(digest="sha256:a")},
     )
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.6.0"]["upgrade_state"] == "rollback_available"
-    assert by_tag["v0.6.0"]["selectable"] is True
-    assert "rollback" in by_tag["v0.6.0"]["reason"]
-    assert result["default_release"] != "v0.6.0"
-
-
-def test_verify_unlabeled_semver_downgrade_blocks_even_with_override(tmp_path, monkeypatch):
-    # The override must never turn a SemVer-proven downgrade into an upgrade.
-    monkeypatch.setenv("ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES", "true")
-    manager = _verify_manager(
-        tmp_path,
-        "v0.7.0",
-        images={_ref("v0.7.0"): _image(digest="sha256:a")},
-    )
-
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
-
-    assert assessment.state == "downgrade_blocked"
-    assert assessment.blocked
-
-
-def test_verify_override_allows_unlabeled_legacy_with_warning(tmp_path, monkeypatch):
-    # Running ``latest`` (known build) to an unlabeled legacy stable: blocked by
-    # default (see ``test_verify_target_unknown_when_pulled_image_has_no_labels``),
-    # but the test override allows it and returns a clear warning.
-    monkeypatch.setenv("ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES", "true")
-    manager = _verify_manager(
-        tmp_path,
-        "latest",
-        images={_ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest")},
-        pullable={_ref("v0.6.1"): {"digest": "sha256:s", "labels": {}}},
-    )
-
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
-
-    assert assessment.state == "upgrade_available"
-    assert assessment.basis == "legacy_unverified"
-    assert assessment.is_upgrade and assessment.warning
-    assert manager._docker.pulled == [_ref("v0.6.1")]
-
-
-def test_prepare_override_allows_unverifiable_legacy(tmp_path, monkeypatch):
-    # Same latest->legacy case the default blocks in
-    # ``test_prepare_blocks_when_upgrade_cannot_be_proven`` now prepares.
-    monkeypatch.setenv("ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES", "true")
-    manager = ReleaseManager(
-        data_dir=tmp_path / "data",
-        project_dir=_project_compose(tmp_path, "latest"),
-        urlopen=_opener(),
-        docker=_FakeDocker(
-            container=_running_container("latest"),
-            images={_ref("latest"): _image(build_serial=1200, channel="latest")},
-        ),
-    )
-    manager.list_releases()
-
-    result = manager.prepare("v0.6.0")
-
-    assert result["status"] == "ready"
+    assert by_tag["v0.8.0"]["upgrade_state"] == "rollback_available"
+    assert by_tag["v0.8.0"]["selectable"] is True
+    assert "rollback" in by_tag["v0.8.0"]["reason"]
+    assert result["default_release"] != "v0.8.0"
 
 
 def test_no_docker_inspector_keeps_semver_only_behaviour(tmp_path):
@@ -1381,8 +994,8 @@ def test_no_docker_inspector_keeps_semver_only_behaviour(tmp_path):
         .list_releases()["releases"]
     }
 
-    assert by_tag["v0.6.1"]["selectable"] is True
-    assert by_tag["v0.6.1"]["upgrade_state"] in ("upgrade_available", "identity_unknown")
+    assert by_tag["v0.8.1"]["selectable"] is True
+    assert by_tag["v0.8.1"]["upgrade_state"] in ("upgrade_available", "identity_unknown")
 
 
 # --- target-image verification (Guided Upgrade gate) ---------------------
@@ -1418,14 +1031,14 @@ def test_verify_target_pulls_missing_image_then_allows_newer_serial(tmp_path):
         tmp_path,
         "latest",
         images={_ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest")},
-        pullable={_ref("v0.6.1"): _image(digest="sha256:s", build_serial=1300)},
+        pullable={_ref("v0.8.1"): _image(digest="sha256:s", build_serial=1300)},
     )
 
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
+    assessment = manager.verify_upgrade_target("v0.8.1", pull=manager._docker.pull)
 
     assert assessment.state == "upgrade_available"
     assert assessment.basis == "build_serial"
-    assert manager._docker.pulled == [_ref("v0.6.1")]
+    assert manager._docker.pulled == [_ref("v0.8.1")]
 
 
 def test_verify_target_blocks_lower_build_serial(tmp_path):
@@ -1433,10 +1046,10 @@ def test_verify_target_blocks_lower_build_serial(tmp_path):
         tmp_path,
         "latest",
         images={_ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest")},
-        pullable={_ref("v0.6.1"): _image(digest="sha256:s", build_serial=1100)},
+        pullable={_ref("v0.8.1"): _image(digest="sha256:s", build_serial=1100)},
     )
 
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
+    assessment = manager.verify_upgrade_target("v0.8.1", pull=manager._docker.pull)
 
     assert assessment.state == "older_than_running_build"
     assert assessment.blocked
@@ -1448,10 +1061,10 @@ def test_verify_target_same_digest_is_noop(tmp_path):
         tmp_path,
         "latest",
         images={_ref("latest"): _image(digest=shared, build_serial=1200, channel="latest")},
-        pullable={_ref("v0.6.1"): _image(digest=shared, build_serial=1200)},
+        pullable={_ref("v0.8.1"): _image(digest=shared, build_serial=1200)},
     )
 
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
+    assessment = manager.verify_upgrade_target("v0.8.1", pull=manager._docker.pull)
 
     assert assessment.state == "already_current"
     assert assessment.is_noop
@@ -1462,20 +1075,20 @@ def test_verify_target_unknown_when_pulled_image_has_no_labels(tmp_path):
         tmp_path,
         "latest",
         images={_ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest")},
-        pullable={_ref("v0.6.1"): {"digest": None, "labels": {}}},
+        pullable={_ref("v0.8.1"): {"digest": None, "labels": {}}},
     )
 
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
+    assessment = manager.verify_upgrade_target("v0.8.1", pull=manager._docker.pull)
 
     assert assessment.state == "identity_unknown"
     assert assessment.blocked
-    assert manager._docker.pulled == [_ref("v0.6.1")]
+    assert manager._docker.pulled == [_ref("v0.8.1")]
 
 
 def test_list_keeps_not_local_target_selectable_and_latest_first(tmp_path):
     # Running ``latest`` with a known build; the stable target is not local yet,
     # so its identity is unverifiable at list time. Selection must stay open
-    # (verified later) while filtering is unchanged: latest first, < v0.6.0 gone.
+    # (verified later) while filtering is unchanged: latest first, < v0.8.0 gone.
     manager = _verify_manager(
         tmp_path,
         "latest",
@@ -1485,9 +1098,9 @@ def test_list_keeps_not_local_target_selectable_and_latest_first(tmp_path):
     by_tag = {item["tag"]: item for item in result["releases"]}
 
     assert result["releases"][0]["tag"] == "latest"
-    assert "v0.5.9" not in by_tag
-    assert by_tag["v0.6.1"]["upgrade_state"] == "identity_unknown"
-    assert by_tag["v0.6.1"]["selectable"] is True
+    assert "v0.7.9" not in by_tag
+    assert by_tag["v0.8.1"]["upgrade_state"] == "identity_unknown"
+    assert by_tag["v0.8.1"]["selectable"] is True
 
 
 # --- unified catalogue: development builds --------------------------------
@@ -1988,7 +1601,7 @@ def _digest_ref(digest):
 
 
 def _labeled(digest, *, release_tag=None, version=None,
-             build_id="v0.8.0-f7265fc", revision="f" * 40, channel="stable"):
+             build_id="v0.10.0-f7265fc", revision="f" * 40, channel="stable"):
     labels = {
         "org.opencontainers.image.revision": revision,
         "de.basecubedev.ems.build_id": build_id,
@@ -2035,11 +1648,11 @@ def test_digest_pinned_compose_active_release_from_compose_oci_release_tag(tmp_p
     # EMS not running; the digest-pinned Compose image is locally inspectable.
     docker = _FakeDocker(
         container=None,
-        images={_digest_ref(_DIGEST_A): _labeled(_DIGEST_A, release_tag="v0.8.0",
-                                                 version="v0.8.0")},
+        images={_digest_ref(_DIGEST_A): _labeled(_DIGEST_A, release_tag="v0.10.0",
+                                                 version="v0.10.0")},
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_A, docker=docker)
-    assert manager.detect_active_release() == "v0.8.0"
+    assert manager.detect_active_release() == "v0.10.0"
 
 
 def test_running_container_release_tag_wins_over_stale_compose(tmp_path):
@@ -2048,11 +1661,11 @@ def test_running_container_release_tag_wins_over_stale_compose(tmp_path):
     docker = _FakeDocker(
         container={"container_name": "ems-solarflow-api-control",
                    "image": running_ref, "status": "running"},
-        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.9.0",
-                                       version="v0.9.0")},
+        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.11.0",
+                                       version="v0.11.0")},
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_B, docker=docker)
-    assert manager.detect_active_release() == "v0.9.0"
+    assert manager.detect_active_release() == "v0.11.0"
 
 
 def test_known_good_used_when_compose_digest_not_inspectable(tmp_path):
@@ -2060,17 +1673,17 @@ def test_known_good_used_when_compose_digest_not_inspectable(tmp_path):
     # record matches that exact digest.
     docker = _FakeDocker(container=None, images={})
     kg = _StubKnownGood(
-        {"ems_digest": _DIGEST_A, "system_tag": "v0.8.0", "build_id": "v0.8.0-f7265fc"}
+        {"ems_digest": _DIGEST_A, "system_tag": "v0.10.0", "build_id": "v0.10.0-f7265fc"}
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_A, docker=docker,
                               known_good=kg)
-    assert manager.detect_active_release() == "v0.8.0"
+    assert manager.detect_active_release() == "v0.10.0"
 
 
 def test_known_good_ignored_when_its_digest_differs_from_compose(tmp_path):
     docker = _FakeDocker(container=None, images={})
     kg = _StubKnownGood(
-        {"ems_digest": _DIGEST_B, "system_tag": "v0.8.0", "build_id": "v0.8.0-f7265fc"}
+        {"ems_digest": _DIGEST_B, "system_tag": "v0.10.0", "build_id": "v0.10.0-f7265fc"}
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_A, docker=docker,
                               known_good=kg)
@@ -2117,10 +1730,10 @@ def test_configured_ems_container_name_used_for_active_release(tmp_path, monkeyp
                 "status": "running",
             }
         },
-        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.8.0", version="v0.8.0")},
+        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.10.0", version="v0.10.0")},
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_B, docker=docker)
-    assert manager.detect_active_release() == "v0.8.0"
+    assert manager.detect_active_release() == "v0.10.0"
 
 
 def test_default_canonical_container_name_still_resolves(tmp_path, monkeypatch):
@@ -2134,15 +1747,15 @@ def test_default_canonical_container_name_still_resolves(tmp_path, monkeypatch):
                 "status": "running",
             }
         },
-        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.8.0", version="v0.8.0")},
+        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.10.0", version="v0.10.0")},
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_B, docker=docker)
-    assert manager.detect_active_release() == "v0.8.0"
+    assert manager.detect_active_release() == "v0.10.0"
 
 
 def test_running_identity_and_active_release_use_same_immutable_image(tmp_path, monkeypatch):
     monkeypatch.delenv("EMS_CONTAINER_NAME", raising=False)
-    running_tag_ref = _ref("v0.9.0")
+    running_tag_ref = _ref("v0.11.0")
     image_id = "sha256:" + "c" * 64
     docker = _NameImageDocker(
         containers={
@@ -2154,15 +1767,15 @@ def test_running_identity_and_active_release_use_same_immutable_image(tmp_path, 
         },
         image_id=image_id,
         images={
-            image_id: _labeled(_DIGEST_A, release_tag="v0.8.0", version="v0.8.0"),
-            running_tag_ref: _labeled(_DIGEST_B, release_tag="v0.9.0", version="v0.9.0"),
+            image_id: _labeled(_DIGEST_A, release_tag="v0.10.0", version="v0.10.0"),
+            running_tag_ref: _labeled(_DIGEST_B, release_tag="v0.11.0", version="v0.11.0"),
         },
     )
     manager = _digest_manager(tmp_path, compose_digest=_DIGEST_A, docker=docker)
 
-    assert manager.detect_active_release() == "v0.8.0"
+    assert manager.detect_active_release() == "v0.10.0"
     running = manager._running_identity()
-    assert running.release_tag == "v0.8.0"
+    assert running.release_tag == "v0.10.0"
     assert running.digest == _DIGEST_A
 
 
@@ -2204,23 +1817,23 @@ def test_the_release_listing_finds_the_ems_the_install_compose_names(tmp_path, m
                 "status": "running",
             }
         },
-        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.8.0", version="v0.8.0")},
+        images={running_ref: _labeled(_DIGEST_A, release_tag="v0.10.0", version="v0.10.0")},
     )
 
     manager = ReleaseManager(docker=docker)
 
-    assert manager.detect_active_release() == "v0.8.0"
+    assert manager.detect_active_release() == "v0.10.0"
     assert manager._running_identity().digest == _DIGEST_A
 
 
 def test_the_release_listing_reads_the_install_compose_image(tmp_path, monkeypatch):
     _admin_image_layout(
-        tmp_path, monkeypatch, f"services:\n  ems:\n    image: {_ref('v0.6.0')}\n"
+        tmp_path, monkeypatch, f"services:\n  ems:\n    image: {_ref('v0.8.0')}\n"
     )
 
     manager = ReleaseManager(docker=_NameImageDocker(containers={}))
 
-    assert manager.detect_active_release() == "v0.6.0"
+    assert manager.detect_active_release() == "v0.8.0"
 
 
 @pytest.mark.parametrize(
@@ -2260,32 +1873,32 @@ def _versioned_payload(*tags):
 
 
 def test_prepared_release_never_replaces_installed_digest_baseline(tmp_path):
-    # Installed v0.8.0 by digest, v0.9.0 only prepared (downloaded, not installed).
-    _write_cached(tmp_path / "data", "v0.9.0")
+    # Installed v0.10.0 by digest, v0.11.0 only prepared (downloaded, not installed).
+    _write_cached(tmp_path / "data", "v0.11.0")
     docker = _FakeDocker(
         container=None,
-        images={_digest_ref(_DIGEST_A): _labeled(_DIGEST_A, release_tag="v0.8.0",
-                                                 version="v0.8.0")},
+        images={_digest_ref(_DIGEST_A): _labeled(_DIGEST_A, release_tag="v0.10.0",
+                                                 version="v0.10.0")},
     )
     manager = ReleaseManager(
         data_dir=tmp_path / "data",
         project_dir=_digest_project(tmp_path, _DIGEST_A),
-        urlopen=_opener(payload=_versioned_payload("v0.9.0", "v0.8.1", "v0.8.0")),
+        urlopen=_opener(payload=_versioned_payload("v0.11.0", "v0.10.1", "v0.10.0")),
         resource_checker=lambda _ref: True,
         docker=docker,
     )
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert result["active_release"] == "v0.8.0"
-    assert by_tag["v0.8.0"]["active"] is True
-    # The merely-prepared v0.9.0 is downloaded, not installed: never marked active.
-    assert by_tag["v0.9.0"]["active"] is False
-    assert result["prepared_release"] == "v0.9.0"
-    # v0.8.1 is a forward move from the installed v0.8.0 — never a downgrade from
-    # the merely-prepared v0.9.0.
-    assert by_tag["v0.8.1"]["upgrade_state"] != "downgrade_blocked"
-    assert by_tag["v0.8.1"]["selectable"] is True
+    assert result["active_release"] == "v0.10.0"
+    assert by_tag["v0.10.0"]["active"] is True
+    # The merely-prepared v0.11.0 is downloaded, not installed: never marked active.
+    assert by_tag["v0.11.0"]["active"] is False
+    assert result["prepared_release"] == "v0.11.0"
+    # v0.10.1 is a forward move from the installed v0.10.0 — never a downgrade from
+    # the merely-prepared v0.11.0.
+    assert by_tag["v0.10.1"]["upgrade_state"] != "downgrade_blocked"
+    assert by_tag["v0.10.1"]["selectable"] is True
 
 
 # --- two products, one release list ------------------------------------------
@@ -2331,7 +1944,7 @@ def test_an_appliance_release_is_not_offered_as_an_ems_system_build(tmp_path):
     tags = {item["tag"] for item in manager.list_releases()["releases"]}
 
     assert not any(tag.startswith("appliance-") for tag in tags), tags
-    assert "v0.6.1" in tags
+    assert "v0.8.1" in tags
 
 
 def test_a_year_of_weekly_image_builds_does_not_hide_every_ems_release(tmp_path):
@@ -2349,7 +1962,7 @@ def test_a_year_of_weekly_image_builds_does_not_hide_every_ems_release(tmp_path)
     result = manager.list_releases()
     tags = {item["tag"] for item in result["releases"]}
 
-    assert "v0.6.1" in tags, "an EMS release fell out of reach behind appliance builds"
+    assert "v0.8.1" in tags, "an EMS release fell out of reach behind appliance builds"
     assert result["latest_stable"], "no stable release could be resolved"
 
 
@@ -2369,7 +1982,7 @@ def test_one_oversized_page_does_not_take_the_whole_catalogue_down(tmp_path):
     result = manager.list_releases()
     tags = {item["tag"] for item in result["releases"]}
 
-    assert "v0.6.1" in tags, "one unreadable page emptied the catalogue"
+    assert "v0.8.1" in tags, "one unreadable page emptied the catalogue"
     assert result["latest_stable"]
     assert any("could not be read" in warning for warning in result.get("warnings", [])), (
         "a page was silently dropped; a missing release must not look like an absent one"
@@ -2414,7 +2027,7 @@ def test_the_paging_stops_at_the_end_rather_than_asking_forever(tmp_path):
 #
 # Reported from a live console running `latest` installed by Guided Upgrade:
 # every v0.8.x was correctly refused as older than the running build, and
-# Maintenance -> Upgrade then proposed v0.7.0. Guided Upgrade pins the compose
+# Maintenance -> Upgrade then proposed v0.9.0. Guided Upgrade pins the compose
 # image by digest, so the compose file did not end in `:latest`, the manager
 # did not consider the install rolling, placed no baseline on the version line,
 # and every older release passed the downgrade guard as merely "unverified".
@@ -2431,14 +2044,14 @@ def _pinned_payload():
             "zipball_url": f"https://example.test/{tag}.zip",
         }
         for tag, published in (
-            ("v0.8.4", "2026-09-13T00:00:00Z"),
-            ("v0.7.0", "2026-07-07T00:00:00Z"),
-            ("v0.6.1", "2026-06-01T00:00:00Z"),
+            ("v0.10.4", "2026-09-13T00:00:00Z"),
+            ("v0.9.0", "2026-07-07T00:00:00Z"),
+            ("v0.8.1", "2026-06-01T00:00:00Z"),
         )
     ]
 
 
-def _labelled(channel, serial, release_tag, contains="v0.8.4"):
+def _labelled(channel, serial, release_tag, contains="v0.10.4"):
     return {
         "de.basecubedev.ems.channel": channel,
         "de.basecubedev.ems.build_serial": str(serial),
@@ -2484,10 +2097,10 @@ def test_a_pinned_rolling_install_refuses_the_older_line(tmp_path):
     by_tag = {item["tag"]: item for item in result["releases"]}
 
     assert manager._running_is_rolling() is True
-    assert by_tag["v0.7.0"]["upgrade_state"] == "downgrade_blocked"
-    assert by_tag["v0.7.0"]["selectable"] is False
-    assert by_tag["v0.6.1"]["selectable"] is False
-    assert result["default_release"] != "v0.7.0"
+    assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.9.0"]["selectable"] is False
+    assert by_tag["v0.8.1"]["selectable"] is False
+    assert result["default_release"] != "v0.9.0"
 
 
 def test_an_unlabelled_rolling_install_is_proposed_the_newest_stable_release(tmp_path):
@@ -2495,31 +2108,31 @@ def test_an_unlabelled_rolling_install_is_proposed_the_newest_stable_release(tmp
     moves with every new one, so the newest stable release is proposed: it
     brings the install back to the stable line, never to latest."""
 
-    result = _rolling_install(tmp_path, cached="v0.7.0", payload=_two_line_payload()).list_releases()
+    result = _rolling_install(tmp_path, cached="v0.9.0", payload=_two_line_payload()).list_releases()
 
     assert result["running_rolling"] is True
-    assert result["default_release"] == "v0.8.3"
+    assert result["default_release"] == "v0.10.3"
 
 
 def test_a_rolling_install_is_proposed_the_next_stable_release_and_never_latest(tmp_path):
     """Owner 2026-11-13: an upgrade proposes stable releases only.
 
-    A rolling install built past v0.8.3 is proposed v0.8.4 once it exists, so
+    A rolling install built past v0.10.3 is proposed v0.10.4 once it exists, so
     it returns to the stable line; without a newer stable release it is
     proposed nothing, while ``latest`` stays selectable by hand.
     """
 
-    behind = _pinned_install(tmp_path / "behind", _labelled("latest", 170, "latest", contains="v0.8.3"))
-    current = _pinned_install(tmp_path / "current", _labelled("latest", 171, "latest", contains="v0.8.4"))
+    behind = _pinned_install(tmp_path / "behind", _labelled("latest", 170, "latest", contains="v0.10.3"))
+    current = _pinned_install(tmp_path / "current", _labelled("latest", 171, "latest", contains="v0.10.4"))
     proposed = behind.list_releases()
     nothing = current.list_releases()
 
-    assert proposed["default_release"] == "v0.8.4"
+    assert proposed["default_release"] == "v0.10.4"
     assert nothing["default_release"] is None
     assert {item["tag"]: item["selectable"] for item in nothing["releases"]}["latest"] is True
     assert (proposed["running_rolling"], nothing["running_rolling"]) == (True, True)
     assert nothing["active_release"] is None
-    stable = _pinned_install(tmp_path / "stable", _labelled("stable", 172, "v0.8.4", contains="v0.8.4"))
+    stable = _pinned_install(tmp_path / "stable", _labelled("stable", 172, "v0.10.4", contains="v0.10.4"))
     assert stable.list_releases()["running_rolling"] is False
     assert current.list_releases(for_upgrade=False)["running_rolling"] is False
 
@@ -2532,8 +2145,8 @@ def test_a_pinned_development_install_refuses_the_older_line(tmp_path):
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.7.0"]["upgrade_state"] == "downgrade_blocked"
-    assert by_tag["v0.7.0"]["selectable"] is False
+    assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.9.0"]["selectable"] is False
 
 
 def test_the_compose_tag_still_answers_when_the_image_cannot_be_read(tmp_path):
@@ -2586,9 +2199,9 @@ def test_the_running_identity_is_read_afresh_for_every_request(tmp_path):
     manager._assess_upgrade = recording
 
     manager.list_releases()
-    manager.verify_upgrade_target("v0.8.3")
+    manager.verify_upgrade_target("v0.10.3")
     docker.image_id = "sha256:" + "b" * 64
-    manager.verify_upgrade_target("v0.8.3")
+    manager.verify_upgrade_target("v0.10.3")
 
     assert compared[-2:] == [169, 175]
 
@@ -2623,19 +2236,19 @@ def test_an_image_read_for_one_listing_does_not_answer_the_next(tmp_path):
         return {item["tag"]: item for item in manager.list_releases()["releases"]}
 
     before = listed()
-    docker._images[_ref("v0.8.3")] = _image(digest=running, build_serial=169)
+    docker._images[_ref("v0.10.3")] = _image(digest=running, build_serial=169)
     docker._images[_ref("latest")] = _image(digest=running, build_serial=169)
     after = listed()
 
-    assert before["v0.8.3"]["upgrade_state"] == "identity_unknown"
-    assert after["v0.8.3"]["upgrade_state"] == "already_current"
-    assert after["v0.8.3"]["selectable"] is False
+    assert before["v0.10.3"]["upgrade_state"] == "identity_unknown"
+    assert after["v0.10.3"]["upgrade_state"] == "already_current"
+    assert after["v0.10.3"]["selectable"] is False
     assert after["latest"]["upgrade_state"] == "already_current"
 
 
 def test_a_placed_development_install_is_not_called_uncomparable(tmp_path):
     """The warning is for a build nothing could place. A development build
-    declaring its release is placed -- v0.7.0 is refused in the same listing --
+    declaring its release is placed -- v0.9.0 is refused in the same listing --
     so saying no downgrade claim was made would contradict the list."""
 
     dev_tag = "dev-feat-x-aaaaaaaaaa-1234567-99-1"
@@ -2645,7 +2258,7 @@ def test_a_placed_development_install_is_not_called_uncomparable(tmp_path):
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.7.0"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
     assert not any("cannot be compared" in warning for warning in result["warnings"])
 
 
@@ -2683,39 +2296,39 @@ def _line_above_and_a_later_patch():
             "zipball_url": f"https://example.test/{tag}.zip",
         }
         for tag, published in (
-            ("v0.8.7", "2026-09-17T09:00:00Z"),
-            ("v0.9.0", "2026-09-16T21:00:00Z"),
-            ("v0.8.4", "2026-09-13T00:00:00Z"),
-            ("v0.7.0", "2026-07-07T00:00:00Z"),
+            ("v0.10.7", "2026-09-17T09:00:00Z"),
+            ("v0.11.0", "2026-09-16T21:00:00Z"),
+            ("v0.10.4", "2026-09-13T00:00:00Z"),
+            ("v0.9.0", "2026-07-07T00:00:00Z"),
         )
     ]
 
 
 def test_a_rolling_install_stays_in_the_line_its_image_declares(tmp_path):
-    """A running `latest` built past v0.8.4 keeps the whole 0.8 line reachable.
+    """A running `latest` built past v0.10.4 keeps the whole 0.8 line reachable.
 
-    Once v0.9.0 exists the inference put this installation in the 0.9 line, so
-    v0.8.7 -- a patch published *after* the running build and newer than
+    Once v0.11.0 exists the inference put this installation in the 0.9 line, so
+    v0.10.7 -- a patch published *after* the running build and newer than
     everything in it -- was refused as a downgrade, and so was the very release
     the running image declares.
     """
 
     manager = _pinned_install(
         tmp_path,
-        _labelled("latest", 169, "latest", contains="v0.8.4"),
+        _labelled("latest", 169, "latest", contains="v0.10.4"),
         payload=_line_above_and_a_later_patch(),
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.9.0"]["upgrade_state"] == "upgrade_available"
-    assert by_tag["v0.9.0"]["selectable"] is True
-    assert by_tag["v0.8.7"]["upgrade_state"] == "upgrade_available"
-    assert by_tag["v0.8.7"]["selectable"] is True
-    assert by_tag["v0.8.4"]["upgrade_state"] == "rollback_available"
-    assert by_tag["v0.8.4"]["selectable"] is True
+    assert by_tag["v0.11.0"]["upgrade_state"] == "upgrade_available"
+    assert by_tag["v0.11.0"]["selectable"] is True
+    assert by_tag["v0.10.7"]["upgrade_state"] == "upgrade_available"
+    assert by_tag["v0.10.7"]["selectable"] is True
+    assert by_tag["v0.10.4"]["upgrade_state"] == "rollback_available"
+    assert by_tag["v0.10.4"]["selectable"] is True
     # Leaving the declared line downwards stays refused.
-    assert by_tag["v0.7.0"]["upgrade_state"] == "downgrade_blocked"
-    assert by_tag["v0.7.0"]["selectable"] is False
+    assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.9.0"]["selectable"] is False
 
 
 def test_a_development_install_stays_in_the_line_its_image_declares(tmp_path):
@@ -2724,15 +2337,15 @@ def test_a_development_install_stays_in_the_line_its_image_declares(tmp_path):
     manager = _pinned_install(
         tmp_path,
         _labelled(
-            "development", 45, "dev-feat-x-aaaaaaaaaa-1234567-99-1", contains="v0.8.4"
+            "development", 45, "dev-feat-x-aaaaaaaaaa-1234567-99-1", contains="v0.10.4"
         ),
         payload=_line_above_and_a_later_patch(),
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.8.7"]["selectable"] is True
-    assert by_tag["v0.8.4"]["selectable"] is True
-    assert by_tag["v0.7.0"]["selectable"] is False
+    assert by_tag["v0.10.7"]["selectable"] is True
+    assert by_tag["v0.10.4"]["selectable"] is True
+    assert by_tag["v0.9.0"]["selectable"] is False
 
 
 def test_an_undeclared_rolling_install_still_falls_back_to_the_newest_tag(tmp_path):
@@ -2749,9 +2362,9 @@ def test_an_undeclared_rolling_install_still_falls_back_to_the_newest_tag(tmp_pa
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.9.0"]["selectable"] is True
-    assert by_tag["v0.8.7"]["upgrade_state"] == "downgrade_blocked"
-    assert by_tag["v0.8.4"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.11.0"]["selectable"] is True
+    assert by_tag["v0.10.7"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.10.4"]["upgrade_state"] == "downgrade_blocked"
 
 
 def test_a_declaration_below_the_supported_floor_still_places_the_build(tmp_path):
@@ -2766,13 +2379,13 @@ def test_a_declaration_below_the_supported_floor_still_places_the_build(tmp_path
 
     manager = _pinned_install(
         tmp_path,
-        _labelled("latest", 169, "latest", contains="v0.5.0"),
+        _labelled("latest", 169, "latest", contains="v0.7.0"),
         payload=_line_above_and_a_later_patch(),
     )
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert manager._rolling_baseline() == "v0.5.0"
-    for tag in ("v0.9.0", "v0.8.7", "v0.8.4", "v0.7.0"):
+    assert manager._rolling_baseline() == "v0.7.0"
+    for tag in ("v0.11.0", "v0.10.7", "v0.10.4", "v0.9.0"):
         assert by_tag[tag]["upgrade_state"] != "downgrade_blocked", tag
 
 
@@ -2791,36 +2404,36 @@ def _installed(tmp_path, name, running_tag, urlopen=None):
 
 
 def test_a_listing_remembers_its_proposal_until_the_installed_release_reaches_it(tmp_path):
-    before = _installed(tmp_path, "before", "v0.6.0")
+    before = _installed(tmp_path, "before", "v0.8.0")
     assert before.known_update()["state"] == "unknown"
 
-    assert before.list_releases()["default_release"] == "v0.6.1"
+    assert before.list_releases()["default_release"] == "v0.8.1"
     known = before.known_update()
 
-    assert (known["state"], known["running"], known["recommended"]) == ("available", "v0.6.0", "v0.6.1")
+    assert (known["state"], known["running"], known["recommended"]) == ("available", "v0.8.0", "v0.8.1")
     assert known["checked_at"]
-    after = _installed(tmp_path, "after", "v0.6.1")
+    after = _installed(tmp_path, "after", "v0.8.1")
     assert after.known_update() == {
-        "state": "current", "running": "v0.6.1", "recommended": None, "checked_at": known["checked_at"],
+        "state": "current", "running": "v0.8.1", "recommended": None, "checked_at": known["checked_at"],
     }
 
 
 def test_a_listing_that_reaches_no_release_source_keeps_the_last_proposal(tmp_path):
-    online = _installed(tmp_path, "online", "v0.6.0")
+    online = _installed(tmp_path, "online", "v0.8.0")
     online.list_releases()
     remembered = (tmp_path / "data" / "state" / "release-check.json").read_bytes()
 
     def offline(request, timeout=None):
         raise urllib.error.URLError("offline")
 
-    result = _installed(tmp_path, "offline", "v0.6.0", urlopen=offline).list_releases()
+    result = _installed(tmp_path, "offline", "v0.8.0", urlopen=offline).list_releases()
 
     assert any("unavailable" in warning for warning in result["warnings"])
     assert (tmp_path / "data" / "state" / "release-check.json").read_bytes() == remembered
 
 
 def test_a_setup_listing_remembers_nothing(tmp_path):
-    manager = _installed(tmp_path, "setup", "v0.6.0")
+    manager = _installed(tmp_path, "setup", "v0.8.0")
 
     manager.list_releases(for_upgrade=False)
 
@@ -2830,10 +2443,10 @@ def test_a_setup_listing_remembers_nothing(tmp_path):
 
 @pytest.mark.parametrize(
     "content",
-    ["{", "[]", '{"version": 2, "recommended": "v0.6.1"}', '{"version": 1, "recommended": "not-a-version"}'],
+    ["{", "[]", '{"version": 2, "recommended": "v0.8.1"}', '{"version": 1, "recommended": "not-a-version"}'],
 )
 def test_a_note_that_cannot_be_read_as_written_is_not_knowing(tmp_path, content):
-    manager = _installed(tmp_path, "damaged", "v0.6.0")
+    manager = _installed(tmp_path, "damaged", "v0.8.0")
     (tmp_path / "data" / "state").mkdir(parents=True)
     (tmp_path / "data" / "state" / "release-check.json").write_text(content, encoding="utf-8")
 
@@ -2841,6 +2454,6 @@ def test_a_note_that_cannot_be_read_as_written_is_not_knowing(tmp_path, content)
 
 
 def test_a_running_release_without_a_version_is_not_knowing(tmp_path):
-    _installed(tmp_path, "versioned", "v0.6.0").list_releases()
+    _installed(tmp_path, "versioned", "v0.8.0").list_releases()
 
     assert _installed(tmp_path, "rolling", "latest").known_update()["state"] == "unknown"

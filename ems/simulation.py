@@ -14,7 +14,7 @@ from ems.controller import EMSController
 from ems.logging_utils import log_event
 from ems.models import parse_pack_count
 from ems.power_direction import AC_MODE_OUTPUT
-from ems.runtime_state import RuntimeState, build_runtime_defaults
+from ems.runtime_state import RuntimeState, build_runtime_defaults, merge_runtime_defaults
 from ems.state_store import BatteryFullChargeStateStore
 from ems.target_control import detect_capabilities
 
@@ -315,6 +315,25 @@ def run_frames(frames, source_name):
         _run_frames_in(frames, source_name, devices, scratch)
 
 
+def scratch_runtime_defaults(devices):
+    """The runtime state a simulation or replay starts from: the installation's operating values over the seed.
+
+    Since v0.11.0 the control tuning, the full-charge assist's plan and the
+    winter plan live in the installation's runtime state alone, so a replay
+    of a field trace runs them; the file is read, never written. Its system
+    switch is left out: a simulation always regulates.
+    """
+
+    seed = build_runtime_defaults(devices)
+    try:
+        with open(cfg.runtime_state_path()) as handle:
+            held = json.load(handle)
+    except (OSError, TypeError, ValueError):
+        return seed
+    installation = cfg.with_operating_values_from({}, held, leave_out={"system.enabled"})
+    return merge_runtime_defaults(installation, seed)
+
+
 def _run_frames_in(frames, source_name, devices, scratch):
     """Run frames against state kept in ``scratch``.
 
@@ -325,7 +344,7 @@ def _run_frames_in(frames, source_name, devices, scratch):
     shelly = SimulatedShellyClient()
     runtime_state = RuntimeState(
         os.path.join(scratch, "runtime-state.json"),
-        build_runtime_defaults(devices)
+        scratch_runtime_defaults(devices)
     )
     runtime_state.load_or_create()
 

@@ -51,6 +51,7 @@ from ems.paths import (
     resolve_runtime_path,
     resolve_dashboard_auth_path,
     resolve_template_path,
+    root_config_waiting,
 )
 from ems.build_info import collect_build_info
 from ems.control_status import CONTROL_STATUS_SCHEMA_VERSION
@@ -492,7 +493,7 @@ def diagnose_device_template(item, template_device):
 
 
 def diagnose_missing_template_keys(config_data, template_data):
-    template_data = config_mod.without_operating_values(template_data)
+    template_data = config_mod.without_keys_the_upgrade_leaves_out(template_data)
     missing = []
 
     def walk(current, template, prefix):
@@ -972,9 +973,7 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
         if loop_interval > 60:
             diagnose_add(checks, "config", "warning", "system_loop_interval_high", "system.loop_interval is above 60 seconds", value=loop_interval)
 
-    runtime_path_value = system.get(
-        "runtime_state_path", config_mod.MISSING_KEY_SYSTEM_DEFAULTS["runtime_state_path"]
-    )
+    runtime_path_value = system.get("runtime_state_path") or config_mod.SYSTEM_DEFAULTS["runtime_state_path"]
     if diagnose_path_is_clean(runtime_path_value):
         diagnose_add(checks, "config", "ok", "runtime_state_path_valid", "system.runtime_state_path resolves cleanly")
     else:
@@ -1042,7 +1041,7 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
         # at all, so its degenerate settings zero -- or inflate -- the statistics
         # as quietly as the sample window does. Read it the way the controller
         # does: unparsable falls back to the default, negative clamps to zero.
-        telemetry_window = diagnose_telemetry_window(system)
+        telemetry_window = diagnose_telemetry_window(config_data, runtime_data)
         plausible_window = max(
             ENERGY_TELEMETRY_WINDOW_MAX_PLAUSIBLE_SECONDS,
             (loop_tick or 0) * ENERGY_TELEMETRY_WINDOW_MAX_PLAUSIBLE_INTERVALS,
@@ -1256,7 +1255,6 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
 
     diagnose_grid_meter_config(checks, config_data)
     diagnose_zendure_mqtt_runtime(checks, config_data)
-    diagnose_deprecated_keys(checks, config_data)
 
 
 def diagnose_control_ready_telemetry_only(item, *, broker_sources=None):
@@ -1589,14 +1587,11 @@ def diagnose_zendure_mqtt_runtime(checks, config_data):
 
 
 def diagnose_grid_meter_config(checks, config_data):
+    config_data, _rewritten = config_mod.rewrite_retired_config_shapes(config_data)
     grid_meter = config_data.get("grid_meter") if isinstance(config_data, dict) else None
     if not isinstance(grid_meter, dict):
-        legacy_shelly = config_data.get("shelly") if isinstance(config_data, dict) else None
-        if isinstance(legacy_shelly, dict):
-            grid_meter = {"type": "shelly", "ip": legacy_shelly.get("ip")}
-        else:
-            diagnose_add(checks, "config", "warning", "grid_meter_missing", "grid_meter config is missing or not an object")
-            return
+        diagnose_add(checks, "config", "warning", "grid_meter_missing", "grid_meter config is missing or not an object")
+        return
 
     meter_type = str(grid_meter.get("type", "shelly")).strip().lower()
     model, transport = config_mod.grid_meter_model_transport(meter_type)
@@ -1737,35 +1732,6 @@ def diagnose_grid_meter_config(checks, config_data):
         )
     else:
         diagnose_add(checks, "config", "warning", "grid_meter_type_unknown", f"Unknown grid meter type: {meter_type}", type=meter_type)
-
-
-def diagnose_deprecated_keys(checks, config_data):
-    if not isinstance(config_data, dict):
-        return
-    deprecated = {
-        "shelly": "grid_meter",
-        "system.runtime_state": "system.runtime_state_path",
-        "runtime_state_path": "system.runtime_state_path",
-    }
-    for key_path, replacement in deprecated.items():
-        current = config_data
-        found = True
-        for part in key_path.split("."):
-            if isinstance(current, dict) and part in current:
-                current = current[part]
-            else:
-                found = False
-                break
-        if found:
-            diagnose_add(
-                checks,
-                "config",
-                "warning",
-                "deprecated_config_key",
-                f"Deprecated config key: {key_path}; use {replacement}",
-                key=key_path,
-                replacement=replacement,
-            )
 
 
 RUNTIME_STATE_UNUSABLE_CAUSE = {
@@ -1982,7 +1948,7 @@ def diagnose_battery_full_charge_status(device_state, assist_config, now, held_b
 def diagnose_battery_full_charge_assist_report(config_data, runtime_data):
     """The assist's settings and per-device state, its status read with ``runtime_data``'s switches."""
 
-    assist_config = diagnose_battery_full_charge_assist_config(config_data)
+    assist_config = config_mod.full_charge_assist_over(diagnose_battery_full_charge_assist_config(config_data), runtime_data)
     database_path = diagnose_battery_state_database_path(config_data)
     rows, error = diagnose_read_battery_full_charge_rows(database_path)
     devices = []
@@ -2545,11 +2511,10 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
     health = {"grid_meter": None, "devices": []}
     if not isinstance(config_data, dict):
         return health
+    config_data, _rewritten = config_mod.rewrite_retired_config_shapes(config_data)
     grid_meter = config_data.get("grid_meter")
     if not isinstance(grid_meter, dict):
-        grid_meter = config_data.get("shelly") if isinstance(config_data.get("shelly"), dict) else {}
-        if grid_meter:
-            grid_meter = {"type": "shelly", **grid_meter}
+        grid_meter = {}
     meter_type = str(grid_meter.get("type", "shelly")).strip().lower() if isinstance(grid_meter, dict) else "unknown"
 
     provider = GRID_METER_PROVIDERS.get(meter_type, meter_type or "unknown")
@@ -2593,7 +2558,7 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
             diagnose_add(checks, "hardware", "warning", "ecotracker_read_failed", f"EcoTracker read-only probe failed: {exc.__class__.__name__}")
     elif meter_type == config_mod.HOMEWIZARD_P1_GRID_METER_TYPE and grid_meter.get("ip"):
         loop_interval = diagnose_loop_interval(config_data, runtime_data or {})
-        telemetry_window = diagnose_telemetry_window(config_data.get("system"))
+        telemetry_window = diagnose_telemetry_window(config_data, runtime_data)
         _diagnose_homewizard_p1(checks, grid_meter, grid_tracker, loop_interval or 5, telemetry_window)
     elif meter_type == "tasmota_http" and (grid_meter.get("url") or grid_meter.get("ip")):
         url = str(grid_meter.get("url") or "").strip() or f"http://{grid_meter['ip']}/cm?cmnd=Status%2010"
@@ -2964,11 +2929,11 @@ def diagnose_device_control_enabled(runtime_data, name):
     return config_mod.safe_bool(device.get("enabled"), True)
 
 
-def diagnose_telemetry_window(system):
-    """``telemetry_max_age_seconds`` as the controller reads it: unparsable is 10, negative is 0."""
+def diagnose_telemetry_window(config_data, runtime_data):
+    """``telemetry_max_age_seconds`` as the controller reads it, the runtime state's over the config's: unparsable is 10, negative is 0."""
 
-    output_control = system.get("output_control") if isinstance(system, dict) else None
-    output_control = output_control if isinstance(output_control, dict) else {}
+    system, _ac_charge_control = config_mod.control_tuning_sections(config_data, runtime_data)
+    output_control = system["output_control"]
     window = diagnose_float(output_control.get(
         "telemetry_max_age_seconds", config_mod.OUTPUT_CONTROL_DEFAULTS["telemetry_max_age_seconds"]
     ))
@@ -3104,9 +3069,10 @@ def diagnose_control_snapshot(config_data, runtime_data, live_data, runtime_path
     control = diagnose_live_block(live_data, "control")
 
     filtered_grid = diagnose_float(control.get("filtered_load_w"))
+    tuned_system, _ac_charge_control = config_mod.control_tuning_sections(config_data, runtime_data)
     deadband_w = diagnose_float(
         diagnose_nested_get(
-            config_data,
+            {"system": tuned_system},
             [
                 ("system", "output_control", "load_deadband_w"),
                 ("system", "deadband"),
@@ -3519,10 +3485,11 @@ def diagnose_control_staleness(live):
     return staleness
 
 
-def diagnose_load_filter_smooths(config_data):
-    """Whether the config's load filter changes a reading, by the shipped defaults where it says nothing."""
+def diagnose_load_filter_smooths(config_data, runtime_data=None):
+    """Whether the load filter the EMS runs changes a reading: the runtime state's over the config's, the shipped defaults where both say nothing."""
 
-    return config_mod.load_filter_smooths(diagnose_nested_get(config_data, [("system", "output_control")]))
+    system, _ac_charge_control = config_mod.control_tuning_sections(config_data, runtime_data)
+    return config_mod.load_filter_smooths(system["output_control"])
 
 
 def diagnose_control_report(config_data, runtime_path, sample_seconds=0, *, config_readable=True):
@@ -3554,7 +3521,7 @@ def diagnose_control_report(config_data, runtime_path, sample_seconds=0, *, conf
     elif meter.get("reading_repeated") is True:
         control_path.append("Reading already regulated on by an earlier cycle")
     elif filtered is not None and grid is not None and abs(filtered - grid) >= 1:
-        if diagnose_load_filter_smooths(config_data):
+        if diagnose_load_filter_smooths(config_data, runtime_data):
             control_path.append(f"Filter adjusted measurement to {diagnose_format_watts(filtered)}")
         else:
             control_path.append(
@@ -4508,6 +4475,18 @@ def diagnose_runtime_paths(checks, args):
             )
 
 
+def diagnose_config_missing_message(config_path):
+    """What diagnose says of a missing ``config/config.json``: where a root ``config.json`` waits for the next EMS start."""
+
+    message = f"config.json missing: {config_path}"
+    config_dir = os.path.dirname(str(config_path))
+    if os.path.basename(config_dir) == "config":
+        waiting = root_config_waiting(os.path.dirname(config_dir))
+        if waiting is not None:
+            message += f"; a config.json is still at the install root ({waiting}), the next EMS start moves it there"
+    return message
+
+
 def diagnose_collect(args):
     checks = []
     mode, mode_sources = diagnose_container_mode()
@@ -4574,12 +4553,21 @@ def diagnose_collect(args):
     if config_error is None:
         if isinstance(config_data, dict):
             diagnose_add(checks, "config", "ok", "config_valid_json", "config.json is valid JSON", path=config_path)
+            if getattr(args, "config_waiting", False):
+                diagnose_add(
+                    checks,
+                    "config",
+                    "warning",
+                    "config_at_install_root",
+                    f"config.json is still at the install root ({config_path}); the next EMS start moves it to config/config.json",
+                    path=config_path,
+                )
             diagnose_template_placeholders(checks, config_data)
         else:
             diagnose_add(checks, "config", "error", "config_not_object", "config.json must contain a JSON object", path=config_path)
             config_data = {}
     elif config_error == "missing":
-        diagnose_add(checks, "config", "error", "config_missing", f"config.json missing: {config_path}", path=config_path)
+        diagnose_add(checks, "config", "error", "config_missing", diagnose_config_missing_message(config_path), path=config_path)
         config_data = {}
     else:
         diagnose_add(checks, "config", "error", "config_invalid_json", f"config.json is invalid JSON: {config_error}", path=config_path)

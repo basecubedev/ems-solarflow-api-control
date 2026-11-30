@@ -76,7 +76,7 @@ test("the fleet counts enabled devices only", () => {
   assert.deepEqual(fleet, { total: 2, online: 1, offline: ["B"], disabled: ["C"] });
 });
 
-test("the full-charge assist names the facts Classic's card names for each status", () => {
+test("the full-charge assist names the facts of each status", () => {
   const labels = (assist) => assistView(assist).facts.map((fact) => fact.label);
   assert.deepEqual(labels({ status: "active", ac_mode: 1, ac_status: 2, restore_pending: true }), ["assist.started", "assist.acCharge", "assist.firmware", "assist.afterCharge"]);
   assert.deepEqual(assistView({ status: "active", ac_mode: 2, ac_status: 1 }).description, ["assist.desc.active"]);

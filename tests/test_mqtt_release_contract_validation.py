@@ -25,9 +25,6 @@ pytestmark = [
     pytest.mark.simulation,
 ]
 
-BROKER_ENDPOINT = "/api/discovery/connections/mqtt-brokers"
-
-
 @pytest.fixture(autouse=True)
 def _isolate(isolated_install_root):
     return isolated_install_root
@@ -37,65 +34,6 @@ def _isolate(isolated_install_root):
 def harness(tmp_path):
     with ReleaseContractHarness(tmp_path) as h:
         yield h
-
-
-# --- 5.2 / 5.4 strict port validation on the legacy broker API --------------
-@pytest.mark.parametrize(
-    "port", [0, -1, 65536, 70000, "1883x", "broken", 1.5, [], {}, True]
-)
-def test_broker_save_rejects_invalid_port(harness, port):
-    before = harness.snapshot_secrets_dir()
-    status, payload = harness.request(
-        BROKER_ENDPOINT,
-        body={"host": "10.0.0.10", "port": port, "username": "u", "password": "p"},
-    )
-    assert status == 400, (port, payload)
-    assert payload["error"] == "invalid_broker"
-    # No secret file is created ahead of a rejected broker.
-    assert harness.snapshot_secrets_dir() == before
-
-
-@pytest.mark.parametrize("port", [1883, 8883])
-def test_broker_save_accepts_valid_port(harness, port):
-    status, payload = harness.request(
-        BROKER_ENDPOINT, body={"host": "10.0.0.10", "port": port}
-    )
-    assert status == 200, payload
-
-
-# --- 5.3 strict TLS validation ----------------------------------------------
-@pytest.mark.parametrize("tls_mode", ["nonsense", "maybe", 5])
-def test_broker_save_rejects_unknown_tls_mode(harness, tls_mode):
-    status, payload = harness.request(
-        BROKER_ENDPOINT, body={"host": "10.0.0.10", "port": 1883, "tls_mode": tls_mode}
-    )
-    assert status == 400
-    assert payload["error"] == "invalid_broker"
-
-
-@pytest.mark.parametrize(
-    "tls_mode,expect_tls",
-    [("plain", False), ("system_ca", True), ("insecure_no_verify", True)],
-)
-def test_broker_save_accepts_known_tls_modes(harness, tls_mode, expect_tls):
-    status, payload = harness.request(
-        BROKER_ENDPOINT, body={"host": "10.0.0.10", "port": None, "tls_mode": tls_mode}
-    )
-    assert status == 200, payload
-
-
-# --- 5.4 incomplete credential pair rejected --------------------------------
-@pytest.mark.parametrize(
-    "username,password", [("u", None), (None, "p"), ("", "p"), ("u", "")]
-)
-def test_broker_save_rejects_incomplete_credentials(harness, username, password):
-    before = harness.snapshot_secrets_dir()
-    status, payload = harness.request(
-        BROKER_ENDPOINT,
-        body={"host": "10.0.0.10", "port": 1883, "username": username, "password": password},
-    )
-    assert status == 400 and payload["error"] == "invalid_broker"
-    assert harness.snapshot_secrets_dir() == before
 
 
 # --- 5.5 browser proposal forgery -------------------------------------------

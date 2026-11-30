@@ -24,8 +24,7 @@ import {
   itemFromDevice,
   syncGridFeatures,
   unselectedProposals,
-  withItemIds,
-  withNames,
+  draftRows,
   previewBody,
 } from "../src/lib/setupDraft.js";
 
@@ -42,20 +41,18 @@ const catalog = {
   hardware_variants: { inverter: [{ id: "zendure_local_http", label: "Zendure local API", default: true, default_port: 80 }], grid_meter: [{ id: "shelly", label: "Shelly Pro 3EM", default: true, default_port: 80 }, { id: "tasmota_http", label: "Tasmota", default_port: 80 }] },
 };
 
-test("a stored list reads as the envelope or the bare array an older release wrote, and is written as the envelope", () => {
+test("a stored list reads only as its envelope, and a row without its handle is not a row", () => {
   assert.deepEqual(readStore('{"schema_version":1,"items":["a"]}'), ["a"]);
-  assert.deepEqual(readStore('["b"]'), ["b"]);
+  assert.deepEqual(readStore('["b"]'), []);
   assert.deepEqual(readStore("not json"), []);
   assert.deepEqual(JSON.parse(storeEnvelope(new Set(["x"]))), { schema_version: 1, items: ["x"] });
-  assert.deepEqual(withItemIds([{ source_id: "s" }, { draft_item_id: "item-1" }]).map((item) => item.draft_item_id), ["item-legacy-0", "item-1"]);
+  assert.deepEqual(draftRows([{ source_id: "s" }, { draft_item_id: "item-1" }, null]).map((item) => item.draft_item_id), ["item-1"]);
 });
 
 test("a new inverter name is one past the highest and the count, never a name in use", () => {
   assert.equal(nextCompactName([], 0), "INV_1");
   assert.equal(nextCompactName(["INV_1", "Garage"], 2), "INV_3");
   assert.equal(nextCompactName(["inv_4"], 1), "INV_5");
-  const named = withNames(draftWith({ items: [{ role: "inverter", config_name: "INV_1" }], selections: [{ id: "p1", target: "device" }, { id: "g", target: "grid_meter" }], manual: [{ serial_number: "S" }] }));
-  assert.deepEqual([named.selections[0].config_name, "config_name" in named.selections[1], named.manual[0].name], ["INV_2", false, "INV_3"]);
 });
 
 test("the plan is asked about every draft entry and only the cards on show, by handle", () => {
@@ -63,14 +60,13 @@ test("the plan is asked about every draft entry and only the cards on show, by h
     items: [{ draft_item_id: "item-1", source_id: OBS_A, role: "inverter", ip: "1.2.3.4", auto_added: true, config_values: { max_power: 600 } }, { draft_item_id: "item-2", source_id: "manual:h:", role: "grid_meter" }],
     selections: [{ id: "p1", target: "device", connection_source: "local_mqtt", selection_origin: "manual" }, { id: "g", target: "grid_meter" }],
     dismissedPhysical: [ID_B],
-    legacyDismissals: ["SERIAL"],
     dismissedObservations: ["obs:v1:gone"],
   });
   const state = planState(draft);
   assert.deepEqual(state.draft_items.map((item) => [item.role, item.auto_added]), [["inverter", true], ["grid_meter", false]]);
   assert.equal("config_values" in state.draft_items[0], false);
   assert.deepEqual(state.mqtt_selections.map((entry) => entry.id), ["p1"]);
-  assert.deepEqual(state.physical_dismissals, [ID_B, "SERIAL"]);
+  assert.deepEqual(state.physical_dismissals, [ID_B]);
   const candidates = planCandidates([{ observation_id: OBS_A, role_suggestion: "inverter" }, { observation_id: "obs:v1:x", role_suggestion: "unknown" }], [{ id: "p1", config_fragment: {} }, { id: "g", target: "grid_meter", grid_meter_fragment: {} }]);
   assert.deepEqual(candidates, { observations: [{ observation_id: OBS_A, observation_ref: OBS_A }], proposals: [{ id: "p1" }] });
 });
@@ -90,12 +86,12 @@ test("a plan's operations apply only while it is the current plan, and keep a kn
   assert.deepEqual([dropped.draft.items.length, dropped.draft.selections.length], [0, 0]);
 });
 
-test("removals are kept under the ids the plan issued; a legacy serial it could not place stays for a later plan", () => {
-  const draft = draftWith({ dismissedPhysical: [], legacyDismissals: ["OLD1", "OLD2"], dismissedObservations: ["x"] });
+test("removals are kept under the ids the plan issued; an observation it could not place stays for a later plan", () => {
+  const draft = draftWith({ dismissedPhysical: [], dismissedObservations: ["x"] });
   const plan = { dismissals: { physical: [{ physical_device_id: ID_A }, { physical_device_id: "not-issued" }], observations: [{ observation_ref: OBS_A }], unresolved: [{ scope: "physical", value: "OLD2" }, { scope: "observation", value: "obs:v1:later" }] } };
   const adopted = adoptDismissals(draft, plan);
   assert.deepEqual(adopted.dismissedPhysical, [ID_A]);
-  assert.deepEqual(adopted.legacyDismissals, ["OLD2"]);
+  assert.equal("legacyDismissals" in adopted, false);
   assert.deepEqual(adopted.dismissedObservations, [OBS_A, "obs:v1:later"]);
 });
 
@@ -192,8 +188,6 @@ test("a consumer chosen in Setup keeps the name it is offered under, an inverter
   const inverter = { id: "p-g", config_fragment: { type: "external_mqtt", name: "External device garage", mqtt: { topic_family: "ems_solarflow", device_id: "garage" } } };
   assert.equal(proposalName(emptyDraft(), consumer), "External consumer washer");
   assert.equal(proposalName(emptyDraft(), inverter), "INV_1");
-  const { config_name: _unnamed, ...stored } = serializeSelection(consumer, { target: "device" });
-  assert.equal(withNames(draftWith({ selections: [stored] })).selections[0].config_name, "External consumer washer");
 });
 
 test("a found SunSpec meter sets its unit ID, and the next meter found without one clears it", () => {

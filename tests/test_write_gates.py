@@ -675,12 +675,12 @@ class WriteGateTest(unittest.TestCase):
 
         controlled.session.post.assert_not_called()
 
-    def test_legacy_reserved_runtime_role_maps_to_ac_input_intent(self):
+    def test_ac_input_runtime_role_keeps_its_reason_in_the_intent(self):
         controlled = device("WR1")
         runtime_state = RuntimeStateStub(
             devices={
                 "WR1": {
-                    "runtime_role": "reserved",
+                    "runtime_role": "ac_input",
                     "runtime_role_reason": "manual_reservation"
                 }
             }
@@ -748,12 +748,12 @@ class WriteGateTest(unittest.TestCase):
         self.assertFalse(controller._dashboard_capabilities[0].can_export)
         self.assertFalse(controller._dashboard_capabilities[0].can_discharge)
 
-    def test_ac_input_legacy_role_receives_no_output_limit_write(self):
+    def test_ac_input_role_with_a_reason_receives_no_output_limit_write(self):
         controlled = device("WR1")
         runtime_state = RuntimeStateStub(
             devices={
                 "WR1": {
-                    "runtime_role": "ac_input_charge",
+                    "runtime_role": "ac_input",
                     "runtime_role_reason": "test_charge"
                 }
             }

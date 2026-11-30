@@ -29,7 +29,7 @@ from ems.zendure_mqtt.topics import (
 )
 
 
-LEVELS = {"normal", "advanced", "expert", "deprecated", "internal"}
+LEVELS = {"normal", "advanced", "expert", "internal"}
 SCOPES = {"setup", "maintenance", "both", "hidden"}
 SETUP_GROUPS = (
     {
@@ -57,7 +57,6 @@ RISKS = {
     "control_stability",
     "data_loss",
     "secret",
-    "deprecated",
 }
 
 
@@ -755,33 +754,6 @@ ZENDURE_MQTT_BROKER_FIELDS = (
     },
 )
 
-LEGACY_CONFIG_PATHS = {
-    "shelly.ip": {
-        "replacement": "grid_meter.ip",
-        "description": "Old grid meter path migrated to grid_meter.",
-    },
-    "grid_meter.host": {"replacement": "grid_meter.mqtt.host"},
-    "grid_meter.port": {"replacement": "grid_meter.mqtt.port"},
-    "grid_meter.username": {"replacement": "grid_meter.mqtt.username"},
-    "grid_meter.password": {"replacement": "grid_meter.mqtt.password"},
-    "grid_meter.topic": {"replacement": "grid_meter.mqtt.topic"},
-    "grid_meter.payload_format": {
-        "replacement": "grid_meter.mqtt.payload_format"
-    },
-    "grid_meter.value_path": {"replacement": "grid_meter.mqtt.value_path"},
-    "grid_meter.max_age_seconds": {
-        "replacement": "grid_meter.mqtt.max_age_seconds"
-    },
-    "/app/config.template.json": {
-        "status": "runtime_compatibility",
-        "replacement": "config/config.template.json",
-    },
-    "config.template.json": {
-        "status": "legacy_release_archive",
-        "replacement": "config/config.template.json",
-    },
-}
-
 _SECTIONS = [
     _section(
         "system",
@@ -892,6 +864,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=500,
                 risk="control_stability",
             ),
             _field(
@@ -902,6 +875,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -912,6 +886,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -922,6 +897,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=500,
                 risk="control_stability",
             ),
             _field(
@@ -932,6 +908,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -942,6 +919,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -1007,12 +985,13 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=500,
                 **_OUTPUT_CONTROL,
             ),
             _field(
                 "system.output_control.filter_enabled",
                 "Filter load signal",
-                "Smooths measured grid power before EMS reacts to it. On by default with a median window of 1 and an EMA strength of 1, which pass every reading on unchanged; for a meter whose readings jump, set the window to 2 and the strength to 0.85.",
+                "Smooths measured grid power before EMS reacts to it. Off by default, so EMS acts on every reading at once; switch it on for a meter whose readings jump.",
                 "boolean",
                 **_OUTPUT_CONTROL,
             ),
@@ -1030,6 +1009,7 @@ _SECTIONS = [
                 "Number of samples used by the median filter. Higher values smooth more but react slower. Used only while the load filter is on.",
                 "number",
                 minimum=1,
+                maximum=60,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1055,6 +1035,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1063,6 +1044,7 @@ _SECTIONS = [
                 "Controls how much the filter is reset during a fast response event. Used only while the load filter is on.",
                 "number",
                 minimum=0,
+                maximum=10,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1087,6 +1069,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1096,6 +1079,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1104,6 +1088,7 @@ _SECTIONS = [
                 "Multiplies ramp speed during large import or export bypass handling.",
                 "number",
                 minimum=0,
+                maximum=10,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1113,6 +1098,7 @@ _SECTIONS = [
                 "number",
                 unit="s",
                 minimum=0,
+                maximum=600,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1121,6 +1107,7 @@ _SECTIONS = [
                 "Reduces ramp speed when telemetry is stale.",
                 "number",
                 minimum=0,
+                maximum=1,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1186,6 +1173,7 @@ _SECTIONS = [
                 "number",
                 level="expert",
                 minimum=0,
+                maximum=1,
                 risk="control_stability",
             ),
             _field(
@@ -1203,6 +1191,7 @@ _SECTIONS = [
                 "number",
                 level="expert",
                 minimum=1,
+                maximum=3600,
                 risk="control_stability",
             ),
         ],
@@ -1728,6 +1717,7 @@ _SECTIONS = [
                 "number",
                 unit="days",
                 minimum=1,
+                maximum=90,
             ),
             _field(
                 "battery_full_charge_assist.assist_window_days",
@@ -1737,6 +1727,7 @@ _SECTIONS = [
                 level="advanced",
                 unit="days",
                 minimum=0,
+                maximum=30,
             ),
             _field(
                 "battery_full_charge_assist.assist_start_soc",
@@ -1765,6 +1756,7 @@ _SECTIONS = [
                 level="advanced",
                 unit="W",
                 minimum=0,
+                maximum=2400,
                 risk="control_stability",
             ),
             _field(
@@ -1897,6 +1889,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -1906,6 +1899,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -1915,6 +1909,7 @@ _SECTIONS = [
                 "number",
                 level="advanced",
                 minimum=1,
+                maximum=100,
                 risk="control_stability",
             ),
             _field(
@@ -1924,6 +1919,7 @@ _SECTIONS = [
                 "number",
                 level="advanced",
                 minimum=1,
+                maximum=100,
                 risk="control_stability",
             ),
             _field(
@@ -1933,6 +1929,7 @@ _SECTIONS = [
                 "number",
                 level="advanced",
                 minimum=1,
+                maximum=120,
                 risk="control_stability",
             ),
             _field(
@@ -1950,6 +1947,7 @@ _SECTIONS = [
                 "How many full devices may pass all their PV out at once (the app's export switch) while another device can charge it from AC. EMS refuses export everywhere else and when nothing can charge. 0: EMS stops setting the switch.",
                 "integer",
                 minimum=0,
+                maximum=4,
                 risk="control_stability",
             ),
             _field(
@@ -1991,6 +1989,7 @@ _SECTIONS = [
                 unit="min",
                 level="advanced",
                 minimum=0,
+                maximum=1440,
                 risk="control_stability",
             ),
         ],
@@ -2256,13 +2255,6 @@ _SECTIONS = [
                 "dashboard.log_redaction",
                 "Redact logs",
                 "Hides sensitive values in dashboard-visible logs when possible.",
-                "boolean",
-                level="advanced",
-            ),
-            _field(
-                "dashboard.signpost",
-                "Port points to the console",
-                "While the Admin console runs, the dashboard's own port only shows the way there. Turn off where a proxy or VPN reaches this port and not the console.",
                 "boolean",
                 level="advanced",
             ),
@@ -2588,7 +2580,7 @@ TEMPLATE_FIRST_DEVICE_HOST = 100
 TEMPLATE_DEVICE_LIMIT = TEMPLATE_ADDRESS_NETWORK.num_addresses - 1 - TEMPLATE_FIRST_DEVICE_HOST
 
 
-_DEFAULT_TEMPLATE = {'_comment': 'Copy this file to config/config.json and adjust your local setup.', '_comment_docs': ['Detailed setup guide: docs/technical/configuration.md.', 'Example profiles: docs/configuration-examples.md.'], 'config_schema_version': 3, 'config_defaults_revision': 4, 'config_upgrade': {'_comment': ['Optional config.json maintenance on startup.', "'check' reports missing template keys without writing.", "'apply' backs up the file and adds missing keys before EMS starts."], 'on_startup': 'check', 'backup_before_apply': True, 'backup_failure_policy': 'continue_without_upgrade'}, 'system': {'_comment': ['Standalone live-control defaults.', 'Set dry_run=true when validating a setup without hardware writes.', 'Review power and SOC limits before the first live run.'], 'enabled': True, 'dry_run': False, 'simulation_mode': False, 'allow_hardware_writes': True, 'allow_mqtt_local_control_writes': True, 'allow_mqtt_zendure_control_writes': True, 'allow_state_reconciliation_writes': True, 'reconcile_smart_mode': True, 'log_level': 'info', 'max_total_power': 800, 'max_device_power': 800, 'deadband': 2, 'runtime_state_path': 'data/runtime-state.json', 'min_output_limit': 35, 'grid_target_discharge_w': 0, 'grid_target_charge_w': 0, 'loop_interval': 5, 'output_control': {'_comment_output_control': ['Advanced output smoothing and ramp tuning.', 'Most installations should keep these defaults.'], 'load_deadband_w': 5, 'target_deadband_w': 5, 'filter_enabled': True, 'filter_method': 'median_ema', 'median_window': 1, 'ema_alpha': 1.0, 'sign_change_fast_response_enabled': True, 'sign_change_threshold_w': 50, 'sign_change_filter_reset_factor': 1.0, 'ramp_enabled': True, 'ramp_up_w_per_cycle': 500, 'ramp_down_w_per_cycle': 300, 'device_ramp_enabled': False, 'device_ramp_up_w_per_cycle': 400, 'device_ramp_down_w_per_cycle': 200, 'large_import_bypass_w': 600, 'large_export_bypass_w': 600, 'bypass_ramp_multiplier': 1.5, 'telemetry_max_age_seconds': 10, 'stale_telemetry_ramp_factor': 0.5, 'write_dead_time_seconds': 0.0}, 'redistribute_clamped_power': True, 'pv_kwp_weighting': True, 'pv_charge_balance_enabled': True, 'pv_charge_balance_deadband_percent': 1, 'pv_charge_balance_full_bias_percent': 15, 'pv_charge_balance_strength': 0.7, 'battery_kwh_weighting': True, 'soc_reconcile_interval': 10}, 'grid_meter': {'_comment': ['Household or grid power meter used as the EMS load signal.', 'Supported types: shelly, shelly_3em_gen1, ecotracker, homewizard_p1,', 'tasmota_http, zendure_grid_meter_http, zendure_smartmeter_d0, mqtt.', 'Shelly reads total power by default.', 'Use channels like [c] or [a,c] for selected clamps or phases.', 'Tasmota needs url or ip plus power_path; export_path is optional.', 'Zendure grid meter via local HTTP reads total_power from', '/properties/report and needs only grid_meter.ip (recommended; covers', 'both D0 and Smart Meter 3CT). zendure_smartmeter_3ct_http is a', 'backward-compatible alias.', 'Zendure SmartMeter D0 and MQTT use grid_meter.mqtt with topic and', 'either mqtt.broker_ref or host/port; payload_format and max_age_seconds.', 'e3dc_modbus reads an E3/DC over Modbus TCP (read-only) and needs', 'grid_meter.ip; port 502 and unit_id 1 are the defaults.', 'homewizard_p1 reads a HomeWizard P1 Meter over its local API v2 (HTTPS);', 'it needs grid_meter.ip, and serial, token and pairing_name from pairing.', 'powerfox_poweropti reads a powerfox poweropti over its local API; it needs', 'grid_meter.ip, and in grid_meter.token the device ID from its label.', 'dsmr_p1_tcp reads raw DSMR P1 telegrams that a bridge passes on over TCP;', 'it needs grid_meter.ip and grid_meter.port as set on the bridge.', 'sunspec_modbus reads a SunSpec meter model over Modbus TCP (read-only); it', 'needs grid_meter.ip and the unit_id that serves the meter (Fronius: 200).', 'huawei_sun2000_modbus, sungrow_sh_modbus, carlo_gavazzi_em24_modbus,', 'victron_gx_modbus, smart_me_modbus, iammeter_wem3080t_modbus and', 'wibeee_modbus read a device\'s published Modbus map', '(read-only); they need grid_meter.ip, and unit_id where it differs.', 'tibber_pulse_bridge (experimental) reads a Tibber Pulse bridge over its', 'local web server; it needs grid_meter.ip and grid_meter.credentials_ref.'], 'type': 'shelly', 'ip': None}, '_comment_devices': ['One entry per Zendure device.', 'Replace IP and SN with values from your local installation.', 'Use one real device first, then add more devices after validation.', 'An E3/DC can be shown read-only with type e3dc_modbus, name and ip;', 'the EMS never controls it.'], 'devices': [{'name': 'WR1', 'ip': None, 'sn': 'YOUR_SN', '_comment_smart_mode': ['Use smart_mode=1 for runtime/RAM mode.', 'This is the normal setting for live EMS control.'], 'smart_mode': 1, 'max_power': 800, 'pv_kwp': 1.0, 'pv_priority_factor': 1.0, 'battery_kwh': 1.0, 'unused_pv_inputs': [], '_comment_ac_directions': ['Which AC directions EMS may command on this device.', 'Both directions are on by default.', 'Charging also needs a model the hardware catalogue lists as AC chargeable.', 'max_charge_power_w 0 uses the limit the device reports, else the model rating.'], 'ac_discharge_enabled': True, 'ac_charge_enabled': True, 'max_charge_power_w': 0, '_comment_soc': ['Battery SOC limits in percent.', 'Use 0 to leave a value unmanaged.'], 'min_soc': 15, 'max_soc': 100, 'winter_policy': 'auto'}, {'name': 'WR2', 'ip': None, 'sn': 'YOUR_SN', '_comment_smart_mode': ['Use smart_mode=1 for runtime/RAM mode.', 'This is the normal setting for live EMS control.'], 'smart_mode': 1, 'max_power': 800, 'pv_kwp': 1.0, 'pv_priority_factor': 1.0, 'battery_kwh': 1.0, 'unused_pv_inputs': [], '_comment_ac_directions': ['Which AC directions EMS may command on this device.', 'Both directions are on by default.', 'Charging also needs a model the hardware catalogue lists as AC chargeable.', 'max_charge_power_w 0 uses the limit the device reports, else the model rating.'], 'ac_discharge_enabled': True, 'ac_charge_enabled': True, 'max_charge_power_w': 0, '_comment_soc': ['Battery SOC limits in percent.', 'Use 0 to leave a value unmanaged.'], 'min_soc': 15, 'max_soc': 100, 'winter_policy': 'auto'}], 'zendure_mqtt': {'_comment': ['MQTT telemetry is always on: set host to subscribe to Zendure telemetry', 'from a local or cloud MQTT broker.', 'Supported inverters can be controlled over MQTT using the same EMS', 'control loop as the local API, when the topic family has a verified', 'write method. A control device sets capabilities.write_output_limit=true', 'and publishes only behind its write gate (allow_mqtt_local_control_writes', '/ allow_mqtt_zendure_control_writes).', 'Devices whose topic family has no verified write method stay telemetry-only.', "Zendure MQTT devices live in 'devices' with type 'zendure_mqtt'.", 'Leave host empty if no broker is available; EMS still starts normally.'], 'host': '', 'port': 1883, 'tls': False, 'tls_insecure': False, 'username': '', 'password': '', 'app_key': '', 'connect_timeout_seconds': 10.0, 'keepalive_seconds': 30}, 'winter': {'_comment': ['Seasonal minimum-SOC strategy, enabled by default.', 'In the listed months it raises minSoc once a day towards winter_min_soc.', 'policies picks the plan per device type: PV with battery, battery only;', 'a device can override it with its own winter_policy.', 'See docs/configuration-examples.md before changing advanced values.'], 'enabled': True, 'months': [10, 11, 12, 1, 2, 3], 'summer_min_soc': 15, 'winter_min_soc': 40, 'ramp_step_percent': 3, 'adjust_hour': 12, 'policies': {'pv_battery': 'solar_morning_step', 'battery_only': 'noon_step'}}, 'battery_care': {'_comment': ['Gentle discharge close to minSoc, enabled by default.', 'From pv_only_points above minSoc a battery discharges a share that grows', 'with the square of the distance; full power from summer_full_points', '(outside winter mode) or winter_full_points (in winter mode). 0 = off.', 'One point above pv_only_points a battery may discharge min_discharge_w.', 'Up to pv_only_points it adds pv_margin_percent of its PV, at least', 'pv_margin_min_w and never more than the PV itself; nothing without PV.'], 'enabled': True, 'summer_full_points': 3, 'winter_full_points': 4, 'pv_only_points': 1, 'min_discharge_w': 50, 'pv_margin_percent': 20, 'pv_margin_min_w': 35}, 'battery_full_charge_assist': {'_comment': ['Full-charge assist for battery-backed devices, enabled by default.', 'Every interval_days it raises Max-SoC to 100% and may AC-charge from the grid.', 'Use it when devices should reach firmware Max-SoC periodically.'], 'enabled': True, 'interval_days': 28, 'assist_window_days': 7, 'assist_start_soc': 80, 'force_time': '14:00', 'ac_charge_power': 600, 'enable_ac_charge_mode': True, 'state_database_path': 'data/ems_state.sqlite'}, 'ac_charge_control': {'_comment': ['Optional AC charging from grid surplus.', 'A device charges only when its model and its device entry both allow it.', 'On by default; it only acts while the installation is exporting surplus.', 'surplus_export_devices: how many full devices may pass all their PV out', '(gridReverse) while another device charges it; 0 stops EMS setting that switch.'], 'enabled': True, 'charge_start_w': 150, 'charge_hysteresis_w': 50, 'entry_confirm_cycles': 5, 'entry_window_cycles': 7, 'max_charge_entries_per_hour': 12, 'max_total_charge_power_w': 0, 'surplus_export_devices': 1, 'surplus_export_min_headroom_percent': 5, 'surplus_export_limit_w': 0, 'surplus_export_limit_seconds': 120, 'surplus_export_hold_minutes': 15}, 'energy_savings': {'_comment': ['Lightweight daily energy statistics stored in SQLite.', 'Values are based on measured inverter AC output.', 'Set price_per_kwh to estimate savings.'], 'enabled': True, 'price_per_kwh': 0.0, 'currency': 'EUR', 'max_sample_delta_seconds': 20, 'timezone': 'Europe/Berlin'}, 'dashboard': {'_comment': ['Optional live dashboard.', 'Runtime write controls need a local admin password.', 'Create it with: python3 emsctl.py dashboard set-password.'], 'enabled': True, 'host': '0.0.0.0', 'port': 8080, 'database_path': 'data/ems_dashboard.sqlite', 'history_hours': 48, 'write_interval_seconds': 5, 'auth_file': 'config/dashboard-auth.json', 'ssl_enabled': False, 'ssl_cert_file': 'config/dashboard.crt', 'ssl_key_file': 'config/dashboard.key', 'ssl_auto_generate': True, 'session_idle_timeout_seconds': 1800, 'session_absolute_max_seconds': 43200, 'log_buffer_lines': 5000, 'log_redaction': False, '_comment_animation_mode': ['Visual animation cost for the dashboard.', "'normal' keeps the full animated energy-flow view.", "'reduced' trims glows and slows pipe motion.", "'off' disables continuous pipe animations and glow filters.", 'This does not affect control behavior or authentication.'], 'animation_mode': 'normal', '_comment_signpost': ['While the Admin console runs, the dashboard port only points to it:', 'no data, no sign-in there. Set false where a proxy or a VPN reaches', 'the dashboard at this port and cannot reach the console.'], 'signpost': True}, 'influxdb': {'_comment': ['Optional InfluxDB 2.x backend for long-term analytics.', 'When disabled, the dashboard still uses local SQLite history.', 'Bundled mode is the supported zero-config Docker setup.', "Run 'python3 emsctl.py influx sync' after changing schema settings."], 'enabled': True, '_comment_mode': ["'bundled' uses the docker-compose InfluxDB managed by this project.", "Run 'python3 emsctl.py influx init' for the complete setup.", "Use 'python3 emsctl.py stack up' to start InfluxDB and EMS together.", "'external' points at an InfluxDB instance you manage yourself."], 'mode': 'bundled', '_comment_auto': ['auto_init lets setup commands create bundled InfluxDB secrets.', 'It can also start the bundled container during setup.', 'The EMS control loop never starts Docker by itself.', 'auto_sync applies the schema during setup; the EMS adds what is missing.', 'Set both values false when managing InfluxDB fully by hand.'], 'auto_init': True, 'auto_sync': True, '_comment_secret_file': ['Local gitignored env file for generated bundled secrets.', 'Path is relative to the project root.', 'Never commit this file or place secrets directly in config.json.'], 'secret_file': 'deploy/docker/influxdb.env', '_comment_url': ["'url' is used by EMS when it runs inside Docker.", "In bundled mode, host-side commands use 'host_url' instead.", "A native EMS process also uses 'host_url' in bundled mode.", "External mode always uses 'url'."], 'url': 'http://influxdb:8086', 'host_url': 'http://127.0.0.1:8086', 'org': 'ems', '_comment_token': ['Leave token empty to read it from token_env.', 'This avoids committing secrets.', 'Bundled mode fills token_env from secret_file automatically.'], 'token': '', 'token_env': 'INFLUXDB_TOKEN', 'bucket_prefix': 'ems', '_comment_raw_write_interval': ['Raw telemetry write cadence for InfluxDB.', 'Use 0 or null to write one raw sample per EMS control loop.', 'Use a positive number to throttle writes to every N seconds.', 'This is separate from dashboard.write_interval_seconds.'], 'raw_write_interval_seconds': 0, '_comment_retention': ['How long InfluxDB keeps each resolution bucket.', 'Increase values only when storage capacity is planned.'], 'retention': {'raw_days': 14, 'one_minute_days': 90, 'five_minute_days': 365, 'one_hour_days': 1825}, '_comment_downsampling': ['Rules for creating lower-resolution history buckets.', 'Keep aligned with retention and query profiles.'], 'downsampling': [{'source': 'raw', 'target': '1m', 'window': '1m'}, {'source': '1m', 'target': '5m', 'window': '5m'}, {'source': '5m', 'target': '1h', 'window': '1h'}], '_comment_query_profiles': ['Dashboard analytics query resolution by selected time range.', 'Short ranges use detailed data; long ranges use downsampled buckets.'], 'query_profiles': [{'max_range': '1h', 'bucket': 'raw', 'window': '1s'}, {'max_range': '6h', 'bucket': 'raw', 'window': '10s'}, {'max_range': '24h', 'bucket': '1m', 'window': '1m'}, {'max_range': '30d', 'bucket': '5m', 'window': '5m'}, {'max_range': '365d', 'bucket': '1h', 'window': '1h'}]}}  # noqa: E501
+_DEFAULT_TEMPLATE = {'_comment': 'Copy this file to config/config.json and adjust your local setup.', '_comment_docs': ['Detailed setup guide: docs/technical/configuration.md.', 'Example profiles: docs/configuration-examples.md.'], 'config_schema_version': 3, 'config_defaults_revision': 5, 'config_upgrade': {'_comment': ['Optional config.json maintenance on startup.', "'check' reports missing template keys without writing.", "'apply' backs up the file and adds missing keys before EMS starts."], 'on_startup': 'check', 'backup_before_apply': True, 'backup_failure_policy': 'continue_without_upgrade'}, 'system': {'_comment': ['Standalone live-control defaults.', 'Set dry_run=true when validating a setup without hardware writes.', 'Review power and SOC limits before the first live run.'], 'enabled': True, 'dry_run': False, 'simulation_mode': False, 'allow_hardware_writes': True, 'allow_mqtt_local_control_writes': True, 'allow_mqtt_zendure_control_writes': True, 'allow_state_reconciliation_writes': True, 'reconcile_smart_mode': True, 'log_level': 'info', 'max_total_power': 800, 'max_device_power': 800, 'deadband': 2, 'runtime_state_path': 'data/runtime-state.json', 'min_output_limit': 35, 'grid_target_discharge_w': 0, 'grid_target_charge_w': 0, 'loop_interval': 5, 'output_control': {'_comment_output_control': ['Advanced output smoothing and ramp tuning.', 'Most installations should keep these defaults.'], 'load_deadband_w': 5, 'target_deadband_w': 5, 'filter_enabled': False, 'filter_method': 'median_ema', 'median_window': 2, 'ema_alpha': 0.85, 'sign_change_fast_response_enabled': True, 'sign_change_threshold_w': 50, 'sign_change_filter_reset_factor': 1.0, 'ramp_enabled': True, 'ramp_up_w_per_cycle': 500, 'ramp_down_w_per_cycle': 300, 'device_ramp_enabled': False, 'device_ramp_up_w_per_cycle': 400, 'device_ramp_down_w_per_cycle': 200, 'large_import_bypass_w': 600, 'large_export_bypass_w': 600, 'bypass_ramp_multiplier': 1.5, 'telemetry_max_age_seconds': 10, 'stale_telemetry_ramp_factor': 0.5, 'write_dead_time_seconds': 0.0}, 'redistribute_clamped_power': True, 'pv_kwp_weighting': True, 'pv_charge_balance_enabled': True, 'pv_charge_balance_deadband_percent': 1, 'pv_charge_balance_full_bias_percent': 15, 'pv_charge_balance_strength': 0.7, 'battery_kwh_weighting': True, 'soc_reconcile_interval': 10}, 'grid_meter': {'_comment': ['Household or grid power meter used as the EMS load signal.', 'Supported types: shelly, shelly_3em_gen1, ecotracker, homewizard_p1,', 'tasmota_http, zendure_grid_meter_http, zendure_smartmeter_d0, mqtt.', 'Shelly reads total power by default.', 'Use channels like [c] or [a,c] for selected clamps or phases.', 'Tasmota needs url or ip plus power_path; export_path is optional.', 'Zendure grid meter via local HTTP reads total_power from', '/properties/report and needs only grid_meter.ip (recommended; covers', 'both D0 and Smart Meter 3CT). zendure_smartmeter_3ct_http is a', 'backward-compatible alias.', 'Zendure SmartMeter D0 and MQTT use grid_meter.mqtt with topic and', 'either mqtt.broker_ref or host/port; payload_format and max_age_seconds.', 'e3dc_modbus reads an E3/DC over Modbus TCP (read-only) and needs', 'grid_meter.ip; port 502 and unit_id 1 are the defaults.', 'homewizard_p1 reads a HomeWizard P1 Meter over its local API v2 (HTTPS);', 'it needs grid_meter.ip, and serial, token and pairing_name from pairing.', 'powerfox_poweropti reads a powerfox poweropti over its local API; it needs', 'grid_meter.ip, and in grid_meter.token the device ID from its label.', 'dsmr_p1_tcp reads raw DSMR P1 telegrams that a bridge passes on over TCP;', 'it needs grid_meter.ip and grid_meter.port as set on the bridge.', 'sunspec_modbus reads a SunSpec meter model over Modbus TCP (read-only); it', 'needs grid_meter.ip and the unit_id that serves the meter (Fronius: 200).', 'huawei_sun2000_modbus, sungrow_sh_modbus, carlo_gavazzi_em24_modbus,', 'victron_gx_modbus, smart_me_modbus, iammeter_wem3080t_modbus and', 'wibeee_modbus read a device\'s published Modbus map', '(read-only); they need grid_meter.ip, and unit_id where it differs.', 'tibber_pulse_bridge (experimental) reads a Tibber Pulse bridge over its', 'local web server; it needs grid_meter.ip and grid_meter.credentials_ref.'], 'type': 'shelly', 'ip': None}, '_comment_devices': ['One entry per Zendure device.', 'Replace IP and SN with values from your local installation.', 'Use one real device first, then add more devices after validation.', 'An E3/DC can be shown read-only with type e3dc_modbus, name and ip;', 'the EMS never controls it.'], 'devices': [{'name': 'WR1', 'ip': None, 'sn': 'YOUR_SN', '_comment_smart_mode': ['Use smart_mode=1 for runtime/RAM mode.', 'This is the normal setting for live EMS control.'], 'smart_mode': 1, 'max_power': 800, 'pv_kwp': 1.0, 'pv_priority_factor': 1.0, 'battery_kwh': 1.0, 'unused_pv_inputs': [], '_comment_ac_directions': ['Which AC directions EMS may command on this device.', 'Both directions are on by default.', 'Charging also needs a model the hardware catalogue lists as AC chargeable.', 'max_charge_power_w 0 uses the limit the device reports, else the model rating.'], 'ac_discharge_enabled': True, 'ac_charge_enabled': True, 'max_charge_power_w': 0, '_comment_soc': ['Battery SOC limits in percent.', 'Use 0 to leave a value unmanaged.'], 'min_soc': 15, 'max_soc': 100, 'winter_policy': 'auto'}, {'name': 'WR2', 'ip': None, 'sn': 'YOUR_SN', '_comment_smart_mode': ['Use smart_mode=1 for runtime/RAM mode.', 'This is the normal setting for live EMS control.'], 'smart_mode': 1, 'max_power': 800, 'pv_kwp': 1.0, 'pv_priority_factor': 1.0, 'battery_kwh': 1.0, 'unused_pv_inputs': [], '_comment_ac_directions': ['Which AC directions EMS may command on this device.', 'Both directions are on by default.', 'Charging also needs a model the hardware catalogue lists as AC chargeable.', 'max_charge_power_w 0 uses the limit the device reports, else the model rating.'], 'ac_discharge_enabled': True, 'ac_charge_enabled': True, 'max_charge_power_w': 0, '_comment_soc': ['Battery SOC limits in percent.', 'Use 0 to leave a value unmanaged.'], 'min_soc': 15, 'max_soc': 100, 'winter_policy': 'auto'}], 'zendure_mqtt': {'_comment': ['MQTT telemetry is always on: set host to subscribe to Zendure telemetry', 'from a local or cloud MQTT broker.', 'Supported inverters can be controlled over MQTT using the same EMS', 'control loop as the local API, when the topic family has a verified', 'write method. A control device sets capabilities.write_output_limit=true', 'and publishes only behind its write gate (allow_mqtt_local_control_writes', '/ allow_mqtt_zendure_control_writes).', 'Devices whose topic family has no verified write method stay telemetry-only.', "Zendure MQTT devices live in 'devices' with type 'zendure_mqtt'.", 'Leave host empty if no broker is available; EMS still starts normally.'], 'host': '', 'port': 1883, 'tls': False, 'tls_insecure': False, 'username': '', 'password': '', 'app_key': '', 'connect_timeout_seconds': 10.0, 'keepalive_seconds': 30}, 'winter': {'_comment': ['Seasonal minimum-SOC strategy, enabled by default.', 'In the listed months it raises minSoc once a day towards winter_min_soc.', 'policies picks the plan per device type: PV with battery, battery only;', 'a device can override it with its own winter_policy.', 'See docs/configuration-examples.md before changing advanced values.'], 'enabled': True, 'months': [10, 11, 12, 1, 2, 3], 'summer_min_soc': 15, 'winter_min_soc': 40, 'ramp_step_percent': 3, 'adjust_hour': 12, 'policies': {'pv_battery': 'solar_morning_step', 'battery_only': 'noon_step'}}, 'battery_care': {'_comment': ['Gentle discharge close to minSoc, enabled by default.', 'From pv_only_points above minSoc a battery discharges a share that grows', 'with the square of the distance; full power from summer_full_points', '(outside winter mode) or winter_full_points (in winter mode). 0 = off.', 'One point above pv_only_points a battery may discharge min_discharge_w.', 'Up to pv_only_points it adds pv_margin_percent of its PV, at least', 'pv_margin_min_w and never more than the PV itself; nothing without PV.'], 'enabled': True, 'summer_full_points': 3, 'winter_full_points': 4, 'pv_only_points': 1, 'min_discharge_w': 50, 'pv_margin_percent': 20, 'pv_margin_min_w': 35}, 'battery_full_charge_assist': {'_comment': ['Full-charge assist for battery-backed devices, enabled by default.', 'Every interval_days it raises Max-SoC to 100% and may AC-charge from the grid.', 'Use it when devices should reach firmware Max-SoC periodically.'], 'enabled': True, 'interval_days': 28, 'assist_window_days': 7, 'assist_start_soc': 80, 'force_time': '14:00', 'ac_charge_power': 600, 'enable_ac_charge_mode': True, 'state_database_path': 'data/ems_state.sqlite'}, 'ac_charge_control': {'_comment': ['Optional AC charging from grid surplus.', 'A device charges only when its model and its device entry both allow it.', 'On by default; it only acts while the installation is exporting surplus.', 'surplus_export_devices: how many full devices may pass all their PV out', '(gridReverse) while another device charges it; 0 stops EMS setting that switch.'], 'enabled': True, 'charge_start_w': 150, 'charge_hysteresis_w': 50, 'entry_confirm_cycles': 5, 'entry_window_cycles': 7, 'max_charge_entries_per_hour': 12, 'max_total_charge_power_w': 0, 'surplus_export_devices': 1, 'surplus_export_min_headroom_percent': 5, 'surplus_export_limit_w': 0, 'surplus_export_limit_seconds': 120, 'surplus_export_hold_minutes': 15}, 'energy_savings': {'_comment': ['Lightweight daily energy statistics stored in SQLite.', 'Values are based on measured inverter AC output.', 'Set price_per_kwh to estimate savings.'], 'enabled': True, 'price_per_kwh': 0.0, 'currency': 'EUR', 'max_sample_delta_seconds': 20, 'timezone': 'Europe/Berlin'}, 'dashboard': {'_comment': ['Optional live dashboard.', 'Runtime write controls need a local admin password.', 'Create it with: python3 emsctl.py dashboard set-password.'], 'enabled': True, 'host': '0.0.0.0', 'port': 8080, 'database_path': 'data/ems_dashboard.sqlite', 'history_hours': 48, 'write_interval_seconds': 5, 'auth_file': 'config/dashboard-auth.json', 'ssl_enabled': False, 'ssl_cert_file': 'config/dashboard.crt', 'ssl_key_file': 'config/dashboard.key', 'ssl_auto_generate': True, 'session_idle_timeout_seconds': 1800, 'session_absolute_max_seconds': 43200, 'log_buffer_lines': 5000, 'log_redaction': False, '_comment_animation_mode': ['Visual animation cost for the dashboard.', "'normal' keeps the full animated energy-flow view.", "'reduced' trims glows and slows pipe motion.", "'off' disables continuous pipe animations and glow filters.", 'This does not affect control behavior or authentication.'], 'animation_mode': 'normal'}, 'influxdb': {'_comment': ['Optional InfluxDB 2.x backend for long-term analytics.', 'When disabled, the dashboard still uses local SQLite history.', 'Bundled mode is the supported zero-config Docker setup.', "Run 'python3 emsctl.py influx sync' after changing schema settings."], 'enabled': True, '_comment_mode': ["'bundled' uses the docker-compose InfluxDB managed by this project.", "Run 'python3 emsctl.py influx init' for the complete setup.", "'external' points at an InfluxDB instance you manage yourself."], 'mode': 'bundled', '_comment_auto': ['auto_init lets the Admin console create bundled InfluxDB secrets', 'and start the bundled container when it applies Analytics.', 'The EMS control loop never starts Docker by itself.', 'auto_sync applies the schema during setup; the EMS adds what is missing.', 'Set both values false when managing InfluxDB fully by hand.'], 'auto_init': True, 'auto_sync': True, '_comment_secret_file': ['Local gitignored env file for generated bundled secrets.', 'Path is relative to the project root.', 'Never commit this file or place secrets directly in config.json.'], 'secret_file': 'deploy/docker/influxdb.env', '_comment_url': ["'url' is used by EMS when it runs inside Docker.", "In bundled mode, host-side commands use 'host_url' instead.", "A native EMS process also uses 'host_url' in bundled mode.", "External mode always uses 'url'."], 'url': 'http://influxdb:8086', 'host_url': 'http://127.0.0.1:8086', 'org': 'ems', '_comment_token': ['Leave token empty to read it from token_env.', 'This avoids committing secrets.', 'Bundled mode fills token_env from secret_file automatically.'], 'token': '', 'token_env': 'INFLUXDB_TOKEN', 'bucket_prefix': 'ems', '_comment_raw_write_interval': ['Raw telemetry write cadence for InfluxDB.', 'Use 0 or null to write one raw sample per EMS control loop.', 'Use a positive number to throttle writes to every N seconds.', 'This is separate from dashboard.write_interval_seconds.'], 'raw_write_interval_seconds': 0, '_comment_retention': ['How long InfluxDB keeps each resolution bucket.', 'Increase values only when storage capacity is planned.'], 'retention': {'raw_days': 14, 'one_minute_days': 90, 'five_minute_days': 365, 'one_hour_days': 1825}, '_comment_downsampling': ['Rules for creating lower-resolution history buckets.', 'Keep aligned with retention and query profiles.'], 'downsampling': [{'source': 'raw', 'target': '1m', 'window': '1m'}, {'source': '1m', 'target': '5m', 'window': '5m'}, {'source': '5m', 'target': '1h', 'window': '1h'}], '_comment_query_profiles': ['Dashboard analytics query resolution by selected time range.', 'Short ranges use detailed data; long ranges use downsampled buckets.'], 'query_profiles': [{'max_range': '1h', 'bucket': 'raw', 'window': '1s'}, {'max_range': '6h', 'bucket': 'raw', 'window': '10s'}, {'max_range': '24h', 'bucket': '1m', 'window': '1m'}, {'max_range': '30d', 'bucket': '5m', 'window': '5m'}, {'max_range': '365d', 'bucket': '1h', 'window': '1h'}]}}  # noqa: E501
 
 
 def _place_template_addresses(template):
@@ -2792,14 +2784,12 @@ def is_secret_catalog_field(field):
 def is_editable_catalog_field(field, *, scope, allow_secret=True):
     """True for a catalog field the given workflow scope may write.
 
-    Deprecated, hidden and read-only fields stay out of every scope. Whether a
+    Hidden and read-only fields stay out of every scope. Whether a
     secret-valued field is writable differs per consumer, so it is an explicit
     argument rather than a per-module rule.
     """
 
     if field.get("scope") not in (scope, "both"):
-        return False
-    if field.get("level") == "deprecated":
         return False
     if field.get("editable") is False:
         return False
@@ -2864,7 +2854,6 @@ def get_config_catalog():
         "sections": copy.deepcopy(_SECTIONS),
         "grid_meter_variants": copy.deepcopy(GRID_METER_VARIANTS),
         "inverter_connection_variants": copy.deepcopy(INVERTER_CONNECTION_VARIANTS),
-        "legacy_paths": copy.deepcopy(LEGACY_CONFIG_PATHS),
         "template": copy.deepcopy(_DEFAULT_TEMPLATE),
     }
 

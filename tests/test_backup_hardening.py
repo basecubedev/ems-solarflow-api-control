@@ -497,7 +497,7 @@ def test_a_file_the_restore_creates_is_private(tmp_path):
 
     backup.restore_backup(path, base_dir=base, on_conflict="replace")
 
-    assert os.stat(config_path).st_mode & 0o777 == 0o600
+    assert os.stat(os.path.join(base, "config", "config.json")).st_mode & 0o777 == 0o600
 
 
 def test_a_restore_as_root_gives_a_replaced_file_back_to_its_owner(tmp_path, monkeypatch):

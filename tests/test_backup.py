@@ -295,7 +295,7 @@ def test_a_config_without_a_runtime_state_path_backs_up_the_file_the_ems_uses(tm
 
     runtime = next(entry for entry in included if entry["kind"] == "runtime_state")
     assert runtime["abs_path"] == str(used)
-    assert used == Path(base) / "runtime-state.json"
+    assert used == Path(base) / "data" / "runtime-state.json"
 
 
 def test_collect_includes_the_schedules_beside_the_runtime_state(tmp_path):

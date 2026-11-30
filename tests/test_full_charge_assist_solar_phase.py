@@ -267,6 +267,22 @@ def test_an_assist_that_starts_after_force_time_charges_from_ac_at_once(tmp_path
     assert rig.item.input_limit_w == POWER
 
 
+def test_an_assist_charging_from_ac_keeps_doing_so_when_force_time_moves_later(tmp_path):
+    store = due_on(tmp_path / "ems_state.sqlite", due=DUE + timedelta(days=3))
+    rig = Day(tmp_path, store=store, item=state(soc=85, max_soc=90, ac_mode=2))
+    rig.at = FORCE + timedelta(hours=1)
+    rig.run(cycles=2)
+    assert rig.item.ac_mode == 1
+    written = acmode_writes(rig.hardware.writes)
+
+    rig.force_time = "16:00"
+    rig.run(cycles=4)
+
+    assert rig.record()["full_charge_assist_active"] is True
+    assert rig.item.ac_mode == 1
+    assert acmode_writes(rig.hardware.writes) == written
+
+
 def test_without_its_ac_mode_the_assist_takes_pv_alone_until_the_battery_is_full(
     tmp_path,
 ):

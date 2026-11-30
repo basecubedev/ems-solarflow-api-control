@@ -10,9 +10,9 @@ from types import SimpleNamespace
 import pytest
 
 from admin.config_runtime_overlap import resolve_runtime_state_path
-from admin.ems_device_states import EMS_DEVICE_CHANGES, EMS_DEVICE_STATES, compare_external_devices, ems_device_states
+from admin.ems_device_states import EMS_DEVICE_CHANGES, EMS_DEVICE_STATES, compare_external_devices, config_in_effect, ems_device_states
 from admin.test_support import write_started_ems_snapshot
-from ems.control_status import CONTROL_STATUS_SCHEMA_VERSION
+from ems.control_status import CONFIG_FILE_VERSION, CONTROL_STATUS_SCHEMA_VERSION
 from ems.device_fingerprints import FINGERPRINT_VERSION, device_fingerprints, loaded_devices_record
 from ems.paths import resolve_control_status_path
 
@@ -70,7 +70,7 @@ def test_entries_sharing_an_id_are_in_effect_only_when_ems_read_each_one_as_save
     assert one_left["balkon"]["state"] == "waiting"
 
 
-def install(tmp_path, saved, *, loaded=None, age_seconds=0, schema=CONTROL_STATUS_SCHEMA_VERSION, record=None, config_text=None, runtime=None):
+def install(tmp_path, saved, *, loaded=None, age_seconds=0, schema=CONTROL_STATUS_SCHEMA_VERSION, record=None, config_text=None, runtime=None, config_file=None):
     config_path = tmp_path / "config.json"
     config_path.write_text(config_text if config_text is not None else json.dumps(saved))
     context = SimpleNamespace(install_root=tmp_path, config_path=config_path, config_exists=True)
@@ -82,6 +82,8 @@ def install(tmp_path, saved, *, loaded=None, age_seconds=0, schema=CONTROL_STATU
         written = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
         status = {"schema_version": schema, "written_at": written.isoformat(), "loop_interval_s": 5, "started_at": "2026-11-06T06:00:00+00:00"}
         status["loaded_devices"] = record if record is not None else loaded_devices_record(loaded)
+        if config_file is not None:
+            status["config_file"] = config_file
         path = Path(resolve_control_status_path(resolve_runtime_state_path(context, saved)))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(status))
@@ -174,3 +176,54 @@ def test_the_test_admin_seeds_an_ems_of_each_release_as_it_answers(tmp_path, rel
 
     assert (answer["known"], answer["reason"], answer["started_at"] is not None) == (known, reason, started)
     assert answer["devices"] == ({"balkon": {"state": "running", "change": None, "name": "Balkon", "ran": "Balkon"}} if known else {})
+
+
+def _sha256_of_text(text):
+    import hashlib
+
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _names(saved):
+    return {"version": CONFIG_FILE_VERSION, "sha256": _sha256_of_text(json.dumps(saved))}
+
+
+def test_the_file_the_ems_names_is_in_effect_until_one_is_saved_over_it(tmp_path):
+    saved = {"devices": []}
+    context = install(tmp_path, saved, loaded=[], config_file=_names(saved))
+
+    assert config_in_effect(context) is True
+
+    context.config_path.write_text(json.dumps({"devices": [], "system": {"max_total_power": 900}}))
+
+    assert config_in_effect(context) is False
+
+
+def test_a_snapshot_of_the_run_before_the_running_container_says_nothing_of_the_file(tmp_path):
+    saved = {"devices": []}
+    context = install(tmp_path, saved, loaded=[], config_file=_names({"devices": [], "system": {}}))
+
+    assert config_in_effect(context, ems_started_at="2026-11-06T05:59:59.123456789Z") is False
+    assert config_in_effect(context, ems_started_at="2026-11-06T06:00:01Z") is None
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        {},
+        {"loaded": []},
+        {"loaded": [], "config_file": {"sha256": "x"}},
+        {"loaded": [], "config_file": "later"},
+        {"loaded": [], "age_seconds": 3600, "config_file": "named"},
+    ],
+)
+def test_without_a_fresh_snapshot_naming_its_file_by_this_rule_nothing_is_known_of_the_file(tmp_path, snapshot):
+    saved = {"devices": []}
+    record = snapshot.get("config_file")
+    if record == "named":
+        snapshot = {**snapshot, "config_file": _names(saved)}
+    elif record == "later":
+        snapshot = {**snapshot, "config_file": {**_names(saved), "version": CONFIG_FILE_VERSION + 1}}
+    context = install(tmp_path, saved, **snapshot)
+
+    assert config_in_effect(context) is None

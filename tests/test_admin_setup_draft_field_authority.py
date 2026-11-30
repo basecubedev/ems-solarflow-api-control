@@ -174,7 +174,7 @@ for (const field of devices ? devices.fields : []) take(m.setDeviceField(inverte
 for (const type of [m.D0_TYPE, m.BRIDGE_TYPE]) take(m.syncGridFeatures({{}}, {{ ...grid, grid_meter_type: type }}).item);
 const draft = {{ ...m.emptyDraft(), items: [{{ ...inverter, auto_added: false }}, grid] }};
 m.reassertPriority(draft).items.forEach(take);
-m.withItemIds([{{ role: "inverter" }}]).forEach(take);
+m.draftRows([{{ role: "inverter", draft_item_id: "item-6" }}]).forEach(take);
 const plan = {{ plan_id: "plan:v1:p", generation: "g1", operations: {{ adopt_observations: [{{ observation_ref: "obs:v1:c" }}] }} }};
 const available = new Map([["obs:v1:c", {{ ...device, observation_id: "obs:v1:c", ip: "192.0.2.40" }}]]);
 const adopted = m.applyOperations(draft, plan, plan, {{ proposals: [], available, names: new Map(), newId: () => "item-5" }});

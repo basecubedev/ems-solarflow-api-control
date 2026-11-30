@@ -12,7 +12,7 @@ import { RELEASE_TRACKS } from "./host.js";
  * rather than hiding.
  */
 
-/** What is about to happen comes before which image it happens with (Classic's PLAN_FIELD_ORDER). */
+/** What is about to happen comes before which image it happens with. */
 export const PLAN_FIELD_ORDER = Object.freeze([
   "type",
   "action",
@@ -51,9 +51,9 @@ export const PLAN_FIELD_ORDER = Object.freeze([
 ]);
 
 /**
- * Fields Classic shows under their raw key that Modern names; they read after
- * Classic's order. tests/test_appliance_modern.py holds the agent's plans to
- * this list, so a new field is named before an owner meets it.
+ * Fields the console names after PLAN_FIELD_ORDER. tests/test_appliance_modern.py
+ * holds the agent's plans to both lists, so a new field is named before an
+ * owner meets it.
  */
 export const PLAN_EXTRA_FIELDS = Object.freeze([
   "track",

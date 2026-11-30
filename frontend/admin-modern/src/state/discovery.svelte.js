@@ -108,7 +108,7 @@ async function work(generation, label, task) {
 }
 
 /**
- * Searches as Classic's Maintenance search does: the MQTT brokers, the
+ * Searches the MQTT brokers, the
  * Zendure cloud when a key is saved, the MQTT proposals, mDNS, the networks
  * of the configured devices and the recommended LAN networks. A failed part
  * is named and never stops the others.

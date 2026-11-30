@@ -237,11 +237,11 @@ def test_the_console_card_posts_only_to_routes_the_web_service_maps():
     and does nothing; the pair is asserted rather than assumed."""
 
     root = Path(__file__).resolve().parents[1]
-    app_js = (root / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
+    page = (root / "frontend" / "appliance-modern" / "src" / "pages" / "Access.svelte").read_text(encoding="utf-8")
     web_py = (root / "appliance" / "web.py").read_text(encoding="utf-8")
 
     for endpoint in ("/api/ssh/shell-access/enable", "/api/ssh/shell-access/disable"):
-        assert endpoint in app_js, f"{endpoint} is not reachable from the console"
+        assert f'endpoint: "{endpoint}"' in page, f"{endpoint} is not reachable from the console"
         assert f'"{endpoint}"' in web_py, f"{endpoint} is not served"
 
 
@@ -250,21 +250,13 @@ def test_the_console_says_what_the_account_costs_before_it_is_enabled():
     belongs on the card, not only in a document they may never open."""
 
     root = Path(__file__).resolve().parents[1]
-    app_js = (root / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
-    card = app_js.split("function renderShellAccessCard(", 1)[1].split("\n  }\n", 1)[0]
+    strings = (root / "frontend" / "appliance-modern" / "src" / "i18n" / "strings.js").read_text(encoding="utf-8")
+    warning = strings.split('"access.shellWarning": s(', 1)[1].split("\n", 1)[0]
+    page = (root / "frontend" / "appliance-modern" / "src" / "pages" / "Access.svelte").read_text(encoding="utf-8")
 
-    assert "reaches root" in card
-    assert "never accepts a password" in card
-
-
-def test_the_console_calls_shell_access_disabled_only_when_sshd_agrees():
-    root = Path(__file__).resolve().parents[1]
-    app_js = (root / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
-    card = app_js.split("function renderShellAccessCard(", 1)[1].split("\n  }\n", 1)[0]
-
-    assert 'state.effectively_disabled === true ? "disabled"' in card
-    assert 'on ? "enabled" : "disabled"' not in card
-    assert "shell-access-not-refused" in card
+    assert "reaches root" in warning
+    assert "never accepts a password" in warning
+    assert 't("access.shellWarning")' in page
 
 
 def write_conf(paths, text):
@@ -307,11 +299,12 @@ def test_the_console_offers_whichever_accounts_the_configuration_allows():
     named accounts itself would have hidden this defect instead of showing it."""
 
     root = Path(__file__).resolve().parents[1]
-    app_js = (root / "appliance" / "static" / "app.js").read_text(encoding="utf-8")
-    form = app_js.split("function renderKeyForm(", 1)[1].split("\n  }\n", 1)[0]
+    page = (root / "frontend" / "appliance-modern" / "src" / "pages" / "Access.svelte").read_text(encoding="utf-8")
+    select = page.split('data-testid="key-account"', 1)[1].split("</select>", 1)[0]
 
-    assert "ssh.accounts" in form
-    assert "ems-backup" not in form, "the account list must come from the backend"
+    assert "const accounts = $derived((ssh.accounts || []).map((item) => item.name));" in page
+    assert "{#each accounts as name" in select, "the key form must offer the accounts the backend lists"
+    assert "ems-backup" not in page and "ems-shell" not in select, "the account list must come from the backend"
 
 
 def test_a_home_under_slash_home_is_reported_as_unusable():

@@ -698,13 +698,13 @@ def test_config_init_switch_away_from_e3dc_drops_modbus_keys(monkeypatch):
     assert result == {"type": "shelly", "ip": "192.0.2.20"}
 
 
-def test_emsctl_grid_meter_test_reads_the_e3dc_every_interval(device, capsys):
+def test_emsctl_grid_meter_test_reads_the_e3dc_every_interval(device, capsys, tmp_path):
     from types import SimpleNamespace
 
     import emsctl
 
     rc = emsctl.handle_grid_meter_command(
-        SimpleNamespace(action="test", duration=1, interval=0.6),
+        SimpleNamespace(action="test", duration=1, interval=0.6, runtime_state=str(tmp_path / "runtime-state.json")),
         {"grid_meter": {"type": "e3dc_modbus", "ip": "127.0.0.1", "port": device.port}},
     )
     out = capsys.readouterr().out

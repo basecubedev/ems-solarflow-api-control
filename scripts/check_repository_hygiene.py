@@ -68,11 +68,10 @@ PRIVATE_KEY_MARKERS = (
     b"RUdJTiBQR1AgUFJJVkFURSBLRVkgQkxP",
 )
 
-# Deliberate project media and one generated single-file frontend. Everything
-# else above the size threshold has to be argued for here before it is tracked.
+# Deliberate project media. Everything else above the size threshold has to be
+# argued for here before it is tracked.
 SIZE_ALLOWLIST = (
     "docs/assets/*",
-    "admin/static/admin.js",
 )
 
 # A test fixture may legitimately carry a key-shaped or archive-shaped file.

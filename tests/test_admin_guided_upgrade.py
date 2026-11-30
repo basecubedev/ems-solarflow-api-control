@@ -16,6 +16,8 @@ import pytest
 from admin.deployment import ONEOFF_TIMEOUT_SECONDS, DockerError
 from admin.ems_tool import EXEC_GUARD, EmsToolRunner
 from admin.guided_upgrade import (
+    EMS_PORT_CLOSED,
+    EMS_PORT_CLOSED_LATER,
     INFLUX_PORT_CLOSED,
     INFLUX_PORT_CLOSED_LATER,
     INFLUX_RECREATE_FAILED,
@@ -665,7 +667,7 @@ def test_executor_uses_exactly_the_system_build_ems_image_and_digest(tmp_path):
     assert "influxdb:2.7" in compose_text
 
 
-def test_divergent_legacy_release_assessment_cannot_block_valid_system_build(tmp_path):
+def test_a_divergent_release_manager_assessment_cannot_block_a_valid_system_build(tmp_path):
     install = _install(tmp_path)
     releases = _prepared_release(tmp_path)
     compose = FakeCompose()
@@ -982,10 +984,54 @@ def test_an_upgrade_brings_the_installers_former_ports_to_today_s_layout(tmp_pat
 
     assert step["status"] == "ok" and step["ports"] == ["ems", "influxdb"]
     current = compose_path.read_text(encoding="utf-8")
-    assert '- "${EMS_DASHBOARD_PUBLISH:-8080}:8080"' in current
+    assert '- "${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"' in current
     assert '- "${EMS_INFLUX_PUBLISH:-127.0.0.1:8086}:8086"' in current
     assert compose_path.with_name("docker-compose.yml.bak").read_text(encoding="utf-8") == former
     assert executor._update_compose(compose_path, runtime_ref)["status"] == "skipped"
+
+
+def test_an_upgrade_that_moves_the_ems_s_port_off_the_network_says_so_once(tmp_path):
+    docker = FakeDockerCli()
+    executor, install, compose = _digest_executor_for(tmp_path, TAG, docker)
+    sb = _resolved_build(ems_digest=_DIGEST_A)
+    compose_path = install / "docker-compose.yml"
+    compose_path.write_text(
+        compose_path.read_text(encoding="utf-8").replace(
+            "    container_name: ems-solarflow-api-control\n",
+            "    container_name: ems-solarflow-api-control\n    ports:\n      - \"${EMS_DASHBOARD_PUBLISH:-8080}:8080\"\n",
+        ),
+        encoding="utf-8",
+    )
+
+    result = executor.execute(TAG, ALL_OPTIONS, confirm=True, system_build=sb)
+
+    assert result["ok"] is True
+    assert EMS_PORT_CLOSED in result["warnings"]
+    assert '"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"' in compose_path.read_text(encoding="utf-8")
+    assert EMS_PORT_CLOSED not in executor.execute(TAG, ALL_OPTIONS, confirm=True, system_build=sb)["warnings"]
+
+
+def _ems_publishing_everywhere(compose_path):
+    compose_path.write_text(
+        compose_path.read_text(encoding="utf-8").replace(
+            "    container_name: ems-solarflow-api-control\n",
+            "    container_name: ems-solarflow-api-control\n    ports:\n      - \"8080:8080\"\n",
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_an_upgrade_whose_ems_recreate_fails_does_not_say_the_ems_runs_on_the_new_port(tmp_path):
+    docker = FakeDockerCli()
+    executor, install, compose = _digest_executor_for(tmp_path, TAG, docker)
+    _ems_publishing_everywhere(install / "docker-compose.yml")
+    compose.up_error = (("ems",), DockerError("compose_failed", "the EMS did not start"))
+
+    result = executor.execute(TAG, ALL_OPTIONS, confirm=True, system_build=_resolved_build(ems_digest=_DIGEST_A))
+
+    assert result["ok"] is False
+    assert EMS_PORT_CLOSED_LATER in result["warnings"]
+    assert EMS_PORT_CLOSED not in result["warnings"]
 
 
 def test_an_upgrade_that_moves_a_stopped_influxdb_off_the_network_says_so_once(tmp_path):
@@ -1249,14 +1295,6 @@ def _wait_job(base, job_id, timeout=5.0):
     raise AssertionError("guided upgrade job did not finish in time")
 
 
-class _AllowAdminUpdate:
-    """Admin update stub that never blocks the EMS upgrade (self-update is a
-    separate concern, covered by tests/test_admin_update.py)."""
-
-    def ems_upgrade_allowed(self, target_release):
-        return {"allowed": True, "reason": "admin_update_not_required"}
-
-
 class _AlignedSystemBuild:
     """Strict paired-build gate used by the HTTP executor tests."""
 
@@ -1463,7 +1501,7 @@ class _AlignedSystemBuild:
         return {"status": self.stage, "operation_id": operation_id}
 
 
-def _server(guided_upgrade, admin_update=None, system_alignment=None,
+def _server(guided_upgrade, system_alignment=None,
             guided_upgrade_context=None):
     registry = ScanRegistry(scan_runner=lambda *a, **k: ([], []))
     srv = create_server(
@@ -1471,7 +1509,6 @@ def _server(guided_upgrade, admin_update=None, system_alignment=None,
         0,
         registry=registry,
         guided_upgrade=guided_upgrade,
-        admin_update=admin_update or _AllowAdminUpdate(),
         system_alignment=system_alignment or _AlignedSystemBuild(),
         guided_upgrade_context=guided_upgrade_context,
     )
@@ -1585,29 +1622,6 @@ def test_execute_after_abandonment_embeds_worker_aware_transition(tmp_path):
         assert transition["worker_status_available"] is True
     finally:
         srv.shutdown()
-
-
-class _WarnAdminUpdate:
-    """Admin update stub that recommends an update but does not block."""
-
-    def ems_upgrade_allowed(self, target_release):
-        return {
-            "allowed": True,
-            "severity": "warning",
-            "reason": "admin_update_recommended",
-            "message": "Admin Console update recommended.",
-        }
-
-
-class _InProgressAdminUpdate:
-    """Admin update stub for a genuinely in-flight Admin self-update (blocks)."""
-
-    def ems_upgrade_allowed(self, target_release):
-        return {
-            "allowed": False,
-            "error": "admin_update_in_progress",
-            "message": "An Admin Console update is currently running.",
-        }
 
 
 class _RejectingPreflightExecutor:
@@ -1876,7 +1890,6 @@ def test_execute_uses_strict_system_alignment_not_legacy_advisory_gate(tmp_path)
     alignment = _AlignedSystemBuild()
     srv, base = _server(
         executor,
-        admin_update=_WarnAdminUpdate(),
         system_alignment=alignment,
     )
     try:
@@ -1898,7 +1911,6 @@ def test_execute_waits_for_shared_admin_alignment_before_ems_upgrade(tmp_path):
     alignment = _AlignedSystemBuild(stage="admin_reconnect_pending")
     srv, base = _server(
         executor,
-        admin_update=_InProgressAdminUpdate(),
         system_alignment=alignment,
     )
     try:

@@ -370,7 +370,7 @@ back.
 
 ```json
 "battery_full_charge_assist": {
-  "enabled": false,
+  "enabled": true,
   "interval_days": 28,
   "assist_window_days": 7,
   "assist_start_soc": 80,
@@ -381,8 +381,16 @@ back.
 }
 ```
 
-`enabled` defaults to `true` for new configs. Set it to `false` in
-`config.json` to opt out.
+These are the template's starting values. Every one but
+`state_database_path` is an operating value: it lives in `runtime-state.json`
+(the first live start moves it out of `config.json`), the Admin console changes
+it under **Features**, and `emsctl.py full-charge-assist enable|disable`
+switches the assist. The EMS reads them once at the start of every cycle, so a
+change applies in the next one, without a restart: switched off, a running
+assist ends and restores its device as on any switch-off. A changed
+`interval_days` moves the next due date at the next full charge or start of
+tracking, not before, and an assist that already charges from AC keeps doing
+so when `force_time` moves later. `enabled` defaults to `true` for new configs.
 
 `interval_days` defines when a new assist is required after the last
 firmware-reported Max-SoC event.
@@ -401,7 +409,7 @@ firmware already reports `socLimit == 1`.
 `enable_ac_charge_mode` controls whether a running assist also requests AC input
 mode from `force_time` on. Without it the assist charges from the device's own
 PV until the battery is full. The AC mode transition uses the runtime AC intent
-foundation; there is no separate assist-owned `acMode` writer. Switched off by a restart while an assist
+foundation; there is no separate assist-owned `acMode` writer. Switched off while an assist
 holds the device in AC input, the assist claims `acMode=2` back through the same
 reconciler and gates, as its restore does; once the device reports it, the
 assist leaves the direction alone for the rest of its run. Switched on again,

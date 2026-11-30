@@ -48,7 +48,6 @@ import json
 
 from ems.device_identity import (
     STATUS_UNRESOLVED,
-    is_masked_identity_value,
     opaque_plan_id,
     resolve_physical_identity,
 )
@@ -113,33 +112,6 @@ def mqtt_source_of(connection_source):
         SOURCE_ZENDURE_MQTT
         if _text(connection_source) == "zendure_cloud_mqtt"
         else SOURCE_LOCAL_MQTT
-    )
-
-
-def legacy_observation_key(device):
-    """The pre-``obs:v1`` browser collection key for one observation.
-
-    Reproduced verbatim from the release that wrote it, so a persisted legacy
-    dismissal or draft id can be matched against a current observation by
-    recomputing the key rather than by parsing it. It is a *compatibility
-    decoder* and never an identity: two devices that once collided under it
-    still resolve to two different physical identities below.
-    """
-
-    if not isinstance(device, dict):
-        return ""
-    serial = _text(device.get("serial_number"))
-    if serial:
-        return _text(device.get("api_family") or "device") + ":" + serial
-    identifier = _text(device.get("id"))
-    if identifier:
-        return identifier
-    return ":".join(
-        [
-            _text(device.get("source") or "unknown"),
-            _text(device.get("ip") or "unknown"),
-            _text(device.get("port") or 80) or "80",
-        ]
     )
 
 
@@ -329,34 +301,16 @@ def _only(items):
     return items[0] if len(items) == 1 else None
 
 
-def _dismissed_identity(value, *, key, broker_sources, trusted, relations):
-    """The issued physical identity a stored dismissal key refers to.
+def _dismissed_identity(value):
+    """The issued physical identity a stored dismissal names, or none.
 
-    Accepts the three shapes a dismissal store has ever held: an already-issued
-    opaque token, the ``serial:`` sentinel of the previous release, and a bare
-    serial from the one before that. The first is the browser's migrated store
-    and stands on its own; the other two are hints and resolve only through a
-    unique current trusted candidate, so an arbitrary serial can never hide a
-    device. A masked or placeholder value resolves to nothing either way.
+    Only an issued opaque token names one. Anything else, such as the bare
+    serials releases before v0.11.0 stored, dismisses nothing and is not
+    echoed back.
     """
 
     raw = _text(value)
-    if not raw:
-        return None
-    if raw.startswith("opaque:v1:"):
-        return raw
-    serial = raw[len("serial:"):] if raw.startswith("serial:") else raw
-    if is_masked_identity_value(serial):
-        return None
-    hint = _Entry("dismissal", raw, {"sn": serial}, SOURCE_LOCAL_API)
-    identities = {
-        candidate.identity.public_identity_id
-        for candidate in trusted
-        if relations.same_device(hint, candidate)
-        and candidate.identity is not None
-        and candidate.identity.public_identity_id is not None
-    }
-    return identities.pop() if len(identities) == 1 else None
+    return raw if raw.startswith("opaque:v1:") else None
 
 
 # --- per-group source selection ---------------------------------------------
@@ -1023,13 +977,9 @@ def build_setup_plan(
     dismissed_physical = set()
     unresolved_dismissals = []
     for value in state.get("physical_dismissals") or []:
-        identity = _dismissed_identity(
-            value, key=key, broker_sources=sources, trusted=trusted, relations=relations
-        )
-        if identity is None:
-            unresolved_dismissals.append({"value": _text(value), "scope": "physical"})
-            continue
-        dismissed_physical.add(identity)
+        identity = _dismissed_identity(value)
+        if identity is not None:
+            dismissed_physical.add(identity)
 
     # A dismissal may name a card by either reference: the handle the caller
     # keys its own state on, or the issued id an earlier response gave it.
@@ -1038,10 +988,6 @@ def build_setup_plan(
         for name in (view[OBSERVATION_REF_FIELD], view["observation_id"]):
             if name:
                 known_observations.setdefault(name, view)
-    for index, raw in enumerate(observations or []):
-        legacy = legacy_observation_key(_mapping(raw))
-        if legacy:
-            known_observations.setdefault(legacy, observation_views[index])
     dismissed_observations = []
     for value in state.get("observation_dismissals") or []:
         raw = _text(value)
@@ -1735,7 +1681,6 @@ __all__ = [
     "OBSERVATION_REF_FIELD",
     "build_setup_plan",
     "draft_field_authority",
-    "legacy_observation_key",
     "mqtt_source_of",
     "plan_setup_connection_switch",
     "resolve_current_connection",

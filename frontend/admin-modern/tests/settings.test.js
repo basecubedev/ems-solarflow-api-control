@@ -45,7 +45,7 @@ const winter = {
     { path: "winter.enabled", type: "boolean", default: false },
     { path: "winter.months", type: "month_list", level: "normal", label: "Months", default: [11, 12, 1] },
     { path: "winter.ramp", type: "number", level: "advanced", label: "Ramp step", description: "Watts per step" },
-    { path: "winter.old", type: "number", level: "deprecated" },
+    { path: "winter.old", type: "number", level: "internal" },
   ],
 };
 const system = {
@@ -152,7 +152,7 @@ test("an installation value names no default but its fallback in grey, an exampl
   assert.equal(departedDefault({ path: "influxdb.org", type: "text", default: "ems" }, " ems "), undefined);
 });
 
-test("changes are counted per setting, device and block, the way Classic counts them", () => {
+test("changes are counted per setting, device and block", () => {
   const saved = { features: { "a.x": 1 }, devices: [{ name: "A" }], grid_meter: { type: "shelly" } };
   assert.equal(changeCount(saved, saved), 0);
   assert.equal(changeCount({ ...saved, features: { "a.x": 2, "a.y": "" } }, saved), 2);
@@ -426,7 +426,7 @@ test("the departures list every saved value and live override away from its defa
     setup_group: "features",
     fields: [
       { path: "battery_care.points", type: "number", level: "normal", default: 3 },
-      { path: "battery_care.old", type: "number", level: "deprecated", default: 1 },
+      { path: "battery_care.old", type: "number", level: "internal", default: 1 },
       { path: "battery_care.key", type: "text", level: "normal", default: "k", secret: true },
     ],
   };
@@ -517,7 +517,7 @@ test("a device's departures name its card, and only a card that holds the tuning
     feature_sections: [winter],
     hardware_sections: [{ id: "devices", fields: [
       { path: "devices[].min_soc", type: "number", level: "normal", default: 15 },
-      { path: "devices[].legacy", type: "number", level: "deprecated", default: 1 },
+      { path: "devices[].legacy", type: "number", level: "internal", default: 1 },
     ] }],
   };
   const config = {

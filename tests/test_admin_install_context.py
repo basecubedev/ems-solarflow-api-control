@@ -6,7 +6,6 @@ from admin.install_context import (
     SOURCE_CANONICAL,
     SOURCE_DOCKER,
     SOURCE_ENV,
-    SOURCE_LEGACY,
     SOURCE_MISSING,
     detect_install_context,
 )
@@ -32,14 +31,16 @@ def test_canonical_config_is_preferred(tmp_path):
     assert context.config_source == SOURCE_CANONICAL
 
 
-def test_legacy_config_is_detected(tmp_path):
-    legacy = tmp_path / "config.json"
-    legacy.touch()
+def test_a_root_config_is_not_the_config_but_its_layout_is_named(tmp_path):
+    """Since v0.11.0 the EMS moves a root config.json into config/; until it has, the console names the layout."""
+
+    (tmp_path / "config.json").touch()
 
     context = detect_install_context(base_dir=tmp_path)
-    assert context.config_path == legacy
-    assert context.config_exists is True
-    assert context.config_source == SOURCE_LEGACY
+    assert context.config_path == tmp_path / "config" / "config.json"
+    assert context.config_exists is False
+    assert context.config_source == SOURCE_MISSING
+    assert context.config_layout_state == "legacy_root_only"
 
 
 def test_missing_config_targets_canonical_docker_first_path(tmp_path):
@@ -150,7 +151,7 @@ def test_legacy_root_only_layout_state_is_surfaced(tmp_path):
     (tmp_path / "config.json").write_text("{}")
 
     context = detect_install_context(base_dir=tmp_path)
-    assert context.config_source == SOURCE_LEGACY
+    assert context.config_source == SOURCE_MISSING
     assert context.config_layout_state == "legacy_root_only"
     assert context.as_dict()["config_layout_state"] == "legacy_root_only"
 

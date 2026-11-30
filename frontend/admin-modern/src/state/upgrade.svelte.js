@@ -250,8 +250,8 @@ export async function previewSetupDiscard() {
 
 /**
  * Discard the unfinished setup the preview named, then verify again. A state
- * that changed since the preview answers "preview again" (true), as Classic
- * asks once more; any other refusal stays on screen.
+ * that changed since the preview answers "preview again" (true), and it is
+ * asked once more; any other refusal stays on screen.
  */
 export async function discardSetup(preview) {
   if (!preview?.fingerprint || upgrade.busy) return false;
@@ -736,7 +736,7 @@ export function noteStatus(transition) {
 }
 
 /**
- * The ways out of a run that stopped, as Classic sends them: try the
+ * The ways out of a run that stopped: try the
  * transition again, return the Admin console to the build that runs, or
  * cancel the run. The server says which are possible; each answer is
  * followed where it leads. The run stays busy until that is decided.

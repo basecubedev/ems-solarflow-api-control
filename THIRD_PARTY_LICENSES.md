@@ -191,7 +191,7 @@ installed by any manifest in this repository.
 | Component | Version | License (SPDX) | Used for | Runtime | Distributed | Upstream |
 |---|---|---|---|:---:|:---:|---|
 | `Docker Engine` | host install (Engine + Compose plugin) | Apache-2.0 | Docker-marked tests, image builds, Docker-first end-to-end runs | ❌ | ❌ | https://github.com/moby/moby |
-| `Node.js` | 20 in CI | MIT AND mixed | Runs Playwright and the frontend contract runners under `tests/js/` | ❌ | ❌ | https://github.com/nodejs/node |
+| `Node.js` | 20 in CI | MIT AND mixed | Runs Playwright and the front ends' unit tests (`node --test`) | ❌ | ❌ | https://github.com/nodejs/node |
 | `ffmpeg` | host install | LGPL-2.1-or-later, or GPL-2.0-or-later depending on the build | Converts the Admin documentation videos under `docs/assets/videos/admin/` to MP4 | ❌ | ❌ | https://git.ffmpeg.org/ffmpeg.git |
 | `ImageMagick` | host install (`convert`) | ImageMagick | Trims and measures captured documentation screenshots | ❌ | ❌ | https://github.com/ImageMagick/ImageMagick |
 | `Inkscape` | host install | GPL-2.0-or-later | Draws the app's home-screen icons from the mark (`scripts/build_app_icons.mjs`) | ❌ | ❌ | https://gitlab.com/inkscape/inkscape |
@@ -285,11 +285,8 @@ took over from Feather stay MIT, "Copyright (c) 2013-present Cole Bemis").
 Neither is bundled code, so the build copies each package's own licence file
 beside them: `Inter.LICENSE` carries the OFL text and `Lucide.LICENSE` both
 notices, with the Feather list, in `dashboard/static/modern/`,
-`admin/static/modern/` and `appliance/static/modern/`. Classic
-(`dashboard/static/`, `admin/static/` and `appliance/static/` outside their
-`modern/` folders) remains
-project-authored HTML, CSS, inline SVG symbols and plain browser JavaScript;
-they use system font stacks only and bundle no font file. The Admin console's
+`admin/static/modern/` and `appliance/static/modern/`. Outside those folders
+only `dashboard/static/` holds files, the vendored uPlot listed above. The Admin console's
 web app manifest and home-screen icons are project-authored too:
 `admin/static/modern/manifest.webmanifest`,
 `admin/static/modern/app-icon-192.png`, `admin/static/modern/app-icon-512.png`,
@@ -519,7 +516,7 @@ already inventoried above.
 | `frontend/shared/brand/*.png` | `scripts/build_app_icons.mjs` (Inkscape) from `frontend/shared/brand/mark.js` | none | ✅ |
 | `/app/release-resources` inside the Admin image | `scripts/generate_release_resources.py` at image build | none | ✅ |
 | `docs/assets/screenshots/**`, `docs/assets/preview-*.jpg` | `scripts/capture_admin_docs.mjs`, `tests/e2e-dashboard/capture-docs.spec.ts`, `tests/e2e-appliance/capture-docs.spec.ts` (all Playwright Chromium) | none beyond the pixels the pages render: Inter glyphs and Lucide icon shapes in the Modern pages (inventoried above), chart pixels drawn by `uPlot` from project data | ❌ |
-| `docs/assets/videos/**` | recorded from the removed Classic Admin console (headless Firefox + ffmpeg); no longer rendered | none | ❌ |
+| `docs/assets/videos/**` | `scripts/render_admin_docs_videos.sh` (ffmpeg), from the Admin console's documentation screenshots | none beyond the screenshots' pixels | ❌ |
 | Install demo animation | `docs/demo/build_install_demo.py` (Pillow + host DejaVu fonts) | rendered glyphs from the host font; no output is committed | ❌ |
 
 The screenshots and videos show only this project's own user interface with

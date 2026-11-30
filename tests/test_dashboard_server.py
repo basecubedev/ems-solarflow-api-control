@@ -26,6 +26,7 @@ from dashboard.server import (
 )
 from dashboard.auth import LoginRateLimiter
 from dashboard.static_files import build_static_asset_index, lookup_static_asset
+from ems.config import section_at
 from ems.runtime_commands import attach_limits, build_validation_context, catalogue_runtime_defaults
 
 pytestmark = [
@@ -34,23 +35,11 @@ pytestmark = [
 
 
 class StoreStub:
-    def __init__(self):
-        self.history_ranges = []
-
     def latest(self):
         return {
             "timestamp": "2026-06-03T12:00:00+00:00",
             "pv_total_w": 1200,
         }
-
-    def history(self, range_name):
-        self.history_ranges.append(range_name)
-        return [
-            {
-                "timestamp": "2026-06-03T11:55:00+00:00",
-                "pv_total_w": 1000,
-            }
-        ]
 
     def energy_summary(self):
         return {
@@ -150,7 +139,7 @@ def direct_handler(path, *, method="GET", body=b"", auth_file=None, runtime_stat
 
     handler.send_response = send_response
     handler.send_header = send_header
-    handler._send_security_headers = lambda *connect: DashboardRequestHandler._send_security_headers(handler, *connect)
+    handler._send_security_headers = lambda: DashboardRequestHandler._send_security_headers(handler)
     handler.end_headers = end_headers
     handler.send_error = send_error
     handler.log_message = lambda *args: None
@@ -165,9 +154,6 @@ def direct_handler(path, *, method="GET", body=b"", auth_file=None, runtime_stat
         "_auth_configured",
         "_current_session",
         "_session_cookie_value",
-        "_refused_by_signpost",
-        "_answered_in_full",
-        "_named_console",
         "_vouched_by_console",
     ):
         setattr(
@@ -236,7 +222,7 @@ def test_ui_config_reports_animation_mode():
         status, headers, payload = json_response(f"{base_url}/api/ui-config")
         assert status == 200
         assert "application/json" in headers["Content-Type"]
-        assert payload == {"animation_mode": "reduced", "admin_console": None, "console_operator": False}
+        assert payload == {"animation_mode": "reduced", "console_operator": False}
     finally:
         server.shutdown()
         server.server_close()
@@ -247,7 +233,7 @@ def test_ui_config_defaults_to_normal_and_sanitizes_invalid():
     server, base_url = with_server(store, animation_mode="bogus")
     try:
         _, _, payload = json_response(f"{base_url}/api/ui-config")
-        assert payload == {"animation_mode": "normal", "admin_console": None, "console_operator": False}
+        assert payload == {"animation_mode": "normal", "console_operator": False}
     finally:
         server.shutdown()
         server.server_close()
@@ -263,12 +249,6 @@ def test_dashboard_server_serves_read_only_api_endpoints():
         assert "application/json" in headers["Content-Type"]
         assert headers["Cache-Control"] == "no-store"
         assert live["pv_total_w"] == 1200
-
-        status, _, history = json_response(f"{base_url}/api/history?range=1h")
-        assert status == 200
-        assert history["range"] == "1h"
-        assert history["items"][0]["pv_total_w"] == 1000
-        assert store.history_ranges == ["1h"]
 
         status, _, energy = json_response(f"{base_url}/api/energy-stats")
         assert status == 200
@@ -322,9 +302,7 @@ def test_read_only_gets_remain_public_when_auth_is_configured(tmp_path):
     auth_file = tmp_path / "dashboard-auth.json"
     write_password_file(auth_file, "secret-password")
 
-    status, headers, _ = direct_handler("/classic/", auth_file=auth_file)
-    assert status == 302
-    assert headers["Location"] == "/"
+    assert direct_handler("/classic/", auth_file=auth_file)[0] == 404
 
     status, headers, body = direct_handler("/", auth_file=auth_file)
     assert status == 200
@@ -1434,15 +1412,13 @@ def test_history_series_stays_sqlite_when_influx_enabled(tmp_path):
         server.server_close()
 
 
-def test_dashboard_server_rejects_invalid_history_range_and_write_methods():
+def test_dashboard_server_answers_no_legacy_history_list_and_refuses_write_methods():
     store = StoreStub()
     server, base_url = with_server(store)
 
     try:
-        status, _, payload = json_response(f"{base_url}/api/history?range=bad")
-        assert status == 400
-        assert payload["error"] == "unsupported_range"
-        assert "1h" in payload["supported"]
+        status, _, _ = read_response(f"{base_url}/api/history?range=1h")
+        assert status == 404
 
         for method in ("POST", "PUT", "PATCH", "DELETE"):
             if method == "PATCH":
@@ -1689,8 +1665,8 @@ def test_json_responses_include_no_store_and_security_headers():
         def send_header(self, key, value):
             sent_headers[key] = value
 
-        def _send_security_headers(self, connect=()):
-            DashboardRequestHandler._send_security_headers(self, connect)
+        def _send_security_headers(self):
+            DashboardRequestHandler._send_security_headers(self)
 
         def end_headers(self):
             pass
@@ -2013,7 +1989,7 @@ def test_every_whitelisted_runtime_section_is_reachable(tmp_path):
                 headers=headers,
             )
             assert status == 200, (section, payload)
-            assert runtime_state.data[section][field] is True
+            assert section_at(runtime_state.data, section)[field] is True
 
         # A per-device charge permission is writable too: stopping a device
         # drawing from the grid must not need a restart.

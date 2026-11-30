@@ -301,7 +301,7 @@ switched on again (see
 A config that still holds template placeholders is reported as a warning,
 `template_placeholders_safe_mode`, with every field that keeps EMS in safe mode
 (a device field also names the device). It is judged the way EMS loads the
-file, so a legacy `shelly` block counts as the grid meter. `--control` then
+file. `--control` then
 shows the dry run EMS actually runs with and names the same fields as the first
 likely cause. A warning rather than an error, because safe mode is a state EMS
 chose: the exit code stays 0, and a Guided Upgrade health check still passes. A
@@ -420,13 +420,18 @@ By default, `emsctl.py` uses this config lookup order:
 ```text
 --config PATH
 EMS_CONFIG_FILE
+config.json next to emsctl.py, while config/config.json does not exist yet
 config/config.json
-config.json
 ```
 
-`config/config.json` wins when both exist. A legacy local setup that keeps
-only `config.json` next to `emsctl.py` still works, and the recommended Docker
-setup uses `/app/config/config.json` automatically.
+A `config.json` next to `emsctl.py` waits for the next EMS start that names no
+config file, which moves it to `config/config.json`. Until then emsctl reads it
+where it is and says so on stderr (`diagnose` reports it as
+`config_at_install_root`); it moves nothing itself. `config init` edits that
+file and refuses to write a second config beside it in `config/`. A command
+that would write the file after an EMS start moved it writes nothing and asks
+to be run again. The recommended Docker setup uses `/app/config/config.json`
+automatically.
 
 Relative `runtime_state_path` and dashboard `auth_file` values are still
 resolved relative to the application directory. The runtime-state path always
@@ -683,6 +688,18 @@ off for that season), PV only up to `pv-only`. `min-discharge` is in watts:
 what a battery may discharge one point above PV only. Up to `pv-only` a battery
 adds `pv-margin` percent of its PV on top of it, at least `pv-margin-min` watts
 and never more than the PV itself.
+
+## Full-Charge Assist Commands
+
+```bash
+python3 emsctl.py full-charge-assist status
+python3 emsctl.py full-charge-assist enable
+python3 emsctl.py full-charge-assist disable
+```
+
+The switch of the [full-charge assist](battery-full-charge-assist.md), taken in
+the EMS's next cycle; its plan (interval, window, start charge, AC charge time,
+power and mode) is set in the Admin console under **Features**.
 
 ## Removed HA Commands
 
@@ -975,10 +992,10 @@ backup-format error before any restored file is written. Invalid `--encryption`,
 `--chunk-size`, `--kdf-iterations` or `--compression-level` values are rejected
 with a clear message (no traceback) and no partial archive.
 
-**Legacy compatibility:** existing whole-file Fernet encrypted backups (format
-version 1) remain restorable — restore detects the format from the header and
-decrypts them through the legacy path. Only new backups use the streaming
-format.
+**Older formats:** the whole-file Fernet encrypted backups of releases before
+v0.7 (format version 1) are no longer restorable since v0.11.0; restore
+refuses them as an unsupported version, without deriving a key from the
+password.
 
 The password is entered twice, **never stored**, and never logged. Restoring or
 inspecting an encrypted backup prompts for the password; a wrong password aborts

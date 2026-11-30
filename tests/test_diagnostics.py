@@ -1692,9 +1692,7 @@ def test_diagnose_grid_meter_config_accepts_mqtt_number_payload():
         {
             "grid_meter": {
                 "type": "mqtt",
-                "host": "mqtt.local",
-                "topic": "Zendure/sensor/SN/totalPower",
-                "payload_format": "number",
+                "mqtt": {"host": "mqtt.local", "topic": "Zendure/sensor/SN/totalPower", "payload_format": "number"},
             }
         },
     )
@@ -1840,9 +1838,7 @@ def test_diagnose_grid_meter_config_requires_mqtt_json_value_path():
         {
             "grid_meter": {
                 "type": "mqtt",
-                "host": "mqtt.local",
-                "topic": "meter/grid",
-                "payload_format": "json",
+                "mqtt": {"host": "mqtt.local", "topic": "meter/grid", "payload_format": "json"},
             }
         },
     )
@@ -2069,8 +2065,7 @@ def test_diagnose_hardware_checks_mqtt_broker_tcp(monkeypatch):
         {
             "grid_meter": {
                 "type": "mqtt",
-                "host": "mqtt.local",
-                "port": 1883,
+                "mqtt": {"host": "mqtt.local", "port": 1883},
             },
             "devices": [],
         },
@@ -2102,7 +2097,7 @@ def test_diagnose_probes_a_tls_broker_without_a_port_at_the_tls_port(monkeypatch
 
     diagnostics.diagnose_hardware(
         [],
-        {"grid_meter": {"type": "mqtt", "host": "mqtt.local", "tls": True}, "devices": []},
+        {"grid_meter": {"type": "mqtt", "mqtt": {"host": "mqtt.local", "tls": True}}, "devices": []},
     )
 
     assert captured["address"] == ("mqtt.local", 8883)
@@ -3339,9 +3334,9 @@ def test_emsctl_diagnose_control_names_the_limit_the_cycle_named(tmp_path):
 @pytest.mark.parametrize(
     "output_control, said, not_said",
     [
-        ({"median_window": 2, "ema_alpha": 0.85}, "Filter adjusted measurement to 131 W import", "Regulated on"),
+        ({"filter_enabled": True}, "Filter adjusted measurement to 131 W import", "Regulated on"),
         ({}, "Regulated on 131 W import, the reading less the writes it cannot show yet", "Filter adjusted"),
-        ({"filter_enabled": False}, "Regulated on 131 W import, the reading less the writes it cannot show yet", "Filter adjusted"),
+        ({"filter_enabled": True, "median_window": 1, "ema_alpha": 1.0}, "Regulated on 131 W import, the reading less the writes it cannot show yet", "Filter adjusted"),
     ],
 )
 def test_the_control_path_credits_the_load_filter_only_while_it_smooths(tmp_path, output_control, said, not_said):

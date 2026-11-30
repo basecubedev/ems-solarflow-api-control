@@ -460,81 +460,42 @@ def test_legacy_mqtt_selection_for_a_vanished_proposal_is_reported_unresolved():
     assert plan["warnings"]
 
 
-# --- legacy dismissals ------------------------------------------------------
-def test_legacy_bare_serial_dismissal_becomes_an_issued_physical_dismissal():
+# --- dismissals --------------------------------------------------------------
+@pytest.mark.parametrize("stored", [SERIAL_A, "serial:" + SERIAL_A, MASKED_SERIAL, "solarflow:" + SERIAL_A])
+def test_a_dismissal_that_is_not_an_issued_token_dismisses_nothing_and_is_not_echoed(stored):
+    """v0.11.0 reads only the issued tokens; the serials older releases stored hide nothing."""
+
     plan = _plan(
-        {"physical_dismissals": [SERIAL_A]},
+        {"physical_dismissals": [stored]},
         observations=[_observation()],
     )
 
-    mapping = plan["dismissals"]["physical"]
-    assert len(mapping) == 1
-    assert mapping[0]["physical_device_id"].startswith("opaque:v1:")
-    assert "serial" not in repr(mapping)
-    assert SERIAL_A not in repr(mapping)
+    assert plan["dismissals"]["physical"] == []
+    assert plan["dismissals"]["unresolved"] == []
+    assert len(plan["operations"]["adopt_observations"]) == 1
+    assert SERIAL_A not in repr(plan["dismissals"])
 
 
-def test_legacy_dismissal_does_not_dismiss_an_unrelated_same_name_device():
-    plan = _plan(
-        {"physical_dismissals": [SERIAL_A]},
-        observations=[
-            _observation(display_name="Solarflow"),
-            _observation(serial_number=SERIAL_B, ip="10.0.0.12", display_name="Solarflow"),
-        ],
-    )
-
-    dismissed = {entry["physical_device_id"] for entry in plan["dismissals"]["physical"]}
-    other = next(
-        obs
-        for obs in plan["observations"]
-        if obs["observation_id"] != plan["observations"][0]["observation_id"]
-    )
-    assert other["physical_device_id"] not in dismissed
-
-
-def test_legacy_observation_dismissal_maps_only_to_its_own_observation():
+def test_an_old_observation_key_is_no_observation_dismissal():
     plan = _plan(
         {"observation_dismissals": ["solarflow:" + SERIAL_A]},
         observations=[_observation(), _observation(serial_number=SERIAL_B, ip="10.0.0.12")],
     )
 
-    mapped = plan["dismissals"]["observations"]
-    assert len(mapped) == 1
-    assert mapped[0]["observation_id"] == plan["observations"][0]["observation_id"]
+    assert plan["dismissals"]["observations"] == []
+    assert plan["dismissals"]["unresolved"] == [{"value": "solarflow:" + SERIAL_A, "scope": "observation"}]
 
 
-def test_unmappable_dismissal_is_preserved_as_unresolved():
-    plan = _plan({"physical_dismissals": [MASKED_SERIAL]})
-
-    assert plan["dismissals"]["physical"] == []
-    assert MASKED_SERIAL in [entry["value"] for entry in plan["dismissals"]["unresolved"]]
-
-
-def test_a_bare_serial_dismissal_without_a_trusted_match_hides_nothing():
-    """An arbitrary serial is a hint; it may not become a device-wide dismissal."""
-
-    plan = _plan(
-        {"physical_dismissals": [SERIAL_A]},
-        observations=[_observation(serial_number=SERIAL_B, ip="10.0.0.12")],
-    )
-
-    assert plan["dismissals"]["physical"] == []
-    unresolved = plan["dismissals"]["unresolved"]
-    assert {"value": SERIAL_A, "scope": "physical"} in unresolved
-    # The unrelated current device stays offered.
-    assert len(plan["operations"]["adopt_observations"]) == 1
-
-
-def test_a_bare_serial_dismissal_covers_one_device_on_two_routes():
+def test_an_issued_physical_dismissal_covers_one_device_on_two_routes():
     """A dismissal names hardware, so two routes to it are still one dismissal."""
 
+    issued = _plan({}, observations=[_observation()])["observations"][0]["physical_device_id"]
     plan = _plan(
-        {"physical_dismissals": [SERIAL_A]},
+        {"physical_dismissals": [issued]},
         observations=[_observation(), _observation(ip="10.0.0.12")],
     )
 
-    assert len(plan["dismissals"]["physical"]) == 1
-    assert plan["dismissals"]["unresolved"] == []
+    assert plan["dismissals"]["physical"] == [{"physical_device_id": issued}]
     assert plan["operations"]["adopt_observations"] == []
 
 

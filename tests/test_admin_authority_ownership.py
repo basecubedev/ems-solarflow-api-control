@@ -304,14 +304,13 @@ def test_the_browser_cannot_mint_an_issued_id():
 
 
 def test_setup_state_is_rehydrated_through_the_backend():
-    """Legacy Setup stores are resolved by the planner, not re-matched locally."""
+    """Stored Setup drafts are resolved by the planner, not re-matched locally."""
 
     source = _console_source()
     assert '"/api/setup/device-plan"' in source
     for adopted in (
         "export function applyOperations(",
         "export function adoptDismissals(",
-        "legacyDismissals",
     ):
         assert adopted in source, adopted
 

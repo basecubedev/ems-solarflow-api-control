@@ -9,6 +9,7 @@ its dashboard and emsctl. Import-side-effect-free.
 
 import contextlib
 import fcntl
+import hashlib
 import logging
 import os
 import secrets
@@ -78,6 +79,19 @@ def _lock_unavailable(path, exc):
     if path not in _LOCKS_UNAVAILABLE:
         _LOCKS_UNAVAILABLE.add(path)
         log_event(logging.WARNING, "file_lock_unavailable", path=path, error=exc)
+
+
+def file_sha256(path):
+    """The SHA-256 of the file at ``path`` as hex, or None when it cannot be read."""
+
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(65536), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
 
 
 def file_signature(stat):

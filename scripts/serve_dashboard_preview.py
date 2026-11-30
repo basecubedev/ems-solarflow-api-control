@@ -53,7 +53,6 @@ from dashboard.static_files import (  # noqa: E402
     build_static_asset_index,
     lookup_static_asset,
     modern_asset_path,
-    modern_redirect,
 )
 from dashboard_preview_data import (  # noqa: E402
     DEFAULT_SCENARIO,
@@ -72,7 +71,6 @@ STATIC_ASSETS = build_static_asset_index(STATIC_DIR)
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8767
 SCENARIO_COOKIE = "ems-preview-scenario"
-CONSOLE_COOKIE = "ems-preview-console"
 SAFE_RESPONSE_CONTENT_TYPES = {
     "application/json; charset=utf-8",
     *STATIC_CONTENT_TYPES.values(),
@@ -284,11 +282,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/ui-config":
-            console = self._console_address()
-            payload = {"animation_mode": "normal", "admin_console": console, "console_operator": True}
-            if console is not None:
-                payload["signpost"] = True
-            self._send_json(payload)
+            self._send_json({"animation_mode": "normal", "console_operator": True})
             return
 
         if path == "/api/live":
@@ -296,12 +290,6 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/events":
             self._send_events()
-            return
-        if path == "/api/history":
-            self._send_json({
-                "range": parse_qs(parsed.query).get("range", ["6h"])[0],
-                "items": self._scenario()["history"],
-            })
             return
         if path == "/api/history/series":
             self._send_json(
@@ -377,18 +365,6 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return None
         morsel = cookies.get(name)
         return morsel.value if morsel is not None else None
-
-    def _console_address(self):
-        """The Admin console a request's cookie ``ems-preview-console=<port>`` names, else none.
-
-        Only that browser context sees a console, and with it the signpost that
-        sends the reader there, so the other pages' captures stay as they are.
-        """
-
-        value = self._cookie(CONSOLE_COOKIE)
-        if not value or not value.isdigit() or not 1 <= int(value) <= 65535:
-            return None
-        return {"port": int(value), "https_port": None}
 
     def _scenario_name(self):
         """The scenario this request's cookie names, else the server's own.
@@ -665,14 +641,6 @@ class PreviewHandler(BaseHTTPRequestHandler):
         })
 
     def _send_static(self, request_path, query=""):
-        moved = modern_redirect(request_path, query)
-        if moved is not None:
-            self.send_response(302)
-            self.send_header("Location", moved)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
         asset_path = modern_asset_path(request_path, SHARED_ROOT_FILES)
         asset = lookup_static_asset(STATIC_ASSETS, asset_path) if asset_path else None
         if asset is None:

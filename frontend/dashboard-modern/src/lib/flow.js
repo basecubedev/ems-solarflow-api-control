@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Energy-flow semantics shared with Classic: the 8 W / 3 W activity hysteresis,
+ * Energy-flow semantics: the 8 W / 3 W activity hysteresis,
  * the scale ladder that follows the installation, and thickness as magnitude.
  */
 
@@ -38,8 +38,8 @@ export function createFlowActivity() {
 export const HOUSE_LINE_TAKEOVER_RATIO = 2;
 
 /**
- * Classic's speed buckets: a stronger flow moves faster and its dashes shine
- * brighter. ``speed`` is in pixels a second, Classic's 52 px dash period in
+ * The speed buckets: a stronger flow moves faster and its dashes shine
+ * brighter. ``speed`` is in pixels a second, a 52 px dash period in
  * 1.70, 1.38 and 1.10 s; ``alpha`` is the dashes' opacity and ``glow`` the
  * strength of the halo around the pipe.
  */
@@ -59,7 +59,7 @@ export function flowBucket(watts) {
 }
 
 /**
- * Classic's deviceHouseLine: which way one inverter's house line runs. Each
+ * Which way one inverter's house line runs. Each
  * side needs the activity hysteresis, and once a direction shows, the other
  * side must be twice as strong to take it over, so a mixed state does not
  * flip on every frame. A direction older than one snapshot is forgotten.

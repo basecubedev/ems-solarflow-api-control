@@ -50,7 +50,7 @@ from ems.read_only_devices import is_read_only_device_config
 from ems.runtime_state import RuntimeState, owned_runtime_device
 
 _DEVICE_PATH = re.compile(r"^devices\[(\d+)\]\.([A-Za-z0-9_]+)$")
-_SCALAR_PATH = re.compile(r"^([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)$")
+_SCALAR_PATH = re.compile(r"^([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)\.([A-Za-z0-9_]+)$")
 
 RUNTIME_ABSENT_REASON = "runtime_state_absent"
 

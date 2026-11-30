@@ -22,6 +22,7 @@ import pytest
 from _emsctl_test_helpers import LiveEms, write_live_control_status
 from ems import diagnostics
 from ems.control_status import (
+    CONFIG_FILE_VERSION,
     CONTROL_STATUS_SCHEMA_VERSION,
     GRID_SAMPLE_WINDOW,
     ControlStatusWriter,
@@ -116,6 +117,38 @@ def publish(controller, runtime_path):
     writer = ControlStatusWriter(resolve_control_status_path(runtime_path))
     assert writer.write(controller)
     return json.loads(writer.path.read_text())
+
+
+def test_the_snapshot_names_the_config_file_the_ems_runs_with_the_rule_s_version(tmp_path):
+    controller, runtime_path = run_cycle(tmp_path, load=240)
+    writer = ControlStatusWriter(resolve_control_status_path(runtime_path), config_sha256="ab" * 32)
+
+    assert writer.write(controller)
+
+    assert json.loads(writer.path.read_text())["config_file"] == {"version": CONFIG_FILE_VERSION, "sha256": "ab" * 32}
+
+
+def test_the_ems_start_names_the_config_it_runs_to_its_snapshot_writer():
+    import ast
+
+    source = (Path(__file__).resolve().parents[1] / "ems-solarflow-api-control.py").read_text(encoding="utf-8")
+    calls = [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "ControlStatusWriter"
+    ]
+
+    assert len(calls) == 1
+    keywords = {keyword.arg: ast.unparse(keyword.value) for keyword in calls[0].keywords}
+    assert keywords["config_sha256"] == "cfg.RUNNING_CONFIG_SHA256"
+
+
+def test_a_snapshot_names_no_config_file_the_ems_did_not_read(tmp_path):
+    controller, runtime_path = run_cycle(tmp_path, load=240)
+    writer = ControlStatusWriter(resolve_control_status_path(runtime_path))
+
+    assert writer.write(controller)
+    assert "config_file" not in json.loads(writer.path.read_text())
 
 
 def test_a_control_cycle_produces_the_snapshot_with_the_cycle_it_ran(tmp_path):

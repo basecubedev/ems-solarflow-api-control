@@ -73,8 +73,7 @@ Add `--json` for machine-readable output; it is a versioned public contract.
 
 ### Docker equivalents
 
-If you installed with the Admin Console or Docker Bootstrap, run them inside
-the EMS container:
+On the host of a Docker installation, run them inside the EMS container:
 
 ```bash
 docker compose exec ems python3 emsctl.py diagnose

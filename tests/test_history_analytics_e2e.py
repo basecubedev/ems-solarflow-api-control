@@ -145,9 +145,6 @@ class _InfluxStoreStub:
     def latest(self):
         return {}
 
-    def history(self, range_name):
-        return []
-
     def energy_summary(self):
         return {}
 

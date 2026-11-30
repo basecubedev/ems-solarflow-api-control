@@ -1,12 +1,9 @@
 # Docker
 
-The improved Docker first-run bootstrap is available in `latest` and `v0.6.0`
-or newer releases. Older container tags use the previous manual setup
-procedure.
-
-For the beginner flow, start with [quickstart.md](quickstart.md). This page is
-the Docker reference for mounts, tags, CLI commands, permissions, updates, and
-troubleshooting details.
+Install the EMS with the [Admin Console](user/admin-console.md); it writes
+and runs the Compose stack this page describes. This page is the Docker
+reference for mounts, tags, ports, CLI commands, permissions, updates, and
+troubleshooting details on the host of an installation.
 
 If Docker is not installed yet, see [install-docker.md](install-docker.md).
 For daily copy/paste commands, see [common-commands.md](common-commands.md).
@@ -33,113 +30,33 @@ Required: Docker with Docker Compose v2.24.0 or newer (`docker compose`, not the
 legacy `docker-compose`). Works on Linux, macOS, and Windows. On macOS/Windows
 use Docker Desktop; Windows must use Linux containers.
 
-## Docker-first installer (recommended)
+## Installer scripts
 
-The installer is the shortest path for endusers. It needs only Docker and runs
-from an empty folder — no repository clone, no overlay Compose files, and no
-host-side Python.
-
-Linux/macOS:
-
-```bash
-mkdir -p ems-solarflow-api-control && cd ems-solarflow-api-control
-curl -fsSLo install-docker.sh https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/install-docker.sh
-sh install-docker.sh                 # EMS only
-sh install-docker.sh --analytics     # EMS + Analytics (bundled InfluxDB)
-```
-
-Windows PowerShell (Docker Desktop with Linux containers):
-
-```powershell
-irm https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/install-docker.ps1 -OutFile install-docker.ps1
-powershell -ExecutionPolicy Bypass -File .\install-docker.ps1            # EMS only
-powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -Analytics # EMS + Analytics
-```
-
-Installer flags:
-
-| Shell (`sh install-docker.sh`) | PowerShell (`install-docker.ps1`) | Effect |
-|---|---|---|
-| `--analytics` | `-Analytics` | Enable Analytics (bundled InfluxDB) |
-| `--tag v0.6.0` | `-Tag v0.6.0` | Pin the container image tag |
-| `--no-start` | `-NoStart` | Prepare files but do not start |
-| `--dry-run` | `-DryRun` | Show actions without writing/starting |
-| `--force` | `-Force` | Overwrite existing compose/config |
-| `--help` | `-Help` | Show help |
-
-The installer checks Docker (requires Docker Compose v2.24.0+, because the
-single compose file uses an optional `env_file.required:false`), creates
-`config/` and `data/`, writes `docker-compose.yml`, generates
-`config/influxdb.env` for Analytics, and starts the stack. For Analytics it also
-writes a local `.env` with `COMPOSE_PROFILES=with-analytics` so plain
+`install-docker.sh` and `install-docker.ps1` are the Admin Console's tools. The
+console runs `install-docker.sh --no-start` to prepare an EMS installation: it
+writes `docker-compose.yml` and creates `config/` and `data/` without starting
+anything. With `--analytics` it also generates `config/influxdb.env` and a
+local `.env` with `COMPOSE_PROFILES=with-analytics`, so plain
 `docker compose up -d` keeps starting EMS **and** InfluxDB.
 
-For EMS-only installs, `config/config.json` is created on first container start.
-With Analytics, the installer creates it during setup because it runs
-`config init --analytics`. With `--no-start`/`-NoStart`, an EMS-only
-`config/config.json` is created the first time you run `docker compose up -d`.
+Docker Bootstrap, running the scripts by hand to install and start the EMS
+without the console, is discontinued since v0.11.0. Run that way, they refuse
+and point to the Admin Console installer; `--no-start` and `--dry-run` still
+work. An installation made with Docker Bootstrap before v0.11.0 keeps running;
+see [Docker Bootstrap (discontinued)](user/docker-bootstrap.md) for the move to
+the Admin Console. Analytics is switched on in the console, on the **Features**
+tab of [Settings & devices](user/admin/maintenance.md#3--change-settings).
 
-`--dry-run`/`-DryRun` prints the planned actions without running Docker, so it
-is useful even when Docker is missing or older than v2.24.0: prerequisite
-problems are reported as warnings instead of aborting.
+## Verifying an installation
 
-## Manual install path (full control)
-
-Every step the installer performs, run by hand. Compose V2 uses
-`docker compose` (with a space), not the legacy `docker-compose`.
-
-The downloaded `docker-compose.yml` pins an older EMS image tag; the `sed` line
-below points it at `latest` before the first pull (the installer does this for
-you). Use a release tag such as `v0.8.11` instead of `latest` to stay on one
-release.
-
-EMS only:
-
-```bash
-mkdir ems-solarflow-api-control
-cd ems-solarflow-api-control
-mkdir -p config data
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/docker-compose.yml
-sed -i 's#ems-solarflow-api-control:v[0-9][0-9.]*#ems-solarflow-api-control:latest#' docker-compose.yml
-docker compose pull
-docker compose up -d
-```
-
-EMS + Analytics (bundled InfluxDB):
-
-```bash
-mkdir ems-solarflow-api-control
-cd ems-solarflow-api-control
-mkdir -p config data data/influxdb
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/docker-compose.yml
-sed -i 's#ems-solarflow-api-control:v[0-9][0-9.]*#ems-solarflow-api-control:latest#' docker-compose.yml
-docker compose run --rm ems python3 emsctl.py config init --analytics --yes --no-backup
-docker compose run --rm ems python3 emsctl.py influx init --no-start
-docker compose --profile with-analytics up -d
-docker compose exec ems python3 emsctl.py influx sync
-docker compose exec ems python3 emsctl.py influx status
-```
-
-`config init --analytics` enables bundled InfluxDB and points
-`influxdb.secret_file` at `config/influxdb.env`. `influx init --no-start`
-generates the local secrets without starting anything. Analytics secrets stay
-local in `config/influxdb.env` (gitignored) and are never printed.
-
-The single `docker-compose.yml` keeps EMS-only simple (`docker compose up -d`)
-and adds Analytics behind the `with-analytics` profile — no overlay `-f` chain
-and no host-side `python3 emsctl.py stack up`. `stack up` remains a
-repo/native poweruser helper; see [influxdb.md](technical/influxdb.md).
-
-## Verifying a Docker-first install
-
-After `sh install-docker.sh` (EMS only) from an empty folder, confirm:
+On the host of an installation, confirm:
 
 - `docker-compose.yml`, `config/config.json`, and `data/` exist
 - the EMS container is up: `docker compose ps`
-- the dashboard answers on `http://localhost:8080`
+- the EMS's own port answers on this host: `http://localhost:8080`
 - `docker compose exec ems python3 emsctl.py diagnose` runs
 
-After `sh install-docker.sh --analytics`, also confirm:
+With Analytics, also confirm:
 
 - `config/influxdb.env` and `data/influxdb/` exist
 - the InfluxDB container is up and reachable on `http://localhost:8086`, from
@@ -152,7 +69,7 @@ normal host user is usually enough: EMS detects the owner of these mounted
 directories and runs as that UID/GID.
 
 The recommended Compose file uses service name `ems`, port mapping
-`"${EMS_DASHBOARD_PUBLISH:-8080}:8080"`, and bind mounts
+`"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"`, and bind mounts
 `./config:/app/config` and `./data:/app/data`.
 
 ### Published ports
@@ -164,14 +81,12 @@ InfluxDB's as well:
 
 | Line | Default | Means |
 | --- | --- | --- |
-| `EMS_DASHBOARD_PUBLISH` | `8080` | The EMS's own port on every address. While the Admin Console runs in the host's network it is only a signpost to the console; `127.0.0.1:8080` keeps it off the network, `18080` moves it when another program holds 8080. |
+| `EMS_DASHBOARD_PUBLISH` | `127.0.0.1:8080` | The EMS's own port on this host only: the app is the Admin Console's, at port 8090. `8080` opens it to the network, for a reverse proxy that needs it; `127.0.0.1:18080` moves it when another program holds 8080. |
 | `EMS_INFLUX_PUBLISH` | `127.0.0.1:8086` | InfluxDB on this host only: the EMS reaches it inside Docker, the Admin Console through `docker exec`, `emsctl` on the host at `127.0.0.1:8086`. `8086` opens it to the network, for a Grafana on another machine. |
 
 The Admin Console reaches the EMS through the socket file
-`data/run/dashboard.sock`, not through either port. An EMS from before the
-socket, as after going back a version, is reached at `127.0.0.1:8080` only, so
-moving or closing the EMS's port is for an installation that stays on a
-current version. An installation from
+`data/run/dashboard.sock`, not through either port, so moving the EMS's port
+or keeping it on this host changes nothing for the console. An installation from
 before these lines publishes `8080:8080` and `8086:8086`; the Admin Console's
 next EMS update rewrites those two entries, and only those, to the lines above.
 
@@ -244,8 +159,8 @@ over MQTT. Manual editing of
 
 ## CLI Inside Docker
 
-With the recommended Compose service name `ems`, `emsctl.py` automatically
-uses `/app/config/config.json` when no legacy `/app/config.json` exists:
+With the recommended Compose service name `ems`, `emsctl.py` uses
+`/app/config/config.json`:
 
 ```bash
 docker compose exec ems python3 emsctl.py status

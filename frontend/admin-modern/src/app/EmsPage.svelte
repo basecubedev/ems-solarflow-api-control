@@ -16,8 +16,8 @@
    */
   let { children } = $props();
 
-  const NEXT = { ems_not_configured: "assistant", ems_dashboard_disabled: "settings", ems_unreachable: "services" };
-  const ICONS = { ems_not_configured: "package-plus", ems_dashboard_disabled: "layout-dashboard", ems_unreachable: "plug-zap" };
+  const NEXT = { ems_not_configured: "assistant", ems_dashboard_disabled: "settings", ems_socket_path_too_long: "system", ems_unreachable: "services" };
+  const ICONS = { ems_not_configured: "package-plus", ems_dashboard_disabled: "layout-dashboard", ems_socket_path_too_long: "route", ems_unreachable: "plug-zap" };
 </script>
 
 {#if ems.answered}

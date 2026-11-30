@@ -23,14 +23,12 @@ from ems.runtime_state import RuntimeState, last_good_runtime_state_path, read_l
 from ems.zendure_mqtt.builtin_broker import builtin_broker_view
 from ems.paths import (
     BASE_DIR,
-    LAYOUT_LEGACY_ROOT_ONLY,
-    detect_config_layout_state,
+    root_config_waiting,
     resolve_config_path as resolve_ems_config_path,
     resolve_control_status_path,
     resolve_runtime_path,
     resolve_dashboard_auth_path,
     resolve_schedules_path,
-    standard_config_path,
 )
 from ems import schedule_cli
 from ems.schedule_store import ScheduleStore
@@ -61,10 +59,10 @@ TOP_LEVEL_COMMANDS = (
     "winter",
     "ac-charge",
     "battery-care",
+    "full-charge-assist",
     "schedule",
     "dashboard",
     "influx",
-    "stack",
     "diagnose",
     "grid-meter",
     "backup",
@@ -112,16 +110,14 @@ RUNTIME_EDIT_COMMANDS = frozenset(
         "winter",
         "ac-charge",
         "battery-care",
+        "full-charge-assist",
         "schedule",
         "interactive",
         "menu",
     }
 )
 DEVICE_AC_MODE_ROLE_ALIASES = {
-    "normal_output": "ac_output",
     "ac_output": "ac_output",
-    "ac_input_charge": "ac_input",
-    "reserved": "ac_input",
     "ac_input": "ac_input",
 }
 COMPLETION_SHELLS = ("bash", "zsh")
@@ -328,8 +324,9 @@ def build_parser():
     parser.add_argument(
         "--config",
         help=(
-            "Path to config.json. Default discovery: EMS_CONFIG_FILE, "
-            "config/config.json, then legacy config.json."
+            "Path to config.json. Default: EMS_CONFIG_FILE, else config/config.json "
+            "(a config.json at the install root is read where it is until the next "
+            "EMS start moves it there)."
         )
     )
     parser.add_argument(
@@ -456,6 +453,28 @@ Examples:
         help="One of: enable, disable, status.",
     )
     ac_charge.add_argument("value", nargs="?", help=argparse.SUPPRESS)
+
+    full_charge_assist = subparsers.add_parser(
+        "full-charge-assist",
+        help="Edit full-charge assist runtime state.",
+        description=(
+            "Enable, disable, or inspect the full-charge assist. A change "
+            "applies in the next cycle, without a restart; its plan is set "
+            "in the Admin console."
+        ),
+        epilog="""\
+Examples:
+  python3 emsctl.py full-charge-assist status
+  python3 emsctl.py full-charge-assist disable
+""",
+        formatter_class=EMSHelpFormatter,
+    )
+    full_charge_assist.add_argument(
+        "action",
+        choices=["enable", "disable", "status"],
+        help="One of: enable, disable, status.",
+    )
+    full_charge_assist.add_argument("value", nargs="?", help=argparse.SUPPRESS)
 
     schedule_cli.add_schedule_parser(subparsers, EMSHelpFormatter)
 
@@ -741,45 +760,6 @@ Examples:
             "date and delete nothing; leave a task switched off and any retention "
             "whose shortening would drop data as they are."
         ),
-    )
-
-    stack = subparsers.add_parser(
-        "stack",
-        help="Start the EMS docker-compose stack (with bundled InfluxDB).",
-        description=(
-            "Beginner-friendly host-side helper that starts the EMS "
-            "docker-compose stack. With bundled InfluxDB enabled it also "
-            "creates local secrets, includes the InfluxDB compose files and "
-            "runs the schema sync, so Analytics works from one command. Runs "
-            "docker on the host; the EMS controller never manages Docker."
-        ),
-        epilog="""\
-Examples:
-  python3 emsctl.py stack up
-  python3 emsctl.py stack up --no-sync
-  python3 emsctl.py stack up --json
-""",
-        formatter_class=EMSHelpFormatter,
-    )
-    stack.add_argument(
-        "stack_action",
-        choices=("up",),
-        help="up: create secrets if needed, start containers, sync schema.",
-    )
-    stack.add_argument(
-        "--json",
-        action="store_true",
-        help="Print machine-readable output.",
-    )
-    stack.add_argument(
-        "--no-sync",
-        action="store_true",
-        help="Skip the InfluxDB schema sync step.",
-    )
-    stack.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print the docker compose command without running it.",
     )
 
     config_cmd = subparsers.add_parser(
@@ -1109,6 +1089,22 @@ def parse_args(argv=None):
     return build_parser().parse_args(argv)
 
 
+def root_config_moved_since_read(args):
+    """Why emsctl must not write the root ``config.json`` it read, or None.
+
+    An EMS start may move that file into ``config/`` while a command runs; a
+    write to the old path then would leave the change beside the config the
+    EMS reads.
+    """
+
+    if getattr(args, "config_waiting", False) and root_config_waiting(BASE_DIR) is None:
+        return (
+            f"{args.config} is no longer the config: config/config.json appeared while emsctl ran, as an EMS "
+            "start moves it there; nothing was written. Run the command again."
+        )
+    return None
+
+
 def load_config(path):
     if not path or not os.path.exists(path):
         return {}
@@ -1125,7 +1121,29 @@ def load_config(path):
     return data
 
 
+ROOT_CONFIG_SILENT_COMMANDS = frozenset({"diagnose", "examples", "completion", "help"})
+
+
 def resolve_config_path(args):
+    """The config emsctl reads: ``--config``, ``EMS_CONFIG_FILE``, a root ``config.json`` still waiting, else ``config/config.json``.
+
+    Only the EMS's start moves a root ``config.json`` into ``config/``; until
+    then emsctl reads it where it is and says so on stderr, so a command never
+    works on an empty config while the real one waits.
+    """
+
+    args.config_waiting = False
+    if not args.config and not os.environ.get("EMS_CONFIG_FILE"):
+        waiting = root_config_waiting(BASE_DIR)
+        if waiting is not None:
+            args.config_waiting = True
+            if getattr(args, "command", None) not in ROOT_CONFIG_SILENT_COMMANDS:
+                print(
+                    f"config.json is still at the install root ({waiting}); emsctl reads it there until the "
+                    "next EMS start moves it to config/config.json.",
+                    file=sys.stderr,
+                )
+            return str(waiting)
     return str(resolve_ems_config_path(args.config, base_dir=BASE_DIR))
 
 
@@ -1176,10 +1194,10 @@ def handle_grid_meter_command(args, config):
 
     import ems.config as cfg
 
+    config, _rewritten = cfg.rewrite_retired_config_shapes(config)
     grid_meter = config.get("grid_meter")
-    if not isinstance(grid_meter, dict) or not grid_meter:
-        shelly = config.get("shelly")
-        grid_meter = {"type": "shelly", **shelly} if isinstance(shelly, dict) else {}
+    if not isinstance(grid_meter, dict):
+        grid_meter = {}
 
     # Resolve a named broker profile (broker_ref) into an effective inline block
     # so the same code path works for legacy inline and broker_ref D0 configs.
@@ -1192,11 +1210,15 @@ def handle_grid_meter_command(args, config):
             return fail(f"cannot resolve grid meter broker: {exc}", code=2)
 
     try:
-        output_control = (config.get("system") or {}).get("output_control") or {}
+        try:
+            runtime_data, _signature = RuntimeState.read_file(resolve_runtime_path(args, config))
+        except (OSError, ValueError):
+            runtime_data = {}
+        system, _ac_charge_control = config_mod.control_tuning_sections(config, runtime_data)
         client = create_grid_meter_client(
             effective,
             create_session(),
-            max_age_seconds=output_control.get("telemetry_max_age_seconds"),
+            max_age_seconds=system["output_control"].get("telemetry_max_age_seconds"),
         )
     except Exception as exc:
         return fail(f"cannot create grid meter client: {exc}", code=2)
@@ -1606,6 +1628,9 @@ def config_section(config, name):
 def runtime_defaults(config, existing=None):
     existing = existing if isinstance(existing, dict) else {}
     system = config_section(config, "system")
+    tuning_system, tuning_ac_charge_control = config_mod.control_tuning_seed(
+        config_mod.control_tuning(system, config.get("ac_charge_control"), emit_warning=lambda _message: None)
+    )
 
     devices = config_device_defaults(config)
     existing_devices = existing.get("devices", {})
@@ -1643,6 +1668,7 @@ def runtime_defaults(config, existing=None):
             ),
             "grid_target_discharge_w": config_mod.grid_target_w(system.get("grid_target_discharge_w", 0)),
             "grid_target_charge_w": config_mod.grid_target_w(system.get("grid_target_charge_w", 0)),
+            **tuning_system,
         },
         "winter": {
             "enabled": config_mod.safe_bool(
@@ -1654,11 +1680,19 @@ def runtime_defaults(config, existing=None):
         "ac_charge_control": {
             "enabled": config_mod.normalize_ac_charge_control_config(
                 config.get("ac_charge_control", {})
-            )["enabled"]
+            )["enabled"],
+            **tuning_ac_charge_control,
         },
         "battery_care": config_mod.normalize_battery_care_config(
             config.get("battery_care")
         ),
+        "battery_full_charge_assist": {
+            key: value
+            for key, value in config_mod.readable_full_charge_assist_config(
+                config.get("battery_full_charge_assist")
+            ).items()
+            if key != "state_database_path"
+        },
         "devices": devices
     }
 
@@ -1863,7 +1897,7 @@ def prompt_new_password(args, password_attr="password"):
 def resolve_influx_token_with_secret_file(influx_config):
     """Resolve a token from config/env, falling back to the bundled secret file.
 
-    Running the bundled stack on the host means the ``token_env`` variable is
+    Running the bundled InfluxDB on the host means the ``token_env`` variable is
     usually only present inside the secret file, not the host environment, so
     bundled mode reads it from there when config/env do not provide one.
 
@@ -1903,7 +1937,7 @@ def run_docker_compose(command, cwd, dry_run=False, stdout_to_stderr=False):
     except FileNotFoundError:
         print(
             "ERROR: 'docker' not found. Install Docker (with the compose "
-            "plugin) or start the stack manually.",
+            "plugin) or start InfluxDB manually.",
             file=sys.stderr,
         )
         return 1
@@ -1935,7 +1969,7 @@ def execute_influx_schema_op(
     """Run a schema 'sync'/'status'/'prune' op, no printing. Returns (code, result).
 
     ``result`` is a single dict — ``{"action", "ok", "url", "report"|"error"}`` —
-    so callers (the standalone command, ``influx init``, ``stack up``) embed the
+    so callers (the standalone command and ``influx init``) embed the
     data in their own single JSON object instead of this function emitting a
     second JSON fragment to stdout.
 
@@ -2497,7 +2531,7 @@ def print_influx_init(env_report, started, sync_ran, ready, args):
 
     print("\nNext steps:")
     if not started:
-        print("  - start the stack:   python3 emsctl.py stack up")
+        print("  - start InfluxDB:    python3 emsctl.py influx init")
     elif not sync_ran:
         print("  - reconcile schema:  python3 emsctl.py influx sync")
     print("  - check status:      python3 emsctl.py influx status")
@@ -2522,116 +2556,6 @@ def print_influx_init_external(influx_config, ready, synced, do_sync):
     if not synced:
         print("  - reconcile schema:  python3 emsctl.py influx sync")
     print("  - check status:      python3 emsctl.py influx status")
-
-
-def handle_stack_command(args, config):
-    from ems.config import resolve_influxdb_config
-    from ems import influx_setup
-    from ems.paths import BASE_DIR
-
-    influx_config = resolve_influxdb_config(config)
-    bundled = (
-        influx_config["enabled"] and influx_config["mode"] == "bundled"
-    )
-
-    # The bundled Compose overlays read a fixed env_file path, so a custom
-    # secret_file would write secrets the container never sees. Refuse clearly.
-    if bundled and not influx_setup.uses_default_secret_file(influx_config):
-        return fail(
-            "influxdb.secret_file is not the default "
-            f"'{influx_setup.DEFAULT_SECRET_FILE}'. The bundled Docker Compose "
-            "overlays currently only read that path. Set secret_file to "
-            f"'{influx_setup.DEFAULT_SECRET_FILE}' to start the bundled stack.",
-            code=2,
-        )
-
-    # 1 + 2. For bundled mode with auto_init, create local secrets first.
-    # --dry-run only previews the docker command, so it stays side-effect-free.
-    env_report = None
-    if bundled and influx_config["auto_init"] and not args.dry_run:
-        env_report = public_influx_env_report(
-            influx_setup.ensure_secret_file(influx_config)
-        )
-
-    # Pre-create the local InfluxDB bind-mount target (idempotent). --dry-run
-    # only previews the command, so it stays side-effect-free.
-    if bundled and not args.dry_run:
-        influx_setup.ensure_data_dir()
-
-    # 3 + 4. Build and run the compose command with the right files.
-    files = influx_setup.compose_files(influx_config)
-    command = influx_setup.build_compose_command(files, action=("up", "-d"))
-    code = run_docker_compose(
-        command, cwd=BASE_DIR, dry_run=args.dry_run, stdout_to_stderr=args.json
-    )
-    if code != 0:
-        return fail("docker compose up failed")
-    if args.dry_run:
-        if args.json:
-            print(json.dumps(
-                {
-                    "ok": True,
-                    "command": "stack up",
-                    "bundled_influxdb": bundled,
-                    "compose_files": files,
-                    "dry_run": True,
-                },
-                indent=2,
-                sort_keys=True,
-            ))
-        return 0
-
-    # 5. Sync schema once InfluxDB is ready (bundled mode only). The nested op
-    # returns its data so it stays inside this command's single JSON object.
-    sync_ran = False
-    sync_result = None
-    errors = []
-    do_sync = bundled and not args.no_sync and influx_config["auto_sync"]
-    if do_sync:
-        rc, sync_result = execute_influx_schema_op(influx_config, "sync")
-        if rc == 0:
-            sync_ran = True
-        else:
-            errors.append(sync_result["error"])
-
-    ok = not errors
-    if args.json:
-        payload = {
-            "ok": ok,
-            "command": "stack up",
-            "bundled_influxdb": bundled,
-            "compose_files": files,
-            "secret_file": (
-                env_report["relative_path"] if env_report else None
-            ),
-            "secret_file_created": (
-                env_report["created"] if env_report else None
-            ),
-            "data_dir": influx_setup.DEFAULT_DATA_DIR if bundled else None,
-            "synced": sync_ran,
-            "sync_skipped": not do_sync,
-            "errors": errors,
-        }
-        if bundled:
-            payload["token"] = describe_token_status(influx_config)
-        if sync_result is not None and sync_result.get("ok"):
-            payload["sync_result"] = sync_result["report"]
-        print(json.dumps(payload, indent=2, sort_keys=True))
-        return 0 if ok else 1
-
-    if not ok:
-        return fail(errors[0])
-
-    print("\nEMS stack started.")
-    print("  dashboard: http://localhost:8080")
-    if bundled:
-        print("  influxdb:  http://localhost:8086")
-        print(f"  data dir:  {influx_setup.DEFAULT_DATA_DIR} (gitignored)")
-        if sync_ran:
-            print("  analytics: ready (schema synced)")
-        else:
-            print("  analytics: run 'python3 emsctl.py influx sync' when ready")
-    return 0
 
 
 def print_influx_sync(report):
@@ -3721,7 +3645,8 @@ def print_restore_done(args, config, *, backup_type="config", influx=None, archi
         choice = prompt_text("Run diagnose now? [y/n]", default="n")
         if choice and choice.strip().lower().startswith("y"):
             diag_args = make_args(
-                config=args.config,
+                command="diagnose",
+                config=args.config if getattr(args, "config_explicit", False) else None,
                 runtime_state=getattr(args, "runtime_state", None),
                 dashboard_auth=getattr(args, "dashboard_auth", None),
                 json=False,
@@ -4211,6 +4136,9 @@ def maybe_refresh_config_comments(args, config, *, layout=None):
         config,
         BASE_DIR,
     )
+    moved = root_config_moved_since_read(args)
+    if moved:
+        return fail(moved, code=2)
     config_mod.write_config_json_atomic(
         args.config,
         refreshed,
@@ -4247,6 +4175,9 @@ def write_config_upgrade(args, config, updated_config, layout, do_backup):
     else:
         print("Continuing without backup. Existing config.json will be modified.")
 
+    moved = root_config_moved_since_read(args)
+    if moved:
+        return fail(moved, code=2)
     config_mod.write_config_json_atomic(
         args.config,
         updated_config,
@@ -4276,31 +4207,15 @@ def resolve_config_init_backup_policy(args, plan):
     return bool(args.backup), "ok"
 
 
-def notify_legacy_root_config(args):
-    """Warn when config init targets the legacy root config by default.
-
-    New setups should live in the standard ``config/config.json`` layout. When
-    only the legacy root config exists and no explicit ``--config`` was given,
-    the resolver keeps editing it (so native installs keep working) but the user
-    is told so the legacy file is never changed silently.
-    """
-
-    if getattr(args, "config_explicit", False):
-        return
-    if detect_config_layout_state(base_dir=BASE_DIR) != LAYOUT_LEGACY_ROOT_ONLY:
-        return
-    standard = standard_config_path(base_dir=BASE_DIR)
-    print("Legacy root config.json detected.")
-    print(f"The standard Docker/Admin layout uses {standard}.")
-    print(
-        "Editing the legacy config.json. To create a standard-layout config "
-        "instead, pass an explicit output path (--config)."
-    )
-    print()
-
-
 def handle_config_init_command(args, config):
-    notify_legacy_root_config(args)
+    waiting = root_config_waiting(BASE_DIR)
+    if waiting is not None and os.path.abspath(args.config) == os.path.abspath(os.path.join(BASE_DIR, "config", "config.json")):
+        return fail(
+            f"config.json is still at the install root ({waiting}); config init would write a second one "
+            "beside it. Start the EMS once, which moves it to config/config.json, or run config init without "
+            "--config or EMS_CONFIG_FILE to edit it where it is.",
+            code=2,
+        )
     config_exists = os.path.exists(args.config)
     if args.yes and not args.dry_run and config_exists:
         kind = config_init_mod.classify_config(config, config_exists, BASE_DIR)
@@ -4345,6 +4260,9 @@ def handle_config_init_command(args, config):
     elif plan["kind"] == "edited":
         print("Continuing without backup. Existing config.json will be modified.")
 
+    moved = root_config_moved_since_read(args)
+    if moved:
+        return fail(moved, code=2)
     config_mod.write_config_json_atomic(
         args.config,
         updated,
@@ -4562,9 +4480,6 @@ def main(argv=None):
         if args.command == "influx":
             return handle_influx_command(args, config)
 
-        if args.command == "stack":
-            return handle_stack_command(args, config)
-
         if args.command == "config":
             return handle_config_command(args, config)
 
@@ -4620,6 +4535,15 @@ def main(argv=None):
                 runtime_state.save_atomic()
             print_status(runtime_path, {
                 "battery_care": state.get("battery_care", {})
+            })
+            return 0
+
+        if args.command == "full-charge-assist" and args.action == "status":
+            ensure_no_value(args)
+            if created:
+                runtime_state.save_atomic()
+            print_status(runtime_path, {
+                "battery_full_charge_assist": state.get("battery_full_charge_assist", {})
             })
             return 0
 

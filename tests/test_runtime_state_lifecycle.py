@@ -334,3 +334,46 @@ def test_emsctl_merge_migrates_rename_without_losing_settings(tmp_path):
     assert merged["devices"]["INV_2"]["max_power"] == 650
     assert merged["devices"]["INV_2"]["pv_priority_factor"] == 2.0
     assert "WR2" not in merged["devices"]
+
+
+def test_load_rewrites_the_role_names_older_releases_stored_once_backs_up_and_audits(tmp_path, caplog):
+    path = tmp_path / "runtime-state.json"
+    path.write_text(json.dumps({
+        "devices": {
+            "WR1": {"identity": "S1", "runtime_role": "ac_input_charge", "ac_charge_power_w": 300},
+            "WR2": {"identity": "S2", "runtime_role": "normal_output"},
+            "WR3": {"identity": "S3", "runtime_role": "Reserved"},
+            "WR4": {"identity": "S4", "runtime_role": "ac_input"},
+        }
+    }))
+    state = RuntimeState(str(path), _defaults({name: {"identity": f"S{name[-1]}"} for name in ("WR1", "WR2", "WR3", "WR4")}))
+
+    caplog.set_level(logging.INFO)
+    data = state.load_or_create()
+
+    roles = {name: entry["runtime_role"] for name, entry in data["devices"].items()}
+    assert roles == {"WR1": "ac_input", "WR2": "ac_output", "WR3": "ac_input", "WR4": "ac_input"}
+    saved = json.loads(path.read_text())
+    assert {name: entry["runtime_role"] for name, entry in saved["devices"].items()} == roles
+    assert data["devices"]["WR1"]["ac_charge_power_w"] == 300
+    backup = json.loads((tmp_path / "runtime-state.json.bak").read_text())
+    assert backup["devices"]["WR1"]["runtime_role"] == "ac_input_charge"
+    assert caplog.text.count("event=runtime_role_renamed") == 3
+
+    caplog.clear()
+    RuntimeState(str(path), _defaults({name: {"identity": f"S{name[-1]}"} for name in ("WR1", "WR2", "WR3", "WR4")})).load_or_create()
+    assert "event=runtime_role_renamed" not in caplog.text
+
+
+def test_every_reader_of_the_runtime_state_sees_the_current_role_names():
+    """merge_runtime_defaults (reload, adopt, emsctl) and a config without devices (Admin convergence) rewrite them too."""
+
+    merged = merge_runtime_defaults(
+        {"devices": {"WR1": {"identity": "S1", "runtime_role": "reserved"}}},
+        _defaults({"WR1": {"identity": "S1"}}),
+    )
+    assert merged["devices"]["WR1"]["runtime_role"] == "ac_input"
+
+    unconfigured, changes = reconcile_runtime_devices({"WR9": {"runtime_role": "normal_output"}}, {}, prune=True)
+    assert unconfigured["WR9"]["runtime_role"] == "ac_output"
+    assert changes["roles"] == [{"name": "WR9", "from": "normal_output", "to": "ac_output"}]

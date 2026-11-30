@@ -102,7 +102,7 @@ def test_the_guard_names_only_the_console_s_own_requests_under_way():
     assert transient <= set(texts), sorted(transient - set(texts))
     assert transient == {"validating", "confirming", "updating", "reconnecting", "busy", "inProgress"}
     settled = keys - transient
-    assert {"aligned", "updateRequired", "terminal", "legacyReady"} <= settled
+    assert {"aligned", "updateRequired", "terminal"} <= settled
     shared = {key for key in transient if any(texts[key] == texts[other] for other in settled if other in texts)}
     assert shared == set(), shared
 

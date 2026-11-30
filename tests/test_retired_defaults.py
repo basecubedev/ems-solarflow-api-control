@@ -70,13 +70,14 @@ def test_every_retired_default_is_a_tuning_value_the_template_has_replaced():
 def test_the_switches_the_refresh_moves_say_why():
     """A switch is as likely chosen as left, so moving one is the owner's call, said once."""
 
-    switches = {entry.path: entry.switch_reason for entry in RETIRED_DEFAULTS if entry.switch_reason is not None}
+    switches = [(entry.path, entry.revision, entry.switch_reason) for entry in RETIRED_DEFAULTS if entry.switch_reason]
 
-    assert list(switches) == [
-        "system.output_control.device_ramp_enabled",
-        "system.output_control.filter_enabled",
+    assert [(path, revision) for path, revision, _ in switches] == [
+        ("system.output_control.filter_enabled", 2),
+        ("system.output_control.device_ramp_enabled", 3),
+        ("system.output_control.filter_enabled", 5),
     ]
-    assert all(reason.strip() for reason in switches.values())
+    assert all(reason.strip() for _, _, reason in switches)
 
 
 def test_the_entries_are_read_in_the_order_of_their_revisions():
@@ -170,7 +171,8 @@ def test_a_value_set_after_the_refresh_stays_even_at_an_old_default(tmp_path):
     assert backups == []
 
 
-PASSES_EVERY_READING = {"filter_enabled": True, "median_window": 1, "ema_alpha": 1.0}
+FILTER_OFF = {"filter_enabled": False, "median_window": 2, "ema_alpha": 0.85}
+PASS_THROUGH = {"filter_enabled": True, "median_window": 1, "ema_alpha": 1.0}
 
 
 def _filter_config(revision, filter_enabled=True, **output_control):
@@ -191,33 +193,54 @@ def _refreshed(messages):
 
 
 @pytest.mark.parametrize("revision", [None, 1])
-def test_a_load_filter_from_a_release_s_template_passes_every_reading_after_the_refresh(tmp_path, revision):
+def test_a_load_filter_from_a_release_up_to_v0_10_7_is_switched_off_with_its_settings_kept(tmp_path, revision):
     raw, path, messages, backups = _startup(tmp_path, _filter_config(revision))
 
     written = json.loads(path.read_text())
-    assert written["system"]["output_control"] == PASSES_EVERY_READING
+    assert written["system"]["output_control"] == FILTER_OFF
     assert written[CONFIG_REVISION_KEY] == DEFAULTS_REVISION
     assert len(backups) == 1
-    assert "system.output_control.median_window: 2 -> 1" in _refreshed(messages)
-    assert "filter_enabled" not in _refreshed(messages)
+    assert "system.output_control.filter_enabled: true -> false" in _refreshed(messages)
+    assert "median_window" not in _refreshed(messages)
 
 
-@pytest.mark.parametrize("revision", [2, 3])
-def test_a_load_filter_main_s_template_switched_off_is_on_again_and_passes_every_reading(tmp_path, revision):
-    """A release before main's switch reads a filter switched off as no surplus charge, so a rollback must find it on."""
+def test_the_pass_through_v0_10_8_to_v0_10_10_shipped_is_switched_off_with_the_light_settings(tmp_path):
+    """Owner 2026-11-27: the shipped pass-through becomes the shipped off, with 2 and 0.85 for whoever switches it on."""
 
-    raw, path, messages, backups = _startup(tmp_path, _filter_config(revision, filter_enabled=False))
+    raw, path, messages, backups = _startup(tmp_path, {
+        "config_schema_version": 3, CONFIG_REVISION_KEY: 4, "system": {"output_control": dict(PASS_THROUGH)}, "devices": [],
+    })
 
-    assert json.loads(path.read_text())["system"]["output_control"] == PASSES_EVERY_READING
+    assert json.loads(path.read_text())["system"]["output_control"] == FILTER_OFF
     assert len(backups) == 1
-    assert "system.output_control.filter_enabled: false -> true" in _refreshed(messages)
+    for change in ("filter_enabled: true -> false", "median_window: 1 -> 2", "ema_alpha: 1.0 -> 0.85"):
+        assert f"system.output_control.{change}" in _refreshed(messages)
+
+
+@pytest.mark.parametrize(
+    "output_control, after",
+    [
+        ({"filter_enabled": True}, {"filter_enabled": False}),
+        ({"median_window": 1, "ema_alpha": 1.0}, {"median_window": 2, "ema_alpha": 0.85}),
+        ({}, {}),
+    ],
+)
+def test_a_pass_through_with_settings_missing_from_the_file_is_switched_off_too(tmp_path, output_control, after):
+    """A missing setting ran v0.10's default, so it was left as shipped."""
+
+    raw, path, messages, backups = _startup(tmp_path, {
+        "config_schema_version": 3, CONFIG_REVISION_KEY: 4, "system": {"output_control": output_control}, "devices": [],
+    })
+
+    assert json.loads(path.read_text())["system"]["output_control"] == after
 
 
 @pytest.mark.parametrize("revision", [2, 3])
-def test_a_load_filter_switched_on_after_main_s_switch_keeps_its_light_settings(tmp_path, revision):
-    """Main's template shipped it off; on there, someone chose the filter for a meter whose readings jump."""
+@pytest.mark.parametrize("filter_enabled", [True, False])
+def test_a_load_filter_from_main_s_day_with_the_filter_off_stays_as_it_is(tmp_path, revision, filter_enabled):
+    """Main's template shipped it off with 2 and 0.85, today's defaults; on there, someone chose it."""
 
-    values = _filter_config(revision)
+    values = _filter_config(revision, filter_enabled=filter_enabled)
 
     raw, path, messages, backups = _startup(tmp_path, values)
 
@@ -226,71 +249,66 @@ def test_a_load_filter_switched_on_after_main_s_switch_keeps_its_light_settings(
 
 
 @pytest.mark.parametrize("revision", [None, 1])
-@pytest.mark.parametrize(
-    "settings, after",
-    [
-        ({"median_window": 2, "ema_alpha": 0.85}, {"median_window": 1, "ema_alpha": 1.0}),
-        ({}, {}),
-    ],
-)
-def test_a_load_filter_switched_off_by_hand_before_main_s_switch_stays_off(tmp_path, revision, settings, after):
-    """No template before revision 2 shipped the filter off, so that file's off was someone's choice.
-
-    Without a window or an EMA in the file, only the revision the off was
-    shipped from tells it apart from main's.
-    """
-
+@pytest.mark.parametrize("settings", [{"median_window": 2, "ema_alpha": 0.85}, {}])
+def test_a_load_filter_switched_off_by_hand_before_v0_10_8_stays_off(tmp_path, revision, settings):
     values = {"config_schema_version": 3, "system": {"output_control": {"filter_enabled": False, **settings}}, "devices": []}
     if revision is not None:
         values[CONFIG_REVISION_KEY] = revision
 
     raw, path, messages, backups = _startup(tmp_path, values)
 
-    assert json.loads(path.read_text())["system"]["output_control"] == {"filter_enabled": False, **after}
+    assert json.loads(path.read_text())["system"]["output_control"] == {"filter_enabled": False, **settings}
 
 
 @pytest.mark.parametrize(
-    "output_control, moved",
+    "output_control, after, moved",
     [
-        ({"filter_enabled": True}, {}),
-        ({"filter_enabled": True, "median_window": 3, "ema_alpha": 0.65}, {"median_window": "3 -> 1", "ema_alpha": "0.65 -> 1.0"}),
-        ({"filter_enabled": True, "median_window": 3, "ema_alpha": 0.85}, {"median_window": "3 -> 1", "ema_alpha": "0.85 -> 1.0"}),
+        ({"filter_enabled": True}, {"filter_enabled": False}, {"filter_enabled": "true -> false"}),
+        (
+            {"filter_enabled": True, "median_window": 3, "ema_alpha": 0.65},
+            FILTER_OFF,
+            {"filter_enabled": "true -> false", "median_window": "3 -> 2", "ema_alpha": "0.65 -> 0.85"},
+        ),
+        (
+            {"filter_enabled": True, "median_window": 3, "ema_alpha": 0.85},
+            FILTER_OFF,
+            {"filter_enabled": "true -> false", "median_window": "3 -> 2"},
+        ),
     ],
 )
-def test_a_first_release_s_load_filter_passes_every_reading_after_its_settings_move_twice(tmp_path, output_control, moved):
+def test_a_first_release_s_load_filter_is_switched_off_after_its_settings_move(tmp_path, output_control, after, moved):
     """v0.4.0 to v0.4.2 shipped a window of 3 and an EMA of 0.65 or 0.85; each moves once to today's, said once."""
 
     values = {"config_schema_version": 3, "system": {"output_control": output_control}, "devices": []}
 
     raw, path, messages, backups = _startup(tmp_path, values)
 
-    written = json.loads(path.read_text())["system"]["output_control"]
-    assert written == {key: PASSES_EVERY_READING[key] for key in output_control}
+    assert json.loads(path.read_text())["system"]["output_control"] == after
     for key, change in moved.items():
         assert _refreshed(messages).count(f"system.output_control.{key}:") == 1
         assert f"system.output_control.{key}: {change}" in _refreshed(messages)
 
 
 @pytest.mark.parametrize("filter_enabled", [True, False])
-def test_a_load_filter_set_after_the_refresh_stays(tmp_path, filter_enabled):
-    raw, path, messages, backups = _startup(tmp_path, _filter_config(DEFAULTS_REVISION, filter_enabled=filter_enabled))
+@pytest.mark.parametrize("settings", [{}, {"median_window": 1, "ema_alpha": 1.0}])
+def test_a_load_filter_set_after_the_refresh_stays(tmp_path, filter_enabled, settings):
+    values = _filter_config(DEFAULTS_REVISION, filter_enabled=filter_enabled, **settings)
 
-    assert json.loads(path.read_text())["system"]["output_control"] == _filter_config(
-        DEFAULTS_REVISION, filter_enabled=filter_enabled
-    )["system"]["output_control"]
+    raw, path, messages, backups = _startup(tmp_path, values)
+
+    assert json.loads(path.read_text())["system"]["output_control"] == values["system"]["output_control"]
     assert backups == []
 
 
 @pytest.mark.parametrize("filter_enabled", [True, False])
-@pytest.mark.parametrize("revision", [1, 3])
+@pytest.mark.parametrize("revision", [1, 3, 4])
 @pytest.mark.parametrize(
     "tuned",
-    [{"median_window": 5}, {"ema_alpha": 0.4}, {"median_window": 1, "ema_alpha": 1.0},
-     {"median_window": 3}, {"ema_alpha": 0.65}, {"median_window": 2, "ema_alpha": 1.0},
-     {"median_window": 1, "ema_alpha": 0.85}],
+    [{"median_window": 5}, {"ema_alpha": 0.4}, {"median_window": 3}, {"ema_alpha": 0.65},
+     {"median_window": 2, "ema_alpha": 1.0}, {"median_window": 1, "ema_alpha": 0.85}],
 )
 def test_a_load_filter_tuned_by_hand_stays(tmp_path, tuned, revision, filter_enabled):
-    """A window or EMA other than the template's says someone chose the filter, as for a meter whose readings jump.
+    """A window or EMA other than a template's says someone chose the filter, as for a meter whose readings jump.
 
     An older release's 3 or 0.65 in a file that records a revision was set
     after the refresh that moved them, so by hand too.
@@ -302,6 +320,22 @@ def test_a_load_filter_tuned_by_hand_stays(tmp_path, tuned, revision, filter_ena
 
     assert json.loads(path.read_text())["system"]["output_control"] == values["system"]["output_control"]
     assert backups == []
+
+
+@pytest.mark.parametrize("revision", [1, 3])
+def test_a_pass_through_in_a_file_from_before_v0_10_8_was_set_by_hand_and_stays(tmp_path, revision):
+    values = _filter_config(revision, median_window=1, ema_alpha=1.0)
+
+    raw, path, messages, backups = _startup(tmp_path, values)
+
+    assert json.loads(path.read_text())["system"]["output_control"] == PASS_THROUGH
+    assert backups == []
+
+
+def test_a_light_filter_switched_on_on_v0_10_stays_on():
+    data = {"system": {"output_control": {"filter_enabled": True, "median_window": 2, "ema_alpha": 0.85}}}
+
+    assert refresh_retired_defaults(data, TEMPLATE, 4) == (data, [])
 
 
 def _ramp_config(revision, **output_control):
@@ -635,6 +669,17 @@ def test_the_runtime_refresh_covers_the_runtime_state_the_ems_builds(monkeypatch
 
     assert {entry.path for entry in RETIRED_DEFAULTS if _lookup(runtime, entry.path.split("."))[0]} == {
         "system.loop_interval",
+        "system.deadband",
+        "system.output_control.device_ramp_down_w_per_cycle",
+        "system.output_control.device_ramp_enabled",
+        "system.output_control.device_ramp_up_w_per_cycle",
+        "system.output_control.ema_alpha",
+        "system.output_control.filter_enabled",
+        "system.output_control.large_export_bypass_w",
+        "system.output_control.median_window",
+        "system.output_control.ramp_down_w_per_cycle",
+        "system.output_control.ramp_up_w_per_cycle",
+        "system.output_control.target_deadband_w",
         "battery_care.summer_full_points",
         "battery_care.winter_full_points",
         "battery_care.pv_only_points",

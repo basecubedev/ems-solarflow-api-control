@@ -32,7 +32,7 @@ import uuid
 from pathlib import Path
 
 from admin.container_names import DEFAULT_INFLUX_CONTAINER
-from admin.ems_forwarding import SocketConnection
+from admin.ems_forwarding import SocketConnection, socket_path_too_long
 from admin.install_context import detect_install_context
 from admin.models import utc_now_iso
 from admin.releases import DOCKER_IMAGE_REPOSITORY, ReleaseError, default_admin_data_dir
@@ -40,7 +40,7 @@ from admin.setup_workflow import GENERATED_CONFIG_OWNER, read_generated_metadata
 from ems.config import only_operating_values_removed, resolve_influxdb_config
 from ems.influx_image import compose_image, parse_image, replace_image
 from ems.influx_setup import DEFAULT_DATA_DIR as INFLUX_DATA_DIR
-from ems.paths import resolve_dashboard_socket_path
+from ems.paths import dashboard_socket_path_fits, resolve_dashboard_socket_path
 from ems.runtime_state import (
     config_digest,
     request_runtime_reset,
@@ -1311,14 +1311,15 @@ def probe_dashboard_url(url, timeout=3.0):
 
 
 def probe_dashboard(url, socket_path=None, timeout=3.0):
-    """Return True when the EMS's dashboard server answers: on its socket file, else at ``url``.
+    """Return True when the EMS's dashboard server answers: on its socket file where one is named, else at ``url``.
 
-    The socket is how the console reaches the EMS; the port may be published
-    elsewhere or only on this host's loopback (``EMS_DASHBOARD_PUBLISH``).
+    The socket is the console's only way to the EMS (``admin.ems_forwarding``),
+    so an EMS that answers at its port but not on its socket does not count:
+    every request the console passes on would be refused.
     """
 
-    if socket_path is not None and _socket_answers(socket_path, timeout):
-        return True
+    if socket_path is not None:
+        return _socket_answers(socket_path, timeout)
     return probe_dashboard_url(url, timeout)
 
 
@@ -1940,6 +1941,7 @@ class StartJob:
             "services": [],
             "dashboard_url": None,
             "dashboard_reachable": False,
+            "dashboard_problem": None,
             "error": None,
             "workspace": workspace,
             "started_at": utc_now_iso(),
@@ -1973,10 +1975,11 @@ class StartJob:
         with self._lock:
             self._state["services"] = list(services)
 
-    def set_dashboard(self, url, reachable):
+    def set_dashboard(self, url, reachable, problem=None):
         with self._lock:
             self._state["dashboard_url"] = url
             self._state["dashboard_reachable"] = bool(reachable)
+            self._state["dashboard_problem"] = copy.deepcopy(problem)
 
     def fail(self, code, message, detail=None, conflict=None):
         with self._lock:
@@ -2114,6 +2117,7 @@ class DeploymentService:
         self.registry = registry or DeploymentJobRegistry()
         self.start_registry = start_registry or DeploymentJobRegistry()
         local = resolve_dashboard_socket_path(self.workspace_dir / "data")
+        self._dashboard_socket = local
         self._dashboard_probe = dashboard_probe or (lambda url: probe_dashboard(url, local))
         self._sleep = sleep or time.sleep
         self._dashboard_attempts = max(1, int(dashboard_attempts))
@@ -2411,6 +2415,7 @@ class DeploymentService:
             "docker": docker,
             "dashboard_url": dashboard_url,
             "dashboard_reachable": dashboard_reachable,
+            "dashboard_problem": self._dashboard_problem() if running and not dashboard_reachable else None,
             "errors": errors,
             "conflict": conflict,
             "runtime_identity": (
@@ -2686,12 +2691,21 @@ class DeploymentService:
                 break
             if attempt + 1 < self._dashboard_attempts:
                 self._sleep(self._dashboard_retry_seconds)
-        job.set_dashboard(url, reachable)
+        problem = None if reachable else self._dashboard_problem()
+        job.set_dashboard(url, reachable, problem)
         job.finish_step(
             "checking_dashboard",
-            detail=None if reachable else "Dashboard not reachable yet; it may still be starting.",
+            detail=None if reachable else (problem or {}).get("message", "Dashboard not reachable yet; it may still be starting."),
         )
         job.succeed()
+
+    def _dashboard_problem(self):
+        """Why the console cannot reach the EMS it started, when the reason is known: a socket path too long to connect to."""
+
+        if dashboard_socket_path_fits(self._dashboard_socket):
+            return None
+        refusal = socket_path_too_long()
+        return {"code": refusal.code, "message": refusal.message}
 
     def _workspace_config_state(self):
         path = self.workspace_dir / "config" / "config.json"

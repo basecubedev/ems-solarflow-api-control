@@ -67,7 +67,7 @@ const SETTLED = new Set(["resources_verified", "ems_operation_pending"]);
 /**
  * A system alignment (``align_existing_install``) in progress, as going back
  * to the version that runs leaves one: where it stands, whether Continue (the
- * server's resume, as Classic's Resume sends it) moves it on, and whether only
+ * server's resume) moves it on, and whether only
  * a release of the console on the System page ends it. While an Admin
  * replacement still runs, the console answering is the one being replaced, so
  * nothing is offered.
@@ -98,7 +98,7 @@ export function recoveryWanted(plan) {
 
 /**
  * The reason a recovery is recorded with: chosen by the state the operator
- * acted on, never typed, the way Classic records it.
+ * acted on, never typed.
  */
 export function recoveryReason(plan) {
   const lifecycle = plan?.lifecycle || {};

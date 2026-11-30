@@ -6,14 +6,11 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
  * The saved settings as the Maintenance config view describes them
  * (admin/maintenance_config.py), and the editor's draft of them. The draft is
  * the same object the server handed out; only its ``features`` paths change
- * here, and the server's preview and apply check every change. Devices and
- * the grid meter stay with the Classic editor for now.
+ * here, and the server's preview and apply check every change.
  */
 
 export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "e3dc_modbus", "opendtu_http", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
-/** The Classic editor's tabs, which #maintenance-settings-<tab> opens. */
-export const SETTINGS_TABS = Object.freeze(["devices", "features", "safety", "expert"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
 export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "influxdb"]);
 
@@ -41,19 +38,19 @@ export const AUTOMATIC_FEATURES = Object.freeze(["zendure_mqtt"]);
 
 const mapping = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 
-/** The editor's tabs here; ``devices`` still opens the Classic editor. */
+/** The settings editor's tabs; devices and the grid meter have their own editor. */
 export const EDIT_TABS = Object.freeze(["features", "safety", "expert"]);
 
-/** Catalogue groups that make up the safety tab (ems/config_catalog.py), the same three Classic reads. */
+/** Catalogue groups that make up the safety tab (ems/config_catalog.py). */
 export const SAFETY_GROUPS = Object.freeze(["safety_gates", "safety_holds", "limits"]);
 
-const HIDDEN_LEVELS = new Set(["deprecated", "internal"]);
+const HIDDEN_LEVELS = new Set(["internal"]);
 const LEVELS = ["normal", "advanced", "expert"];
 const NUMBER_TYPES = new Set(["number", "integer"]);
 const LIST_TYPES = new Set(["month_list", "string_list"]);
 
 /** Consequences worth naming beside a field; ``restart_required`` is on most fields, so it is no signal. */
-export const RISKS = Object.freeze(["control_stability", "data_loss", "secret", "deprecated"]);
+export const RISKS = Object.freeze(["control_stability", "data_loss", "secret"]);
 
 function sections(config) {
   return Array.isArray(config?.catalog?.feature_sections) ? config.catalog.feature_sections : [];
@@ -296,7 +293,7 @@ export function liveEdits(edits, saved, fields) {
   return Object.fromEntries(Object.entries(mapping(edits)).filter(([path, value]) => fields.has(path) && !sameAsSaved(fields.get(path), value, saved)));
 }
 
-/** How many settings the draft changed against the saved config, counted the way Classic counts them. */
+/** How many settings the draft changed against the saved config. */
 export function changeCount(draft, saved) {
   if (!draft || !saved) return 0;
   const now = mapping(draft.features);

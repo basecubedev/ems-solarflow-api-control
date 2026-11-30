@@ -1,6 +1,7 @@
 # Common Commands
 
-Run Docker commands from the directory that contains `docker-compose.yml`.
+Run Docker commands on the host of an installation, from the directory that
+contains `docker-compose.yml`.
 
 Prefer a browser? The [Admin Console](user/admin-console.md) runs these maintenance actions —
 updates, backups, restore and diagnostics — with previews and confirmations. This
@@ -111,9 +112,11 @@ docker compose exec ems python3 emsctl.py diagnose
 
 ## Analytics (bundled InfluxDB)
 
-Enable Analytics with the installer (`sh install-docker.sh --analytics`). With
-the local `.env` it writes (`COMPOSE_PROFILES=with-analytics`), the normal
-commands above already start EMS and InfluxDB together.
+Switch Analytics on in the Admin Console, on the **Features** tab of
+[Settings & devices](user/admin/maintenance.md#3--change-settings). When the
+installation's `.env` holds `COMPOSE_PROFILES=with-analytics`, as it does when
+Analytics was chosen in the guided setup, the normal commands above already
+start EMS and InfluxDB together.
 
 Start Analytics manually without that `.env`:
 
@@ -130,8 +133,8 @@ docker compose exec ems python3 emsctl.py influx sync
 
 The `with-analytics` profile adds the bundled InfluxDB service to the normal
 EMS stack. EMS-only setups never need `config/influxdb.env`. The host-side
-`python3 emsctl.py stack up` is a repo/native poweruser helper and is not
-needed for the Docker-first setup.
+`python3 emsctl.py influx init` is a repo/native poweruser helper and is not
+needed for a Docker installation.
 
 ## Native Python
 

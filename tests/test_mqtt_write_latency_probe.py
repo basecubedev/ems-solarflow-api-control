@@ -1978,3 +1978,21 @@ def test_broker_delivery_status_delivered_vs_untracked():
     )
     assert samples2[0].broker_delivery_status == "untracked"
     assert samples2[0].broker_delivery_from_submit_ms is None
+
+
+def test_the_probe_reads_a_real_config_file_as_the_ems_does(tmp_path, monkeypatch):
+    from ems import config as cfg
+
+    for name in (
+        "CONFIG", "BASE_DIR", "ARGS", "DRY_RUN", "SIMULATION_MODE", "ALLOW_HARDWARE_WRITES",
+        "ALLOW_MQTT_LOCAL_CONTROL_WRITES", "ALLOW_MQTT_ZENDURE_CONTROL_WRITES", "MAX_DEVICE_POWER",
+    ):
+        monkeypatch.setattr(cfg, name, getattr(cfg, name))
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"system": {"dry_run": True, "max_device_power": 600}, "devices": []}))
+
+    module, config, resolved = probe.bootstrap_config(str(path))
+
+    assert (module, resolved) == (cfg, str(path))
+    assert config["devices"] == []
+    assert (cfg.DRY_RUN, cfg.MAX_DEVICE_POWER) == (True, 600)

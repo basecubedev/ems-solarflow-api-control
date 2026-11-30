@@ -34,6 +34,7 @@ from ems.config import (
     INFLUXDB_DEFAULTS,
     resolve_influxdb_config,
     safe_bool,
+    with_operating_values_from,
 )
 from ems.diagnostics import DIAGNOSE_SCHEMA_VERSION, SUPPORT_BUNDLE_VERSION
 from ems.file_io import STARTUP_LOCK_TIMEOUT_SECONDS, FileLockTimeout, exclusive_file_lock
@@ -45,9 +46,12 @@ from ems.mqtt_credentials import (
 )
 from ems.paths import (
     BASE_DIR,
-    RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    RUNTIME_STATE_PATH_BEFORE_V0_11,
+    SCHEDULES_FILENAME,
     resolve_data_dir,
     resolve_schedules_path,
+    root_config_waiting,
+    runtime_state_setting,
 )
 from ems.zendure_mqtt.builtin_broker import broker_settings_path, mappings_path
 
@@ -80,7 +84,6 @@ INFLUX_EXTERNAL_MESSAGE = (
 )
 INFLUX_ARCHIVE_SUBDIR = "influxdb"
 
-DEFAULT_RUNTIME_STATE_PATH = RUNTIME_STATE_PATH_WITHOUT_SETTING
 DEFAULT_DASHBOARD_AUTH_PATH = DASHBOARD_DEFAULTS["auth_file"]
 DEFAULT_DASHBOARD_CERT_PATH = DASHBOARD_DEFAULTS["ssl_cert_file"]
 DEFAULT_DASHBOARD_KEY_PATH = DASHBOARD_DEFAULTS["ssl_key_file"]
@@ -277,10 +280,7 @@ def collect_config_backup_files(
     if runtime_state_path:
         rt_path = runtime_state_path
     else:
-        rt_path = _resolve(
-            system.get("runtime_state_path", DEFAULT_RUNTIME_STATE_PATH),
-            base_dir,
-        )
+        rt_path = _resolve(runtime_state_setting(system, base_dir), base_dir)
     candidates.append((rt_path, "runtime_state", False))
     candidates.append((str(resolve_schedules_path(rt_path)), "schedules", False))
 
@@ -1710,8 +1710,101 @@ def _looks_binary(data):
     return False
 
 
+ROOT_CONFIG_NAME_BEFORE_V0_11 = "config.json"
+"""The archive name of a config kept at the install root, which v0.11.0 restores into ``config/``."""
+
+
+def _runtime_state_targets(tar, manifest, base_dir):
+    """Where a backup's runtime state and schedules, at the names a release before v0.11.0 gave them, go now.
+
+    A config without ``system.runtime_state_path`` kept them beside the
+    installation, as ``runtime-state.json`` and ``schedules.json``. They go
+    where that config's runtime state is now (``ems.paths.
+    runtime_state_setting``): beside the installation until the EMS moved it,
+    in ``data/`` after. A backup whose config names its own path keeps its
+    names.
+    """
+
+    config_entry = next((entry for entry in manifest.get("files") or [] if entry.get("kind") == "config"), None)
+    if config_entry is None:
+        return {}
+    try:
+        config = json.loads(_read_member_bytes(tar, config_entry["path"]))
+    except (BackupError, ValueError, UnicodeDecodeError):
+        return {}
+    system = config.get("system") if isinstance(config, dict) else None
+    if isinstance(system, dict) and system.get("runtime_state_path"):
+        return {}
+    runtime = os.path.join(base_dir, runtime_state_setting({}, base_dir))
+    return {
+        ("runtime_state", RUNTIME_STATE_PATH_BEFORE_V0_11): runtime,
+        ("schedules", SCHEDULES_FILENAME): str(resolve_schedules_path(runtime)),
+    }
+
+
+def _root_config_target(base_dir):
+    """Where a backup's root ``config.json`` goes: ``config/`` once the install keeps its config there.
+
+    A root file that is still the only config (an install that names it with
+    ``--config`` or ``EMS_CONFIG_FILE``) is restored where it is.
+    """
+
+    standard = os.path.join(base_dir, "config", "config.json")
+    if os.path.isfile(standard) or not os.path.exists(os.path.join(base_dir, ROOT_CONFIG_NAME_BEFORE_V0_11)):
+        return {("config", ROOT_CONFIG_NAME_BEFORE_V0_11): standard}
+    return {}
+
+
+def _backup_config_data(entries):
+    """The config the backup holds, parsed, or None."""
+
+    for entry in entries:
+        if entry.get("kind") == "config":
+            try:
+                data = json.loads(entry["_data"])
+            except (TypeError, ValueError):
+                return None
+            return data if isinstance(data, dict) else None
+    return None
+
+
+def _runtime_state_with_backup_operating_values(data, backup_config):
+    """A backed-up runtime state with the operating values its backup's config holds and it does not.
+
+    A backup made before v0.11.0 keeps the control tuning and the
+    full-charge assist's plan in config.json alone; restored as it is, the
+    running EMS would fill the runtime state with its own start's seed, and a
+    save before the next start would keep those over the backup's.
+    """
+
+    if backup_config is None:
+        return data
+    try:
+        held = json.loads(data)
+    except (TypeError, ValueError):
+        return data
+    if not isinstance(held, dict):
+        return data
+    filled = with_operating_values_from(held, backup_config)
+    if filled == held:
+        return data
+    return (json.dumps(filled, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _root_config_moved_since_planned(entry, base_dir):
+    """Whether ``entry`` restores the root ``config.json``, which an EMS start has since moved into ``config/``."""
+
+    root = os.path.join(base_dir, ROOT_CONFIG_NAME_BEFORE_V0_11)
+    return (
+        entry.get("kind") == "config"
+        and os.path.abspath(entry["target"]) == os.path.abspath(root)
+        and root_config_waiting(base_dir) is None
+    )
+
+
 def _build_restore_entries(tar, manifest, base_dir):
     entries = []
+    moved = {**_root_config_target(base_dir), **_runtime_state_targets(tar, manifest, base_dir)}
     for file_entry in manifest["files"]:
         arcname = file_entry["path"]
         data = _read_member_bytes(tar, arcname)
@@ -1734,7 +1827,7 @@ def _build_restore_entries(tar, manifest, base_dir):
             target = None
             status = "outside_project"
         else:
-            target = os.path.join(base_dir, *arcname.split("/"))
+            target = moved.get((file_entry.get("kind"), arcname)) or os.path.join(base_dir, *arcname.split("/"))
             if os.path.isfile(target):
                 current_sha = _sha256_file(target)
                 status = "identical" if current_sha == actual_sha else "conflict"
@@ -2052,6 +2145,7 @@ def restore_backup(
 
         runtime_from_backup = False
         key_decision = None
+        backup_config = _backup_config_data(entries)
         for entry in sorted(entries, key=_restore_order):
             status = entry["status"]
             if status == "identical":
@@ -2093,13 +2187,23 @@ def restore_backup(
                     continue
                 # decision == "replace" falls through to write.
 
+            if _root_config_moved_since_planned(entry, base_dir):
+                error = BackupError(
+                    f"restore aborted at {entry['path']}: config.json was moved into config/ while the restore "
+                    "ran, as an EMS start does; run the restore again."
+                )
+                error.created = list(created)
+                raise error
+            written_sha256 = entry["actual_sha256"]
             try:
                 if entry.get("kind") == "sqlite":
                     _restore_sqlite(entry["target"], entry["_data"])
                 elif entry.get("kind") == "schedules":
                     _restore_schedules(entry["target"], entry["_data"], keep_applied=not runtime_from_backup)
                 elif entry.get("kind") == "runtime_state":
-                    _restore_runtime_state(entry["target"], entry["_data"])
+                    restored = _runtime_state_with_backup_operating_values(entry["_data"], backup_config)
+                    written_sha256 = hashlib.sha256(restored).hexdigest()
+                    _restore_runtime_state(entry["target"], restored)
                     runtime_from_backup = True
                 elif entry.get("kind") == CREDENTIAL_STORE_KIND:
                     _restore_private(entry["target"], entry["_data"])
@@ -2112,7 +2216,7 @@ def restore_backup(
                 created.append({
                     "path": entry["path"],
                     "target": entry["target"],
-                    "sha256": entry["actual_sha256"],
+                    "sha256": written_sha256,
                 })
             actions.append({
                 "path": entry["path"],

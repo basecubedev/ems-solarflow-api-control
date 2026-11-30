@@ -65,7 +65,7 @@ worker liveness:
 | B4 | `<admin_data>/state/selected-release.json` | `ReleaseManager` / `embedded_resources` | `_selected_release_tag` | same | **none** on abandon (cache; the workflow's target lives in B0) | release cache | Yes |
 | B5 | `<admin_data>/state/known-good-system-build.json` | `KnownGoodStore.record`: a completed transition, or `SystemAlignmentService.reconcile_known_good` from the running pair | `SystemAlignmentService` | `KnownGoodStore` | none — **durable installed-system state**, survives every workflow cancellation; follows the running Admin/EMS pair once it is one System Build, its EMS passes the upgrade's health check (`RunningPairHealthCheck`, run beside the status read) and no transition is in flight | installed system | Yes |
 | B6 | `<admin_data>/state/guided-upgrade-context.json` | `GuidedUpgradeContextStore.save` | `.load(operation_id, target_system_tag)` | same | `clear_for_operation(operation_id)` on Cancel upgrade and on completed upgrade (after the durable success); kept on `failed_recoverable` | Guided Upgrade | Yes |
-| B7 | `<admin_data>/state/pending-admin-update.json` | `PendingAdminUpdateStore.write` | `AdminUpdateService.status/resume` | same | `clear()` | Admin self-update | Yes |
+| B7 | `<admin_data>/state/pending-admin-update.json` | nothing since v0.11.0, which ended the per-release Admin self-update | nothing | — | — | — | No |
 | B8 | `<admin_data>/releases/<tag>/…` | `ReleaseManager` | deployment/upgrade | same | `test_reset` only | Setup/Upgrade | Yes |
 | B9 | `<admin_data>/backups/config/*.json` | `ConfigApplyService._backup` | restore flows | same | Backup UI | Backup/restore | No |
 | B10 | `<install>/config/config.json` | installer / Admin | EMS runtime, Maintenance, Setup preview | `ConfigApplyService.apply_prepared`, `DeploymentService._write_config` | n/a | **live config** | n/a |
@@ -91,7 +91,7 @@ worker liveness:
 |---|---|---|
 | L1 | `ems-admin-config-draft` | yes |
 | L2 | `ems-admin-config-dismissed` | yes |
-| L3 | `ems-admin-config-dismissed-serials` | yes |
+| L3 | `ems-admin-config-dismissed-devices` | yes |
 | L4 | `ems-admin-config-features` | yes (`clearFeatureValues`) |
 | L5 | `ems-admin-config-mqtt-preview` | yes (`clearMqttSelection`) |
 | L6 | `ems-admin-config-mqtt-manual-devices` | yes |
@@ -760,7 +760,7 @@ field of `TransitionRecord` except the eight the store actually mutates
 `resources_claimed_at` and the four recoverable-failure fields `failed_stage`,
 `resume_stage`, `error_code`, `error_message`). So identity is not "the
 selected build": it also covers `request_fingerprint`, `admin_alignment_required`,
-`compatibility_mode`, `resource_strategy`, the orchestrator Admin identity, the
+`compatibility_mode`, `resource_strategy`, the
 development acknowledgement and its tag, and `created_at` / `expires_at` /
 `next_step` / `resume_path` — all fixed by `make_transition_record` and never
 rewritten afterwards. A field added to the record is therefore immutable
@@ -1327,7 +1327,7 @@ compared only the selected build fields.
    `mode`/tag/build/revision/images/digests only, so a durable record sharing the
    operation id but differing in `request_fingerprint`, `resource_strategy`,
    `compatibility_mode`, the Admin-alignment decision, the development
-   acknowledgement, the orchestrator Admin identity, `expires_at` or `next_step`
+   acknowledgement, `expires_at` or `next_step`
    classified as *this* caller's commit. Both boundaries now compare
    `transition_identity()`, derived by excluding the eight mutable lifecycle
    fields. Section 5.5.

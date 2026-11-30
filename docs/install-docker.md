@@ -1,7 +1,7 @@
 # Install Docker
 
 Required dependency: Docker with Docker Compose v2.24.0 or newer. The EMS
-quickstart uses `docker compose`, not the old standalone `docker-compose` v1
+installers use `docker compose`, not the old standalone `docker-compose` v1
 command.
 
 **Linux / Raspberry Pi:** Install Docker Engine and the Docker Compose plugin
@@ -10,7 +10,7 @@ command.
 **macOS:** Install Docker Desktop, then verify `docker compose version`.
 
 **Windows:** Install Docker Desktop, use Linux containers, and verify
-`docker compose version`. Run the PowerShell installer from PowerShell.
+`docker compose version`.
 
 For full, current instructions, use the official Docker docs:
 
@@ -20,11 +20,8 @@ For full, current instructions, use the official Docker docs:
 - Raspberry Pi OS: <https://docs.docker.com/engine/install/raspberry-pi-os/>
 - Linux post-install: <https://docs.docker.com/engine/install/linux-postinstall/>
 
-After Docker is installed, the EMS Analytics quickstart flow looks like this:
-
-![Docker-first install demo](assets/install-demo.gif)
-
-Video: [MP4](assets/install-demo.mp4) · [WebM](assets/install-demo.webm)
+After Docker is installed, install the EMS with the
+[Admin Console](user/admin-console.md).
 
 ## Debian
 

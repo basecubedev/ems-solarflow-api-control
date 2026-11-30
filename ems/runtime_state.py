@@ -12,7 +12,16 @@ import threading
 import time
 
 from ems import config as cfg
-from ems.paths import RUNTIME_STATE_PATH_WITHOUT_SETTING
+from ems.paths import (
+    MOVED_TO_DATA_SUFFIX,
+    PV_INPUT_WATCH_FILENAME,
+    RUNTIME_STATE_LAST_GOOD_SUFFIX,
+    RUNTIME_STATE_PATH_BEFORE_V0_11,
+    RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    SCHEDULES_FILENAME,
+    moved_into_data,
+    runtime_state_setting,
+)
 from ems.file_io import (
     LOCK_TIMEOUT_SECONDS,
     STARTUP_LOCK_TIMEOUT_SECONDS,
@@ -34,13 +43,25 @@ from ems.retired_defaults import (
 )
 
 
-def _sanitized_device(state):
-    """Copy a loaded device entry, dropping the legacy offgrid_socket key."""
+RETIRED_RUNTIME_ROLES = {"normal_output": "ac_output", "ac_input_charge": "ac_input", "reserved": "ac_input"}
+
+
+def _current_device_shape(state, name, changes):
+    """Copy a loaded device entry, its runtime role named as v0.11.0 names it.
+
+    The role names releases before 2026-06-14 stored are rewritten here, once:
+    the entry is saved with the current name, and nothing else reads the old
+    one. Each rewrite is recorded in ``changes["roles"]``.
+    """
 
     if not isinstance(state, dict):
         return state
     entry = dict(state)
-    entry.pop("offgrid_socket", None)
+    stored = entry.get("runtime_role")
+    current = RETIRED_RUNTIME_ROLES.get(str(stored).strip().lower()) if isinstance(stored, str) else None
+    if current is not None:
+        entry["runtime_role"] = current
+        changes["roles"].append({"name": name, "from": stored, "to": current})
     return entry
 
 
@@ -107,10 +128,14 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
     device that gets a new entry here, once; what is left of it belongs to
     devices the config no longer names.
 
+    Every entry comes back with its runtime role named as v0.11.0 names it
+    (``RETIRED_RUNTIME_ROLES``).
+
     Returns ``(devices, changes)`` where ``changes`` carries ``added``,
-    ``renamed``, ``pruned``, ``rekeyed`` and ``restored`` lists for auditing. When no
-    configured devices are known (empty/unreadable config) reconciliation is a
-    fail-closed no-op: the loaded devices are kept verbatim and never pruned.
+    ``renamed``, ``pruned``, ``rekeyed``, ``restored`` and ``roles`` lists for
+    auditing. When no configured devices are known (empty/unreadable config)
+    reconciliation is fail-closed: the loaded devices are kept, their roles
+    renamed, and never pruned.
     """
 
     from ems.runtime_devices import names_a_runtime_entry
@@ -118,10 +143,10 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
     if not isinstance(loaded_devices, dict):
         loaded_devices = {}
 
-    changes = {"added": [], "renamed": [], "pruned": [], "rekeyed": [], "restored": []}
+    changes = {"added": [], "renamed": [], "pruned": [], "rekeyed": [], "restored": [], "roles": []}
 
     if not default_devices:
-        return {name: _sanitized_device(state) for name, state in loaded_devices.items()}, changes
+        return {name: _current_device_shape(state, name, changes) for name, state in loaded_devices.items()}, changes
 
     merged = {}
     consumed = set()
@@ -133,14 +158,13 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
 
         match_name = runtime_device_for(loaded_devices, cfg_name, ident)
         if match_name is not None and match_name not in consumed:
-            operator_state = dict(loaded_devices[match_name])
+            operator_state = _current_device_shape(loaded_devices[match_name], cfg_name, changes)
             prior_identity = _clean_identity(operator_state.pop("identity", None))
             entry = {**device_defaults, **operator_state}
             if ident is not None:
                 entry["identity"] = ident
             else:
                 entry.pop("identity", None)
-            entry.pop("offgrid_socket", None)
             merged[cfg_name] = entry
             consumed.add(match_name)
             if match_name != cfg_name:
@@ -151,7 +175,6 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
                 changes["rekeyed"].append({"name": cfg_name, "identity": ident})
         else:
             entry = dict(device_defaults) if isinstance(device_defaults, dict) else {}
-            entry.pop("offgrid_socket", None)
             merged[cfg_name] = entry
             changes["added"].append({"name": cfg_name, "identity": ident})
 
@@ -162,7 +185,7 @@ def reconcile_runtime_devices(loaded_devices, default_devices, *, prune, parked=
             ident = _clean_identity(state.get("identity")) if isinstance(state, dict) else None
             changes["pruned"].append({"name": name, "identity": ident})
         elif name not in merged:
-            merged[name] = _sanitized_device(state)
+            merged[name] = _current_device_shape(state, name, changes)
 
     if parked:
         for added in changes["added"]:
@@ -196,6 +219,13 @@ def merge_runtime_defaults(data, defaults):
         **defaults.get("system", {}),
         **system
     }
+    default_output_control = defaults.get("system", {}).get("output_control")
+    if isinstance(default_output_control, dict):
+        held = system.get("output_control")
+        merged["system"]["output_control"] = {
+            **default_output_control,
+            **(held if isinstance(held, dict) else {}),
+        }
 
     for section_name, default_section in defaults.items():
         if section_name in ("system", "devices") or not isinstance(default_section, dict):
@@ -230,7 +260,7 @@ def merge_runtime_defaults(data, defaults):
 
 RESET_REQUEST_SUFFIX = ".reset-requested"
 SETUP_BACKUP_SUFFIX = ".before-setup"
-LAST_GOOD_SUFFIX = ".last-good"
+LAST_GOOD_SUFFIX = RUNTIME_STATE_LAST_GOOD_SUFFIX
 CONTROL_OFF_START_KEY = "started_control_off"
 UNREADABLE_SUFFIX = ".unreadable"
 
@@ -307,8 +337,7 @@ def runtime_state_path_under(install_root, config):
     """The runtime-state file the EMS reads for ``config`` under ``install_root``."""
 
     system = config.get("system") if isinstance(config, dict) else None
-    system = system if isinstance(system, dict) else {}
-    relative = system.get("runtime_state_path") or RUNTIME_STATE_PATH_WITHOUT_SETTING
+    relative = runtime_state_setting(system, install_root)
     if os.path.isabs(relative):
         return relative
     return os.path.join(str(install_root), relative)
@@ -318,6 +347,73 @@ def runtime_state_path_for_config(config_path, config):
     """The runtime-state file the EMS reads for ``config`` installed at ``config_path``."""
 
     return runtime_state_path_under(install_root_for_config(config_path), config)
+
+
+MOVING_INTO_DATA_SUFFIX = ".moving"
+
+
+def move_runtime_state_into_data(install_root, *, timeout=STARTUP_LOCK_TIMEOUT_SECONDS):
+    """Move the runtime state a release before v0.11.0 kept beside the installation into ``data/``, once.
+
+    For a config without ``system.runtime_state_path``. The files that live
+    beside it and follow it move with it: its last good copy, a pending setup
+    reset, the schedules and the PV input watch. Under the runtime state's and
+    the schedules' locks, each is first copied into ``data/`` under a staging
+    name; only when every copy is written do they take their names, the
+    runtime state last, and then each old file is renamed with
+    ``MOVED_TO_DATA_SUFFIX``, kept as a backup. A copy that fails leaves
+    nothing in ``data/`` and every old file in place, and until the runtime
+    state is in ``data/`` every reader takes the old one
+    (``ems.paths.runtime_state_setting``). A file ``data/`` already holds
+    stays, and so does its old one. Nothing moves while ``data/`` holds a
+    runtime state or nothing is left beside the installation. Where only the
+    last good copy is left, it moves alone, and the start recovers from it.
+    Answers the new runtime-state path, or None when nothing moved.
+    """
+
+    root = str(install_root)
+    legacy = os.path.join(root, RUNTIME_STATE_PATH_BEFORE_V0_11)
+    target = os.path.join(root, RUNTIME_STATE_PATH_WITHOUT_SETTING)
+
+    def earlier_state_left():
+        return os.path.isfile(legacy) or os.path.isfile(legacy + LAST_GOOD_SUFFIX)
+
+    if os.path.exists(target) or not earlier_state_left():
+        return None
+    data_dir = os.path.dirname(target)
+    sources = [
+        legacy + LAST_GOOD_SUFFIX,
+        runtime_reset_request_path(legacy),
+        os.path.join(root, SCHEDULES_FILENAME),
+        os.path.join(root, PV_INPUT_WATCH_FILENAME),
+        legacy,
+    ]
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(exclusive_file_lock(f"{legacy}.lock", timeout))
+        stack.enter_context(exclusive_file_lock(f"{os.path.join(root, SCHEDULES_FILENAME)}.lock", timeout))
+        if os.path.exists(target) or not earlier_state_left():
+            return None
+        os.makedirs(data_dir, exist_ok=True)
+        staged = []
+        try:
+            for source in sources:
+                destination = os.path.join(data_dir, os.path.basename(source))
+                if not os.path.isfile(source) or os.path.exists(destination):
+                    continue
+                with open(source, "rb") as handle:
+                    atomic_write_bytes(destination + MOVING_INTO_DATA_SUFFIX, handle.read())
+                shutil.copystat(source, destination + MOVING_INTO_DATA_SUFFIX)
+                staged.append((source, destination))
+        except OSError:
+            for _source, destination in staged:
+                with contextlib.suppress(OSError):
+                    os.remove(destination + MOVING_INTO_DATA_SUFFIX)
+            raise
+        for _source, destination in staged:
+            os.replace(destination + MOVING_INTO_DATA_SUFFIX, destination)
+        for source, _destination in staged:
+            os.replace(source, source + MOVED_TO_DATA_SUFFIX)
+    return target
 
 
 def carry_runtime_reset(config_path, config, replaced_digest, written_digest):
@@ -443,6 +539,7 @@ def start_runtime_state(path, defaults, config_path, defaults_revision=None, pla
         if removed:
             log_event(logging.INFO, "stale_temp_files_removed", path=stale_path, files=",".join(removed))
     state = RuntimeState(path, defaults, defaults_revision)
+    state.names_its_file = True
     state.config_path = config_path
     with state._file_lock(strict=False):
         reset = _settle_runtime_reset(path, config_path)
@@ -553,6 +650,7 @@ class RuntimeState:
         self.started_control_off = False
         self.last_signature = None
         self.config_path = None
+        self.names_its_file = False
         self.lock = threading.RLock()
         self._held = threading.local()
 
@@ -587,6 +685,8 @@ class RuntimeState:
                         f"runtime state {self.path} is busy: another process or thread holds its lock"
                     ) from exc
                 log_event(logging.WARNING, "runtime_state_lock_busy", path=self.path)
+            if not self.names_its_file and moved_into_data(self.path):
+                raise ValueError(f"runtime state {self.path} moved into data/; read it again from there")
             self._held.depth = 1
             try:
                 with self.lock:
@@ -702,7 +802,7 @@ class RuntimeState:
 
         merged, refreshed = self._refresh_retired_defaults(merged)
         released = _released_control_off_start(merged)
-        destructive = bool(changes["renamed"] or changes["pruned"])
+        destructive = bool(changes["renamed"] or changes["pruned"] or changes["roles"])
         changed = destructive or refreshed or parked_changed or released or bool(changes["added"] or changes["rekeyed"])
 
         if destructive:
@@ -733,6 +833,15 @@ class RuntimeState:
                 device=entry["name"],
                 identity=entry.get("identity"),
                 keys=",".join(entry["keys"]),
+            )
+        for entry in changes["roles"]:
+            log_event(
+                logging.INFO,
+                "runtime_role_renamed",
+                path=self.path,
+                device=entry["name"],
+                role_from=entry["from"],
+                role_to=entry["to"],
             )
         for entry in changes["added"]:
             log_event(
@@ -1096,8 +1205,8 @@ class RuntimeState:
     def update_section(self, section_name, values):
         with self._file_lock(strict=True):
             self._refresh_from_disk(force=True)
-            section = self.data.setdefault(section_name, {})
-            if not isinstance(section, dict):
+            section = cfg.section_at(self.data, section_name, create=True)
+            if section is None:
                 raise ValueError(f"runtime section {section_name} must be an object")
             section.update(values)
             result = copy.deepcopy(section)
@@ -1237,6 +1346,7 @@ def build_runtime_defaults(devices, config_devices=None):
                 continue
             device_defaults[name] = device_seed(config_entry, cfg.MAX_DEVICE_POWER)
 
+    tuning_system, tuning_ac_charge_control = cfg.control_tuning_seed()
     return {
         "system": {
             "enabled": cfg.SYSTEM_ENABLED,
@@ -1245,14 +1355,21 @@ def build_runtime_defaults(devices, config_devices=None):
             "min_output_limit": cfg.MIN_OUTPUT_LIMIT,
             "grid_target_discharge_w": cfg.GRID_TARGET_DISCHARGE_W,
             "grid_target_charge_w": cfg.GRID_TARGET_CHARGE_W,
+            **tuning_system,
         },
         "winter": {
             "enabled": cfg.winter_config_bool("enabled", False),
             **cfg.winter_operating_values(cfg.winter_settings()),
         },
         "ac_charge_control": {
-            "enabled": cfg.ac_charge_control_enabled()
+            "enabled": cfg.ac_charge_control_enabled(),
+            **tuning_ac_charge_control,
         },
         "battery_care": dict(cfg.BATTERY_CARE_CONFIG),
+        "battery_full_charge_assist": {
+            key: value
+            for key, value in cfg.full_charge_assist_settings().items()
+            if key != "state_database_path"
+        },
         "devices": device_defaults
     }

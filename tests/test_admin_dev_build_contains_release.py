@@ -62,7 +62,6 @@ def _assess(running, target):
         target,
         current_version=_version(running.release_tag),
         target_version=None,
-        allow_unverified=False,
         target_contains_version=(
             _version(target.contains_release) if target.contains_release else None
         ),
@@ -183,7 +182,6 @@ def _assess_rolling(running, target):
         target,
         current_version=None,
         target_version=None,
-        allow_unverified=False,
         target_contains_version=(
             _version(target.contains_release) if target.contains_release else None
         ),

@@ -5,7 +5,7 @@
     "Example profiles: docs/configuration-examples.md."
   ],
   "config_schema_version": 3,
-  "config_defaults_revision": 4,
+  "config_defaults_revision": 5,
 
   "config_upgrade": {
     "_comment": [
@@ -48,10 +48,10 @@
       ],
       "load_deadband_w": 5,
       "target_deadband_w": 5,
-      "filter_enabled": true,
+      "filter_enabled": false,
       "filter_method": "median_ema",
-      "median_window": 1,
-      "ema_alpha": 1.0,
+      "median_window": 2,
+      "ema_alpha": 0.85,
       "sign_change_fast_response_enabled": true,
       "sign_change_threshold_w": 50,
       "sign_change_filter_reset_factor": 1.0,
@@ -333,13 +333,7 @@
       "'off' disables continuous pipe animations and glow filters.",
       "This does not affect control behavior or authentication."
     ],
-    "animation_mode": "normal",
-    "_comment_signpost": [
-      "While the Admin console runs, the dashboard port only points to it:",
-      "no data, no sign-in there. Set false where a proxy or a VPN reaches",
-      "the dashboard at this port and cannot reach the console."
-    ],
-    "signpost": true
+    "animation_mode": "normal"
   },
 
   "influxdb": {
@@ -353,13 +347,12 @@
     "_comment_mode": [
       "'bundled' uses the docker-compose InfluxDB managed by this project.",
       "Run 'python3 emsctl.py influx init' for the complete setup.",
-      "Use 'python3 emsctl.py stack up' to start InfluxDB and EMS together.",
       "'external' points at an InfluxDB instance you manage yourself."
     ],
     "mode": "bundled",
     "_comment_auto": [
-      "auto_init lets setup commands create bundled InfluxDB secrets.",
-      "It can also start the bundled container during setup.",
+      "auto_init lets the Admin console create bundled InfluxDB secrets",
+      "and start the bundled container when it applies Analytics.",
       "The EMS control loop never starts Docker by itself.",
       "auto_sync applies the schema during setup; the EMS adds what is missing.",
       "Set both values false when managing InfluxDB fully by hand."

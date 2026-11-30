@@ -38,10 +38,32 @@ operating values it changes into `config.json`, which that start reads;
 values the dashboard or `emsctl` set meanwhile are not kept. The file is ignored by Git. A missing or unreadable file comes back from its
 last good copy, and where that copy cannot be read, or an unreadable file has
 none, the EMS starts with control off ([Last good copy](#last-good-copy));
-deleting it does not reset the values. Older
-root-level `runtime-state.json` files from previous setups are no longer
-required after switching to `data/runtime-state.json` and may be removed
-manually.
+deleting it does not reset the values.
+
+### Runtime state in data/
+
+A config without `system.runtime_state_path` keeps its runtime state in
+`data/runtime-state.json`. A release before v0.11.0 kept it beside the
+installation, as `runtime-state.json`. Until it has moved, the EMS, the
+dashboard, the Admin console, `emsctl` and a backup all take that file (or its
+last good copy, where only that is left), so no writer starts a second one;
+the config upgrade never adds the setting, which would leave the file behind.
+The first live start (not a check, test, simulation, replay or dry run) moves
+it into `data/` (`runtime_state_moved_into_data` in the log), with what lives
+beside it and follows it: its last good copy, a pending setup reset,
+`schedules.json` and `pv-input-watch.json`. Under the runtime state's and the
+schedules' locks each is copied into `data/` under a staging name first; only
+when every copy is written do they take their names, the runtime state last,
+and then each old file is renamed `<name>.moved-to-data`, kept as a backup that
+may be removed by hand. A copy that fails leaves `data/` and the old files as
+they were, and the next start tries again. A file `data/` already holds stays,
+and so does its old one; nothing moves while `data/runtime-state.json` exists.
+A writer that found the old file before the move (the Admin console, the
+dashboard, `emsctl`, the scheduler) is refused once it gets the lock, rather
+than writing it back; an EMS start whose config names that file afterwards
+runs it as named. A backup taken before the move restores its
+runtime state and schedules to where they are now, into `data/` once they
+moved.
 
 Battery full-charge assist does not store lifecycle state in
 `runtime-state.json`. It uses the core SQLite database configured by
@@ -59,7 +81,28 @@ Example:
     "loop_interval": 5,
     "min_output_limit": 35,
     "grid_target_discharge_w": 0,
-    "grid_target_charge_w": 0
+    "grid_target_charge_w": 0,
+    "deadband": 2,
+    "redistribute_clamped_power": true,
+    "pv_kwp_weighting": true,
+    "battery_kwh_weighting": true,
+    "pv_charge_balance_enabled": true,
+    "pv_charge_balance_strength": 0.7,
+    "pv_charge_balance_deadband_percent": 1,
+    "pv_charge_balance_full_bias_percent": 15,
+    "soc_reconcile_interval": 10,
+    "output_control": {
+      "load_deadband_w": 5,
+      "target_deadband_w": 5,
+      "filter_enabled": false,
+      "filter_method": "median_ema",
+      "median_window": 2,
+      "ema_alpha": 0.85,
+      "ramp_enabled": true,
+      "ramp_up_w_per_cycle": 500,
+      "ramp_down_w_per_cycle": 300,
+      "...": "the other output_control keys of config.json"
+    }
   },
   "winter": {
     "enabled": true,
@@ -70,7 +113,15 @@ Example:
     "adjust_hour": 12
   },
   "ac_charge_control": {
-    "enabled": true
+    "enabled": true,
+    "charge_start_w": 150,
+    "charge_hysteresis_w": 50,
+    "entry_confirm_cycles": 5,
+    "entry_window_cycles": 7,
+    "max_charge_entries_per_hour": 12,
+    "surplus_export_devices": 1,
+    "surplus_export_min_headroom_percent": 5,
+    "surplus_export_hold_minutes": 15
   },
   "battery_care": {
     "enabled": true,
@@ -80,6 +131,15 @@ Example:
     "min_discharge_w": 50,
     "pv_margin_percent": 20,
     "pv_margin_min_w": 35
+  },
+  "battery_full_charge_assist": {
+    "enabled": true,
+    "interval_days": 28,
+    "assist_window_days": 7,
+    "assist_start_soc": 80,
+    "force_time": "14:00",
+    "ac_charge_power": 600,
+    "enable_ac_charge_mode": true
   },
   "devices": {
     "WR1": {
@@ -128,6 +188,24 @@ EMS parks each device at `min_output_limit` once if needed. It then suppresses
 further `outputLimit` writes until PV telemetry becomes positive again, or until
 an AC charge surplus is confirmed (see
 [control-logic.md](control-logic.md#night--minsoc-idle)).
+
+## Control Tuning Fields
+
+The control tuning of `config.json` (its meaning there:
+[configuration.md](configuration.md)) is an operating value too: `deadband`,
+`redistribute_clamped_power`, `pv_kwp_weighting`, `battery_kwh_weighting`,
+`pv_charge_balance_enabled`, `pv_charge_balance_strength`,
+`pv_charge_balance_deadband_percent`, `pv_charge_balance_full_bias_percent`,
+`soc_reconcile_interval` and every key of `output_control`, nested as in
+`config.json` (`system.output_control.median_window`). The EMS reads them at
+the start of every cycle, so a change applies in the next one, without a
+restart; the load filter keeps its readings when its window changes, the
+newest ones where it shrinks. A value held in a form the EMS cannot read is not
+taken; the EMS keeps the one it runs, the config's from the start. Like every
+operating value they live here alone: the
+first start moves them out of `config.json`, the Admin console changes them,
+and the scheduler offers none of them. `max_total_power` and
+`max_device_power` stay the limits in `config.json`.
 
 ## Device Fields
 
@@ -535,6 +613,7 @@ Shape (`schema_version: 1`):
 | `devices.<name>` | `online`, `last_seen_at`, `max_power_w`, `soc`, `min_soc`, `pv_input_w`, `output_w`, `output_limit_w`, `battery_charge_w`, `battery_discharge_w`, `battery`, `allocated_target_w`, `effective_target_w`, `limiting_reason`; telemetry fields are `null` for a device that never answered. `battery` is `yes`, `no` or `unknown` from the pack count the device reports; `diagnose --control` and `--control-quality` leave a `no` device out of their SOC analysis. `settings` holds each [device setting](#device-settings) the device has or that is set, as `{offered, reported, desired}` |
 | `grid_samples` | The last 30 cycles' `{cycle_at, grid_power_w, grid_target_w, measured_at, reading_repeated, reading_in_dead_time}`; `grid_target_w` is the cycle's grid target, from which `diagnose --control-quality` judges the regulation |
 | `pv_input_hints` | The [PV input watch](#the-pv-input-watch)'s hints for the devices it saw since the EMS started: `{device, input, kind, days}` for an input that stayed dark (`kind` `dark`, `days` the dark days counted in its run, a day on which no input reached 50 W left out) and `{device, input, kind, peak_w}` for one `unused_pv_inputs` names that delivered today or the day before (`kind` `delivers`). Left out by simulation and replay runs |
+| `config_file` | `{version, sha256}`: the SHA-256 of `config.json` as this EMS read it at its start, or as its own start last wrote it (a move of operating values, refreshed comments); a file saved while the EMS started is not it. The Admin console tells a file saved since from one the start rewrote by it: **Saved settings are newer than the running EMS** and the Services page's pending state compare it with the file as saved now. Without it, from a snapshot written before the running container started, or with a `version` the console does not know, they fall back to the file's time. Left out by an EMS that read no config file |
 | `loaded_devices` | `{version, devices}`: one `{name, device_id, enabled, digest}` per device entry `config.json` held when this EMS started, after the startup upgrade; `device_id` is the id an MQTT mapping publishes an external device as (`null` otherwise), and `digest` covers the whole entry, `enabled` included. `ems/device_fingerprints.py` makes them, for the EMS and for the Admin console, which compares them with the file as saved now; `version` names the rule, so an Admin of another release does not compare. Left out by an EMS that was not given the devices it read |
 
 When a cycle fails before it decides, the `control` values are `null` rather
@@ -588,21 +667,45 @@ runs neither read nor write it.
 | `adjust_hour` | The local hour a timed step is due from, 0 to 23 |
 
 The EMS reads them every cycle, so a change applies without a restart.
-`config.json` keeps a copy of them, which the Admin writes as well, so a
-rollback to an earlier v0.10 release runs the same values; for that, only the
-Admin console may change them, and `ems.runtime_commands` refuses them from the
-dashboard's API, `emsctl` and the scheduler. The policy per device type stays
-in `config.json`.
+Like every operating value they live here alone; the first start moves them
+out of `config.json`. The Admin console changes them; the scheduler offers
+none of them. The policy per device type stays in `config.json`.
+
+## Full-Charge Assist Fields
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Switches the [full-charge assist](../battery-full-charge-assist.md) on or off |
+| `interval_days` | Days after the last full charge the next assist is due, 1 to 90 |
+| `assist_window_days` | Days before the due date an early start may come, 0 to 30 |
+| `assist_start_soc` | The charge from which an early start may come, in percent |
+| `force_time` | The local time, `HH:MM`, from which a running assist may charge from AC |
+| `ac_charge_power` | The AC charge power of the assist, 0 to 2400 W |
+| `enable_ac_charge_mode` | Whether a running assist may charge from AC at all |
+
+The EMS reads them once at the start of every cycle, so a change applies in the
+next one, without a restart. A changed interval moves the next due date at the
+next full charge or start of tracking, and an assist that already charges from
+AC keeps doing so when `force_time` moves later. Like every operating value
+they live here alone; the first start moves them out of `config.json`, whose
+`state_database_path` stays there. The Admin console
+changes them, `emsctl.py full-charge-assist enable|disable` switches the
+assist, and the scheduler offers none of them.
 
 ## AC Charging Fields
 
 | Field | Meaning |
 |---|---|
 | `enabled` | Switches AC charging from grid surplus on or off at runtime |
+| `charge_start_w`, `charge_hysteresis_w` | The surplus that starts a charge and how far below it the charge ends |
+| `entry_confirm_cycles`, `entry_window_cycles`, `max_charge_entries_per_hour` | How long a surplus must hold before a charge starts, and how often one may start |
+| `surplus_export_devices`, `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes` | The [surplus export](../ac-charging.md): how many full devices may pass their PV out, the headroom a charging device must keep, and how long an export stays allowed |
 
-Seeded from `ac_charge_control.enabled` (on by default). The thresholds stay
-static in `config.json`; per device, `ac_charge_enabled` in the device entry
-stops one device drawing from the grid without a restart.
+Seeded from `ac_charge_control` (on by default). Like the control tuning, the
+thresholds run from the next cycle and the first start moves them out of
+`config.json`; the limits `max_total_charge_power_w`, `surplus_export_limit_w`
+and `surplus_export_limit_seconds` stay there. Per device, `ac_charge_enabled`
+in the device entry stops one device drawing from the grid without a restart.
 
 ## Former Home Assistant Fields
 
@@ -611,7 +714,6 @@ section. A runtime state that still carries `ha.enabled` /
 `ha.control_enabled` loads unchanged, and the fields stay in the file as any key
 the EMS does not know: the merge with the defaults keeps unknown keys, and only
 device entries are reconciled on load, so the next EMS write leaves them as they
-are. Nothing reads them; a rollback to a release that still had the
-integration finds them as they were. The dashboard and `emsctl` no longer write
+are. Nothing reads them. The dashboard and `emsctl` no longer write
 them (`PATCH /api/runtime/ha` is answered `404 not_found`, as any unknown
 section is).

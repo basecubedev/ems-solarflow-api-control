@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import copy
 import functools
+import hashlib
 import json
 import ipaddress
+import locale
 import logging
 import math
 import os
@@ -19,9 +21,11 @@ from ems.device_fingerprints import device_fingerprints
 from ems.logging_utils import log_event
 from ems.modbus_meters import PROFILES_BY_TYPE as MODBUS_METER_PROFILES
 from ems.paths import (
-    RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    ROOT_CONFIG_MOVED_SUFFIX,
+    move_root_config_into_config_dir,
     resolve_config_path,
     resolve_template_path,
+    runtime_state_setting,
 )
 from ems.read_only_devices import E3DC_MODBUS_DEVICE_TYPE, is_read_only_device_config
 from ems.retired_defaults import (
@@ -54,10 +58,10 @@ BATTERY_CARE_WATT_KEYS = ("min_discharge_w", "pv_margin_min_w")
 OUTPUT_CONTROL_DEFAULTS = {
     "load_deadband_w": 5,
     "target_deadband_w": 5,
-    "filter_enabled": True,
+    "filter_enabled": False,
     "filter_method": "median_ema",
-    "median_window": 1,
-    "ema_alpha": 1.0,
+    "median_window": 2,
+    "ema_alpha": 0.85,
     "sign_change_fast_response_enabled": True,
     "sign_change_threshold_w": 50,
     "sign_change_filter_reset_factor": 1.0,
@@ -107,7 +111,7 @@ SYSTEM_DEFAULTS = {
 MISSING_KEY_SYSTEM_DEFAULTS = {
     "dry_run": True,
     "allow_state_reconciliation_writes": False,
-    "runtime_state_path": RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    "runtime_state_path": None,
 }
 
 SIMULATION_SYSTEM_OVERRIDES = {
@@ -146,7 +150,6 @@ DASHBOARD_DEFAULTS = {
     "session_absolute_max_seconds": 43200,
     "log_buffer_lines": 5000,
     "log_redaction": False,
-    "signpost": True,
     # Dashboard animation cost. "normal" keeps the full animated flow view;
     # "reduced" trims glows/filters and slows pipe motion; "off" disables
     # continuous pipe animations and glow/blur filters. Browser-level
@@ -217,7 +220,7 @@ CONFIG_UPGRADE_BACKUP_FAILURE_POLICIES = ("continue_without_upgrade",)
 INFLUXDB_DEFAULTS = {
     "enabled": True,
     # "bundled" = the bundled docker-compose InfluxDB managed by the setup
-    # helpers (emsctl influx init / stack up). "external" = a pre-existing
+    # helper (emsctl influx init). "external" = a pre-existing
     # InfluxDB the operator runs and provides a token for; setup helpers do not
     # create secrets or start containers for it.
     "mode": "bundled",
@@ -232,7 +235,7 @@ INFLUXDB_DEFAULTS = {
     # EMS runtime (in-container) URL. Inside the Docker network the bundled
     # InfluxDB is reachable by its compose service name.
     "url": "http://influxdb:8086",
-    # Host-side URL used by emsctl (influx init/sync/status, stack up). The
+    # Host-side URL used by emsctl (influx init/sync/status). The
     # Docker service name "influxdb" is not resolvable on the host, so host-side
     # CLI operations for bundled mode use this instead of "url".
     "host_url": "http://127.0.0.1:8086",
@@ -1054,8 +1057,8 @@ def default_runtime_config():
     its default. Three keys keep a value of their own when missing
     (``MISSING_KEY_SYSTEM_DEFAULTS``): a config without ``dry_run`` or
     ``allow_state_reconciliation_writes`` stays without those writes, and one
-    without ``runtime_state_path`` keeps its runtime state in the file it
-    always used. The write gates resolve to the release defaults, the same with
+    without ``runtime_state_path`` names none, so its runtime state is found
+    where ``ems.paths.runtime_state_setting`` finds it. The write gates resolve to the release defaults, the same with
     or without a config-upgrade file rewrite. Safe-mode paths keep
     ``default_safe_config``.
     """
@@ -1087,9 +1090,6 @@ def _default_config(system_overrides):
             "type": "shelly",
             "ip": ""
         },
-        "shelly": {
-            "ip": ""
-        }
     }
 
 
@@ -1114,21 +1114,12 @@ def _deep_merge_defaults(defaults, values):
 
 
 def apply_runtime_config_defaults(config):
+    """``config`` in the shapes v0.11.0 reads, merged over the runtime defaults."""
+
     if not isinstance(config, dict):
         config = {}
-
-    merged = _deep_merge_defaults(default_runtime_config(), config)
-    legacy_shelly = config.get("shelly", {})
-    if (
-        "grid_meter" not in config
-        and isinstance(legacy_shelly, dict)
-        and legacy_shelly.get("ip")
-    ):
-        merged["grid_meter"] = {
-            "type": "shelly",
-            "ip": str(legacy_shelly.get("ip", "")),
-        }
-    return merged
+    config, _rewritten = rewrite_retired_config_shapes(config)
+    return _deep_merge_defaults(default_runtime_config(), config)
 
 
 def _is_comment_key(key):
@@ -1157,7 +1148,6 @@ def _load_template_upgrade_data(base_dir=None):
     view = copy.deepcopy(template)
     view["config_schema_version"] = LATEST_CONFIG_SCHEMA_VERSION
     view["devices"] = []
-    view.pop("shelly", None)
     view.pop(CONFIG_REVISION_KEY, None)
     return view, path, device_defaults, layout
 
@@ -1316,23 +1306,49 @@ def _migration_entry_parts(entry):
     return getattr(entry, "__name__", "schema migration"), entry
 
 
+def rewrite_retired_config_shapes(config):
+    """``config`` in the shapes v0.11.0 reads, and one line per rewrite.
+
+    Releases before v0.11.0 also read two older shapes, which v0.11.0 rewrites
+    instead: a top-level ``shelly`` block (config schema 1) becomes
+    ``grid_meter`` when the config names none, and goes; the connection keys an
+    MQTT grid meter kept beside ``grid_meter.mqtt`` move into that block, where
+    a key it already holds keeps its value. A config with neither comes back
+    unchanged, with no lines.
+    """
+
+    if not isinstance(config, dict):
+        return config, []
+    rewritten = copy.deepcopy(config)
+    changes = []
+    if "shelly" in rewritten:
+        shelly = rewritten.pop("shelly")
+        ip = str(shelly.get("ip") or "").strip() if isinstance(shelly, dict) else ""
+        if ip and not isinstance(rewritten.get("grid_meter"), dict):
+            rewritten["grid_meter"] = {"type": "shelly", "ip": ip}
+            changes.append(f"shelly.ip -> grid_meter.ip ({json.dumps(ip)})")
+        changes.append("shelly removed")
+    grid = rewritten.get("grid_meter")
+    if isinstance(grid, dict) and str(grid.get("type") or "").strip().lower() in MQTT_GRID_METER_TYPES:
+        flat = [key for key in MQTT_GRID_METER_KEYS if key in grid]
+        if flat:
+            nested = dict(grid["mqtt"]) if isinstance(grid.get("mqtt"), dict) else {}
+            for key in flat:
+                value = grid.pop(key)
+                if key in nested:
+                    changes.append(f"grid_meter.{key} removed; grid_meter.mqtt.{key} kept")
+                else:
+                    nested[key] = value
+                    changes.append(f"grid_meter.{key} -> grid_meter.mqtt.{key}")
+            grid["mqtt"] = nested
+    return rewritten, changes
+
+
 def migrate_config_1_to_2(config, changes):
-    legacy_shelly = config.get("shelly", {})
-    if (
-        "grid_meter" not in config
-        and isinstance(legacy_shelly, dict)
-        and legacy_shelly.get("ip")
-    ):
-        config["grid_meter"] = {
-            "type": "shelly",
-            "ip": str(legacy_shelly.get("ip", "")),
-        }
-        changes.append({
-            "path": "grid_meter.ip",
-            "value": config["grid_meter"]["ip"],
-            "reason": "from legacy shelly.ip",
-        })
-    return config
+    rewritten, lines = rewrite_retired_config_shapes(config)
+    for line in lines:
+        changes.append({"path": "grid_meter", "value": line, "reason": "retired config shape"})
+    return rewritten
 
 
 def migrate_config_2_to_3(config, changes):
@@ -1404,21 +1420,12 @@ def _missing_or_placeholder(value, *, address=False):
 
 
 def grid_meter_mqtt_settings(grid_meter):
-    """Return MQTT backend settings from either nested or legacy flat config."""
+    """Return the MQTT backend settings of ``grid_meter.mqtt``."""
 
     if not isinstance(grid_meter, dict):
         return {}
-
-    settings = {}
     nested = grid_meter.get("mqtt")
-    if isinstance(nested, dict):
-        settings.update(copy.deepcopy(nested))
-
-    for key in MQTT_GRID_METER_KEYS:
-        if key not in settings and key in grid_meter:
-            settings[key] = copy.deepcopy(grid_meter[key])
-
-    return settings
+    return copy.deepcopy(nested) if isinstance(nested, dict) else {}
 
 
 def _zendure_mqtt_broker_connection(config, broker_ref):
@@ -1882,7 +1889,7 @@ def build_config_upgrade_plan(
     if refresh_defaults and _template_defaults_revision(base_dir) >= DEFAULTS_REVISION:
         migrated_config, refreshed_defaults = refresh_config_defaults(migrated_config, template)
     upgraded = _merge_template_upgrade_view(
-        without_operating_values(template),
+        without_keys_the_upgrade_leaves_out(template),
         migrated_config,
         without_operating_values({"devices": [device_defaults]})["devices"][0],
     )
@@ -2081,11 +2088,20 @@ def _emit_startup_config_message(level, message):
 
 
 def _read_raw_config(path):
-    with open(path) as f:
-        data = json.load(f)
+    """The config at ``path`` as an object, as the EMS reads it (scripts/mqtt_write_latency_probe.py reads it so)."""
+
+    return _read_raw_config_and_sha256(path)[0]
+
+
+def _read_raw_config_and_sha256(path):
+    """The config at ``path`` and the SHA-256 of the bytes it was read from, in one read."""
+
+    with open(path, "rb") as f:
+        raw = f.read()
+    data = json.loads(raw.decode(locale.getpreferredencoding(False)))
     if not isinstance(data, dict):
         raise ValueError("config.json must contain a JSON object")
-    return data
+    return data, hashlib.sha256(raw).hexdigest()
 
 
 def _refresh_startup_config_defaults(raw_config, path, base_dir, *, backup, backup_factory, emit_message):
@@ -2202,6 +2218,55 @@ def normalize_startup_config_switches(raw_config, path, base_dir, *, backup, bac
     return written
 
 
+def rewrite_startup_config_shapes(raw_config, path, base_dir, *, backup, backup_factory, emit_message):
+    """The config in the shapes v0.11.0 reads, written once before EMS starts.
+
+    ``rewrite_retired_config_shapes`` decides what changes; this writes it behind
+    the same backup as an auto-upgrade, so the file holds what runs. With
+    nothing to rewrite, nothing is written. A config that cannot be written
+    keeps its old shape on disk; the EMS rewrites it in memory at every start
+    until it can.
+    """
+
+    rewritten, changes = rewrite_retired_config_shapes(raw_config)
+    if not changes:
+        return raw_config
+    if not _config_writable(path):
+        emit_message(logging.INFO, "Config shape rewrite skipped: config.json is not writable.")
+        return raw_config
+    try:
+        with open(path) as handle:
+            text = handle.read()
+        layout = _own_layout(text)
+        unchanged = _same_config(json.loads(text), raw_config)
+    except (OSError, ValueError) as exc:
+        emit_message(logging.WARNING, f"Config shape rewrite skipped: {exc}")
+        return raw_config
+    if not unchanged:
+        emit_message(logging.INFO, "Config shape rewrite skipped: config.json changed while the EMS started.")
+        return raw_config
+    written = _write_startup_config(
+        raw_config,
+        rewritten,
+        path,
+        base_dir,
+        label="Config shape rewrite",
+        layout=layout,
+        backup=backup,
+        backup_factory=backup_factory,
+        emit_message=emit_message,
+        unwritable_level=logging.INFO,
+        expected_text=text,
+    )
+    if written is None:
+        return raw_config
+    emit_message(
+        logging.WARNING,
+        "Config shapes older releases read were rewritten as v0.11.0 reads them:\n  " + "\n  ".join(changes),
+    )
+    return written
+
+
 def move_startup_operating_values(runtime_data, persist, *, path=None, base_dir=None, emit_message=None, loaded=True):
     """Move the operating values still in ``config.json`` into the runtime state, once.
 
@@ -2308,29 +2373,111 @@ def held_operating_device_values(device):
     }
 
 
+def operation_setting_section(path):
+    """The section an operating setting's path names, and its key.
+
+    ``winter.months`` is ``("winter", "months")``, and a section may nest as in
+    ``config.json``: ``system.output_control.median_window`` is
+    ``("system.output_control", "median_window")``.
+    """
+
+    section, _, key = str(path).rpartition(".")
+    return section, key
+
+
+def section_at(data, section, *, create=False):
+    """The block a section name names in ``data``, a dotted one nested (``system.output_control``); None where there is none.
+
+    With ``create`` a missing block is made; a block that is no object answers None.
+    """
+
+    block = data
+    for name in str(section).split("."):
+        if not isinstance(block, dict):
+            return None
+        if create and name not in block:
+            block[name] = {}
+        block = block.get(name)
+    return block if isinstance(block, dict) else None
+
+
+def operation_field(section, key):
+    """The writer's rule for an operating setting (``ems.runtime_commands``), or None."""
+
+    from ems.runtime_commands import SECTION_FIELDS, SYSTEM_FIELDS
+
+    if section == "system":
+        return SYSTEM_FIELDS.get(key)
+    return SECTION_FIELDS.get(section, {}).get(key)
+
+
 def without_operating_values(data):
     """``data``, a config or the template, without any operating value.
 
     The template still names them, as the starting values of a config written
     by hand that the first live start moves; the config upgrade never adds one
-    back, and diagnose does not miss one. A value ``config.json`` keeps a copy
-    of for a rollback (``ROLLBACK_CONFIG_COPIES``) stays.
+    back, and diagnose does not miss one.
     """
 
-    from ems.runtime_commands import OPERATION_DEVICE_KEYS, OPERATION_SETTING_PATHS, ROLLBACK_CONFIG_COPIES
+    from ems.runtime_commands import OPERATION_DEVICE_KEYS, OPERATION_SETTING_PATHS
 
     stripped = copy.deepcopy(data)
     if not isinstance(stripped, dict):
         return stripped
-    for setting in OPERATION_SETTING_PATHS - ROLLBACK_CONFIG_COPIES:
-        section, _, key = setting.partition(".")
-        block = stripped.get(section)
-        if isinstance(block, dict):
+    for setting in OPERATION_SETTING_PATHS:
+        section, key = operation_setting_section(setting)
+        block = section_at(stripped, section)
+        if block is not None:
             block.pop(key, None)
     for device in stripped.get("devices") if isinstance(stripped.get("devices"), list) else []:
         if isinstance(device, dict):
             for key in OPERATION_DEVICE_KEYS:
                 device.pop(key, None)
+    return stripped
+
+
+def with_operating_values_from(data, source, *, leave_out=()):
+    """``data``, a runtime state, with each operating value ``source`` holds readably where ``data`` holds none.
+
+    ``source`` is a config or another runtime state: both nest a setting alike
+    (``ems.runtime_commands.OPERATION_SETTING_PATHS``). A value ``data``
+    already holds stays, as at the first live start; the paths in
+    ``leave_out`` are not taken.
+    """
+
+    from ems.runtime_commands import OPERATION_SETTING_PATHS
+
+    filled = copy.deepcopy(data) if isinstance(data, dict) else {}
+    if not isinstance(source, dict):
+        return filled
+    for setting in sorted(OPERATION_SETTING_PATHS):
+        if setting in leave_out:
+            continue
+        section, key = operation_setting_section(setting)
+        block = section_at(source, section)
+        if not isinstance(block, dict) or key not in block or not _readable(block[key], operation_field(section, key)):
+            continue
+        target = section_at(filled, section, create=True)
+        if isinstance(target, dict) and key not in target:
+            target[key] = copy.deepcopy(block[key])
+    return filled
+
+
+def without_keys_the_upgrade_leaves_out(data):
+    """``data``, a config or the template, without the keys the config upgrade never adds.
+
+    Every operating value (``without_operating_values``), and
+    ``system.runtime_state_path``: a config without it runs
+    ``data/runtime-state.json``, the template's value anyway, and naming it
+    would leave behind the runtime state a release before v0.11.0 kept beside
+    the installation, which the start moves only for a config that names none
+    (``ems.runtime_state.move_runtime_state_into_data``).
+    """
+
+    stripped = without_operating_values(data)
+    system = stripped.get("system") if isinstance(stripped, dict) else None
+    if isinstance(system, dict):
+        system.pop("runtime_state_path", None)
     return stripped
 
 
@@ -2349,9 +2496,9 @@ def only_operating_values_removed(original, current):
     if not _same_config(without_operating_values(original), without_operating_values(current)):
         return False
     for setting in OPERATION_SETTING_PATHS:
-        section, _, key = setting.partition(".")
-        block = current.get(section)
-        if isinstance(block, dict) and key in block and not _holds_same(original.get(section), key, block[key]):
+        section, key = operation_setting_section(setting)
+        block = section_at(current, section)
+        if block is not None and key in block and not _holds_same(section_at(original, section), key, block[key]):
             return False
     original_devices = original.get("devices") if isinstance(original.get("devices"), list) else []
     current_devices = current.get("devices") if isinstance(current.get("devices"), list) else []
@@ -2378,29 +2525,24 @@ def _without_operating_values(raw_config, runtime_data):
     ``dropped`` names each moved value the config held differently from the
     runtime state, ``(path, config value, running value)``: the running one
     is kept, so a value edited into the file by hand does not take effect.
-    A value the config keeps a copy of for a rollback to an earlier v0.10
-    release (``ROLLBACK_CONFIG_COPIES``) does not move.
     """
 
     from ems.runtime_commands import (
         DEVICE_FIELDS,
         OPERATION_DEVICE_KEYS,
         OPERATION_SETTING_PATHS,
-        ROLLBACK_CONFIG_COPIES,
-        SECTION_FIELDS,
-        SYSTEM_FIELDS,
     )
 
     remaining = copy.deepcopy(raw_config)
     runtime_data = runtime_data if isinstance(runtime_data, dict) else {}
     moved = []
     dropped = []
-    for setting in sorted(OPERATION_SETTING_PATHS - ROLLBACK_CONFIG_COPIES):
-        section, _, key = setting.partition(".")
-        block = remaining.get(section)
-        held = runtime_data.get(section)
-        field = SYSTEM_FIELDS.get(key) if section == "system" else SECTION_FIELDS.get(section, {}).get(key)
-        if isinstance(block, dict) and key in block and isinstance(held, dict) and key in held and _readable(held[key], field):
+    for setting in sorted(OPERATION_SETTING_PATHS):
+        section, key = operation_setting_section(setting)
+        block = section_at(remaining, section)
+        held = section_at(runtime_data, section)
+        field = operation_field(section, key)
+        if block is not None and key in block and held is not None and key in held and _readable(held[key], field):
             if _values_differ(block[key], held[key]):
                 dropped.append((setting, block[key], held[key]))
             del block[key]
@@ -2437,6 +2579,14 @@ def _readable(value, field):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if kind == "enum":
         return isinstance(value, str) and value in (field[1] or ())
+    if kind == "time":
+        if not isinstance(value, str) or not value.strip():
+            return False
+        try:
+            normalize_force_time(value)
+        except ValueError:
+            return False
+        return True
     return True
 
 
@@ -2522,6 +2672,14 @@ def perform_startup_config_upgrade(
         return raw_config
 
     if refresh_defaults:
+        raw_config = rewrite_startup_config_shapes(
+            raw_config,
+            path,
+            base_dir,
+            backup=upgrade_config["backup_before_apply"],
+            backup_factory=backup_factory,
+            emit_message=emit_message,
+        )
         raw_config = _refresh_startup_config_defaults(
             raw_config,
             path,
@@ -2630,12 +2788,16 @@ def _write_startup_config(
     except OSError as exc:
         emit_message(unwritable_level, f"{label} skipped: config.json could not be written: {exc}")
         return None
-    return _read_raw_config(path)
+    global RUNNING_CONFIG_SHA256
+    written, RUNNING_CONFIG_SHA256 = _read_raw_config_and_sha256(path)
+    return written
 
 
 ARGS = None
 START_MAY_MOVE_OPERATING_VALUES = False
+START_MAY_MOVE_RUNTIME_STATE = False
 STARTED_RAW_CONFIG = None
+RUNNING_CONFIG_SHA256 = None
 OPERATING_VALUES_MOVED_KEY = "operating_values_moved"
 BASE_DIR = None
 CONFIG = None
@@ -2647,7 +2809,7 @@ MAX_DEVICE_POWER = 0
 DEADBAND = 0
 LOOP_INTERVAL = 5
 OUTPUT_CONTROL_CONFIG = OUTPUT_CONTROL_DEFAULTS.copy()
-RUNTIME_STATE_PATH = "runtime-state.json"
+RUNTIME_STATE_PATH = None
 MIN_OUTPUT_LIMIT = 0
 GRID_TARGET_DISCHARGE_W = 0
 GRID_TARGET_CHARGE_W = 0
@@ -2709,7 +2871,6 @@ def offgrid_socket_mode_for(grid_off_mode):
     return "off"
 ZENDURE_CONFIG = []
 ZENDURE_MQTT_CONFIG = {}
-SHELLY_IP = ""
 GRID_METER_CONFIG = {
     "type": "shelly",
     "ip": ""
@@ -2726,16 +2887,34 @@ def load_config(args=None, base_dir=None):
     not part of what this EMS runs (ems/history/confirmed_retention.py).
     """
 
-    global LOADED_DEVICES, SETTINGS_READ_AT, START_MAY_MOVE_OPERATING_VALUES, STARTED_RAW_CONFIG
+    global LOADED_DEVICES, SETTINGS_READ_AT, START_MAY_MOVE_OPERATING_VALUES, START_MAY_MOVE_RUNTIME_STATE, STARTED_RAW_CONFIG
+    global RUNNING_CONFIG_SHA256
     LOADED_DEVICES = []
     args = args or ARGS
     base_dir = base_dir or BASE_DIR or os.getcwd()
+    checked = any(getattr(args, flag, False) for flag in ("simulate", "replay", "self_test"))
+    if not args.config and not os.environ.get("EMS_CONFIG_FILE") and not checked:
+        try:
+            moved = move_root_config_into_config_dir(base_dir)
+        except OSError as exc:
+            moved = None
+            _emit_startup_config_message(
+                logging.WARNING,
+                f"config.json at the install root could not be moved into config/: {exc}. "
+                "Move it there by hand; v0.11.0 reads only config/config.json.",
+            )
+        if moved is not None:
+            _emit_startup_config_message(
+                logging.WARNING,
+                f"config.json moved from the install root to {moved}; the root file is kept as "
+                f"config.json{ROOT_CONFIG_MOVED_SUFFIX}.",
+            )
     path = str(resolve_config_path(args.config, base_dir=base_dir))
     args.config = path
 
     SETTINGS_READ_AT = time.time()
     try:
-        raw_config = _read_raw_config(path)
+        raw_config, RUNNING_CONFIG_SHA256 = _read_raw_config_and_sha256(path)
     except FileNotFoundError:
         if args.simulate or args.replay or args.self_test:
             return default_safe_config()
@@ -2744,6 +2923,7 @@ def load_config(args=None, base_dir=None):
         sys.exit(1)
 
     may_refresh = _start_may_refresh_defaults(args, raw_config)
+    START_MAY_MOVE_RUNTIME_STATE = may_refresh
     raw_config = perform_startup_config_upgrade(
         raw_config,
         path,
@@ -2755,6 +2935,7 @@ def load_config(args=None, base_dir=None):
         and normalize_config_upgrade_config(raw_config.get("config_upgrade", {}))["on_startup"] != "disabled"
         and stored_revision(raw_config, CONFIG_REVISION_KEY) >= DEFAULTS_REVISION
     )
+    raw_config, _rewritten = rewrite_retired_config_shapes(raw_config)
     STARTED_RAW_CONFIG = copy.deepcopy(raw_config)
     LOADED_DEVICES = device_fingerprints(raw_config)
     runtime_config = apply_runtime_config_defaults(raw_config)
@@ -2762,6 +2943,213 @@ def load_config(args=None, base_dir=None):
         runtime_config,
         emit_message=_emit_startup_config_message,
     )
+
+
+def control_tuning(system, ac_charge_control, *, emit_warning=None):
+    """The control tuning a ``system`` and an ``ac_charge_control`` section give, read as the EMS reads it.
+
+    One reading for the start, which takes the config's sections, and for
+    every cycle, which takes the runtime state's operating values over them
+    (:func:`live_control_tuning`).
+    """
+
+    system = system if isinstance(system, dict) else {}
+    defaults = SYSTEM_DEFAULTS
+    output_control = system.get("output_control")
+    return {
+        "deadband": system.get("deadband", defaults["deadband"]),
+        "output_control": {
+            **OUTPUT_CONTROL_DEFAULTS,
+            **(output_control if isinstance(output_control, dict) else {}),
+        },
+        "redistribute_clamped_power": _allocation_switch(
+            system.get("redistribute_clamped_power", defaults["redistribute_clamped_power"])
+        ),
+        "pv_kwp_weighting": _allocation_switch(
+            system.get("pv_kwp_weighting", defaults["pv_kwp_weighting"])
+        ),
+        "pv_charge_balance_enabled": safe_bool(
+            system.get("pv_charge_balance_enabled", defaults["pv_charge_balance_enabled"]),
+            defaults["pv_charge_balance_enabled"]
+        ),
+        "pv_charge_balance_deadband_percent": safe_float(
+            system.get(
+                "pv_charge_balance_deadband_percent", defaults["pv_charge_balance_deadband_percent"]
+            ),
+            float(defaults["pv_charge_balance_deadband_percent"]),
+            minimum=0.0
+        ),
+        "pv_charge_balance_full_bias_percent": safe_float(
+            system.get(
+                "pv_charge_balance_full_bias_percent", defaults["pv_charge_balance_full_bias_percent"]
+            ),
+            float(defaults["pv_charge_balance_full_bias_percent"]),
+            minimum=0.0
+        ),
+        "pv_charge_balance_strength": min(
+            1.0,
+            safe_float(
+                system.get("pv_charge_balance_strength", defaults["pv_charge_balance_strength"]),
+                float(defaults["pv_charge_balance_strength"]),
+                minimum=0.0
+            )
+        ),
+        "battery_kwh_weighting": _allocation_switch(
+            system.get("battery_kwh_weighting", defaults["battery_kwh_weighting"])
+        ),
+        "soc_reconcile_interval": system.get(
+            "soc_reconcile_interval", defaults["soc_reconcile_interval"]
+        ),
+        "ac_charge_control": normalize_ac_charge_control_config(
+            ac_charge_control, emit_warning=emit_warning
+        ),
+    }
+
+
+def install_control_tuning(tuning):
+    """Make ``tuning`` (:func:`control_tuning`) the one the EMS runs."""
+
+    global DEADBAND, OUTPUT_CONTROL_CONFIG, REDISTRIBUTE_CLAMPED_POWER, PV_KWP_WEIGHTING
+    global PV_CHARGE_BALANCE_ENABLED, PV_CHARGE_BALANCE_DEADBAND_PERCENT
+    global PV_CHARGE_BALANCE_FULL_BIAS_PERCENT, PV_CHARGE_BALANCE_STRENGTH
+    global BATTERY_KWH_WEIGHTING, SOC_RECONCILE_INTERVAL, AC_CHARGE_CONTROL_CONFIG
+
+    DEADBAND = tuning["deadband"]
+    OUTPUT_CONTROL_CONFIG = tuning["output_control"]
+    REDISTRIBUTE_CLAMPED_POWER = tuning["redistribute_clamped_power"]
+    PV_KWP_WEIGHTING = tuning["pv_kwp_weighting"]
+    PV_CHARGE_BALANCE_ENABLED = tuning["pv_charge_balance_enabled"]
+    PV_CHARGE_BALANCE_DEADBAND_PERCENT = tuning["pv_charge_balance_deadband_percent"]
+    PV_CHARGE_BALANCE_FULL_BIAS_PERCENT = tuning["pv_charge_balance_full_bias_percent"]
+    PV_CHARGE_BALANCE_STRENGTH = tuning["pv_charge_balance_strength"]
+    BATTERY_KWH_WEIGHTING = tuning["battery_kwh_weighting"]
+    SOC_RECONCILE_INTERVAL = tuning["soc_reconcile_interval"]
+    AC_CHARGE_CONTROL_CONFIG = tuning["ac_charge_control"]
+
+
+def installed_control_tuning():
+    """The control tuning the EMS runs now, as :func:`control_tuning` answers it."""
+
+    return {
+        "deadband": DEADBAND,
+        "output_control": OUTPUT_CONTROL_CONFIG,
+        "redistribute_clamped_power": REDISTRIBUTE_CLAMPED_POWER,
+        "pv_kwp_weighting": PV_KWP_WEIGHTING,
+        "pv_charge_balance_enabled": PV_CHARGE_BALANCE_ENABLED,
+        "pv_charge_balance_deadband_percent": PV_CHARGE_BALANCE_DEADBAND_PERCENT,
+        "pv_charge_balance_full_bias_percent": PV_CHARGE_BALANCE_FULL_BIAS_PERCENT,
+        "pv_charge_balance_strength": PV_CHARGE_BALANCE_STRENGTH,
+        "battery_kwh_weighting": BATTERY_KWH_WEIGHTING,
+        "soc_reconcile_interval": SOC_RECONCILE_INTERVAL,
+        "ac_charge_control": AC_CHARGE_CONTROL_CONFIG,
+    }
+
+
+def control_tuning_sections(config, runtime_data):
+    """``config``'s ``system`` and ``ac_charge_control`` with ``runtime_data``'s operating tuning over them.
+
+    A value the runtime state holds in a form the EMS cannot read gives way to
+    the config's. The AC charging switch keeps its own reader
+    (:func:`ac_charge_control_enabled`), so only its thresholds come over.
+    """
+
+    config = config if isinstance(config, dict) else {}
+    system = dict(config.get("system")) if isinstance(config.get("system"), dict) else {}
+    output_control = system.get("output_control")
+    output_control = dict(output_control) if isinstance(output_control, dict) else {}
+    ac_charge_control = config.get("ac_charge_control")
+    ac_charge_control = dict(ac_charge_control) if isinstance(ac_charge_control, dict) else {}
+    return _tuning_held_over(system, output_control, ac_charge_control, runtime_data)
+
+
+def _tuning_held_over(system, output_control, ac_charge_control, runtime_data):
+    """``system`` (with ``output_control``) and ``ac_charge_control`` with the operating tuning ``runtime_data`` holds readably over them."""
+
+    from ems.runtime_commands import OUTPUT_CONTROL_SECTION, SECTION_FIELDS, SYSTEM_FIELDS
+
+    runtime_data = runtime_data if isinstance(runtime_data, dict) else {}
+    tuned = (
+        (system, section_at(runtime_data, "system"), _TUNING_SYSTEM_KEYS, SYSTEM_FIELDS),
+        (output_control, section_at(runtime_data, OUTPUT_CONTROL_SECTION), SECTION_FIELDS[OUTPUT_CONTROL_SECTION], SECTION_FIELDS[OUTPUT_CONTROL_SECTION]),
+        (ac_charge_control, section_at(runtime_data, "ac_charge_control"), _TUNING_AC_CHARGE_KEYS, SECTION_FIELDS["ac_charge_control"]),
+    )
+    for target, held, keys, fields in tuned:
+        for key in keys:
+            if held is not None and key in held and _readable(held[key], fields.get(key)):
+                target[key] = held[key]
+    system["output_control"] = output_control
+    return system, ac_charge_control
+
+
+_TUNING_SYSTEM_KEYS = (
+    "deadband",
+    "redistribute_clamped_power",
+    "pv_kwp_weighting",
+    "battery_kwh_weighting",
+    "pv_charge_balance_enabled",
+    "pv_charge_balance_strength",
+    "pv_charge_balance_deadband_percent",
+    "pv_charge_balance_full_bias_percent",
+    "soc_reconcile_interval",
+)
+_TUNING_AC_CHARGE_KEYS = (
+    "charge_start_w",
+    "charge_hysteresis_w",
+    "entry_confirm_cycles",
+    "entry_window_cycles",
+    "max_charge_entries_per_hour",
+    "surplus_export_devices",
+    "surplus_export_min_headroom_percent",
+    "surplus_export_hold_minutes",
+)
+
+
+def control_tuning_seed(tuning=None):
+    """``tuning`` (:func:`control_tuning`; the one the EMS runs when None) as ``(system, ac_charge_control)``, as a new runtime state starts with it.
+
+    The ``system`` part nests ``output_control`` as ``config.json`` does.
+    """
+
+    from ems.runtime_commands import OUTPUT_CONTROL_SECTION, SECTION_FIELDS
+
+    installed = installed_control_tuning() if tuning is None else tuning
+    system = {key: installed[key] for key in _TUNING_SYSTEM_KEYS}
+    system["output_control"] = {
+        key: installed["output_control"][key]
+        for key in SECTION_FIELDS[OUTPUT_CONTROL_SECTION]
+        if key in installed["output_control"]
+    }
+    ac_charge_control = {
+        key: installed["ac_charge_control"][key]
+        for key in _TUNING_AC_CHARGE_KEYS
+        if key in installed["ac_charge_control"]
+    }
+    return system, ac_charge_control
+
+
+def held_control_tuning(runtime_state=None):
+    """The operating tuning the runtime state holds readably, ``{"system": ..., "ac_charge_control": ...}``."""
+
+    system, ac_charge_control = _tuning_held_over({}, {}, {}, getattr(runtime_state, "data", None))
+    return {"system": system, "ac_charge_control": ac_charge_control}
+
+
+def live_control_tuning(runtime_state=None, *, emit_warning=None):
+    """The control tuning as it holds now: what the runtime state holds readably over what the EMS runs.
+
+    A value the runtime state does not hold, or holds in a form the EMS cannot
+    read, stays as the EMS runs it: the config's from the start, the last one
+    taken from the runtime state after it.
+    """
+
+    installed = installed_control_tuning()
+    system, ac_charge_control = _tuning_held_over(
+        {key: installed[key] for key in _TUNING_SYSTEM_KEYS},
+        dict(installed["output_control"]),
+        dict(installed["ac_charge_control"]),
+        getattr(runtime_state, "data", None),
+    )
+    return control_tuning(system, ac_charge_control, emit_warning=emit_warning)
 
 
 def _allocation_switch(value):
@@ -2802,22 +3190,18 @@ def config_dry_run(system):
 
 def initialize(args, base_dir):
     global ARGS, BASE_DIR, CONFIG, SYSTEM_ENABLED
-    global MAX_TOTAL_POWER, MAX_DEVICE_POWER, DEADBAND, LOOP_INTERVAL
-    global OUTPUT_CONTROL_CONFIG, RUNTIME_STATE_PATH, MIN_OUTPUT_LIMIT
+    global MAX_TOTAL_POWER, MAX_DEVICE_POWER, LOOP_INTERVAL
+    global RUNTIME_STATE_PATH, MIN_OUTPUT_LIMIT
     global GRID_TARGET_DISCHARGE_W, GRID_TARGET_CHARGE_W
     global DRY_RUN, SIMULATION_MODE, ALLOW_HARDWARE_WRITES
     global ALLOW_MQTT_LOCAL_CONTROL_WRITES, ALLOW_MQTT_ZENDURE_CONTROL_WRITES
     global ALLOW_STATE_RECONCILIATION_WRITES
     global RECONCILE_SMART_MODE, LOG_LEVEL
-    global REDISTRIBUTE_CLAMPED_POWER, PV_KWP_WEIGHTING
-    global PV_CHARGE_BALANCE_ENABLED, PV_CHARGE_BALANCE_DEADBAND_PERCENT
-    global PV_CHARGE_BALANCE_FULL_BIAS_PERCENT, PV_CHARGE_BALANCE_STRENGTH
-    global BATTERY_KWH_WEIGHTING
-    global SOC_RECONCILE_INTERVAL, WINTER_CONFIG, DASHBOARD_CONFIG
+    global WINTER_CONFIG, DASHBOARD_CONFIG
     global INFLUXDB_CONFIG
     global ENERGY_SAVINGS_CONFIG, BATTERY_FULL_CHARGE_ASSIST_CONFIG
-    global AC_CHARGE_CONTROL_CONFIG, BATTERY_CARE_CONFIG
-    global ZENDURE_CONFIG, ZENDURE_MQTT_CONFIG, SHELLY_IP, GRID_METER_CONFIG
+    global BATTERY_CARE_CONFIG
+    global ZENDURE_CONFIG, ZENDURE_MQTT_CONFIG, GRID_METER_CONFIG
 
     ARGS = args
     BASE_DIR = base_dir
@@ -2826,12 +3210,7 @@ def initialize(args, base_dir):
     SYSTEM_ENABLED = runtime_control_flag(CONFIG["system"], "enabled")
     MAX_TOTAL_POWER = CONFIG["system"]["max_total_power"]
     MAX_DEVICE_POWER = CONFIG["system"]["max_device_power"]
-    DEADBAND = CONFIG["system"]["deadband"]
     LOOP_INTERVAL = CONFIG["system"]["loop_interval"]
-    OUTPUT_CONTROL_CONFIG = {
-        **OUTPUT_CONTROL_DEFAULTS,
-        **CONFIG["system"].get("output_control", {})
-    }
     RUNTIME_STATE_PATH = CONFIG["system"].get(
         "runtime_state_path",
         MISSING_KEY_SYSTEM_DEFAULTS["runtime_state_path"]
@@ -2868,46 +3247,6 @@ def initialize(args, base_dir):
     if args.simulate or args.replay:
         LOG_LEVEL = "debug"
 
-    defaults = SYSTEM_DEFAULTS
-    REDISTRIBUTE_CLAMPED_POWER = _allocation_switch(
-        CONFIG["system"].get("redistribute_clamped_power", defaults["redistribute_clamped_power"])
-    )
-    PV_KWP_WEIGHTING = _allocation_switch(
-        CONFIG["system"].get("pv_kwp_weighting", defaults["pv_kwp_weighting"])
-    )
-    PV_CHARGE_BALANCE_ENABLED = safe_bool(
-        CONFIG["system"].get("pv_charge_balance_enabled", defaults["pv_charge_balance_enabled"]),
-        defaults["pv_charge_balance_enabled"]
-    )
-    PV_CHARGE_BALANCE_DEADBAND_PERCENT = safe_float(
-        CONFIG["system"].get(
-            "pv_charge_balance_deadband_percent", defaults["pv_charge_balance_deadband_percent"]
-        ),
-        float(defaults["pv_charge_balance_deadband_percent"]),
-        minimum=0.0
-    )
-    PV_CHARGE_BALANCE_FULL_BIAS_PERCENT = safe_float(
-        CONFIG["system"].get(
-            "pv_charge_balance_full_bias_percent", defaults["pv_charge_balance_full_bias_percent"]
-        ),
-        float(defaults["pv_charge_balance_full_bias_percent"]),
-        minimum=0.0
-    )
-    PV_CHARGE_BALANCE_STRENGTH = min(
-        1.0,
-        safe_float(
-            CONFIG["system"].get("pv_charge_balance_strength", defaults["pv_charge_balance_strength"]),
-            float(defaults["pv_charge_balance_strength"]),
-            minimum=0.0
-        )
-    )
-    BATTERY_KWH_WEIGHTING = _allocation_switch(
-        CONFIG["system"].get("battery_kwh_weighting", defaults["battery_kwh_weighting"])
-    )
-    SOC_RECONCILE_INTERVAL = CONFIG["system"].get(
-        "soc_reconcile_interval",
-        defaults["soc_reconcile_interval"]
-    )
     WINTER_CONFIG = {
         **WINTER_DEFAULTS,
         **CONFIG.get("winter", {})
@@ -2921,16 +3260,11 @@ def initialize(args, base_dir):
     BATTERY_FULL_CHARGE_ASSIST_CONFIG = normalize_battery_full_charge_assist_config(
         CONFIG.get("battery_full_charge_assist", {})
     )
-    AC_CHARGE_CONTROL_CONFIG = normalize_ac_charge_control_config(
-        CONFIG.get("ac_charge_control")
-    )
+    install_control_tuning(control_tuning(CONFIG["system"], CONFIG.get("ac_charge_control")))
     BATTERY_CARE_CONFIG = normalize_battery_care_config(CONFIG.get("battery_care"))
     ZENDURE_CONFIG = CONFIG["devices"]
     zendure_mqtt_config = CONFIG.get("zendure_mqtt", {})
     ZENDURE_MQTT_CONFIG = zendure_mqtt_config if isinstance(zendure_mqtt_config, dict) else {}
-    legacy_shelly_config = CONFIG.get("shelly", {})
-    if not isinstance(legacy_shelly_config, dict):
-        legacy_shelly_config = {}
     configured_grid_meter = CONFIG.get("grid_meter")
     if isinstance(configured_grid_meter, dict):
         GRID_METER_CONFIG = dict(configured_grid_meter)
@@ -2991,11 +3325,7 @@ def initialize(args, base_dir):
                 normalized_channels.append(value)
             GRID_METER_CONFIG["channels"] = normalized_channels
     else:
-        GRID_METER_CONFIG = {
-            "type": "shelly",
-            "ip": str(legacy_shelly_config.get("ip", ""))
-        }
-    SHELLY_IP = str(legacy_shelly_config.get("ip", GRID_METER_CONFIG.get("ip", "")))
+        GRID_METER_CONFIG = {"type": "shelly", "ip": ""}
 
     return CONFIG
 
@@ -3514,10 +3844,23 @@ def state_reconciliation_writes_allowed(control_gate="api"):
 def runtime_state_path():
     """Return absolute path to mutable runtime state."""
 
-    if os.path.isabs(RUNTIME_STATE_PATH):
-        return RUNTIME_STATE_PATH
+    path = runtime_state_setting({"runtime_state_path": RUNTIME_STATE_PATH}, BASE_DIR)
+    if os.path.isabs(path):
+        return path
 
-    return os.path.join(BASE_DIR, RUNTIME_STATE_PATH)
+    return os.path.join(BASE_DIR, path)
+
+
+def runtime_state_moves_into_data():
+    """Whether this start moves a runtime state an earlier release kept beside the installation into ``data/``.
+
+    Only a live start (``START_MAY_MOVE_RUNTIME_STATE``: not a check, test,
+    simulation, replay or dry run) of a config that names no
+    ``runtime_state_path``; the config upgrade never adds one
+    (``without_keys_the_upgrade_leaves_out``).
+    """
+
+    return bool(START_MAY_MOVE_RUNTIME_STATE) and not RUNTIME_STATE_PATH
 
 
 def recorded_defaults_revision(config):
@@ -3882,10 +4225,6 @@ def normalize_dashboard_config(config):
         merged.get("log_redaction"),
         DASHBOARD_DEFAULTS["log_redaction"],
     )
-    merged["signpost"] = safe_bool(
-        merged.get("signpost"),
-        DASHBOARD_DEFAULTS["signpost"],
-    )
     mode = str(merged.get("animation_mode", "")).strip().lower()
     merged["animation_mode"] = (
         mode if mode in DASHBOARD_ANIMATION_MODES
@@ -3930,8 +4269,8 @@ def load_filter_smooths(output_control):
     """Whether the load filter changes a reading, read as the controller reads ``output_control``.
 
     It must be on with the median/EMA method, and a window above 1 or an EMA
-    below 1. The shipped filter is on with a window of 1 and an EMA of 1.0,
-    which pass every reading unchanged.
+    below 1. The shipped filter is off; switched on, its window of 2 and EMA
+    of 0.85 smooth.
     """
 
     defaults = OUTPUT_CONTROL_DEFAULTS
@@ -4465,6 +4804,56 @@ def winter_settings(runtime_state=None):
     if isinstance(data, dict) and isinstance(data.get("winter"), dict):
         settings.update(data["winter"])
     return settings
+
+
+def full_charge_assist_settings(runtime_state=None):
+    """The full-charge assist as it holds now: the runtime section over the config, read as the EMS reads it.
+
+    Its operating values (``SECTION_FIELDS["battery_full_charge_assist"]`` in
+    ``ems.runtime_commands``) are read every cycle against whatever runtime
+    state the caller holds; the state database stays installation. A time the
+    runtime state holds in a form the EMS cannot read gives way to the
+    config's.
+    """
+
+    data = getattr(runtime_state, "data", None)
+    return full_charge_assist_over(BATTERY_FULL_CHARGE_ASSIST_CONFIG, data)
+
+
+def full_charge_assist_over(settings, runtime_data):
+    """``settings``, the config's full-charge assist as normalized, with ``runtime_data``'s operating values over it.
+
+    The one way the EMS and diagnose read it: the state database stays the
+    config's, and a time held in a form the EMS cannot read gives way to the
+    config's.
+    """
+
+    held = runtime_data.get("battery_full_charge_assist") if isinstance(runtime_data, dict) else None
+    if not isinstance(held, dict):
+        return dict(settings)
+    held = {key: value for key, value in held.items() if key != "state_database_path"}
+    if not _readable(held.get("force_time"), ("time", None)):
+        held.pop("force_time", None)
+    return normalize_battery_full_charge_assist_config({**settings, **held})
+
+
+def readable_time_of_day(value):
+    """Whether the EMS reads ``value`` as a time of day (``HH:MM``), as it reads ``force_time``."""
+
+    return _readable(value, ("time", None))
+
+
+def readable_full_charge_assist_config(config):
+    """``normalize_battery_full_charge_assist_config``, a time it cannot read left to the default rather than refused.
+
+    For a reader that must not stop at a hand-edited ``config.json``, as
+    emsctl's seed of a runtime state.
+    """
+
+    config = dict(config) if isinstance(config, dict) else {}
+    if "force_time" in config and not _readable(config["force_time"], ("time", None)):
+        config.pop("force_time")
+    return normalize_battery_full_charge_assist_config(config)
 
 
 def winter_config_bool(key, default=False, runtime_state=None):

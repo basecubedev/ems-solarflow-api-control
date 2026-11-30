@@ -31,15 +31,15 @@ pytestmark = [
 ]
 
 REPOSITORY = "ghcr.io/basecubedev/ems-solarflow-api-control"
-CATALOGUE = ("v0.9.0", "v0.8.7", "v0.8.4", "v0.7.0")
+CATALOGUE = ("v0.11.0", "v0.10.7", "v0.10.4", "v0.9.0")
 PUBLISHED_AT = {
-    "v0.9.0": "2026-09-16T21:00:00Z",
-    "v0.8.7": "2026-09-17T09:00:00Z",
-    "v0.8.4": "2026-09-13T00:00:00Z",
-    "v0.7.0": "2026-07-07T00:00:00Z",
+    "v0.11.0": "2026-09-16T21:00:00Z",
+    "v0.10.7": "2026-09-17T09:00:00Z",
+    "v0.10.4": "2026-09-13T00:00:00Z",
+    "v0.9.0": "2026-07-07T00:00:00Z",
 }
 # Serials from the release workflow's counter; the order matches publication.
-SERIALS = {"v0.7.0": 900, "v0.8.4": 1300, "v0.8.7": 1450, "v0.9.0": 1400}
+SERIALS = {"v0.9.0": 900, "v0.10.4": 1300, "v0.10.7": 1450, "v0.11.0": 1400}
 
 
 class _Response:
@@ -127,12 +127,12 @@ class _Docker:
 # Every running build a console can be in when it opens the upgrade page, as
 # (channel, the release its image declares, its own release tag).
 RUNNING_BUILDS = {
-    "stable v0.8.4": ("stable", "v0.8.4", "v0.8.4", 1300),
-    "stable v0.9.0, the newest line": ("stable", "v0.9.0", "v0.9.0", 1400),
-    "rolling latest built past v0.8.4": ("latest", "v0.8.4", "latest", 1200),
-    "rolling latest built past v0.9.0": ("latest", "v0.9.0", "latest", 1500),
-    "development build off v0.8.4": ("development", "v0.8.4", "dev-x-ddddddd-99-1", 45),
-    "development build off v0.7.0": ("development", "v0.7.0", "dev-y-ddddddd-98-1", 44),
+    "stable v0.10.4": ("stable", "v0.10.4", "v0.10.4", 1300),
+    "stable v0.11.0, the newest line": ("stable", "v0.11.0", "v0.11.0", 1400),
+    "rolling latest built past v0.10.4": ("latest", "v0.10.4", "latest", 1200),
+    "rolling latest built past v0.11.0": ("latest", "v0.11.0", "latest", 1500),
+    "development build off v0.10.4": ("development", "v0.10.4", "dev-x-ddddddd-99-1", 45),
+    "development build off v0.9.0": ("development", "v0.9.0", "dev-y-ddddddd-98-1", 44),
 }
 
 

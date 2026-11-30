@@ -67,14 +67,12 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(page.locator(".app")).toBeVisible();
   });
 
-  test("an old address of the console or the dashboard opens the same page here", async ({ page }) => {
+  test("an address that names no page opens the first one, and the removed Classic addresses answer nothing", async ({ page, request }) => {
     await page.goto("/#/status");
     await signIn(page);
-    await page.goto("/classic/#maintenance-upgrade");
-    await expect(page).toHaveURL(/\/#maintenance-upgrade$/);
-    await expect(page.locator('aside.sidebar a[data-page="updates"]')).toHaveAttribute("aria-current", "page");
-    await page.goto("/#/diagnose");
-    await expect(page.locator('aside.sidebar a[data-page="diagnostics"]')).toHaveAttribute("aria-current", "page");
+    await page.goto("/#maintenance-upgrade");
+    await expect(page.locator("aside.sidebar a[data-page]").first()).toHaveAttribute("aria-current", "page");
+    expect((await request.get("/classic/")).status()).toBe(404);
   });
 
   test("signed out, a dashboard page's sign-in is the console's, and the menu's sign-out ends it for every page and leads to the Overview", async ({ page, baseURL }) => {

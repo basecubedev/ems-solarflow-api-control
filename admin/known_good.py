@@ -28,9 +28,7 @@ class KnownGoodRecord:
     """The last installed build proven good by health checks.
 
     ``admin_image``/``admin_digest``/``admin_build_id``/``admin_revision`` record
-    the *running* orchestrator Admin. For a modern paired build that is the
-    selected Admin; for a legacy release it is the running modern Admin, never
-    the historical Admin image that is never run. ``build_id``/``revision`` and
+    the build's Admin, which is the running Admin. ``build_id``/``revision`` and
     ``ems_*`` identify the installed EMS System Build.
     """
 
@@ -95,24 +93,20 @@ class KnownGoodStore:
             return None
         return data
 
-    def record(self, system_build, *, orchestrator_admin=None,
-               compatibility_mode=None, resource_strategy=None,
+    def record(self, system_build, *, compatibility_mode=None, resource_strategy=None,
                aligned_at=None, healthcheck_at=None) -> dict:
         """Persist ``system_build`` as known-good; return the stored record.
 
         ``system_build`` is a :class:`admin.system_build.SystemBuild` (or an
-        object exposing the same fields), the installed EMS build.
-        ``orchestrator_admin`` is the *running* Admin identity (build_id,
-        revision, image, digest); when omitted it defaults to the selected build's
-        Admin — correct for a modern paired build. Timestamps default to now.
+        object exposing the same fields), the installed build and its Admin.
+        Timestamps default to now.
         """
 
         build_id = validate_system_build_id(system_build.build_id)
-        admin = orchestrator_admin or {}
-        admin_image = admin.get("image") or system_build.admin_image
-        admin_digest = admin.get("digest") or system_build.admin_digest
-        admin_build_id = admin.get("build_id") or system_build.build_id
-        admin_revision = admin.get("revision") or system_build.revision
+        admin_image = system_build.admin_image
+        admin_digest = system_build.admin_digest
+        admin_build_id = system_build.build_id
+        admin_revision = system_build.revision
         now = utc_now_iso()
         record = KnownGoodRecord(
             system_tag=system_build.canonical_tag,

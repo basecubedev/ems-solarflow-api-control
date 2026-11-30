@@ -4,6 +4,8 @@ Use this after the first config edit and before unattended operation.
 
 ## Docker
 
+On the host of an installation:
+
 1. Replace all placeholders in `config/config.json`, including example IPs and
    `YOUR_SN`, and delete the template devices you do not have. **Replacing the
    last placeholder turns live control on** at the next start; to watch first,
@@ -27,10 +29,10 @@ docker compose exec ems python3 emsctl.py diagnose
 docker compose exec ems python3 emsctl.py diagnose --hardware
 ```
 
-5. Open the dashboard:
+5. Open the dashboard, part of the Admin Console's app:
 
 ```text
-http://<host-ip>:8080
+http://<host-ip>:8090
 ```
 
 6. Confirm grid meter direction/sign. Import and export should match your real
@@ -43,7 +45,8 @@ http://<host-ip>:8080
 
 Backups are stored in `data/backups/` by default.
 
-If you enabled Analytics (`sh install-docker.sh --analytics`), confirm the
+If you switched Analytics on in the Admin Console (the **Features** tab of
+[Settings & devices](user/admin/maintenance.md#3--change-settings)), confirm the
 bundled InfluxDB is reachable:
 
 ```bash

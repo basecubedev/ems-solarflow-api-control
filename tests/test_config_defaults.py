@@ -82,7 +82,7 @@ def test_config_template_system_matches_code_defaults():
 
 
 def test_a_live_config_without_a_key_runs_the_template_value():
-    """Only the fail-closed switches and the legacy runtime-state file keep a value of their own."""
+    """Only the fail-closed switches keep a value of their own, and the runtime-state path, which a config without it leaves open."""
 
     system = cfg.apply_runtime_config_defaults({})["system"]
     template = template_system()
@@ -93,7 +93,7 @@ def test_a_live_config_without_a_key_runs_the_template_value():
     assert differing == {
         "dry_run": True,
         "allow_state_reconciliation_writes": False,
-        "runtime_state_path": "runtime-state.json",
+        "runtime_state_path": None,
     }
 
 
@@ -446,7 +446,8 @@ def base_minimal_config():
             "loop_interval": 5,
         },
         "devices": [],
-        "shelly": {
+        "grid_meter": {
+            "type": "shelly",
             "ip": "192.168.1.50",
         },
     }
@@ -475,7 +476,8 @@ def minimal_upgrade_config():
                 "sn": "USER_SN",
             }
         ],
-        "shelly": {
+        "grid_meter": {
+            "type": "shelly",
             "ip": "192.168.1.50",
         },
         "unknown_top": {
@@ -557,7 +559,7 @@ def test_config_template_upgrade_does_not_add_sample_devices():
 
 def test_a_config_upgraded_without_a_meter_is_held_until_one_is_entered():
     user = minimal_upgrade_config()
-    user.pop("shelly")
+    user.pop("grid_meter")
 
     result = upgrade(user)
 
@@ -566,7 +568,6 @@ def test_a_config_upgraded_without_a_meter_is_held_until_one_is_entered():
 
 def test_the_upgrade_keeps_the_meter_address_the_config_names():
     user = minimal_upgrade_config()
-    user.pop("shelly")
     user["grid_meter"] = {"type": "shelly", "ip": "192.0.2.30"}
 
     assert upgrade(user)["grid_meter"]["ip"] == "192.0.2.30"
@@ -602,7 +603,8 @@ def test_config_template_upgrade_adds_missing_template_keys():
 
     assert result["dashboard"]["animation_mode"] == "normal"
     assert result["influxdb"]["raw_write_interval_seconds"] == 0
-    assert result["battery_full_charge_assist"]["ac_charge_power"] == 600
+    assert result["battery_full_charge_assist"]["state_database_path"] == "data/ems_state.sqlite"
+    assert "ac_charge_power" not in result["battery_full_charge_assist"]
 
 
 def test_config_template_upgrade_uses_legacy_shelly_ip_for_grid_meter():
@@ -954,25 +956,7 @@ def test_grid_meter_defaults_to_shelly_compatible_safe_config():
     safe_config = cfg.default_safe_config()
 
     assert safe_config["grid_meter"] == {"type": "shelly", "ip": ""}
-    assert safe_config["shelly"] == {"ip": ""}
-
-
-def test_legacy_shelly_ip_fallback_populates_grid_meter(tmp_path):
-    snapshot = snapshot_config_module()
-    values = base_minimal_config()
-    values.pop("grid_meter", None)
-    values["shelly"]["ip"] = "192.168.1.51"
-
-    try:
-        initialize_config_from_dict(tmp_path, values)
-
-        assert cfg.GRID_METER_CONFIG == {
-            "type": "shelly",
-            "ip": "192.168.1.51",
-        }
-        assert cfg.SHELLY_IP == "192.168.1.51"
-    finally:
-        restore_config_module(snapshot)
+    assert "shelly" not in safe_config
 
 
 def test_runtime_load_applies_release_gate_defaults_in_memory(tmp_path):
@@ -985,7 +969,7 @@ def test_runtime_load_applies_release_gate_defaults_in_memory(tmp_path):
             "deadband": 10,
         },
         "devices": [],
-        "shelly": {"ip": "192.168.1.77"},
+        "grid_meter": {"type": "shelly", "ip": "192.168.1.77"},
     }
 
     try:
@@ -1539,12 +1523,6 @@ def _stored(**overrides):
     [
         pytest.param(_stored(), id="configured"),
         pytest.param(_stored(grid_meter=None), id="no-grid-meter"),
-        pytest.param(
-            _stored(grid_meter=None, shelly={"ip": "192.168.1.50"}), id="legacy-shelly-template"
-        ),
-        pytest.param(
-            _stored(grid_meter=None, shelly={"ip": "192.0.2.51"}), id="legacy-shelly-configured"
-        ),
         pytest.param(_stored(system=None), id="no-system-block"),
         pytest.param(
             _stored(system={"dry_run": "false", "allow_hardware_writes": True}),
@@ -1614,27 +1592,6 @@ def test_runtime_load_keeps_live_mode_after_required_values_are_configured(tmp_p
         assert cfg.DRY_RUN is False
         assert cfg.ALLOW_HARDWARE_WRITES is True
         assert cfg.ALLOW_STATE_RECONCILIATION_WRITES is True
-    finally:
-        restore_config_module(snapshot)
-
-
-def test_explicit_grid_meter_overrides_legacy_shelly(tmp_path):
-    snapshot = snapshot_config_module()
-    values = base_minimal_config()
-    values["shelly"]["ip"] = "192.168.1.51"
-    values["grid_meter"] = {
-        "type": "ecotracker",
-        "ip": "192.168.1.60",
-    }
-
-    try:
-        initialize_config_from_dict(tmp_path, values)
-
-        assert cfg.GRID_METER_CONFIG == {
-            "type": "ecotracker",
-            "ip": "192.168.1.60",
-        }
-        assert cfg.SHELLY_IP == "192.168.1.51"
     finally:
         restore_config_module(snapshot)
 

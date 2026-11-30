@@ -382,9 +382,8 @@ Four things are worth knowing before adding a spec to either:
   run yet. A reflow clears the pending scroll, so a heavier page hides it and a
   lighter one exposes it, which makes it look like a flake and look like it
   belongs to whatever last touched the CSS. Real input is not undone in either
-  engine: press a key. `tests/e2e-appliance/helpers.ts` has `parkAtBottom`,
-  which presses `End` and then waits for the page to actually arrive instead of
-  assuming it did.
+  engine: press a key such as `End`, and then wait for the page to actually
+  arrive instead of assuming it did.
 
 ### Prerequisites
 
@@ -486,7 +485,8 @@ The documentation-content ones carry the `documentation` marker, so
 - `tests/test_agent_rules_contract.py` — the canonical rule set and supported
   agent entry-point links.
 - `tests/test_docker_docs_contract.py`, `tests/test_docker_first_setup.py` —
-  the Docker Bootstrap installer/compose/docs promise.
+  the installer scripts the Admin Console runs, the compose file and the docs
+  that describe them.
 - `tests/test_issue_templates.py` — issue-template documentation links.
 - `tests/test_test_classification.py` — the marker registry, the documented
   tier selections and the pull-request group partition.
@@ -543,9 +543,6 @@ Two traps worth knowing:
 - Every click in the console sends a session heartbeat, whose answer is
   adopted as the sign-in state. The preview answers it with the scenario's own
   sign-in state; an answer without one signs the page out mid-capture.
-
-The demo videos in `docs/assets/videos/admin/` were recorded from the Classic
-console, which has been removed; they can no longer be rendered again as they are.
 
 After a run, review `git status --short docs/assets` before committing.
 

@@ -56,7 +56,7 @@ def grid_meter_variant_catalog():
 
     variants = {}
     for key, variant in GRID_METER_VARIANTS.items():
-        if variant.get("scope") == "maintenance" or variant.get("level") == "deprecated":
+        if variant.get("scope") == "maintenance":
             continue
         variants[key] = {
             "id": key,
@@ -93,7 +93,7 @@ def build_setup_catalog():
     """Return the setup-mode catalog payload for the Admin UI.
 
     Only sections/fields in the ``setup`` flow are included; the catalog scopes
-    deprecated and maintenance-only ones out of it. Secret fields are marked and
+    maintenance-only ones out of it. Secret fields are marked and
     never carry a value.
     """
 
@@ -129,7 +129,6 @@ def build_setup_catalog():
             for key, variant in GRID_METER_VARIANTS.items()
             if variant.get("manual_setup")
             and variant.get("scope") != "maintenance"
-            and variant.get("level") != "deprecated"
         ],
     }
 

@@ -44,7 +44,6 @@ from admin.operation_settings import (
     operating_provenance,
     operation_changes,
     new_device_entries,
-    rollback_copy_edits,
     running_runtime_entries,
     without_entry_values,
 )
@@ -95,6 +94,7 @@ from admin.zendure_mqtt_config_draft import (
 )
 from ems.config import (
     DASHBOARD_DEFAULTS,
+    rewrite_retired_config_shapes,
     E3DC_MODBUS_GRID_METER_TYPE,
     GRID_METER_READER_SETTINGS,
     HOMEWIZARD_P1_GRID_METER_TYPE,
@@ -148,7 +148,6 @@ from ems.config_mutation import (
     apply_grid_meter_changes,
     coerce_catalog_value,
     editable_grid_meter_mqtt_keys,
-    mqtt_grid_meter_keys,
     mutation_diff,
 )
 from ems.mqtt_credentials import find_mqtt_credential_consumer_issues
@@ -211,10 +210,6 @@ from ems.zendure_mqtt.config_entries import (
 # validated here without a duplicated maintenance-only list.
 _HOST_GRID_METER_TYPES = http_grid_meter_types()
 _MQTT_GRID_METER_TYPES = tuple(MQTT_GRID_METER_TYPES)
-# Flat MQTT keys that may linger under grid_meter from a legacy/other meter
-# type. Derived from the catalog: the legacy flat representation carries the
-# same key names the nested block does, only one level higher.
-_MQTT_GRID_METER_FLAT_KEYS = tuple(sorted(mqtt_grid_meter_keys()))
 # Non-secret MQTT grid-meter values the editor may change, across every
 # variant. The password is handled separately (keep/clear/set) and never
 # round-trips through the draft.
@@ -472,7 +467,7 @@ def _is_maintenance_field(field):
     """True for catalog feature fields the maintenance editor may write.
 
     Device and grid-meter paths are owned by the dedicated hardware editors;
-    deprecated, read-only and secret fields stay out so the editor can never
+    read-only and secret fields stay out so the editor can never
     surface a secret value or write outside the catalog.
     """
 
@@ -572,6 +567,7 @@ def load_maintenance_config(base_dir=None, *, identity_token_key=None):
             "source": context.config_source,
             "message": "The config file is not valid JSON.",
         }
+    config, _rewritten = rewrite_retired_config_shapes(config)
     if not isinstance(config, dict):
         return {
             "status": "invalid",
@@ -1009,8 +1005,7 @@ def _grid_meter_draft(grid_meter):
 def _grid_meter_mqtt_draft(grid_meter):
     """Secret-free editable view of the MQTT grid-meter settings.
 
-    Works for nested (``grid_meter.mqtt``) and legacy flat configs alike; the
-    password is only surfaced as a ``has_password`` flag so the UI can offer
+    Reads ``grid_meter.mqtt``; the password is only surfaced as a ``has_password`` flag so the UI can offer
     keep/clear without ever seeing the stored secret. ``tls`` says, read the way
     the EMS connects, that the meter speaks TLS, so the editor names 8883 as
     its default port; like ``has_password`` it is only a view, and
@@ -1240,7 +1235,7 @@ def _load_current(base_dir):
         }, None, None
     try:
         raw = context.config_path.read_bytes()
-        current = json.loads(raw.decode("utf-8"))
+        current, _rewritten = rewrite_retired_config_shapes(json.loads(raw.decode("utf-8")))
     except (OSError, ValueError):
         return {
             "status": "invalid",
@@ -1487,8 +1482,6 @@ def _merge_draft(
     _merge_features(merged, draft.get("features"), issues)
     if operating_in_config:
         _merge_features(merged, operating_feature_edits(draft), issues, operating=True)
-    else:
-        _merge_features(merged, rollback_copy_edits(draft), issues, operating=True)
     return merged
 
 
@@ -2564,13 +2557,11 @@ def _merge_grid_meter(merged, grid_meter, issues):
 
 
 def _grid_meter_mqtt_container(target):
-    """The dict that holds the meter's MQTT settings (nested or legacy flat)."""
+    """The dict that holds the meter's MQTT settings, ``grid_meter.mqtt``."""
 
     nested = target.get("mqtt")
     if isinstance(nested, dict):
         return nested
-    if any(key in target for key in mqtt_grid_meter_keys()):
-        return target
     nested = {}
     target["mqtt"] = nested
     return nested
@@ -2581,8 +2572,7 @@ def _merge_features(merged, features, issues, *, operating=False):
 
     Those live in the runtime state and are written there by the apply
     (``admin.operation_settings``), except while a fresh setup's reset is
-    pending (``operating``: the changed ones, held_by_config) or, for a value
-    ``config.json`` keeps a copy of for a rollback, always (rollback_copy_edits).
+    pending (``operating``: the changed ones, held_by_config).
 
     Switching analytics on here puts the bundled InfluxDB secret where Docker
     reads it, as Setup does: a config that ran Setup with analytics off still

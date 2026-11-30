@@ -120,7 +120,7 @@ def test_compose_has_influxdb_service_with_local_paths():
 def test_compose_keeps_ems_basics():
     compose = read(COMPOSE)
     assert "  ems:" in compose
-    assert '"${EMS_DASHBOARD_PUBLISH:-8080}:8080"' in compose
+    assert '"${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"' in compose
     assert "./config:/app/config" in compose
     assert "./data:/app/data" in compose
     assert 'EMS_IN_CONTAINER: "1"' in compose
@@ -335,7 +335,7 @@ def test_the_windows_installer_reads_and_keeps_env_files_as_compose_does():
 def test_the_installers_own_compose_calls_run_in_the_zone_it_wrote(tmp_path):
     """Compose takes an exported TZ before .env; the installer exports its own."""
 
-    _install_env(tmp_path, tz=":/etc/localtime", timedatectl="Asia/Tokyo", args=("--analytics",))
+    _install_env(tmp_path, tz=":/etc/localtime", timedatectl="Asia/Tokyo", args=("--analytics", "--no-start"))
 
     used = (tmp_path / "compose-tz").read_text(encoding="utf-8").split()
     assert used and set(used) == {"Asia/Tokyo"}
@@ -434,14 +434,12 @@ def test_docker_first_secret_file_is_accepted_by_normalizer():
 # --- Documentation contract -----------------------------------------------
 
 
-def test_docker_bootstrap_doc_has_short_installer_quickstarts():
-    # The Docker Bootstrap install commands live in the user docker guide now,
-    # not in the router README.
+def test_the_docker_bootstrap_page_says_it_is_discontinued_and_shows_the_way_to_the_console():
     text = read(DOCKER_BOOTSTRAP_DOC)
-    assert "install-docker.sh" in text
-    assert "install-docker.ps1" in text
-    assert "sh install-docker.sh --analytics" in text
-    assert "-Analytics" in text
+    assert "discontinued" in text
+    assert "Move to the Admin Console" in text
+    assert "sh install-docker.sh" not in text
+    assert "powershell -ExecutionPolicy" not in text
 
 
 def test_readme_is_router_without_bootstrap_or_manual_walkthrough():
@@ -454,11 +452,13 @@ def test_readme_is_router_without_bootstrap_or_manual_walkthrough():
     assert "influx init --no-start" not in text
 
 
-def test_detailed_manual_setup_lives_in_docs():
-    docker_doc = read(DOCKER_DOC)
-    assert "Manual install path" in docker_doc
-    assert "docker compose run --rm ems python3 emsctl.py config init --analytics" in docker_doc
-    assert "influx init --no-start" in docker_doc
+def test_the_docs_offer_no_way_to_set_the_ems_up_without_the_admin_console():
+    """Docker Bootstrap, by the installer or by hand, is discontinued since v0.11.0."""
+
+    for doc in (DOCKER_DOC, QUICKSTART_DOC):
+        text = read(doc)
+        assert "Manual install" not in text, doc
+        assert "curl -fsSLo docker-compose.yml" not in text, doc
 
 
 def test_quickstart_shows_installer_flow():
@@ -472,13 +472,10 @@ def test_docs_use_with_analytics_profile():
 
 
 def test_docs_do_not_require_host_side_stack_up_for_docker_first():
-    docker_doc = read(DOCKER_DOC)
-    assert "stack up" in docker_doc
-    # Docker-first explicitly avoids host-side stack up.
-    assert "no host-side" in docker_doc
+    assert "emsctl.py stack up" not in read(DOCKER_DOC)
 
 
-def test_influx_doc_marks_stack_up_as_poweruser_helper():
+def test_influx_doc_marks_the_native_path_as_poweruser_helper():
     text = read(INFLUX_DOC)
     assert "poweruser" in text
     assert "config/influxdb.env" in text
@@ -632,8 +629,7 @@ def test_dry_run_without_docker_warns_and_continues(tmp_path):
     assert result.returncode == 0, combined
     assert "Docker is not installed" in combined
     assert "Dry-run continues" in combined
-    # Planned actions are still shown.
-    assert "docker compose up -d" in result.stdout
+    assert "Setup prepared for the Admin Console" in result.stdout
 
 
 @posix_only
@@ -678,7 +674,20 @@ def test_unsupported_compose_version_is_warning_in_dry_run(tmp_path):
     combined = result.stdout + result.stderr
     assert result.returncode == 0, combined
     assert "2.24.0 or newer is required" in combined
-    assert "docker compose up -d" in result.stdout
+    assert "Setup prepared for the Admin Console" in result.stdout
+
+
+def test_the_powershell_installer_refuses_a_start_before_it_looks_for_docker_or_writes():
+    """No pwsh here: the order is read from the script, as the dry-run wiring below."""
+
+    text = read(INSTALL_PS1)
+    refusal = text.index("if (-not $NoStart -and -not $DryRun) {")
+    block = text[refusal:text.index("\n}\n", refusal)]
+
+    assert "discontinued since v0.11.0" in block and "exit 2" in block
+    assert refusal < text.index("\nTest-Docker\n")
+    assert refusal < text.index("Invoke-Step { New-Item")
+    assert refusal < text.index("Set-Content -Path docker-compose.yml")
 
 
 def test_powershell_installer_has_dry_run_prereq_handling():
@@ -756,13 +765,25 @@ def test_ems_only_no_start_generates_files_and_skips_influx(tmp_path):
 
 
 @posix_only
-def test_ems_only_start_runs_compose_up(tmp_path):
-    result = _run_installer(tmp_path, [], with_docker_version=_ANY_VERSION)
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = _docker_calls(tmp_path)
-    assert "compose up -d" in calls
-    assert "influx" not in calls
-    assert "config init --analytics" not in calls
+@pytest.mark.parametrize("args", [[], ["--analytics"], ["--tag", "v0.11.0"]])
+def test_a_start_without_the_admin_console_is_refused_before_anything_is_written(tmp_path, args):
+    """Docker Bootstrap is discontinued since v0.11.0; only the console's --no-start prepares an installation."""
+
+    result = _run_installer(tmp_path, args, with_docker_version=_ANY_VERSION)
+
+    assert result.returncode == 2
+    assert "Docker Bootstrap, the EMS without the Admin Console, is discontinued since v0.11.0." in result.stderr
+    assert "user/admin-console.html" in result.stderr
+    assert not any((tmp_path / "work").iterdir())
+    assert not (tmp_path / "docker-calls.log").exists() or _docker_calls(tmp_path) == ""
+
+
+@posix_only
+def test_the_refusal_comes_before_docker_is_looked_for(tmp_path):
+    result = _run_installer(tmp_path, [])
+
+    assert result.returncode == 2
+    assert "discontinued since v0.11.0" in result.stderr
 
 
 @posix_only
@@ -781,18 +802,6 @@ def test_analytics_no_start_runs_config_init_and_influx_init_only(tmp_path):
     assert "compose up -d" not in calls
     assert "influx sync" not in calls
     assert "influx status" not in calls
-
-
-@posix_only
-def test_analytics_start_runs_full_influx_flow(tmp_path):
-    result = _run_installer(tmp_path, ["--analytics"], with_docker_version=_ANY_VERSION)
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = _docker_calls(tmp_path)
-    assert "config init --analytics" in calls
-    assert "influx init --no-start" in calls
-    assert "compose up -d" in calls
-    assert "influx sync" in calls
-    assert "influx status" in calls
 
 
 @posix_only
@@ -871,8 +880,6 @@ def test_missing_compose_in_dry_run_is_non_fatal(tmp_path):
 # Shared command constants keep the docs and the tested flow from drifting. Each
 # constant is a command an end user is told to run and that the E2E tests cover.
 
-DOC_EMS_ONLY_INSTALL = "sh install-docker.sh"
-DOC_ANALYTICS_INSTALL = "sh install-docker.sh --analytics"
 DOC_COMPOSE_UP = "docker compose up -d"
 DOC_ANALYTICS_COMPOSE_UP = "docker compose --profile with-analytics up -d"
 DOC_DIAGNOSE = "docker compose exec ems python3 emsctl.py diagnose"
@@ -883,15 +890,9 @@ COMMON_COMMANDS_DOC = ROOT / "docs" / "common-commands.md"
 FIRST_RUN_DOC = ROOT / "docs" / "first-run-checklist.md"
 
 
-def test_docker_bootstrap_doc_uses_tested_install_commands():
-    text = read(DOCKER_BOOTSTRAP_DOC)
-    assert DOC_EMS_ONLY_INSTALL in text
-    assert DOC_ANALYTICS_INSTALL in text
-
-
 def test_docker_doc_has_verification_commands():
     text = read(DOCKER_DOC)
-    assert "Verifying a Docker-first install" in text
+    assert "Verifying an installation" in text
     assert DOC_DIAGNOSE in text
     assert DOC_INFLUX_STATUS in text
 
@@ -913,10 +914,10 @@ def test_first_run_checklist_has_first_run_checks():
 
 
 def test_docs_mark_native_helpers_as_poweruser():
-    # `stack up` and deploy/docker/* are the repo/native path; they must be
+    # `influx init` and deploy/docker/* are the repo/native path; they must be
     # labelled so end users do not adopt them for the Docker-first setup.
     common = read(COMMON_COMMANDS_DOC)
-    assert "stack up" in common
+    assert "influx init" in common
     assert "poweruser" in common
     influx = read(INFLUX_DOC)
     assert "poweruser" in influx

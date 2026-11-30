@@ -105,7 +105,8 @@ warnings before notes. Two are easy to miss:
 
 - **Saved settings are newer than the running EMS.** Saving settings writes the
   file; EMS reads it when it starts. Until you restart EMS, part of what you
-  saved is not in effect. The finding leads to **Restart EMS** on Services.
+  saved is not in effect. What EMS writes into the file at its own start does
+  not count. The finding leads to **Restart EMS** on Services.
 - **EMS writes nothing yet.** A template, empty or unusable value is left in a
   setup field, so EMS runs in safe mode, calculating targets but changing no
   inverter. The finding names each field and leads to **Open settings**.

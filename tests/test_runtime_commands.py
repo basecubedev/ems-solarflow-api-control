@@ -93,7 +93,7 @@ def test_every_runtime_edit_emsctl_offers_is_a_command_of_the_one_path():
     assert set(emsctl.RUNTIME_COMMAND_SCOPES.values()) == {
         "system",
         "device",
-        *runtime_commands.SECTION_FIELDS,
+        *(set(runtime_commands.SECTION_FIELDS) - runtime_commands.SYSTEM_SUBSECTIONS),
     }
 
 
@@ -106,6 +106,8 @@ def test_every_command_sets_a_whitelisted_key():
         for action, command in table.items():
             assert command.key in fields[scope], (scope, action)
     for section, section_fields in runtime_commands.SECTION_FIELDS.items():
+        if section in runtime_commands.SYSTEM_SUBSECTIONS:
+            continue
         for action, command in SECTION_COMMANDS.items():
             assert command.key in section_fields, (section, action)
 
@@ -330,7 +332,7 @@ def test_the_admin_form_offers_each_operating_value_the_range_the_writer_accepts
     ]
     checked = 0
     for path in paths:
-        scope, key = path.split(".", 1)
+        scope, key = path.rsplit(".", 1)
         if scope == "system":
             value_type, rule = runtime_commands.SYSTEM_FIELDS[key]
         elif scope == "devices[]":
@@ -368,17 +370,15 @@ def test_the_winter_months_are_a_list_of_months_each_once(months, accepted):
         assert runtime_commands.validate_section_values("winter", {"months": months}) == {"months": accepted}
 
 
-@pytest.mark.parametrize("source", ["dashboard", "emsctl", "schedule"])
-def test_a_value_config_json_keeps_a_copy_of_is_written_by_the_admin_only(tmp_path, source):
-    """Another source would leave the copy a rollback runs behind."""
+@pytest.mark.parametrize("source", ["admin", "dashboard", "emsctl", "schedule"])
+def test_the_winter_plan_is_written_from_any_source_as_it_has_no_copy_in_the_config(tmp_path, source):
+    """The runtime state is the winter plan's only home, so no source is held back."""
 
     state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
     state.load_if_changed(force=True)
 
-    with pytest.raises(RuntimeWriteError, match="winter.months can be changed in the Admin console only"):
-        runtime_commands.apply_section_update(state, "winter", {"months": [11, 12]}, source=source)
     runtime_commands.apply_section_update(state, "winter", {"enabled": False}, source=source)
-    runtime_commands.apply_section_update(state, "winter", {"months": [11, 12]}, source="admin")
+    runtime_commands.apply_section_update(state, "winter", {"months": [11, 12]}, source=source)
 
     assert state.data["winter"]["months"] == [11, 12]
     assert state.data["winter"]["enabled"] is False
@@ -405,8 +405,33 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
 
     index = get_config_feature_field_index()
     expected = {
-        "system": ("loop_interval", "min_output_limit", "grid_target_discharge_w", "grid_target_charge_w"),
+        "system": (
+            "loop_interval",
+            "min_output_limit",
+            "grid_target_discharge_w",
+            "grid_target_charge_w",
+            "deadband",
+            "pv_charge_balance_strength",
+            "pv_charge_balance_deadband_percent",
+            "pv_charge_balance_full_bias_percent",
+            "soc_reconcile_interval",
+        ),
         "devices": ("pv_priority_factor",),
+        "system.output_control": tuple(
+            key
+            for key, (kind, _rule) in runtime_commands.SECTION_FIELDS["system.output_control"].items()
+            if kind in ("int", "float")
+        ),
+        "ac_charge_control": (
+            "charge_start_w",
+            "charge_hysteresis_w",
+            "entry_confirm_cycles",
+            "entry_window_cycles",
+            "max_charge_entries_per_hour",
+            "surplus_export_devices",
+            "surplus_export_min_headroom_percent",
+            "surplus_export_hold_minutes",
+        ),
         "battery_care": (
             "summer_full_points",
             "winter_full_points",
@@ -416,8 +441,13 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
             "pv_margin_min_w",
         ),
         "winter": ("summer_min_soc", "winter_min_soc", "ramp_step_percent", "adjust_hour"),
+        "battery_full_charge_assist": ("interval_days", "assist_window_days", "assist_start_soc", "ac_charge_power"),
     }
-    prefixes = {"system": "system", "devices": "devices[]", "battery_care": "battery_care", "winter": "winter"}
+    prefixes = {
+        "system": "system", "devices": "devices[]", "battery_care": "battery_care", "winter": "winter",
+        "battery_full_charge_assist": "battery_full_charge_assist",
+        "system.output_control": "system.output_control", "ac_charge_control": "ac_charge_control",
+    }
     assert runtime_commands.catalogue_runtime_defaults() == {
         scope: {key: index[f"{prefixes[scope]}.{key}"]["default"] for key in keys}
         for scope, keys in expected.items()

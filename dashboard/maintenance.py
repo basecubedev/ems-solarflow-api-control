@@ -445,31 +445,38 @@ def _config_restore_paths(
     runtime_state_path=None,
     dashboard_auth_path=None,
 ):
-    return set().union(
+    names = set().union(
         *(
             _restore_archive_names(path, base_dir)
             for path in _config_restore_sources(
                 config,
+                base_dir=base_dir,
                 config_path=config_path,
                 runtime_state_path=runtime_state_path,
                 dashboard_auth_path=dashboard_auth_path,
             )
         )
     )
+    system = config.get("system") if isinstance(config.get("system"), dict) else {}
+    if not system.get("runtime_state_path"):
+        names.update({paths.RUNTIME_STATE_PATH_BEFORE_V0_11, paths.SCHEDULES_FILENAME})
+    names.add(backup_mod.ROOT_CONFIG_NAME_BEFORE_V0_11)
+    return names
 
 
 def _config_restore_sources(
-    config, *, config_path=None, runtime_state_path=None, dashboard_auth_path=None
+    config, *, base_dir=None, config_path=None, runtime_state_path=None, dashboard_auth_path=None
 ):
     system = config.get("system") if isinstance(config.get("system"), dict) else {}
     dashboard = (
         config.get("dashboard") if isinstance(config.get("dashboard"), dict) else {}
     )
     influx = config_mod.resolve_influxdb_config(config)
+    runtime_state = runtime_state_path or paths.runtime_state_setting(system, base_dir or backup_mod.BASE_DIR)
     sources = [
         config_path or "config.json",
-        runtime_state_path
-        or system.get("runtime_state_path", backup_mod.DEFAULT_RUNTIME_STATE_PATH),
+        runtime_state,
+        str(paths.resolve_schedules_path(runtime_state)),
         dashboard_auth_path
         or dashboard.get("auth_file", backup_mod.DEFAULT_DASHBOARD_AUTH_PATH),
         dashboard.get("ssl_cert_file", backup_mod.DEFAULT_DASHBOARD_CERT_PATH),
@@ -552,6 +559,7 @@ def _validate_restore_manifest(
         valid = all(entry.get("path") in allowed for entry in files)
         sources = _config_restore_sources(
             config,
+            base_dir=base_dir,
             config_path=config_path,
             runtime_state_path=runtime_state_path,
             dashboard_auth_path=dashboard_auth_path,

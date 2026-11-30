@@ -32,7 +32,6 @@ from admin.admin_update import (
     TRANSITION_MODE_AUTOMATED_SETUP,
     TRANSITION_MODE_FRESH_INSTALL,
     TRANSITION_MODE_GUIDED_UPGRADE,
-    AdminUpdateService,
     PendingTransitionStore,
     SystemTransitionLauncher,
     admin_image_ref_from_env,
@@ -56,7 +55,6 @@ from admin.discovery import (
 from admin.discovery_preparation import (
     DISCOVERY_SOURCES,
     SOURCE_LOCAL_API,
-    SOURCE_LOCAL_MQTT,
     DiscoveryPreparationError,
     DiscoveryPreparationStore,
 )
@@ -99,10 +97,7 @@ from admin.setup_planner import (
 from admin.ems_cli import EmsCliDiagnostics
 from admin.ems_device_states import ems_device_states, pv_input_hints
 from admin.ems_forwarding import ForwardingRefusal, forward, installed_ems
-from admin.embedded_resources import (
-    EmbeddedReleaseResources,
-    ReleaseArchiveResources,
-)
+from admin.embedded_resources import EmbeddedReleaseResources
 from admin.backup_restore import (
     BackupJob,
     BackupJobRegistry,
@@ -136,7 +131,6 @@ from admin.image_identity import identify_image
 from admin.operation_coordinator import OperationCoordinator
 from admin.install_state import (
     LegacyMigrationError,
-    detect_install_state,
     migrate_legacy_root_config,
     select_start_path,
 )
@@ -247,7 +241,6 @@ from admin.setup_workflow import (
 from admin.setup_intent import (
     SetupIntentError,
     SetupIntentStore,
-    default_runtime_state_fingerprint,
 )
 from admin.system_alignment import (
     COMMIT_UNPROVABLE_CODES,
@@ -285,8 +278,7 @@ from admin.system_build import (
 from dashboard.auth import LoginRateLimiter, SessionStore, auth_file_fingerprint
 from dashboard.https import HANDSHAKE_TIMEOUT_SECONDS
 from dashboard.api_paths import is_ems_api_path
-from dashboard.console_address import CONSOLE_IDENTITY, CONSOLE_PATH
-from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path, modern_redirect
+from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path
 from ems import backup as backup_mod
 from ems import backup_staging
 from ems.device_identity import (
@@ -557,19 +549,6 @@ _TRUSTED_UPGRADE_FAILURE_CODES = frozenset(
     }
 )
 
-# Admin self-update execute() error codes -> HTTP status. A missing/mismatched
-# plan is a conflict; a failed updater launch is a server error; everything else
-# (confirm/plan validation) is a bad request.
-_ADMIN_UPDATE_STATUS_CODES = {
-    "confirm_required": 400,
-    "plan_required": 400,
-    "admin_update_not_required": 409,
-    "unknown_plan": 409,
-    "state_corrupt": 409,
-    "state_unreadable": 409,
-    "updater_start_failed": 500,
-}
-
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -772,7 +751,6 @@ class AdminRuntime:
     upgrade_jobs: UpgradeJobRegistry
     guided_upgrade_context: GuidedUpgradeContextStore
     system_alignment: SystemAlignmentService
-    admin_update: AdminUpdateService
     backup_service: BackupRestoreService
     backup_jobs: BackupJobRegistry
     auth_sessions: SessionStore
@@ -974,9 +952,6 @@ def _build_system_alignment(
         ),
         transition_store=transition_store,
         embedded_resources=EmbeddedReleaseResources(release_manager=release_manager),
-        release_archive_resources=ReleaseArchiveResources(
-            release_manager=release_manager
-        ),
         known_good_store=known_good_store,
         current_identity=lambda: _running_admin_identity(docker),
         current_ems_identity=lambda: _running_ems_identity(docker),
@@ -1015,7 +990,6 @@ def create_admin_runtime(
     guided_upgrade=None,
     guided_upgrade_context=None,
     system_alignment=None,
-    admin_update=None,
     backup_service=None,
     setup_intents=None,
     operation_coordinator=None,
@@ -1153,13 +1127,6 @@ def create_admin_runtime(
             docker, operation_id
         ),
     )
-    # Admin self-update: read-only status/plan plus an out-of-request updater. It
-    # reuses the release manager's Admin data dir for the pending-state file and a
-    # read-only Docker inspector for build identity; both degrade safely when the
-    # daemon is absent.
-    admin_update = admin_update or AdminUpdateService(
-        docker=docker, release_manager=release_manager
-    )
     static_assets = (
         static_assets
         if static_assets is not None
@@ -1192,7 +1159,6 @@ def create_admin_runtime(
         upgrade_jobs=UpgradeJobRegistry(),
         guided_upgrade_context=guided_upgrade_context,
         system_alignment=system_alignment,
-        admin_update=admin_update,
         backup_service=backup_service,
         backup_jobs=BackupJobRegistry(),
         influx_upgrade=influx_upgrade,
@@ -1553,7 +1519,6 @@ class AdminServer(ThreadingHTTPServer):
         self.guided_upgrade_continuation_lock = runtime.guided_upgrade_continuation_lock
         self.setup_lifecycle = runtime.setup_lifecycle
         self.device_plans = runtime.device_plans
-        self.admin_update = runtime.admin_update
         self.backup_service = runtime.backup_service
         self.backup_jobs = runtime.backup_jobs
         self.influx_upgrade = runtime.influx_upgrade
@@ -1661,9 +1626,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/auth/status":
             self._send_json(self._auth_status_payload())
             return
-        if path == CONSOLE_PATH:
-            self._send_json(CONSOLE_IDENTITY)
-            return
         if not path.startswith("/api/"):
             self._send_static(path, query)
             return
@@ -1679,13 +1641,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/workflow-lifecycle":
             self._send_json(self.server.workflow_lifecycle.inspect())
-            return
-        if path == "/api/admin/install-state":
-            self._send_json(
-                detect_install_state(
-                    ems_container_probe=default_runtime_state_fingerprint
-                ).as_dict()
-            )
             return
         if path == "/api/admin/maintenance/overview":
             self._send_json(run_maintenance_overview())
@@ -1732,12 +1687,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/maintenance/backups":
             self._handle_backups_list()
-            return
-        if path == "/api/admin/maintenance/admin-update/status":
-            self._handle_admin_update_status()
-            return
-        if path == "/api/admin/maintenance/admin-update/resume":
-            self._handle_admin_update_resume()
             return
         if path == "/api/setup/releases":
             # Guided Setup (fresh install) lists every supported release; the
@@ -1835,7 +1784,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/discovery/zendure-cloud-mqtt/settings":
             self._handle_zendure_cloud_settings()
             return
-        if path in ("/api/discovery/devices", "/api/discovery/results"):
+        if path == "/api/discovery/devices":
             self._send_json({
                 "devices": self._stamped_observations(
                     self.server.mdns_provider.devices()
@@ -2002,14 +1951,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/maintenance/upgrade/resume":
             self._handle_maintenance_upgrade_resume()
             return
-        if path == "/api/admin/maintenance/admin-update/plan":
-            self._handle_admin_update_plan()
-            return
-        if path == "/api/admin/maintenance/admin-update/execute":
-            with self._container_writer() as allowed:
-                if allowed:
-                    self._handle_admin_update_execute()
-            return
         if path == "/api/admin/maintenance/backups/create":
             self._handle_backup_create()
             return
@@ -2021,9 +1962,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/maintenance/backups/inspect":
             self._handle_backup_inspect()
-            return
-        if path == "/api/admin/maintenance/backups/diff":
-            self._handle_backup_diff()
             return
         if path == "/api/admin/maintenance/backups/restore/preview":
             self._handle_backup_restore_preview()
@@ -2094,21 +2032,11 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/discovery/run":
             self._handle_discovery_run()
             return
-        if path == "/api/discovery/connections/local-api":
-            self._handle_connections_local_api_save()
-            return
         if path == "/api/discovery/connections/mqtt-credentials":
             self._handle_mqtt_credential_save()
             return
         if path == "/api/discovery/connections/bridge-passwords":
             self._handle_bridge_password_save()
-            return
-        if path == "/api/discovery/connections/mqtt-brokers":
-            self._handle_connections_broker_save()
-            return
-        if path.startswith("/api/discovery/source/") and path.endswith("/refresh"):
-            source = path[len("/api/discovery/source/"):-len("/refresh")]
-            self._handle_discovery_source_refresh(source)
             return
         if path == "/api/discovery/scan":
             self._handle_scan()
@@ -2230,10 +2158,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/discovery/connections/mqtt-credentials/"):
             credential_id = path[len("/api/discovery/connections/mqtt-credentials/"):]
             self._handle_mqtt_credential_delete(credential_id)
-            return
-        if path.startswith("/api/discovery/connections/mqtt-brokers/"):
-            broker_id = path[len("/api/discovery/connections/mqtt-brokers/"):]
-            self._handle_connections_broker_delete(broker_id)
             return
         if path.startswith("/api/discovery/connections/bridge-passwords/"):
             ref = path[len("/api/discovery/connections/bridge-passwords/"):]
@@ -3228,7 +3152,10 @@ class AdminHandler(BaseHTTPRequestHandler):
                 and status.get("running") is True
                 and status.get("dashboard_reachable") is True
             )
-            return HealthValidationResult(success=passed)
+            problem = (status.get("dashboard_problem") if isinstance(status, dict) else None) or {}
+            if passed or not problem:
+                return HealthValidationResult(success=passed)
+            return HealthValidationResult(success=False, error_code=problem.get("code"), message=problem.get("message"))
         try:
             diagnostics = self.server.ems_cli.run()
         except Exception:
@@ -4148,7 +4075,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         gate = self.server.container_write_gate
         with gate.lock:
             release = None
-            if not (gate.entered or self.server.operation_coordinator.any_active() or self._admin_update_running()):
+            if not (gate.entered or self.server.operation_coordinator.any_active()):
                 release = self._claim_influx_upgrade(service, "recheck")
         if release is None:
             self._send_json({"ok": False, "status": "busy", "message": _INFLUX_UPGRADE_BUSY}, status=409)
@@ -4201,7 +4128,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         gate = self.server.container_write_gate
         with gate.lock:
             release = None
-            if not (gate.entered or self.server.operation_coordinator.any_active() or self._admin_update_running()):
+            if not (gate.entered or self.server.operation_coordinator.any_active()):
                 release = self._claim_influx_upgrade(service, kind)
         if release is None:
             self._send_json(
@@ -4273,17 +4200,6 @@ class AdminHandler(BaseHTTPRequestHandler):
                 yield True
             finally:
                 gate.leave()
-
-    def _admin_update_running(self):
-        """Whether an Admin replacement was started and is not seen finished; unreadable counts as running."""
-
-        running = getattr(self.server.admin_update, "update_in_progress", None)
-        if not callable(running):
-            return False
-        try:
-            return bool(running())
-        except Exception:
-            return True
 
     def _claim_influx_upgrade(self, service, kind):
         """Hold the container-action and restore locks for one InfluxDB job; None while either is held.
@@ -4999,106 +4915,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             )
         )
 
-    # --- Admin Console self-update ---------------------------------------
-
-    def _handle_admin_update_status(self):
-        # Read-only: current Admin identity and any pending update. Docker being
-        # unavailable is a valid (unsupported) status, never a 500.
-        try:
-            payload = self.server.admin_update.status()
-        except Exception:  # a status fault must never 500 the read-only route
-            self._send_json(
-                {
-                    "ok": False,
-                    "supported": False,
-                    "reason": "status_unavailable",
-                    "message": "Could not read the Admin update status.",
-                    "current_admin": None,
-                    "pending": None,
-                },
-                status=200,
-            )
-            return
-        self._send_json(payload)
-
-    def _handle_admin_update_resume(self):
-        try:
-            payload = self.server.admin_update.resume()
-        except Exception:
-            self._send_json(
-                {
-                    "ok": False,
-                    "error": "resume_unavailable",
-                    "message": "Could not read the pending Admin update.",
-                    "pending": None,
-                    "resume_available": False,
-                },
-                status=200,
-            )
-            return
-        self._send_json(payload)
-
-    def _handle_admin_update_plan(self):
-        if self._reject_unrelated_transition_write():
-            return
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict):
-            self._send_json({"error": "expected a JSON object"}, status=400)
-            return
-        if set(body) - {"target_release"}:
-            self._send_json({"error": "unsupported admin-update field"}, status=400)
-            return
-        target_release = body.get("target_release")
-        try:
-            payload = self.server.admin_update.plan(target_release)
-        except ValueError as exc:
-            # An invalid tag or a smuggled image ref is rejected server-side.
-            self._send_json(
-                {"ok": False, "error": "invalid_release", "message": str(exc)},
-                status=400,
-            )
-            return
-        except Exception:
-            self._send_json(
-                {"ok": False, "error": "plan_failed",
-                 "message": "Could not plan the Admin Console update."},
-                status=500,
-            )
-            return
-        self._send_json(payload)
-
-    def _handle_admin_update_execute(self):
-        if self._reject_unrelated_transition_write():
-            return
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict):
-            self._send_json({"error": "expected a JSON object"}, status=400)
-            return
-        if set(body) - {"plan_id", "confirm"}:
-            self._send_json({"error": "unsupported admin-update field"}, status=400)
-            return
-        try:
-            result = self.server.admin_update.execute(
-                body.get("plan_id"), body.get("confirm") is True
-            )
-        except Exception:
-            self._send_json(
-                {"ok": False, "error": "execute_failed",
-                 "message": "The Admin Console update failed unexpectedly."},
-                status=500,
-            )
-            return
-        if result.get("ok"):
-            self._send_json(result, status=202)
-            return
-        self._send_json(
-            result, status=_ADMIN_UPDATE_STATUS_CODES.get(result.get("error"), 400)
-        )
-
     # --- backup / restore ------------------------------------------------
 
     def _handle_backups_list(self):
@@ -5238,22 +5054,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         try:
             result = self.server.backup_service.inspect_backup(
                 body.get("id"), password=body.get("password")
-            )
-        except BackupRestoreError as exc:
-            self._send_json({"ok": False, "error": str(exc)}, status=400)
-            return
-        self._send_json(result)
-
-    def _handle_backup_diff(self):
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict) or set(body) - {"id", "file", "password"}:
-            self._send_json({"error": "unsupported diff field"}, status=400)
-            return
-        try:
-            result = self.server.backup_service.diff_backup_file(
-                body.get("id"), body.get("file"), password=body.get("password")
             )
         except BackupRestoreError as exc:
             self._send_json({"ok": False, "error": str(exc)}, status=400)
@@ -7511,14 +7311,15 @@ class AdminHandler(BaseHTTPRequestHandler):
                     operation_id=operation_id, succeeded=True
                 )
             healthy = job.get("dashboard_reachable") is True
+            problem = job.get("dashboard_problem") or {}
             completion = self.server.system_alignment.finish_healthcheck(
                 operation_id=operation_id,
                 passed=healthy,
-                error_code=None if healthy else "healthcheck_failed",
+                error_code=None if healthy else problem.get("code", "healthcheck_failed"),
                 error_message=(
                     None
                     if healthy
-                    else "EMS started but its dashboard health check failed."
+                    else problem.get("message", "EMS started but its dashboard health check failed.")
                 ),
             )
             if (completion or {}).get("stage") == "completed":
@@ -7734,17 +7535,9 @@ class AdminHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _zendure_api_key_field(body, *, required):
-        """Extract the Zendure credential from ``api_key`` or ``token``.
+        """Extract the Zendure credential from ``api_key``, the single auto-detected credential value."""
 
-        Both fields accept the single auto-detected credential value; supplying
-        both is rejected.
-        """
-
-        api_key = body.get("api_key")
-        token = body.get("token")
-        if api_key is not None and token is not None:
-            return None, "provide only api_key, not both api_key and token"
-        value = api_key if api_key is not None else token
+        value = body.get("api_key")
         if value is None:
             if required:
                 return None, "api_key is required"
@@ -7758,7 +7551,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         if body is None:
             return
         if not isinstance(body, dict) or set(body) - {
-            "api_key", "token", "validate", "credential_mode"
+            "api_key", "validate", "credential_mode"
         }:
             self._send_json({"error": "unsupported API key field"}, status=400)
             return
@@ -7826,7 +7619,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         body = self._read_optional_json_body()
         if body is None:
             return
-        if set(body) - {"api_key", "token", "credential_mode"}:
+        if set(body) - {"api_key", "credential_mode"}:
             self._send_json({"error": "unsupported API key field"}, status=400)
             return
         if not credential_mode_is_supported(body.get("credential_mode")):
@@ -8113,143 +7906,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             pass
         self._send_json({"ok": True, "removed": bool(removed)})
 
-    def _handle_connections_local_api_save(self):
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict):
-            self._send_json({"error": "expected a JSON object"}, status=400)
-            return
-        try:
-            self.server.discovery_preparation.save_local_api(body)
-        except (DiscoveryPreparationError, DiscoveryConnectionsError) as exc:
-            self._send_json(
-                {"ok": False, "error": "store_failed", "message": str(exc)},
-                status=500,
-            )
-            return
-        self._send_json(self._connections_view())
-
-    def _handle_connections_broker_save(self):
-        body = self._read_json_body()
-        if body is None:
-            return
-        if not isinstance(body, dict):
-            self._send_json({"error": "expected a JSON object"}, status=400)
-            return
-        host = str(body.get("host") or "").strip()
-        if not host:
-            self._send_json({"error": "host is required"}, status=400)
-            return
-        # Validate the full broker body with the shared Core helpers before any
-        # secret or metadata is written. An invalid port/TLS field returns 400
-        # instead of being silently dropped (or string-coerced), and no orphan
-        # credential file is created ahead of a rejected broker.
-        from ems.config import (
-            default_mqtt_port,
-            parse_mqtt_port,
-            resolve_mqtt_tls_metadata,
-        )
-
-        try:
-            tls, _tls_insecure = resolve_mqtt_tls_metadata(
-                tls_mode=body.get("tls_mode"), tls=body.get("tls")
-            )
-            port = parse_mqtt_port(body.get("port"), default=default_mqtt_port(tls))
-        except ValueError as exc:
-            self._send_json(
-                {"ok": False, "error": "invalid_broker", "message": str(exc)},
-                status=400,
-            )
-            return
-        username = body.get("username")
-        password = body.get("password")
-        try:
-            CredentialStore._validate_mqtt_auth_pair(username, password)
-        except CredentialStoreError as exc:
-            self._send_json(
-                {"ok": False, "error": "invalid_broker", "message": str(exc)},
-                status=400,
-            )
-            return
-        broker_id = CredentialStore.normalize_ref(
-            body.get("id") or body.get("label") or host
-        )
-        credentials_ref = self._existing_broker_ref(broker_id)
-        if (username or password) and not self._legacy_broker_may_write_secret(
-            broker_id, owned=credentials_ref == broker_id
-        ):
-            self._send_json(
-                {
-                    "ok": False,
-                    "error": "credentials_ref_in_use",
-                    "message": (
-                        f"The MQTT credential '{broker_id}' belongs to the running "
-                        "configuration or another connection. Use a different id."
-                    ),
-                },
-                status=409,
-            )
-            return
-        try:
-            if username or password:
-                self.server.credential_store.save_mqtt_broker_secret(
-                    broker_id, username, password
-                )
-                credentials_ref = broker_id
-            broker = {
-                "id": broker_id,
-                "label": body.get("label") or host,
-                "host": host,
-                "port": port,
-                "tls": tls,
-                "tls_mode": body.get("tls_mode"),
-                "credentials_ref": credentials_ref,
-            }
-            self.server.discovery_preparation.upsert_broker(broker)
-        except (DiscoveryPreparationError, DiscoveryConnectionsError, CredentialStoreError) as exc:
-            self._send_json(
-                {"ok": False, "error": "store_failed", "message": str(exc)},
-                status=500,
-            )
-            return
-        self._reseed_configured_brokers()
-        self._send_json(self._connections_view())
-
-    def _handle_connections_broker_delete(self, broker_id):
-        self._drain_body()
-        broker_id = CredentialStore.normalize_ref(broker_id)
-        removed = self.server.discovery_preparation.remove_broker(broker_id)
-        if (
-            removed
-            and removed.get("credentials_ref")
-            and not self._runtime_credential_ref_consumed(removed["credentials_ref"])
-        ):
-            try:
-                self.server.credential_store.forget_mqtt_broker_secret(
-                    removed["credentials_ref"]
-                )
-            except CredentialStoreError:
-                pass
-        self._reseed_configured_brokers()
-        self._send_json({"ok": True, "removed": bool(removed)})
-
-    def _legacy_broker_may_write_secret(self, ref, *, owned):
-        """True when the legacy broker route may (re)write runtime record ``ref``.
-
-        That record is the one the EMS resolves, so the route only writes one it
-        created itself or a fresh one, and never one the configuration consumes.
-        """
-
-        if self._runtime_credential_ref_consumed(ref):
-            return False
-        if owned:
-            return True
-        try:
-            return not os.path.lexists(self.server.credential_store._mqtt_path(ref))
-        except (CredentialStoreError, ValueError):
-            return False
-
     @staticmethod
     def _installed_config():
         """The installed config: ``{}`` when there is none, ``None`` when unreadable."""
@@ -8261,35 +7917,6 @@ class AdminHandler(BaseHTTPRequestHandler):
             return json.loads(context.config_path.read_bytes().decode("utf-8"))
         except (OSError, UnicodeError, ValueError):
             return None
-
-    @staticmethod
-    def _runtime_credential_ref_consumed(ref):
-        """True when the installed config uses ``ref``, or cannot be read."""
-
-        from ems.mqtt_credentials import collect_mqtt_credential_consumers
-
-        config = AdminHandler._installed_config()
-        if config is None:
-            return True
-        try:
-            consumers = collect_mqtt_credential_consumers(config)
-        except Exception:
-            return True
-        return any(consumer.credentials_ref == ref for consumer in consumers)
-
-    def _existing_broker_ref(self, broker_id):
-        for broker in self.server.discovery_preparation.load()["local_mqtt"]["brokers"]:
-            if broker["id"] == broker_id:
-                return broker.get("credentials_ref")
-        return None
-
-    def _reseed_configured_brokers(self):
-        try:
-            self.server.mqtt_discovery.set_configured_brokers(
-                self.server.discovery_preparation.load()["local_mqtt"]["brokers"]
-            )
-        except Exception:
-            pass
 
     def _handle_discovery_run(self):
         body = self._read_optional_json_body()
@@ -8308,26 +7935,6 @@ class AdminHandler(BaseHTTPRequestHandler):
                 identity_token_key=self.server.identity_token_key,
             )
         )
-
-    def _handle_discovery_source_refresh(self, source):
-        self._drain_body()
-        if source not in DISCOVERY_SOURCES:
-            self._send_json({"error": "unknown discovery source"}, status=404)
-            return
-        try:
-            if source == SOURCE_LOCAL_API:
-                result = self.server.mdns_provider.refresh()
-            elif source == SOURCE_LOCAL_MQTT:
-                result = self.server.mqtt_discovery.refresh()
-            else:
-                result = self.server.zendure_cloud_discovery.refresh()
-        except Exception:
-            self._send_json(
-                {"ok": False, "error": "refresh_failed", "source": source},
-                status=502,
-            )
-            return
-        self._send_json({"ok": True, "source": source, "result": result})
 
     def _stamped_observations(self, devices):
         """Attach the browser-facing observation identity to a device list.
@@ -8407,16 +8014,8 @@ class AdminHandler(BaseHTTPRequestHandler):
         return parsed
 
     def _send_static(self, request_path, query=""):
-        """The console's front end at the root.
+        """The console's front end at the root."""
 
-        An old address (``/modern/...``, or the removed Classic console's
-        ``/classic/...``) is sent on, as the dashboard sends it.
-        """
-
-        moved = modern_redirect(request_path, query)
-        if moved is not None:
-            self._send_bytes(b"", "text/plain; charset=utf-8", status=302, headers={"Location": moved})
-            return
         asset_path = modern_asset_path(request_path or "/", SHARED_ROOT_FILES)
         assets = shared_root_assets() if asset_path.lstrip("/") in SHARED_ROOT_FILES else self.server.static_assets
         asset = lookup_static_asset(assets, asset_path)
@@ -8600,7 +8199,7 @@ def create_server(host="127.0.0.1", port=8090, registry=None, static_assets=None
                   release_manager=None, config_export=None,
                   config_apply=None, deployment=None, ems_cli=None,
                   guided_upgrade=None, guided_upgrade_context=None,
-                  system_alignment=None, admin_update=None,
+                  system_alignment=None,
                   backup_service=None, setup_intents=None,
                   runtime=None, https_active=False, influx_upgrade=None):
     """Create (but do not start) an ``AdminServer`` bound to ``host:port``.
@@ -8626,7 +8225,6 @@ def create_server(host="127.0.0.1", port=8090, registry=None, static_assets=None
             guided_upgrade=guided_upgrade,
             guided_upgrade_context=guided_upgrade_context,
             system_alignment=system_alignment,
-            admin_update=admin_update,
             backup_service=backup_service,
             setup_intents=setup_intents,
             influx_upgrade=influx_upgrade,

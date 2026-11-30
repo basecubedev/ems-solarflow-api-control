@@ -35,7 +35,7 @@ from ems.runtime_devices import device_key as device_group, device_seed
 _EMS_DEFAULTS = cfg.default_runtime_config()
 _SYSTEM_DEFAULTS = {key: _EMS_DEFAULTS["system"].get(key) for key in SYSTEM_FIELDS}
 _SECTION_DEFAULTS = {
-    section: {key: _EMS_DEFAULTS.get(section, {}).get(key) for key in fields}
+    section: {key: (cfg.section_at(_EMS_DEFAULTS, section) or {}).get(key) for key in fields}
     for section, fields in SECTION_FIELDS.items()
 }
 _DEVICE_COMMON_DEFAULTS = device_common_defaults()
@@ -85,8 +85,6 @@ def applies_live(path, config=None, live_devices=None):
     """
 
     text = str(path or "")
-    if text.startswith("system."):
-        return text[len("system.") :] in SYSTEM_FIELDS
     device = _DEVICE_LEAF_RE.match(text)
     if device is not None:
         entry = _device_at_path(config, text) if config is not None else None
@@ -95,7 +93,9 @@ def applies_live(path, config=None, live_devices=None):
         if live_devices is not None and text not in live_devices:
             return False
         return device.group(1) in DEVICE_FIELDS
-    section, _, key = text.partition(".")
+    section, key = cfg.operation_setting_section(text)
+    if section == "system":
+        return key in SYSTEM_FIELDS
     return bool(key) and key in SECTION_FIELDS.get(section, {})
 
 
@@ -335,6 +335,8 @@ def _coerce(value, value_type):
         return cfg.safe_float(value, 0.0)
     if value_type == "month_list":
         return cfg.winter_operating_values({"months": value})["months"]
+    if value_type == "time" and cfg.readable_time_of_day(value):
+        return cfg.normalize_force_time(value)
     return "" if value is None else str(value).strip().lower()
 
 
@@ -419,14 +421,17 @@ def compute_overlap_provenance(config, runtime_data):
         )
 
     for section, fields in SECTION_FIELDS.items():
-        runtime_section = runtime_data.get(section)
-        config_section = config.get(section) if isinstance(config.get(section), dict) else {}
+        runtime_section = cfg.section_at(runtime_data, section)
+        config_section = cfg.section_at(config, section) or {}
         for key, (value_type, _rule) in fields.items():
             config_value = config_section.get(key)
             if config_value is not None and (section, key) in _EMS_SECTION_READS:
                 config_value = _EMS_SECTION_READS[(section, key)](config_value)
+            held = runtime_section
+            if value_type == "time" and isinstance(held, dict) and key in held and not cfg.readable_time_of_day(held[key]):
+                held = {name: value for name, value in held.items() if name != key}
             result[section + "." + key] = _entry(
-                config_value, runtime_section, key, value_type,
+                config_value, held, key, value_type,
                 _SECTION_DEFAULTS.get(section, {}).get(key),
             )
 

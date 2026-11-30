@@ -76,23 +76,10 @@ Admin does not match the selected build it is aligned first
 selection pointer is stored under
 `$EMS_ADMIN_DATA_DIR/state/selected-release.json` and survives an Admin restart.
 
-#### Legacy release fallback (older releases only)
-
-For **older, pre-embedded releases** (the legacy-release compatibility class),
-Admin instead reads public release metadata from GitHub and downloads the
-selected release **source archive**, extracting only the whitelisted setup
-resources into `data/admin/releases/<tag>/`: `config.template.json`,
-`docker-compose.example.yml`, both `install-docker` scripts, and
-`deploy/docker/*`. This is a **compatibility path for older releases**, not the
-normal current System Build flow, and it never touches the embedded bundle. A
-manifest records the concrete tag and cached paths. If GitHub is unavailable,
-already cached releases remain selectable.
-
-Admin Setup is a Docker-only path. Releases from `v0.6.0` onward are supported
-when their resources can be verified — embedded for current builds, or (for a
-legacy release) the config template, Linux and Windows Docker installers, Compose
-example, and `deploy/docker` resources fetched from GitHub. Older releases remain
-visible but disabled. Unstable builds (release candidates) newer than the support
+Admin Setup is a Docker-only path. Releases from `v0.8.0` onward are listed
+when their setup resources are present; Step 1 then verifies the running
+Admin's embedded resources for the selected build. Older releases are not
+listed. Unstable builds (release candidates) newer than the support
 floor stay selectable in the **Unstable** group with a not-stable warning.
 
 The release list itself, and whether each release's setup resources are
@@ -118,17 +105,15 @@ from the repository's `main` branch. It is selectable when those resources can b
 verified, but it is never treated as stable and never replaces the newest
 supported stable release as the default. If stable resources cannot be found,
 `latest` is the fallback for a setup; an upgrade never proposes it (see the
-upgrade rule below). Resource availability is checked again during
-preparation before the strict extraction whitelist is applied.
+upgrade rule below).
 
 The build-identity gate only applies to the **maintenance/upgrade** flow, which
 requests the release list with `?flow=upgrade` (`list_releases(for_upgrade=True)`).
 **Guided Setup** is a fresh install with no running build to protect, so it lists
 releases without the gate (`for_upgrade=False`): every supported release
-(`>= v0.6.0`) with available Docker resources is selectable, including legacy
-`v0.6.x` images that predate the build-identity labels. Only the running-build
-comparison below is skipped for Setup — the `< v0.6.0` filter and `latest`-first
-ordering are unchanged.
+(`>= v0.8.0`) with available Docker resources is selectable. Only the
+running-build comparison below is skipped for Setup — the `< v0.8.0` filter and
+`latest`-first ordering are unchanged.
 
 In the upgrade flow, release selection allows an upgrade or a rollback inside
 the running release line; anything further back belongs to the Backup/Restore
@@ -188,20 +173,15 @@ then refuse it only if it is genuinely older or still unverifiable — so the gu
 lives in the backend, not only the UI, and a not-yet-local stable target is not
 blocked prematurely.
 
-Older published images (`v0.6.x`) predate the build-identity labels. When both
-sides lack a `build_serial` but carry comparable supported SemVer tags, the
-SemVer comparison is authoritative on its own: `v0.6.0 -> v0.6.1` is a normal
-upgrade (still `upgrade_available`), `v0.6.1 -> v0.6.0` is `rollback_available`, `v0.7.0 -> v0.6.1` is
-`downgrade_blocked`,
+When both sides lack a `build_serial` (Docker cannot be asked, or the baseline
+came only from Compose or known-good) but carry comparable supported SemVer
+tags, the SemVer comparison is authoritative on its own: `v0.8.0 -> v0.8.1` is a
+normal upgrade (still `upgrade_available`), `v0.8.1 -> v0.8.0` is
+`rollback_available`, `v0.9.0 -> v0.8.1` is `downgrade_blocked`,
 and each such upgrade carries an `upgrade_warning` noting the SemVer fallback.
 Only the unprovable case — a running `latest` whose build cannot be ordered
-against an unlabeled stable — stays `identity_unknown` and blocked. Setting
-`ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES=true` is a test/development override that
-lets such an unlabeled, supported legacy target through with a clear warning
-(`upgrade_state=upgrade_available`, basis `legacy_unverified`). The override only
-applies to that unprovable fallback: a SemVer-proven downgrade and a
-`build_serial`-proven older build are never relaxed, and build identity remains
-preferred whenever the labels are present.
+against an unlabeled stable — stays `identity_unknown` and blocked, and build
+identity remains preferred whenever the labels are present.
 
 The Admin does not duplicate installer behavior: the cached files are the same
 Docker install and Compose resources shipped in normal EMS releases. This step
@@ -503,11 +483,11 @@ API:
   (mutation authority for Config Preview). Identity, conflict, capability and
   replacement are decided here; the browser only renders and applies.
 
-  Legacy Setup state (a serial-derived draft id, bare-serial dismissals,
-  selections without tokens) is rehydrated on the same call, fail-closed: a hint
+  The stored draft entries are rehydrated on the same call, fail-closed: a hint
   that matches exactly one trusted candidate inherits its issued ids, and one
   that matches none or several stays unresolved, keeps its values and is
-  reported per entry as `legacy_match` plus a warning.
+  reported per entry as `legacy_match` plus a warning. A physical dismissal
+  counts only as an issued `opaque:v1:` token.
 - `GET /api/discovery/preparation` — current priority + enabled flags.
 - `POST /api/discovery/preparation` — save priority/enabled (normalized; returns
   the stored payload). No secrets are accepted or echoed.
@@ -523,14 +503,10 @@ API:
   `warnings`. Selection priority is applied only after every refresh has
   finished, so completion order can never override it. Neither variant ever
   writes `config.json`.
-- `POST /api/discovery/source/<source>/refresh` — re-run one source's collector
-  (`local_api` → mDNS refresh, `local_mqtt` → broker refresh, `zendure_mqtt` →
-  cloud refresh). `<source>` is one of `local_api`, `local_mqtt`, `zendure_mqtt`.
 - `GET /api/discovery/connections` — redaction-safe connections state: priority,
   enable flags, local API ranges, the local MQTT discovery credential pool (each
   with `username_configured`/`password_configured`/`credentials_encrypted`), and
   Zendure `token_saved`. Never a raw token or password.
-- `POST /api/discovery/connections/local-api` — save scan ranges / manual hosts.
 - `GET /api/discovery/connections/mqtt-credentials` — list the redacted discovery
   credential pool.
 - `POST /api/discovery/connections/mqtt-credentials` — add/update a pooled
@@ -554,14 +530,9 @@ API:
   removed.
 - `DELETE /api/discovery/connections/mqtt-credentials/<id>` — remove one credential
   ref and forget its stored secret; other credentials are untouched.
-- `POST /api/discovery/connections/mqtt-brokers` /
-  `DELETE /api/discovery/connections/mqtt-brokers/<id>` — legacy per-broker
-  connection entries, retained for backward compatibility only; the Discovery UI
-  no longer uses them. Their secret lands in the runtime record
-  `config/secrets/mqtt-<id>.json`, so a save that would overwrite a record the
-  entry did not create, or one the installed config uses, is refused with
-  `409 credentials_ref_in_use`, and a delete keeps a record the config still
-  uses (an unreadable config counts as using it).
+- The per-broker connection entries of earlier releases are read where they
+  are stored. The routes that added and deleted one entry ended with v0.11.0;
+  `POST /api/discovery/preparation` still saves the list as a whole.
 
 ## HomeWizard P1 Meter pairing
 
@@ -751,8 +722,7 @@ again.
 The local MQTT brokers and the Zendure cloud are each refreshed by one caller at
 a time, whichever route asks: Setup's run (`POST /api/discovery/run` with
 `{"refresh": true}`), Maintenance's `POST /api/discovery/mqtt-brokers/refresh`
-and `POST /api/discovery/zendure-cloud-mqtt/refresh`, or
-`POST /api/discovery/source/<source>/refresh`. The cloud listener signs in
+or `POST /api/discovery/zendure-cloud-mqtt/refresh`. The cloud listener signs in
 with the account's one MQTT client id, which a second session would drop, and a
 broker refresh's results are discarded once a newer one has started. A refresh
 asked for while one runs with the same inputs (for the cloud the saved Zendure
@@ -888,7 +858,6 @@ poweroptis into the same **Discovered devices** list.
 
 API: `GET /api/discovery/mdns/status`, `GET /api/discovery/devices`,
 `POST /api/discovery/mdns/enable`, `POST /api/discovery/mdns/disable`.
-`GET /api/discovery/results` remains as a compatibility alias.
 
 mDNS uses the `zeroconf` library, which is installed in the Admin image. It
 remains optional for direct host-Python previews; if it is absent, automatic
@@ -1346,8 +1315,7 @@ API (all require Admin auth):
 - `GET /api/discovery/zendure-cloud-mqtt/settings` — redacted credential status.
 - `POST /api/discovery/zendure-cloud-mqtt/token` — save/replace the API key or
   deviceList token; another key drops the cached cloud candidates.
-  Field `api_key` (or `token` as a backwards-compatible alias, but never both);
-  explicit modes `zendure_api_key` and `ha_device_list_token` are accepted.
+  Field `api_key`; explicit modes `zendure_api_key` and `ha_device_list_token` are accepted.
 - `DELETE /api/discovery/zendure-cloud-mqtt/token` — forget the credential +
   cache.
 - `POST /api/discovery/zendure-cloud-mqtt/test` — deviceList only (no MQTT

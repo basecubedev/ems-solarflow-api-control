@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * View model of /api/energy-stats, with Classic's measurement semantics:
+ * View model of /api/energy-stats, with these measurement semantics:
  * a ratio that is null was not measured (never 0 %), a channel with coverage
  * "none" did not measure the period, and "partial" marks a period that was
  * only partly measured.
@@ -67,7 +67,7 @@ function hasData(values) {
   return kwh !== null && kwh > 0;
 }
 
-/** Classic's energyChannelsAllUnmeasured: every channel the period carries has coverage "none". */
+/** Whether every channel the period carries has coverage "none". */
 export function channelsAllUnmeasured(values) {
   const states = Object.values(values?.coverage || {});
   const channelCount = Object.keys(values?.channels || {}).length;
@@ -222,7 +222,7 @@ export function figureListed(figure, cell, values, expert) {
   return cell.value !== null || expert;
 }
 
-/** A figure as text; a partly measured one carries Classic's ◦. */
+/** A figure as text; a partly measured one carries a ◦. */
 export function figureText(f, figure, cell, currency) {
   const value = cell.value;
   const text =

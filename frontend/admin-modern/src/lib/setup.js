@@ -99,7 +99,7 @@ export function buildBusy(build) {
 
 /**
  * The key of the sentence the System Build step says, from its state and the
- * server's answer, in Classic's order of precedence.
+ * server's answer, in this order of precedence.
  */
 export function buildMessage(build) {
   const result = build.result;
@@ -125,14 +125,14 @@ export function buildMessage(build) {
   if (result?.alignment) {
     if (result.recovery_required) return "recovery";
     if (result.transition_in_progress && !result.next_allowed) return "inProgress";
-    if (result.alignment === "aligned") return result.resource_strategy === "release_archive" ? "legacyReady" : "aligned";
+    if (result.alignment === "aligned") return "aligned";
     return "updateRequired";
   }
   return build.tag ? "" : "choose";
 }
 
 /**
- * The two actions of the System Build step, as Classic offers them: the left
+ * The two actions of the System Build step: the left
  * one updates the Admin console or retries what failed before it; the right
  * one verifies a chosen build, continues once it is ready, or retries a
  * failed confirmation. Exactly one is the way on.
@@ -172,7 +172,7 @@ export function stepLocked(step, { confirmed, generatedReady, deploymentReady })
   return false;
 }
 
-/** The seven stages a System Build passes through, as Classic's pipeline shows them. */
+/** The seven stages a System Build passes through, as its pipeline shows them. */
 export const PIPELINE = Object.freeze(["select", "validate", "alignAdmin", "reconnect", "verifyResources", "installEms", "verifySystem"]);
 
 const STAGE_INDEX = { selection_started: 0, validation_running: 1, validation_failed: 1, validated: 1, admin_update_pending: 2, admin_alignment_started: 2, admin_reconnect_pending: 3, admin_aligned: 4, resources_verified: 5, ems_operation_pending: 5, ems_operation_running: 5, healthcheck_pending: 6, completed: 6 };
@@ -276,7 +276,7 @@ export function conflictService(conflict) {
   return String(conflict?.container_name || "").toLowerCase().includes("influx") ? "influxdb" : "ems";
 }
 
-/** What the deployment step says now, in Classic's order. */
+/** What the deployment step says now. */
 export function deploymentMessage(deploy, { tag, generatedReady }) {
   if (deploy.status === "running") return deploy.phase ? { raw: deploy.phase } : { key: "preparing" };
   if (deploy.ready) return { key: "ready" };
@@ -287,7 +287,7 @@ export function deploymentMessage(deploy, { tag, generatedReady }) {
   return { key: "auto" };
 }
 
-/** What the start step says now, in Classic's order. */
+/** What the start step says now. */
 export function startMessage(start, { prepared, dockerReady, docker }) {
   if (start.status === "running") return start.phase ? { raw: start.phase } : { key: "starting" };
   if (start.conflict) return { key: "conflict" };
@@ -311,7 +311,7 @@ export function startTone(start, message) {
   return SETUP_STEP_LOOKS.start.tone;
 }
 
-/** Why a stuck setup transition needs the reader, in Classic's order; the server's own error is shown as it is. */
+/** Why a stuck setup transition needs the reader, in this order; the server's own error is shown as it is. */
 export const RECOVERY_REASONS = Object.freeze(["workerUnknown", "expiredRunning", "running", "expired", "replacementGone", "partial"]);
 
 /**

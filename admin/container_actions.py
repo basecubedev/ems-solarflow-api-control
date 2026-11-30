@@ -370,17 +370,26 @@ def _parse_timestamp(value):
     return parsed if parsed.year >= 1970 else None
 
 
-def _config_state(config_modified_at, ems_current):
+def _config_state(config_modified_at, ems_current, in_effect=None):
     """Has the running EMS read the settings file as it is saved right now?
 
-    EMS reads ``config.json`` when it starts, so a file written after that start
-    cannot be live. Both observations have to be readable and EMS has to be
-    running for either answer; anything else is ``unknown``, never a claim.
+    A running EMS that names the file it runs (``in_effect``,
+    admin.ems_device_states.config_in_effect) answers it, a file its own
+    start rewrote included. Otherwise EMS reads ``config.json`` when it
+    starts, so a file written after that start cannot be live; both
+    observations have to be readable. EMS has to be running for any answer;
+    anything else is ``unknown``, never a claim.
     """
 
     modified = _parse_timestamp(config_modified_at)
     started = _parse_timestamp((ems_current or {}).get("started_at"))
-    if not (ems_current or {}).get("running") or modified is None or started is None:
+    if not (ems_current or {}).get("running"):
+        state = CONFIG_STATE_UNKNOWN
+    elif in_effect is True:
+        state = CONFIG_STATE_CURRENT
+    elif in_effect is False:
+        state = CONFIG_STATE_PENDING
+    elif modified is None or started is None:
         state = CONFIG_STATE_UNKNOWN
     elif modified > started:
         state = CONFIG_STATE_PENDING
@@ -540,7 +549,7 @@ def build_container_sync_plan(config, overview):
         influx_config, influx_current, influx_desired.desired
     )
 
-    config_state = _config_state(config_info.get("modified_at"), ems_current)
+    config_state = _config_state(config_info.get("modified_at"), ems_current, config_info.get("in_effect"))
     ems_action = _ems_action(ems_desired, available, config_state["state"])
     influx_action = _influx_action(influx_desired, influx_current, available, setup_ready)
     influx_sync_action = _influx_sync_action(

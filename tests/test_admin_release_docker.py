@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from admin.releases import ReleaseError, ReleaseManager, default_admin_data_dir
+from admin.releases import ReleaseManager, default_admin_data_dir
 
 pytestmark = [
     pytest.mark.admin,
@@ -36,39 +36,6 @@ def test_local_default_never_uses_app_data(monkeypatch):
 
     assert data_dir == ROOT / "data" / "admin"
     assert data_dir != Path("/app/data")
-
-
-def test_prepare_creates_missing_data_release_and_state_directories(
-    tmp_path, monkeypatch
-):
-    data_dir = tmp_path / "missing" / "admin"
-    manager = ReleaseManager(data_dir=data_dir)
-    monkeypatch.setattr(
-        manager,
-        "_prepare_locked",
-        lambda tag, *, revision=None: {"status": "ready", "tag": tag},
-    )
-
-    result = manager.prepare("v0.6.0")
-
-    assert result["status"] == "ready"
-    assert manager.releases_dir.is_dir()
-    assert manager.state_dir.is_dir()
-
-
-def test_non_writable_data_path_returns_actionable_error(tmp_path):
-    data_path = tmp_path / "not-a-directory"
-    data_path.write_text("blocks directory creation", encoding="utf-8")
-    manager = ReleaseManager(data_dir=data_path)
-
-    with pytest.raises(ReleaseError) as raised:
-        manager.prepare("v0.6.0")
-
-    assert raised.value.status == 500
-    assert str(raised.value) == (
-        f"Admin data directory is not writable: {data_path}. "
-        "Check the Docker volume mount for ./data/admin:/data."
-    )
 
 
 @pytest.mark.parametrize(

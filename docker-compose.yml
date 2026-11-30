@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# EMS SolarFlow API control — Docker-first setup.
+# EMS SolarFlow API control — prepared for the Admin Console.
 #
 # EMS only:
 #   docker compose up -d
@@ -23,7 +23,7 @@ services:
       - path: ./config/influxdb.env
         required: false
     ports:
-      - "${EMS_DASHBOARD_PUBLISH:-8080}:8080"
+      - "${EMS_DASHBOARD_PUBLISH:-127.0.0.1:8080}:8080"
     volumes:
       - ./config:/app/config
       - ./data:/app/data

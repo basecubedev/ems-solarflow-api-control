@@ -3,9 +3,8 @@
 /**
  * What needs the owner's attention, ranked, and the one sentence above it.
  * The findings are the backend's (status.health.warnings) beside the two this
- * console adds about its own session; the ranking, the verdict and the marks
- * in the menu are the rules Classic applies (appliance/static/app.js), so the
- * two views never disagree about the same appliance.
+ * console adds about its own session, ranked so the verdict and the marks in
+ * the menu never disagree about the same appliance.
  *
  * A finding arrives as a code beside English sentences. A known code is said
  * in the reader's language with the facts read from the same status payload;

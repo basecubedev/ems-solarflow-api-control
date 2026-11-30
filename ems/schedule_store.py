@@ -31,6 +31,7 @@ from ems.schedule_model import (
     rule_payload,
 )
 from ems.file_io import FileLockTimeout, atomic_write_bytes, exclusive_file_lock
+from ems.paths import RUNTIME_STATE_PATH_BEFORE_V0_11, moved_into_data
 from ems.schedule_actions import ScheduleActionError, action_commands, action_slot, schedule_action
 from ems.schedule_recurrence import when_payload
 
@@ -105,6 +106,8 @@ class ScheduleStore:
                 raise ScheduleStoreError(
                     f"schedules {self.path} are busy: another process or thread holds their lock"
                 ) from exc
+            if moved_into_data(self.path) and moved_into_data(os.path.join(os.path.dirname(self.path), RUNTIME_STATE_PATH_BEFORE_V0_11)):
+                raise ScheduleStoreError(f"schedules {self.path} moved into data/; read them again from there")
             stack.enter_context(self.lock)
             yield
 

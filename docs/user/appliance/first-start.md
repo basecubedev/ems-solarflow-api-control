@@ -43,13 +43,12 @@ always works.
 
 ### 2 — Create the password
 
-![The first-visit page: Create the appliance password, with New appliance password and Repeat password, the hint that the EMS Admin console and the dashboard use the same password, Create password, the language choice and Classic view](../../assets/screenshots/appliance/appliance-first-start-password.png)
+![The first-visit page: Create the appliance password, with New appliance password and Repeat password, the hint that the EMS Admin console and the dashboard use the same password, Create password and the language choice](../../assets/screenshots/appliance/appliance-first-start-password.png)
 
 **What you see:** *Create the appliance password* — *No password exists yet.
 Create one to finish the first-run setup.* — with **New appliance password**
 and **Repeat password**. The foot of the card chooses the language (**EN**,
-**DE**, **NL**, **FR**) and holds **Classic view**, the deprecated older
-console.
+**DE**, **NL**, **FR**).
 
 **What you enter:** a password, twice, then **Create password**.
 
@@ -205,7 +204,7 @@ console has taken over setting up the EMS.
 | The page asks to sign in, not to create a password | A password was set already — by you, or by another device on your network that reached the page first. If you did not set it, reset it at the console and then check SSH keys and shell access on the Access page; see [When it stops working](recovery.md#the-password-is-lost) |
 | *The password file the EMS Admin console and the dashboard share is missing* | A password was set before and its file is gone, so the page may not create one again: run `sudo ems-appliance password-reset` at the appliance, or set a password in the EMS Admin console and confirm it here afterwards |
 | *Too many attempts* | Wait a moment, then sign in again |
-| The address opens the Classic console | It carries `?ui=classic`, or the browser is too old for Modern; see [The deprecated Classic console](index.md#the-deprecated-classic-console) |
+| The address says the browser is too old | The console needs a newer browser; see [Browsers](index.md#browsers-and-the-removed-classic-console) |
 | Nothing on the network at all | [When it stops working](recovery.md) |
 
 ## Recovery or next steps

@@ -33,8 +33,6 @@ export const SHARED_STRINGS = {
   "nav.needsAttention": s("needs attention", "braucht Aufmerksamkeit", "vraagt aandacht", "demande de l’attention"),
   "nav.showLabels": s("Show menu text", "Menütext einblenden", "Menutekst tonen", "Afficher le texte du menu"),
   "nav.hideLabels": s("Hide menu text", "Menütext ausblenden", "Menutekst verbergen", "Masquer le texte du menu"),
-  "nav.classic": s("Classic view", "Klassische Ansicht", "Klassieke weergave", "Vue classique"),
-  "nav.classicSwitch": s("Switch to classic view", "Zur klassischen Ansicht", "Naar klassieke weergave", "Passer à la vue classique"),
   "nav.about": s("About & licenses", "Über & Lizenzen", "Over & licenties", "À propos et licences"),
   "nav.about.short": s("About", "Über", "Over", "À propos"),
   "page.about.sub": s(

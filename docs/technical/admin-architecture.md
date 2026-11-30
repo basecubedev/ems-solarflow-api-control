@@ -1,7 +1,7 @@
 # Admin architecture
 
-This page describes how the Admin Console, the Docker Bootstrap deployment
-layout, and EMS/Core relate to each other. It is the architecture reference for
+This page describes how the Admin Console, the standard Docker layout, and
+EMS/Core relate to each other. It is the architecture reference for
 the Admin path. For the full Admin internals (wizard, release/build-identity
 gating, network discovery, Docker setup and security) see
 [admin-discovery.md](admin-discovery.md). For the user-facing guide see
@@ -18,9 +18,13 @@ There are three layers, with clear ownership:
   device discovery, config generation, diagnostics, updates, backups and
   restore. It orchestrates EMS containers and calls EMS/Core tools. It does not
   run the control loop and it does not own config or backup semantics.
-- **Docker Bootstrap = standard deployment layout.** The Docker Bootstrap path
-  owns the standard on-disk deployment layout (compose file, `config/`, `data/`)
-  that every path converges on. The Admin Console deploys onto this same layout.
+- **Standard Docker layout = deployment shape.** The release installer
+  `install-docker.sh`, which the Admin Console runs with `--no-start`, writes
+  the standard on-disk deployment layout (compose file, `config/`, `data/`)
+  that every path converges on. The Admin Console deploys onto this layout.
+  Running the installer by hand to start the EMS (Docker Bootstrap) is
+  discontinued since v0.11.0; an installation made that way has the same
+  layout, and the console takes it over where it stands.
 - **EMS / Core = source of truth.** EMS remains the source of truth. EMS owns
   the control loop, config schema and semantics, diagnostics, and backup/restore
   behavior. Every Admin Console backup is a normal EMS backup archive, and every
@@ -29,8 +33,8 @@ There are three layers, with clear ownership:
 The key rule:
 
 > EMS remains the source of truth. The Admin Console is UI and orchestration
-> only. The Docker Bootstrap layout is the standard deployment shape both paths
-> share.
+> only. The standard Docker layout is the deployment shape both operating
+> models share.
 
 Because EMS/Core owns config, diagnostics and backup/restore semantics, the
 Admin Console never invents its own config format or its own backup format — it
@@ -104,24 +108,17 @@ forwards it (`admin/ems_forwarding.py`):
   The file is `0660` in a `0750` directory, owned by the `PUID:PGID` both
   containers run as; a directory others may write to is refused. At its start
   the EMS replaces a socket file that refuses connections and leaves anything
-  else in place. An EMS without
-  the socket, as an older one after going back a version, or one whose socket
-  does not answer, is reached at its port: the `dashboard` port and HTTPS
-  switch of the installed `config.json`, read as the EMS reads them
-  (`normalize_dashboard_config`, `safe_bool`, `safe_int`), on this host's
-  loopback: the console runs in the host's network. A console in a Docker bridge network reaches the host at its
-  default gateway, or as `host.docker.internal` where `EMS_ADMIN_EMS_HOST` and a
-  `host-gateway` entry say so (the bridge compose files and the installer's
-  `--bridge` set both; an installation from before them is found through the
-  gateway). The gateway is tried only by a process in such a bridge network,
-  and taken only once it answered `/api/ui-config` as the EMS does (over HTTPS
-  with the EMS's own certificate): on the host's own network it is the LAN's
-  router, and a password forwarded there would leave the host. The
-  host-network compose files and the installer name the loopback outright. With HTTPS, the
-  dashboard's own certificate is the trust anchor. An
-  EMS that is not set up, whose dashboard is off, or that does not answer is
-  refused with `ems_not_configured`, `ems_dashboard_disabled` or
-  `ems_unreachable`, and the app shows that in place of the page.
+  else in place. The socket is the only way in, in the host's network and in
+  a Docker bridge network alike: v0.11.0 cannot go back to an EMS older than
+  the socket, so the console reaches no EMS at a port. An EMS that is not set
+  up, whose dashboard is off, or whose socket does not answer is refused with `ems_not_configured`, `ems_dashboard_disabled` or
+  `ems_unreachable`, and the app shows that in place of the page. A socket
+  address holds 107 bytes: an install directory so deep that
+  `data/run/dashboard.sock` beneath it is longer cannot be reached, which the
+  Admin installer warns of and the console names as `ems_socket_path_too_long`:
+  on the EMS pages, in the Setup's dashboard check and as the failed health
+  check's reason. The answer leaves out the path itself, since it is given
+  before any sign-in.
 - **Which client.** The EMS counts sign-in attempts and live streams per
   client; behind the console every request comes from the console. The console
   names the client in `X-Forwarded-For` and proves it is the console with
@@ -129,45 +126,22 @@ forwards it (`admin/ems_forwarding.py`):
   console, readable by both, written whole and replaced when it holds no
   key); without a matching key the EMS ignores the header.
 
-The EMS keeps its own copy of the dashboard at its port, and while the console
-answers, that port is only a signpost to it. The console writes the
-ports it listens on to `config/admin-console.json`
-(`dashboard/console_address.py`) while it listens on the host's network, and
-removes it while it listens on loopback only; in a bridge network its ports
-are not the host's, and it writes none. The file is a lease: the console
-renews it every 10 seconds (`ConsoleLease`), and the EMS reports the ports in
-`/api/ui-config` only while it was renewed within 30 seconds
-(`read_live_console`), so a console that stopped, or an older one put back that
-renews nothing, stops counting within half a minute, and neither side reaches
-the other over the network for it. The reader may not reach the console (a
-proxy, an IPv6 address, a firewall), so the dashboard page's `connect-src` names the
-console's address at the host the browser asked for, the page asks the
-console's `/api/console` itself, and only once that answered does it send the
-reader there, to the same page, after a few seconds; otherwise the address is
-offered. While the console answers, the port gives out no data and takes no
-sign-in: every `/api/` path but `/api/ui-config` is refused with `410`
-`moved_to_console`, `/api/ui-config` says `signpost: true`, and the page shows
-only the way to the console and starts nothing that reads the EMS
-(`frontend/dashboard-modern/src/app/Signpost.svelte`). A request through the
-socket, or one with the console's forwarding key (the console's own way in
-when the socket is out of reach), is answered in full. A page opened while the
-console was down starts over on the first `moved_to_console` it gets. Without a
-console, with an older one that carries no dashboard, or with
-`dashboard.signpost` set to `false` (a proxy or VPN that reaches this port and
-not the console), the port answers as it always did, so going back a version
-leaves the dashboard where it was. The console finds the port an EMS without
-the socket publishes on this host's loopback first and at the container's
-default gateway after that (`dashboard/host_reach.py`). The server maps the addresses with `dashboard/static_files.py`
-(`modern_asset_path`, `modern_redirect`), as the dashboard does: an old
-`/modern/...` address, and one of the removed Classic console under
-`/classic/`, is sent to the root, never cached. `fallback.js` sends a browser
+The EMS keeps its own copy of the dashboard at its port, published on the host
+only (`EMS_DASHBOARD_PUBLISH`), and answers there in full; it knows nothing of
+the console's ports. The signpost that v0.10.7 to v0.10.10 put on that port,
+with its `config/admin-console.json` lease, ended with v0.11.0.
+
+The console's own server maps the addresses with `dashboard/static_files.py`
+(`modern_asset_path`), as the dashboard does; the old `/modern/...` and
+`/classic/...` addresses answer nothing. `fallback.js` sends a browser
 without the Popover API to `/unsupported.html` before the first paint; see the
 [Modern front ends style guide](../developer/dashboard-modern-style-guide.md).
 
 ## Standard deployment layout
 
-All three operating models (Admin Console, Docker Bootstrap, Developer Setup)
-converge on the same standard layout, so an installation can move between them:
+Both operating models (Admin Console, Developer Setup) converge on the same
+standard layout, so an installation can move between them. An installation made
+with Docker Bootstrap before v0.11.0 has it too:
 
 ```text
 standard layout:
@@ -366,17 +340,11 @@ Concretely:
   (`v0.7.0;rm`, `v0.7.0$(x)`, `../v0.7.0`) — is rejected. When a release catalogue
   is available the tag must also be a known, selectable release. The browser never
   supplies an image ref, a compose path, or a command.
-- **Digest decision.** `decide_admin_update` compares the running Admin image
-  identity against the target by digest. The identity is read from the running
-  Admin container (`EMS_ADMIN_CONTAINER_NAME`, else `ems-solarflow-admin`) by its
-  immutable image id, as `probe_running_admin` reads its release, never from the
-  image string `docker ps` reports (a short id, or on Docker 26 the bare
-  repository that resolves to a local `:latest`); its `image_ref` is the reference
-  the container was created from. A running Admin whose image nothing names is
-  unknown. `EMS_ADMIN_IMAGE`+`EMS_ADMIN_TAG` answer only when no Admin container
-  runs. Equal digests mean the release only retagged an unchanged Admin image (no
-  update). Unknown digests are treated as uncertain and require explicit
-  confirmation.
+- **Running identity.** The running Admin's identity is read from its container
+  (`EMS_ADMIN_CONTAINER_NAME`, else `ems-solarflow-admin`) by its immutable
+  image id, as `probe_running_admin` reads its release, never from the image
+  string `docker ps` reports (a short id, or on Docker 26 the bare repository
+  that resolves to a local `:latest`).
 - **Strict EMS-upgrade gate.** Fresh Setup, Automated Setup and Guided Upgrade
   resolve the same Admin/EMS pair and call `SystemAlignmentService`. Config and
   EMS mutations remain blocked until the transition reaches
@@ -389,32 +357,24 @@ Concretely:
   `compose_unreadable`. Both are logged refusals that release the plan. The
   failure they replace was silent: a sidecar that died inside the rewrite with no
   `FAILED` line, leaving a transition claimed until its deadline expired.
-- **Pending state.** `data/admin/state/pending-admin-update.json` is written
-  atomically (temp file + fsync + rename), tolerates a missing file, and surfaces
-  a clear recovery error for corrupt JSON instead of crashing. It holds no
-  passwords or secrets. `execute` refuses a no-op plan (`update_required=false`).
-- **Out-of-request updater.** `POST …/admin-update/execute` writes the pending
-  state, launches the updater, and returns `admin_update_started` with a reconnect
-  hint *before* any pull or recreate. The default launcher (`AdminUpdateLauncher`)
-  runs a detached `docker run --rm` sidecar built from the pending target image so
-  the process running `docker compose up` is never the container being replaced;
-  the same-process thread worker is opt-in via `EMS_ADMIN_UPDATE_LOCAL_WORKER=1`
-  (dev/tests). The updater pulls the target image, keeps the Admin image and tag
-  metadata in sync (`image:`, compose `EMS_ADMIN_TAG`, `.env.admin`), and runs
-  `docker compose … up -d --no-deps --force-recreate` on the Admin **compose
-  service** (`EMS_ADMIN_COMPOSE_SERVICE`, distinct from the inspect-only
-  `EMS_ADMIN_CONTAINER_NAME`).
-- **Resume.** After the restart (which drops the in-memory Admin session), the new
-  Admin proves success by observing that its own running image now matches the
-  plan target, moves the pending state to `admin_update_succeeded`, and the
-  browser resumes the EMS upgrade via `…/admin-update/resume` (selecting the
-  resumed release so a fresh plan cannot overwrite it).
+- **Out-of-request updater.** The transition's Admin step launches the updater
+  and returns a reconnect hint *before* any pull or recreate. The default
+  launcher (`SystemTransitionLauncher`) runs a detached `docker run --rm` sidecar
+  built from the target image so the process running `docker compose up` is
+  never the container being replaced; the same-process thread worker is opt-in
+  via `EMS_ADMIN_UPDATE_LOCAL_WORKER=1` (dev/tests). The updater pulls the target
+  image, keeps the Admin image and tag metadata in sync (`image:`, compose
+  `EMS_ADMIN_TAG`, `.env.admin`), and runs `docker compose … up -d --no-deps
+  --force-recreate` on the Admin **compose service**
+  (`EMS_ADMIN_COMPOSE_SERVICE`, distinct from the inspect-only
+  `EMS_ADMIN_CONTAINER_NAME`). The per-release self-update with its own
+  `admin-update/{status,plan,execute,resume}` routes and
+  `pending-admin-update.json` ended with v0.11.0.
 
 The updater only touches the Admin image, the Admin compose/env tag, and the
 Admin service. It never pulls or recreates the EMS/InfluxDB containers and never
 touches EMS config or data — those changes belong to the Guided EMS Upgrade,
-after user confirmation. All Admin update APIs require a valid Admin session and,
-for POST, the `X-CSRF-Token`.
+after user confirmation.
 
 ## System Build compatibility modes
 
@@ -429,36 +389,27 @@ build-id kind, and one resource strategy derived from it
   verify.
 - **`local` → `embedded`.** A local checkout bakes its own bundle and verifies it
   the same way.
-- **`legacy_release` → `release_archive`.** A pre-contract CI build id
-  (`<run>-<attempt>`, e.g. `123456789-1`) predates the embedded bundle and the
-  modern transition/resume protocol. The running **modern Admin is kept** as the
-  orchestration layer (never downgraded to the historical Admin image), and the
-  selected EMS image's resources are prepared from the **exact historical
-  tag/revision** through `ReleaseManager.prepare` (`ReleaseArchiveResources`) —
-  never the running Admin's embedded bundle and never `main`.
 
-`validate()` exposes `resource_strategy`, `embedded_resources_applicable` and an
-`embedded_resources_valid` that is `null` (not `false`) when embedded resources
-do not apply, so a legacy release is never blocked by a match it cannot satisfy.
-Step 1 readiness gates on the selected strategy, so selecting a legacy release
-never leaves both *Update Admin Server* and *Continue* disabled while reporting
-ready.
+Images published before v0.8.0 carry the original CI build id
+(`<run>-<attempt>`) and predate the embedded bundle. That shape is not a build
+id this Admin parses, so such a build never resolves, and releases before
+v0.8.0 are not listed. `validate()` exposes `resource_strategy` and
+`embedded_resources_valid`; Step 1 readiness requires the embedded bundle to
+verify. The durable transition and the known-good record hold the selected
+build's Admin, which is the Admin that runs the transition, and Setup discovery
+authorization and resume compare the running Admin to it.
 
-**Identity separation.** For a legacy release the durable transition and the
-known-good record store the running **orchestrator Admin** identity (modern)
-separately from the **selected EMS build** (historical): the transition's
-`orchestrator_admin` block and the known-good `admin_*` fields hold the modern
-Admin, while the flat/`ems_*`/`selected_ems_build` fields hold the historical
-EMS. Setup discovery authorization and resume compare the running Admin to the
-orchestrator identity, not the selected build id. The legacy CI build id is
-accepted by the transition parser on its validated format alone (the modern
-revision-embedding integrity check still applies to modern build ids). Recovery
-never downgrades the Admin to the historical release.
+Records a v0.10 Admin wrote for a v0.6 or v0.7 install are no longer read. Such
+a transition record, finished or not, leaves the console blocked by unreadable
+state until the advanced recovery releases it; it only survives where the Admin
+was replaced outside the console, since an upgrade from the v0.10 console
+starts a new record. Such a known-good record offers no way back to the running
+build, and the upgrade that replaces it prunes no image.
 
 ## Why this split matters
 
 - A single source of truth (EMS/Core) means the Admin Console, the CLI and the
-  Docker Bootstrap path all produce and validate the same `config/config.json`.
+  standard Docker layout all produce and validate the same `config/config.json`.
 - Orchestration bugs in the Admin Console cannot silently change control
   semantics, because those live in EMS/Core.
 - Backups and restores behave identically whether triggered from the Admin

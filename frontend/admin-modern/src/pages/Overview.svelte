@@ -40,7 +40,7 @@
   const analytics = $derived(serviceView(system.plan.data, "influxdb"));
   const control = $derived(controlView(system.config.data?.summary?.control, system.config.data?.operating));
   const lastBackup = $derived(latestBackup(system.backups.data));
-  const dashboard = $derived(dashboardHref(overview?.links?.dashboard_url));
+  const dashboard = $derived(dashboardHref(overview?.links?.dashboard_url, { hostname: "127.0.0.1" }));
   const dashboardHere = $derived(dashboardPage(overview?.links?.dashboard_url));
   const hero = $derived(HERO[verdict.level] || HERO.warning);
   const refreshing = $derived(system.overview.loading || system.plan.loading);

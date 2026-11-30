@@ -5,7 +5,7 @@ import { ApiError } from "../../../shared/lib/api.js";
 import { reload, system } from "./system.svelte.js";
 import { STALE_INTENT, SETUP_STEPS, actionState, buildBusy, pipelineStage, confirmedOperation, continueAllowed, groupReleases, initialRelease, setupTransitionActive, stepLocked, updateAllowed, verifyAllowed } from "../lib/setup.js";
 
-/** The keys the removed Classic console used, so a setup a browser started there before the update continues here. */
+/** Where this browser keeps the setup workflow it follows and its step. */
 const WORKFLOW_KEY = "ems-admin-setup-workflow";
 const STEP_KEY = "ems-admin-setup-step";
 const WORKFLOW_CONFLICTS = new Set(["setup_workflow_required", "setup_workflow_not_active", "setup_intent_workflow_mismatch", "setup_transition_owner_unproven", "setup_transition_context_mismatch"]);
@@ -468,7 +468,7 @@ async function awaitReplacement() {
 }
 
 /**
- * Resumes a stuck setup transition as Classic's recovery does: the server's
+ * Resumes a stuck setup transition: the server's
  * resume, its resource check once the Admin console is aligned, then the
  * setup picks up where the transition stands.
  */

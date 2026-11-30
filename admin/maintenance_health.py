@@ -125,13 +125,24 @@ def _container_findings(install, containers):
 
 
 def _restart_findings(paths, containers):
+    """A restart the saved settings wait for: the file differs from the one the running EMS names.
+
+    An EMS that names none (an older release, a snapshot that is not fresh)
+    is judged by time, a file written after it started.
+    """
+
     ems = _mapping(containers.get("ems"))
     if not ems.get("running"):
         return []
-    saved = _parse_timestamp(_mapping(paths.get("config")).get("modified_at"))
-    started = _parse_timestamp(ems.get("started_at"))
-    if saved is None or started is None or saved <= started:
+    config = _mapping(paths.get("config"))
+    in_effect = config.get("in_effect")
+    if in_effect is True:
         return []
+    if in_effect is not False:
+        saved = _parse_timestamp(config.get("modified_at"))
+        started = _parse_timestamp(ems.get("started_at"))
+        if saved is None or started is None or saved <= started:
+            return []
     return [
         _finding(
             "settings_await_restart",

@@ -61,8 +61,11 @@ You can also run the optional setup assistant, which now writes
 python3 emsctl.py config init
 ```
 
-Older checkouts may still use a root `config.json`. That legacy layout is still
-read as a fallback, but new setups should use `config/config.json`. See
+Older checkouts may still have a root `config.json`. v0.11.0 reads only
+`config/config.json`: the next EMS start that names no config file moves the
+root file there (it stays beside as `config.json.moved-to-config`); until then
+emsctl and `emsctl diagnose` read the waiting file where it is, name it, and
+move nothing. See
 [Config Layout](user/config-layout.md).
 
 ## First Checks

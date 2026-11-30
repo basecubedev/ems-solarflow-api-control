@@ -211,9 +211,7 @@ alignment (or leave the Admin on a different build) in the normal flow.
 names the EMS container's release and the Admin's own release; the latter is
 read the same way, from the running Admin container's build labels by its
 immutable image id — the answer the Appliance Manager gives too. The Overview's
-**Versions**, the update's **Runs now** and
-`/api/admin/maintenance/admin-update/status` (`current_admin.release`) all use
-it; the Admin's environment is read only when no Admin container runs to
+**Versions** and the update's **Runs now** both use it; the Admin's environment is read only when no Admin container runs to
 answer.
 
 The System Build known-good record follows what runs and passes the health check
@@ -280,8 +278,10 @@ docker compose -f docker-compose.admin.yml up -d
   separate component identities, and the local dashboard's address
   (`http://localhost:8080` by default). It never builds, starts, stops, or
   changes anything. **Saved settings are newer than the running EMS** is the
-  finding for a settings file written after EMS started: until a restart, part
-  of what you saved is not in effect.
+  finding for a settings file that differs from the one EMS runs: until a
+  restart, part of what you saved is not in effect. What EMS itself writes into
+  the file at its start, such as the values it moves into the runtime state,
+  does not count.
 - **Services** shows the EMS and analytics database containers and what a
   restart would change. **Restart EMS now** recreates EMS with the saved
   settings and starts or stops the bundled InfluxDB to match them; when

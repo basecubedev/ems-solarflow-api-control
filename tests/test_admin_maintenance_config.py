@@ -636,7 +636,7 @@ def test_feature_change_is_coerced_and_diffed(tmp_path):
     assert rows["dashboard.port"]["applies_live"] is False
     assert rows["winter.winter_min_soc"]["applies_live"] is True
     assert rows["winter.enabled"]["applies_live"] is True
-    assert preview["preview"]["winter"]["winter_min_soc"] == 35
+    assert preview["preview"]["winter"].get("winter_min_soc") == _config()["winter"].get("winter_min_soc")
     assert [row["path"] for row in preview["diff"]["changes"]].count("winter.winter_min_soc") == 1
     assert preview["preview"]["winter"].get("enabled") == _config()["winter"].get("enabled")
 
@@ -1766,7 +1766,7 @@ def test_an_operating_change_creates_the_runtime_state_where_the_ems_has_not(tmp
     assert status == 200
     assert payload["ok"] is True
     assert payload["operating_sync"]["applied"] == ["system.loop_interval"]
-    created = json.loads((tmp_path / "runtime-state.json").read_text())
+    created = json.loads((tmp_path / "data" / "runtime-state.json").read_text())
     assert created["system"]["loop_interval"] == 7
     assert created["defaults_revision"] == 0
     assert json.loads((tmp_path / "config" / "config.json").read_text())["system"]["loop_interval"] == 3
@@ -1794,7 +1794,7 @@ def test_a_created_runtime_state_records_the_configs_defaults_revision(tmp_path,
         srv.server_close()
 
     assert status == 200 and payload["operating_sync"]["applied"] == ["system.loop_interval"]
-    assert json.loads((tmp_path / "runtime-state.json").read_text())["defaults_revision"] == DEFAULTS_REVISION
+    assert json.loads((tmp_path / "data" / "runtime-state.json").read_text())["defaults_revision"] == DEFAULTS_REVISION
 
 
 def test_a_page_loaded_before_a_change_elsewhere_puts_back_no_operating_value(tmp_path):
@@ -2224,8 +2224,8 @@ def test_months_typed_again_as_they_are_change_nothing(tmp_path, copy):
     assert preview["diff"]["changed"] is False
 
 
-def test_months_typed_into_the_settings_field_reach_both_stores(tmp_path):
-    """The Admin's month field sends text; the runtime state and config.json's rollback copy both get the list."""
+def test_months_typed_into_the_settings_field_reach_the_runtime_state_as_a_list(tmp_path):
+    """The Admin's month field sends text; the runtime state gets the list, config.json keeps no copy."""
 
     _write_config(tmp_path, _config())
     draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
@@ -2236,7 +2236,7 @@ def test_months_typed_into_the_settings_field_reach_both_stores(tmp_path):
     assert not [e for e in preview["validation"]["errors"] if "winter.months" in e["message"]]
     rows = [row for row in preview["diff"]["changes"] if row["path"] == "winter.months"]
     assert rows and rows[0]["after"] == [11, 12, 1] and rows[0]["applies_live"] is True
-    assert preview["preview"]["winter"]["months"] == [11, 12, 1]
+    assert preview["preview"]["winter"].get("months") == _config()["winter"].get("months")
 
 
 @pytest.mark.parametrize(

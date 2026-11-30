@@ -12,7 +12,7 @@ feature.
 > everywhere: the EMS, the Admin's container plan and status, the dashboard and
 > the backups read it the same way. Without a config.json the Admin and the
 > dashboard configure no analytics; every `emsctl` command treats a missing file
-> as an empty config, so its explicit `influx init`, `stack up` and
+> as an empty config, so its explicit `influx init` and
 > `backup create --type influxdb` still count analytics as on. The Admin sets
 > the bundled InfluxDB up only while `influxdb.secret_file` is
 > `config/influxdb.env`, the file the Docker containers read; with any other
@@ -49,31 +49,25 @@ and
 [docs/develop-tool-influxdb-state-transition-analysis.md](../developer/design-notes/develop-tool-influxdb-state-transition-analysis.md).
 That setup is development-only and independent of this production path.
 
-## Docker-first Analytics (no repo checkout, recommended for endusers)
+## Analytics in a Docker installation (no repo checkout, recommended for endusers)
 
-If you installed EMS with the Docker-first installer, enabling **Analytics** is
-a single flag — you never touch the `deploy/` assets above or run
-`stack up`:
+Analytics is switched on in the Admin Console: **Analytics enabled** under
+**Features**, in step 03 Settings of the guided setup or later on the
+**Features** tab of
+[Settings & devices](../user/admin/maintenance.md#3--change-settings). You
+never touch the `deploy/` assets above. Chosen in the guided
+setup, it is prepared with the EMS: the console runs
+`install-docker.sh --no-start --analytics`, which generates
+`config/influxdb.env` (local secrets, gitignored, never printed) and sets up
+the `with-analytics` Compose profile. Switched on later, **Restart EMS now** on
+**Services** starts the bundled InfluxDB and creates its buckets; see
+[Maintenance](../user/admin/maintenance.md#2--restart-ems-or-repair-analytics).
 
-```bash
-sh install-docker.sh --analytics
-```
+Docker Bootstrap's `sh install-docker.sh --analytics` is discontinued since
+v0.11.0, like Docker Bootstrap itself; see
+[Docker Bootstrap (discontinued)](../user/docker-bootstrap.md).
 
-This generates `config/influxdb.env` (local secrets, gitignored, never
-printed), starts the bundled InfluxDB through the `with-analytics` Compose
-profile, and syncs the schema. To do the same by hand from an empty folder:
-
-```bash
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/docker-compose.yml
-mkdir -p config data data/influxdb
-docker compose run --rm ems python3 emsctl.py config init --analytics --yes --no-backup
-docker compose run --rm ems python3 emsctl.py influx init --no-start
-docker compose --profile with-analytics up -d
-docker compose exec ems python3 emsctl.py influx sync
-docker compose exec ems python3 emsctl.py influx status
-```
-
-In this Docker-first setup the secrets live in `config/influxdb.env` (next to
+In a Docker installation the secrets live in `config/influxdb.env` (next to
 `config.json`, both under the mounted `config/` folder), so `config init
 --analytics` sets:
 
@@ -89,18 +83,20 @@ In this Docker-first setup the secrets live in `config/influxdb.env` (next to
 
 Bundled InfluxDB is the technical backend; the enduser-facing feature is just
 **Analytics**. The single `docker-compose.yml` means there is no overlay `-f`
-chain to remember, and no host-side `python3 emsctl.py stack up` is required.
+chain to remember.
 
-> **`stack up` and `deploy/docker/*` are the repo/native poweruser path.** They
+> **`emsctl influx init` and `deploy/docker/*` are the repo/native poweruser path.** They
 > remain supported for repository checkouts and use the default
 > `secret_file: deploy/docker/influxdb.env`. Existing configs that still point
-> at `deploy/docker/influxdb.env` keep working unchanged. The Docker-first path
-> below does not require cloning the repository.
+> at `deploy/docker/influxdb.env` keep working unchanged. The Docker
+> installation above does not require cloning the repository. `emsctl stack up`,
+> which started the EMS container and InfluxDB from a checkout without the Admin
+> Console, was removed in v0.11.0.
 
 ## Native / repo power-user bundled path
 
-> New users should not start here. The default beginner path is the Docker-first
-> quickstart above, which uses `config/influxdb.env`. This section is the
+> New users should not start here. The default beginner path is the Docker
+> installation above, which uses `config/influxdb.env`. This section is the
 > repo/native poweruser path: it runs `emsctl` on the host and uses the default
 > `deploy/docker/influxdb.env` secret file.
 
@@ -139,17 +135,6 @@ This bundled path is for repository checkouts running `emsctl` natively. You do
    connect — **no manual Docker Compose, `.env`, bucket, retention or task setup
    is required.**
 
-   To start the whole stack (bundled InfluxDB **and** the EMS container) in one
-   go, use:
-
-   ```bash
-   python3 emsctl.py stack up
-   ```
-
-   With bundled mode and `auto_init: true`, `stack up` runs the same bundled
-   bootstrap automatically before starting the EMS, so you never need to call
-   Docker or the Influx CLI by hand.
-
 Useful `influx init` variants:
 
 ```bash
@@ -171,10 +156,11 @@ the filesystem supports it.
   Docker/Admin/`emsctl` setup/init flow for secrets, schema and container
   startup. While disabled, `influx init` exits with a clear message and does
   nothing else.
-- **`auto_init: true`** lets the `emsctl` **setup commands** bootstrap the
-  bundled InfluxDB backend automatically (this is what makes `stack up` prepare
-  secrets and start InfluxDB for you). It does **not** mean the EMS controller
-  starts Docker containers during the normal control loop — it never does.
+- **`auto_init: true`** lets the Admin console bootstrap the bundled InfluxDB
+  backend when it applies Analytics: it prepares the secrets and starts InfluxDB
+  before the EMS restarts. `emsctl influx init` is a command of its own and does
+  the same whenever it is run. It does **not** mean the EMS controller starts
+  Docker containers during the normal control loop — it never does.
 - **`auto_sync: true`** tells the setup commands to apply the bucket, retention
   and task schema automatically once InfluxDB is reachable, and lets the
   running EMS keep it in place (see
@@ -198,7 +184,7 @@ the filesystem supports it.
 > inside the Docker network. So in bundled mode anything running **on the host**
 > connects via `host_url` (default `http://127.0.0.1:8086`, the published
 > loopback port) — that includes both the host-side `emsctl` commands
-> (`influx init`/`sync`/`status`, `stack up`) **and the natively-running EMS:
+> (`influx init`/`sync`/`status`) **and the natively-running EMS:
 > its telemetry writer and the dashboard analytics provider**. Only an EMS
 > running *inside* a container uses `url` (the service name); the compose overlay
 > sets `EMS_IN_CONTAINER=1` to force that. Legacy configs without `host_url` fall
@@ -217,15 +203,14 @@ the filesystem supports it.
 > `python3 emsctl.py influx init` neither the runtime nor `emsctl` needs a manual
 > `export INFLUXDB_TOKEN=...`: the token is resolved from the secret file.
 
-> **Custom `secret_file` and the bundled stack:** the bundled Compose overlays
+> **Custom `secret_file` and the bundled InfluxDB:** the bundled Compose overlays
 > read a fixed `env_file` (`deploy/docker/influxdb.env`). If you point
-> `secret_file` at a different path, `influx init` and `stack up` refuse to
-> start the bundled containers (so generated secrets can never silently diverge
+> `secret_file` at a different path, `influx init` refuses to
+> start the bundled container (so generated secrets can never silently diverge
 > from what Compose reads). `influx init --no-start` still writes the custom
 > file. Keep `secret_file` at the default to use the one-command bundled flow.
 
-The `--json` flag on `influx init`, `influx sync`, `influx status` and
-`stack up` prints exactly one machine-readable JSON object on stdout (Docker
+The `--json` flag on `influx init`, `influx sync` and `influx status` prints exactly one machine-readable JSON object on stdout (Docker
 command traces go to stderr), and never includes raw token values.
 
 The native writer enqueues one raw sample **every EMS control loop**, so the raw
@@ -254,7 +239,7 @@ data/
 ```
 
 `data/influxdb` is **gitignored** (the whole `data/` tree is) — never commit it.
-`emsctl.py influx init` and `emsctl.py stack up` create the directory (idempotent)
+`emsctl.py influx init` creates the directory (idempotent)
 before starting the container, and report it:
 
 ```text
@@ -371,8 +356,8 @@ dated version named in it, and while the installer runs the dating is noted
 beside the Setup's marker, so a retry dates the data the same way even when
 the Admin stopped in between. The note counts only while `docker-compose.yml`
 names nothing or the version that Setup wrote; a file changed since says
-more. `install-docker.sh --force` and a native `emsctl
-stack up` after a `git pull` take the version the release pins, which
+more. `install-docker.sh --no-start --force` and a native `emsctl
+influx init` after a `git pull` take the version the release pins, which
 upgrades InfluxDB in place without a backup.
 
 **The Admin upgrade** (the **Analytics database** row on the Admin's
@@ -507,7 +492,7 @@ volume behind unattached (a few kilobytes of CLI settings); `docker volume
 prune` removes it.
 
 **By hand**: back up first, then move the image and recreate only InfluxDB. In
-a Docker-first installation directory, after setting `image:` of the
+the directory of a Docker installation, after setting `image:` of the
 `influxdb` service in `docker-compose.yml` to the release's pin:
 
 ```bash
@@ -541,7 +526,7 @@ before the backup has read it. After `docker compose down` there is no such
 container: name the image that wrote the data in
 `deploy/docker/compose.influxdb.yml` (after a pull that moved the pin, the
 earlier one), start it with `emsctl influx init` and back up then. A restore may
-create a container, since what it restores replaces the data. `emsctl stack up` and `influx init` do recreate InfluxDB on a
+create a container, since what it restores replaces the data. `emsctl influx init` does recreate InfluxDB on a
 changed pin. Only an `influxdb:2.x[.y]` image line is managed; a digest, a
 registry prefix or another flavour is left to its owner.
 
@@ -785,13 +770,12 @@ failure-isolated and retried) and logs an actionable hint rather than failing
 silently. Inside the EMS container (bundled mode) it reads:
 
 ```text
-InfluxDB is enabled but not reachable. To add the bundled InfluxDB run on the
-host: sh install-docker.sh --analytics. Analytics are optional: set
-influxdb.enabled=false in config/config.json to run without them.
+InfluxDB is enabled but not reachable. To add the bundled InfluxDB, switch
+Analytics on in the Admin Console (Settings & devices, Features). Analytics are
+optional: set influxdb.enabled=false in config/config.json to run without them.
 ```
 
-A native EMS names `python3 emsctl.py influx init` and `python3 emsctl.py stack
-up` instead, and an external InfluxDB names `influx status` through
+A native EMS names `python3 emsctl.py influx init` instead, and an external InfluxDB names `influx status` through
 `docker compose exec ems` in the container. Each kind of writer warning comes
 at once, then a minute later, and from then on half as often each time, down to
 once an hour; another kind is named at once, and the first successful write ends

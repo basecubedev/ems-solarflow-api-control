@@ -8,7 +8,7 @@
 
 import { influxNeedsAttention, influxView } from "./influxdb.js";
 
-export const CHANNELS = Object.freeze(["stable", "rc", "latest", "development", "legacy", "unknown"]);
+export const CHANNELS = Object.freeze(["stable", "rc", "latest", "development", "unknown"]);
 export const UPGRADE_STATES = Object.freeze({
   upgrade_available: "c-ok",
   rollback_available: "c-acc",
@@ -42,7 +42,6 @@ export const RELEASE_NOTES = Object.freeze({
   "Rolling Docker channel, not a stable release": "updates.note.latest",
   "Rolling Docker channel, not a stable release; switching from a stable release requires extra caution": "updates.note.latestFromStable",
   "Release candidate, not a stable release": "updates.note.rc",
-  "Admin Setup supports Docker releases from v0.6.0 onward": "updates.note.tooOld",
   "This tag is not supported by Admin Setup": "updates.note.unsupportedTag",
   "Docker setup resources are missing for this release.": "updates.note.resourcesMissing",
   "Docker setup resources could not be verified.": "updates.note.resourcesUnverified",
@@ -53,7 +52,6 @@ export const RELEASE_NOTES = Object.freeze({
   "Already running this EMS build.": "updates.note.alreadyCurrent",
   "Earlier patch in the release line you are running. Selectable as a rollback; it is not an upgrade.": "updates.note.rollback",
   "Legacy image metadata missing. Upgrade check uses SemVer fallback.": "updates.note.legacySemver",
-  "Legacy image metadata missing. This upgrade cannot be fully verified and is allowed only by admin test override.": "updates.note.legacyUnverified",
   "The current release cannot be compared safely; no downgrade claim was made.": "updates.note.uncomparable",
 });
 
@@ -68,7 +66,7 @@ export function noteView(note) {
  * Each channel's tone, worn by a dot beside its name: stable green, the
  * rolling build cyan, a release candidate warm, development violet.
  */
-export const CHANNEL_TONES = Object.freeze({ stable: "c-bat", rc: "c-pv", latest: "c-out", development: "c-soc", legacy: "c-idle", unknown: "c-idle" });
+export const CHANNEL_TONES = Object.freeze({ stable: "c-bat", rc: "c-pv", latest: "c-out", development: "c-soc", unknown: "c-idle" });
 
 /** The list's groups in the order an owner reads them: stable releases first, then the rolling build, candidates, development, the rest. */
 export const RELEASE_GROUPS = Object.freeze([
@@ -76,7 +74,7 @@ export const RELEASE_GROUPS = Object.freeze([
   { id: "latest", channels: ["latest"] },
   { id: "rc", channels: ["rc"] },
   { id: "development", channels: ["development"] },
-  { id: "other", channels: ["legacy", "unknown"] },
+  { id: "other", channels: ["unknown"] },
 ]);
 
 /** The releases in their groups, each in the order the server listed them; an empty group is left out. */

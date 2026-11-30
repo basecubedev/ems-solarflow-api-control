@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import os
+import re
 import threading
 from dataclasses import dataclass
 
@@ -22,6 +23,7 @@ from ems.config import (
     BATTERY_CARE_MAX_POINTS,
     BATTERY_CARE_MAX_WATTS,
     GRID_TARGET_MAX_W,
+    section_at,
 )
 from ems.config import OFFGRID_SOCKET_MODES as FIRMWARE_OFFGRID_SOCKET_MODES
 from ems.config_catalog import STEPPER_BAR_RANGES
@@ -40,7 +42,18 @@ SYSTEM_FIELDS = {
     "min_output_limit": ("int", (0, GENERIC_MAX_POWER_W)),
     "grid_target_discharge_w": ("int", (-GRID_TARGET_MAX_W, GRID_TARGET_MAX_W)),
     "grid_target_charge_w": ("int", (-GRID_TARGET_MAX_W, GRID_TARGET_MAX_W)),
+    "deadband": ("int", (0, 500)),
+    "redistribute_clamped_power": ("bool", None),
+    "pv_kwp_weighting": ("bool", None),
+    "battery_kwh_weighting": ("bool", None),
+    "pv_charge_balance_enabled": ("bool", None),
+    "pv_charge_balance_strength": ("float", (0.0, 1.0)),
+    "pv_charge_balance_deadband_percent": ("float", (0.0, 100.0)),
+    "pv_charge_balance_full_bias_percent": ("float", (0.0, 100.0)),
+    "soc_reconcile_interval": ("int", (1, 3600)),
 }
+
+OUTPUT_CONTROL_SECTION = "system.output_control"
 
 DEVICE_FIELDS = {
     "enabled": ("bool", None),
@@ -67,6 +80,8 @@ DEVICE_SETTING_FIELDS = {
 
 WRITABLE_DEVICE_FIELDS = {**DEVICE_FIELDS, **DEVICE_AC_FIELDS, **DEVICE_SETTING_FIELDS}
 
+TIME_OF_DAY = re.compile(r"([0-9]{1,2}):([0-9]{2})")
+
 SECTION_FIELDS = {
     "winter": {
         "enabled": ("bool", None),
@@ -76,8 +91,39 @@ SECTION_FIELDS = {
         "ramp_step_percent": ("int", (1, MAX_RAISE_ABOVE_SOC)),
         "adjust_hour": ("int", (0, 23)),
     },
+    OUTPUT_CONTROL_SECTION: {
+        "load_deadband_w": ("int", (0, 500)),
+        "target_deadband_w": ("int", (0, 500)),
+        "filter_enabled": ("bool", None),
+        "filter_method": ("enum", ("median_ema",)),
+        "median_window": ("int", (1, 60)),
+        "ema_alpha": ("float", (0.0, 1.0)),
+        "sign_change_fast_response_enabled": ("bool", None),
+        "sign_change_threshold_w": ("int", (0, GENERIC_MAX_POWER_W)),
+        "sign_change_filter_reset_factor": ("float", (0.0, 10.0)),
+        "ramp_enabled": ("bool", None),
+        "ramp_up_w_per_cycle": ("int", (0, GENERIC_MAX_POWER_W)),
+        "ramp_down_w_per_cycle": ("int", (0, GENERIC_MAX_POWER_W)),
+        "device_ramp_enabled": ("bool", None),
+        "device_ramp_up_w_per_cycle": ("int", (0, GENERIC_MAX_POWER_W)),
+        "device_ramp_down_w_per_cycle": ("int", (0, GENERIC_MAX_POWER_W)),
+        "large_import_bypass_w": ("int", (0, GENERIC_MAX_POWER_W)),
+        "large_export_bypass_w": ("int", (0, GENERIC_MAX_POWER_W)),
+        "bypass_ramp_multiplier": ("float", (0.0, 10.0)),
+        "telemetry_max_age_seconds": ("float", (0.0, 600.0)),
+        "stale_telemetry_ramp_factor": ("float", (0.0, 1.0)),
+        "write_dead_time_seconds": ("float", (0.0, 10.0)),
+    },
     "ac_charge_control": {
         "enabled": ("bool", None),
+        "charge_start_w": ("int", (0, GENERIC_MAX_POWER_W)),
+        "charge_hysteresis_w": ("int", (0, GENERIC_MAX_POWER_W)),
+        "entry_confirm_cycles": ("int", (1, 100)),
+        "entry_window_cycles": ("int", (1, 100)),
+        "max_charge_entries_per_hour": ("int", (1, 120)),
+        "surplus_export_devices": ("int", (0, 4)),
+        "surplus_export_min_headroom_percent": ("int", (0, 100)),
+        "surplus_export_hold_minutes": ("int", (0, 1440)),
     },
     "battery_care": {
         "enabled": ("bool", None),
@@ -88,8 +134,18 @@ SECTION_FIELDS = {
         "pv_margin_percent": ("int", (0, BATTERY_CARE_MAX_PERCENT)),
         "pv_margin_min_w": ("int", (0, BATTERY_CARE_MAX_WATTS)),
     },
+    "battery_full_charge_assist": {
+        "enabled": ("bool", None),
+        "interval_days": ("int", (1, 90)),
+        "assist_window_days": ("int", (0, 30)),
+        "assist_start_soc": ("int", (0, 100)),
+        "force_time": ("time", None),
+        "ac_charge_power": ("int", (0, 2400)),
+        "enable_ac_charge_mode": ("bool", None),
+    },
 }
 
+SYSTEM_SUBSECTIONS = frozenset(name for name in SECTION_FIELDS if name.startswith("system."))
 CAP_PAIRED_SYSTEM_KEYS = frozenset({"max_total_power"})
 INSTALLATION_DEVICE_KEYS = frozenset({"enabled", "max_power"})
 OPERATION_SETTING_PATHS = frozenset(
@@ -97,9 +153,6 @@ OPERATION_SETTING_PATHS = frozenset(
     | {f"{section}.{key}" for section, fields in SECTION_FIELDS.items() for key in fields}
 )
 OPERATION_DEVICE_KEYS = frozenset(key for key in DEVICE_FIELDS if key not in INSTALLATION_DEVICE_KEYS)
-ROLLBACK_CONFIG_COPIES = frozenset(
-    {"winter.months", "winter.summer_min_soc", "winter.winter_min_soc", "winter.ramp_step_percent", "winter.adjust_hour"}
-)
 
 
 class RuntimeWriteError(ValueError):
@@ -166,6 +219,7 @@ EMSCTL_SCOPES = {
     "winter": "winter",
     "ac-charge": "ac_charge_control",
     "battery-care": "battery_care",
+    "full-charge-assist": "battery_full_charge_assist",
 }
 
 
@@ -188,7 +242,7 @@ def runtime_command(scope, action):
         table = SYSTEM_COMMANDS
     elif scope == "device":
         table = DEVICE_COMMANDS
-    elif scope in SECTION_FIELDS:
+    elif scope in SECTION_FIELDS and scope not in SYSTEM_SUBSECTIONS:
         table = SECTION_COMMAND_TABLES.get(scope, SECTION_COMMANDS)
     else:
         raise RuntimeWriteError(f"unsupported runtime scope {scope}")
@@ -282,19 +336,11 @@ def apply_system_update(runtime_state, payload, validation_context=None, *, sour
 def apply_section_update(
     runtime_state, section_name, payload, validation_context=None, *, source
 ):
-    """Write validated values into a runtime section such as ``winter``.
-
-    A value ``config.json`` keeps a copy of (``ROLLBACK_CONFIG_COPIES``) is
-    taken from the Admin console only, which writes the copy too; from any
-    other source it would leave the copy behind for a rollback to run.
-    """
+    """Write validated values into a runtime section such as ``winter``."""
 
     if section_name not in SECTION_FIELDS:
         raise RuntimeWriteError(f"unsupported runtime section {section_name}")
     values = _validate_payload(payload, SECTION_FIELDS[section_name])
-    copied = sorted(f"{section_name}.{key}" for key in values if f"{section_name}.{key}" in ROLLBACK_CONFIG_COPIES)
-    if copied and source != "admin":
-        raise RuntimeWriteError(f"{', '.join(copied)} can be changed in the Admin console only")
     section = _update_section(runtime_state, section_name, values)
     _log_update(source, section_name, values)
     return {section_name: section}
@@ -717,8 +763,8 @@ def _runtime_section(runtime_state, section_name):
     if not isinstance(data, dict):
         raise RuntimeWriteError("runtime state is not available")
 
-    section = data.setdefault(section_name, {})
-    if not isinstance(section, dict):
+    section = section_at(data, section_name, create=True)
+    if section is None:
         raise RuntimeWriteError(f"runtime section {section_name} must be an object")
     return section
 
@@ -850,6 +896,9 @@ def _validate_value(key, value, value_type, rule):
     if value_type == "month_list":
         return _validated_months(key, value, rule)
 
+    if value_type == "time":
+        return _validated_time(key, value)
+
     if value_type == "setting":
         if _unmanaged(value):
             return None
@@ -860,6 +909,15 @@ def _validate_value(key, value, value_type, rule):
         return normalized
 
     raise RuntimeWriteError(f"unsupported validator for {key}")
+
+
+def _validated_time(key, value):
+    """A local time of day as ``HH:MM``, written with two digits each."""
+
+    match = TIME_OF_DAY.fullmatch(value.strip()) if isinstance(value, str) else None
+    if match and int(match.group(1)) <= 23 and int(match.group(2)) <= 59:
+        return f"{int(match.group(1)):02d}:{match.group(2)}"
+    raise RuntimeWriteError(f"{key} must be a time of day as HH:MM")
 
 
 def _validated_months(key, value, rule):

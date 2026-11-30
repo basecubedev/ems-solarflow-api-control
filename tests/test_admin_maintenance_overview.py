@@ -72,6 +72,20 @@ def _standard_install(base_dir):
     (base_dir / "docker-compose.yml").write_text(COMPOSE_TEXT, encoding="utf-8")
 
 
+def test_the_overview_says_whether_the_running_ems_runs_the_saved_config(tmp_path):
+    from admin.install_context import detect_install_context
+    from admin.test_support import write_started_ems_snapshot
+
+    _standard_install(tmp_path)
+    assert run_maintenance_overview(base_dir=str(tmp_path), docker=FakeDocker())["paths"]["config"]["in_effect"] is None
+
+    write_started_ems_snapshot(detect_install_context(base_dir=str(tmp_path)))
+    assert run_maintenance_overview(base_dir=str(tmp_path), docker=FakeDocker())["paths"]["config"]["in_effect"] is True
+
+    (tmp_path / "config" / "config.json").write_text(json.dumps({"dashboard": {"port": 8081}}), encoding="utf-8")
+    assert run_maintenance_overview(base_dir=str(tmp_path), docker=FakeDocker())["paths"]["config"]["in_effect"] is False
+
+
 def test_standard_install_reports_all_paths_present(tmp_path):
     _standard_install(tmp_path)
     overview = run_maintenance_overview(base_dir=str(tmp_path), docker=FakeDocker())
@@ -540,6 +554,21 @@ def test_a_running_container_reports_when_it_started(tmp_path):
     overview = run_maintenance_overview(base_dir=str(tmp_path), docker=docker)
 
     assert overview["containers"]["ems"]["started_at"] == "2026-09-09T10:00:00.123456789Z"
+
+
+def test_a_snapshot_of_the_run_before_the_running_container_names_no_file_in_effect(tmp_path):
+    from admin.install_context import detect_install_context
+    from admin.test_support import write_started_ems_snapshot
+
+    _standard_install(tmp_path)
+    write_started_ems_snapshot(detect_install_context(base_dir=str(tmp_path)))
+    (tmp_path / "config" / "config.json").write_text(json.dumps({"dashboard": {"port": 8081}}), encoding="utf-8")
+
+    restarted = StartedAtDocker("2999-01-01T00:00:00.123456789Z", containers=_ems_container())
+    running_since = StartedAtDocker("2000-01-01T00:00:00Z", containers=_ems_container())
+
+    assert run_maintenance_overview(base_dir=str(tmp_path), docker=restarted)["paths"]["config"]["in_effect"] is None
+    assert run_maintenance_overview(base_dir=str(tmp_path), docker=running_since)["paths"]["config"]["in_effect"] is False
 
 
 def test_a_stopped_container_is_not_asked_when_it_started(tmp_path):

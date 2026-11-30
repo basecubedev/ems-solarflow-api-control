@@ -74,7 +74,7 @@ pill that leads to the Overview — and carries **Basic** / **Expert**, the
 refresh button, **Sign out** and the **Appearance** button. A dot beside a menu
 entry marks a page with something waiting. The foot of the side menu holds
 **Open EMS Admin** (the EMS Admin console in a new tab, once it is
-installed), **Hide menu text**, **Classic view**, **About & licenses**
+installed), **Hide menu text**, **About & licenses**
 and the Appliance Manager's version. On a phone the menu becomes a bar at the
 bottom with four pages and **More**; see
 [Appearance, language and phone](appearance.md#on-a-phone).
@@ -104,22 +104,12 @@ you acknowledge its result; see
 | **Change password** on Settings | Yes | Yes, and signs every session out |
 | Appearance, language, Basic/Expert, the assistant's choice to open | — | No — this browser only |
 
-## The deprecated Classic console
+## Browsers, and the removed Classic console
 
-The previous design, **Classic**, still answers at
-`http://ems-solarflow.local:8088/classic/` and is removed in a later release.
-It uses the same password and drives the same appliance in the same way, so
-switching changes nothing on the Raspberry Pi. **Classic view** at the foot of
-the side menu and on the sign-in card, and **Switch to classic view** in the
-Appearance menu and under **More**, open it; Classic's **New design** link
-comes back. Nothing is remembered: the address always opens Modern. Every task
-runs in Modern; these guides describe Modern only. Classic's palettes, object
-styles and its Roomy density exist only there, and are not carried over.
-
-The address opens Classic in two cases only: `?ui=classic` from a link made
-before Modern moved to the address, and a browser too old for Modern. Modern
-needs Chrome or Edge 114, Firefox 125 or Safari 17 or newer. An old bookmark of
-`/modern/` opens the same page at the address.
+The console needs Chrome or Edge 114, Firefox 125 or Safari 17 or newer; an
+older browser gets a page that says so, in four languages, and no console.
+The previous design, **Classic**, was removed; its address `/classic/` and the
+earlier `/modern/` answer nothing, so bookmark the console's own address.
 
 ## What you need
 

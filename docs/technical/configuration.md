@@ -27,10 +27,10 @@ mkdir -p config data
 cp config/config.template.json config/config.json
 ```
 
-Older native checkouts may still use a root `config.json`. That legacy layout is
-still read as a fallback, but new setups should use `config/config.json`. See
-[Config Layout](../user/config-layout.md) for the full layout and legacy
-migration states.
+Older native checkouts may still have a root `config.json`. v0.11.0 reads only
+`config/config.json`: the next EMS start that names no config file moves the
+root file there; until then emsctl and `emsctl diagnose` read the waiting file
+where it is, name it, and move nothing. See [Config Layout](../user/config-layout.md).
 
 `config.json` and `config/config.json` are local and ignored by Git. Do not
 commit real tokens or passwords, Zendure serial numbers, or local IP
@@ -87,8 +87,10 @@ and this documentation show. Three keys keep a value of their own when
 missing: without `system.dry_run` the EMS runs as a dry run, without
 `system.allow_state_reconciliation_writes` it writes no device state, and
 without `system.runtime_state_path` it keeps the runtime state in
-`runtime-state.json` in the installation folder, where such a config always
-had it. Normal startup does not add the keys to `config.json`; it writes the
+`data/runtime-state.json`, as the template names it. A release before v0.11.0
+kept it in `runtime-state.json` in the installation folder; the first live
+start moves it, see [runtime-state.md](runtime-state.md#runtime-state-in-data).
+Normal startup does not add the keys to `config.json`; it writes the
 file only to refresh [old defaults](#old-defaults).
 
 To review missing keys:
@@ -148,9 +150,8 @@ existing comments.
 Some defaults turned out not to be good, and a later release replaced them:
 `system.loop_interval` 3 is 5 now, `ac_charge_control.max_total_charge_power_w`
 1200 is no limit, battery care's 5, 10 and 0 points are 3, 4 and 1, the load
-filter's window and EMA (`system.output_control.median_window`, `ema_alpha`)
-of 2 and 0.85 are 1 and 1.0, which pass every reading unchanged, and the
-per-device ramp (`system.output_control.device_ramp_enabled`) is off. A value
+filter (`system.output_control.filter_enabled`) is off, and so is the
+per-device ramp (`system.output_control.device_ramp_enabled`). A value
 in `config.json` that still equals such an old default was most likely never
 changed by hand, so the EMS moves it to today's default once:
 
@@ -177,35 +178,35 @@ changed by hand, so the EMS moves it to today's default once:
 - Only tuning values are refreshed: never a switch, a write gate, a path or an
   address, nor `system.min_output_limit` 0, which turns the standby floor off
   and is as likely chosen. Two switches are moved, on the owner's decision
-  (2026-11-23). The per-device ramp, which the template switched on for every
-  installation, is switched off while the total's ramp is on and the device
-  ramp's own limits are the template's (400 and 200). The load filter is left
-  on, or switched on again where main's template switched it off for a day
-  (defaults revisions 2 and 3), and passes every reading unchanged: a window
-  and EMA a release shipped (2 and 0.85) become 1 and 1.0. A filter
-  switched on after that day keeps its window and EMA, and one a file switched
-  off before it stays off. A first release's 3 and 0.65, or 250 and 400, count
-  as the template's only in a file the refresh moves them in; set later, they
-  were set by hand. A setting tuned by hand stays as it is, and so does a switch
-  set again after the refresh. The refresh writes no filter setting the file
-  leaves out (an `apply` start adds it at today's value): it follows today's
-  default (on, a window of 1, an EMA of 1.0), so a filter tuned with only some
-  of its settings in the file keeps those and takes today's for the rest;
-  write all three to keep one exactly. The 1200 W charge limit and battery
+  (2026-11-23 and 2026-11-27). The per-device ramp, which the template switched
+  on for every installation, is switched off while the total's ramp is on and
+  the device ramp's own limits are the template's (400 and 200). The load
+  filter is switched off where it is still as a release shipped it: on with a
+  window of 2 and an EMA of 0.85 (up to v0.10.7, defaults revision 2), or on
+  with a window of 1 and an EMA of 1.0, which pass every reading unchanged
+  (v0.10.8 to v0.10.10, revision 5); the second also takes 2 and 0.85, the
+  settings for whoever switches it on again. A pass-through in a file from
+  before v0.10.8, and a filter switched on with 2 and 0.85 on v0.10.8 or
+  later, were set by hand and stay. A first release's 3 and 0.65, or 250 and
+  400, count as the template's only in a file the refresh moves them in; set
+  later, they were set by hand. A setting tuned by hand stays as it is, and so
+  does a switch set again after the refresh. The refresh writes no filter
+  setting the file leaves out (an `apply` start adds it at today's value): it
+  follows today's default (off, a window of 2, an EMA of 0.85), so a filter
+  tuned with only some of its settings in the file keeps those and takes
+  today's for the rest; write all three to keep one exactly. A config that
+  tunes the window or the EMA but leaves `filter_enabled` out ran the filter
+  on before v0.11.0 and runs it off now; write `"filter_enabled": true` to
+  keep it. The 1200 W charge limit and battery
   care's first points, PV-only 0 among them, are refreshed on the owner's decision. The
   limit is cleared (null) rather than set to 0: both mean no limit now, but a
   release before 2026-11-13 reads 0 as no charging at all and null as its own
   1200 W, so going back to it keeps charging. `ems/retired_defaults.py` lists
   them with the releases that shipped each.
-- Going back to an older release keeps surplus charging wherever the load
-  filter is on, as the refresh leaves it unless the file switched it off by
-  hand. With a window of 1 and an EMA of 1.0 in the file it passes every
-  reading unchanged there too; a setting the file leaves out takes that
-  release's own default (2 and 0.85 from v0.5.0 to v0.10.7). Those releases start an
-  AC charge from a surplus only out of the night/min-SoC idle while the filter
-  is switched off, which is why it ships on; switch it on before going back
-  if the file has it off. The per-device ramp needs nothing: every release
-  since v0.4.0 runs with it off.
+- v0.11.0 cannot be rolled back to a v0.10 release. Releases before v0.10.8
+  start an AC charge from a surplus only out of the night/min-SoC idle while
+  the load filter is switched off, which is why v0.10.8 to v0.10.10 shipped it
+  on as a pass-through.
 - Restoring the backup taken before the refresh brings the old values back,
   and the next start refreshes them again; to keep one, set it again after
   the refresh. A `config.template.json` older than the EMS, such as one a
@@ -293,11 +294,17 @@ scheduler, and taken at once:
   `grid_target_charge_w`, `grid_target_discharge_w`
 - `winter.enabled`, `ac_charge_control.enabled`
 - `winter.months`, `summer_min_soc`, `winter_min_soc`, `ramp_step_percent`,
-  `adjust_hour`, which `config.json` also keeps as a copy so a rollback to an
-  earlier v0.10 release runs the same values; the Admin writes both
+  `adjust_hour`
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
+- the control tuning: `system.deadband`, `redistribute_clamped_power`,
+  `pv_kwp_weighting`, `battery_kwh_weighting`, the four
+  `pv_charge_balance_*` values, `soc_reconcile_interval` and every key of
+  `system.output_control`
+- the AC charging thresholds, every key of `ac_charge_control` but the limits
+  `max_total_charge_power_w`, `surplus_export_limit_w` and
+  `surplus_export_limit_seconds`, which stay in `config.json`
 - per device: `pv_priority_factor`, `ac_charge_enabled`,
   `ac_discharge_enabled`, `offgrid_socket_mode`, control on or off
   (`enabled`), the AC role and AC charge power, and the device settings
@@ -513,8 +520,12 @@ Manual no-write validation flags:
 
 ## Battery Full-Charge Assist
 
-`battery_full_charge_assist.enabled` defaults to `true` for new configs; set it
-to `false` in `config.json` to opt out. When enabled, EMS tracks battery-backed
+`battery_full_charge_assist.enabled` defaults to `true` for new configs. The
+switch and every setting below but `state_database_path` are operating values:
+they live in `runtime-state.json` (the first live start moves them out of
+`config.json`), the Admin console changes them under **Features**,
+`emsctl.py full-charge-assist enable|disable` switches the assist, and the EMS
+takes a change in its next cycle, without a restart. When enabled, EMS tracks battery-backed
 devices in the core state database and can temporarily request `socSet=1000` so
 firmware reaches its Max-SoC state within `interval_days`.
 
@@ -592,13 +603,10 @@ window; ~5000 lines covers well over 15 minutes at typical settings and costs a
 few MB of RAM. `dashboard.log_redaction` (default `false`) masks secret-looking
 values in served log lines; enable it for shared/remote deployments.
 
-`dashboard.signpost` (default `true`) makes the dashboard's own port a
-signpost while the Admin console runs (it renews `config/admin-console.json`):
-the port then shows only the way to the console, refuses every API path but
-`/api/ui-config` with `410 moved_to_console`, and takes no sign-in. Set it to
-`false` where a reverse proxy, a VPN or a firewall rule reaches the dashboard
-at this port but not the console; the port then answers in full as before.
-The console reaches the EMS through `data/run/dashboard.sock` either way.
+`dashboard.signpost`, which v0.10.7 to v0.10.10 offered to make the
+dashboard's own port only point to the Admin console, ended with v0.11.0; a
+config that still holds it is not read for it. The console reaches the EMS
+through `data/run/dashboard.sock`.
 
 `dashboard.animation_mode` (default `normal`) controls how much the animated
 energy-flow view animates. It is purely visual and never affects control, auth
@@ -661,7 +669,10 @@ as primary Admin fields (they no longer require opening Advanced settings); the
 remaining smoothing and bypass fields stay expert-level. All defaults listed
 here apply to newly created configurations only — an existing `config.json`
 keeps whatever it already sets, except an old default the EMS moves once (see
-[Old Defaults](#old-defaults)).
+[Old Defaults](#old-defaults)). They are operating values: the first live start
+moves them into `runtime-state.json`, the Admin console changes them there, and
+the EMS takes a change in its next cycle
+([Control Tuning Fields](runtime-state.md#control-tuning-fields)).
 
 `load_deadband_w` ignores very small load changes before target calculation
 (default 5 W).
@@ -671,28 +682,27 @@ is only slightly different (Admin label: **System deadband**). New
 configurations default to 5 W.
 
 `filter_enabled` smooths the grid reading before the EMS acts on it (Admin
-label: **Filter load signal**). It is on by default with a window of 1 and an
-EMA of 1.0, which pass every reading unchanged: the EMS acts on each reading
-once, as it comes. Measured on a SolarFlow 800 Pro 2, a written target shows at
+label: **Filter load signal**). It is off by default: the EMS acts on each
+reading once, as it comes. Measured on a SolarFlow 800 Pro 2, a written target shows at
 the grid after about 2 s and battery output reaches it before the next 5 s
 cycle, and a smoothing filter then counted a load step twice: a median over two
 readings is their mean, the older one being the error the last write already
 corrected. In the control-loop simulation with those dynamics and the ramps out
 of the way (`tests/test_grid_filter_default.py`), a 1000 W rise overshot by
 about 180 W and took about 40 s to stay within 25 W with a window of 2 and an
-EMA of 0.85, and settled in the next cycle with the defaults. Set those two for
-a meter whose readings jump; the settings below apply only while the filter is
-on. It ships on rather than off because a release before 2026-11-23 reads it
-switched off as no surplus charge, so going back to one keeps charging; switched
-off, this release acts on each reading as with the defaults.
+EMA of 0.85, and settled in the next cycle with the filter off. Switch it on
+for a meter whose readings jump: its defaults, a window of 2 and an EMA of
+0.85, are the light filter; the settings below apply only while the filter is
+on. v0.10.8 to v0.10.10 shipped it on with a window of 1 and an EMA of 1.0,
+which pass every reading unchanged and regulate exactly as the filter off.
 
 `filter_method` selects the filter. The default is `median_ema`.
 
 `median_window` is the number of load samples used for median filtering. The
-default, 1, passes each reading on; 2 is a light filter.
+default, 2, is a light filter; 1 passes each reading on.
 
-`ema_alpha` controls exponential smoothing. Higher values react faster; 1, the
-default, follows the median alone; 0.85 is a light filter.
+`ema_alpha` controls exponential smoothing. Higher values react faster; the
+default, 0.85, is a light filter; 1 follows the median alone.
 
 `sign_change_fast_response_enabled` lets the median/EMA filter react faster
 when `raw_load` has already crossed zero with meaningful magnitude but the
@@ -711,8 +721,8 @@ limit in its direction.
 
 `ramp_up_w_per_cycle` limits how fast the total target can rise (Admin label:
 **System ramp up**). New configurations default to 500 W per cycle, 750 W while
-the house imports `large_import_bypass_w` or more. With the default filter,
-which passes every reading on, it limits how far one wrong reading, or a load of a few seconds, moves the output
+the house imports `large_import_bypass_w` or more. With the filter off, as it
+ships, it limits how far one wrong reading, or a load of a few seconds, moves the output
 in a cycle.
 
 `ramp_down_w_per_cycle` limits how fast the total target can fall (Admin label:
@@ -775,7 +785,11 @@ it arrived whatever this says. See
 On by default, like the other features. It draws from the grid only against
 your own export, so an installation that never exports never charges — but a
 config upgrade does enable it for an installation that predates the feature, and
-`docs/user/safety.md` says what to set beforehand if that is not wanted.
+`docs/user/safety.md` says what to set beforehand if that is not wanted. The
+switch and the thresholds are operating values that the first live start moves
+into `runtime-state.json` and the EMS takes in its next cycle
+([AC Charging Fields](runtime-state.md#ac-charging-fields)); the three limits
+stay here.
 
 ```json
 "ac_charge_control": {
@@ -821,7 +835,7 @@ entry and exit at the same threshold, and charging then starts and stops
 repeatedly until the hourly entry cap holds it back — measured at 24 direction
 changes in 200 loops against a steady surplus, against one for the shipped band.
 The values are never rewritten, but `ac_charge_band_collapsed` says so once at
-startup.
+startup and once at each change of the thresholds.
 
 so a configuration whose stop threshold sits above its start threshold cannot be
 expressed. The confirmation window is likewise never shorter than the count it
@@ -890,10 +904,9 @@ operating value: switch it on the dashboard, in the Admin settings or with
 state only where it holds none yet (see [Config vs
 Runtime-State](#config-vs-runtime-state)). The months, both reserves, the step
 and the step hour below are operating values too, changed in the Admin
-settings and taken at once; `config.json` keeps a copy of them that the Admin
-writes as well, so a rollback to an earlier v0.10 release runs the same
-values. The EMS runs the runtime state's, so a value edited into `config.json`
-by hand does not take effect once the runtime state holds one.
+settings and taken at once. The EMS runs the runtime state's, so a value
+edited into `config.json` by hand does not take effect once the runtime state
+holds one.
 
 `winter.months` defines active winter months as numbers from `1` to `12`.
 
@@ -2051,10 +2064,19 @@ name, the OpenDTU's address, the inverter's serial number, port, maximum age and
 read-only access is on and offers each inverter it reads, with its serial
 ([Admin discovery](admin-discovery.md)).
 
-### Legacy config compatibility
+### Config shapes of older releases
 
-Legacy configs with only `shelly.ip` still work. New configs should use
-`grid_meter`.
+v0.11.0 reads only `grid_meter`, with an MQTT meter's connection in
+`grid_meter.mqtt`. At its first start it rewrites, once and behind the backup
+an auto-upgrade takes, the two older shapes earlier releases also read: a
+top-level `shelly` block becomes `grid_meter` (when the config names none) and
+goes, and the connection keys an MQTT grid meter kept beside `grid_meter.mqtt`
+move into it, where a key the block holds already keeps its value. The log
+names each rewrite (`Config shapes older releases read were rewritten`). It
+happens at a live start whatever `config_upgrade.on_startup` says, unless that
+is `disabled`. A config the EMS may not write keeps its old shape on disk; the
+EMS, `emsctl`, `diagnose` and the Admin console read it through the same
+rewrite until it is written.
 
 If your meter returns a different JSON structure, please open a GitHub issue
 and include the meter type, relevant config, logs, and an anonymized example

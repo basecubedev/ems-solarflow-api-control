@@ -35,7 +35,7 @@ flowchart LR
             direction TB
             admin["Admin Console · port 8090<br/>the app: dashboard and admin pages"]
             config[/"config/config.json"/]
-            ems["EMS + Dashboard · port 8080<br/>the control loop"]
+            ems["EMS + Dashboard · port 8080, host only<br/>the control loop"]
             influx[("InfluxDB · optional<br/>long-range history")]
         end
     end
@@ -62,12 +62,10 @@ and it belongs to the EMS.
 You open one address, the Admin Console's at port 8090, and sign in once. Its
 dashboard pages read the EMS through the console, over a socket file the two
 share rather than the network: the console passes each request on, says
-whether you are signed in, and the EMS answers it. While the Admin Console
-runs in the host's network, as the installer sets it up, the EMS's own port
-8080 only shows the way to the app and goes there
-after a few seconds, to the same page; it shows no data and takes no sign-in.
-While the console is down, for example during its own update, port 8080 is the
-dashboard again, with its own sign-in. The Appliance Manager keeps its own page
+whether you are signed in, and the EMS answers it. The EMS's own port 8080 is
+published on the host only: while the console is down, for example during its
+own update, `http://127.0.0.1:8080` on the host is the dashboard, with its own
+sign-in. The Appliance Manager keeps its own page
 at port 8088.
 
 On a machine you already run, there is no Appliance Manager: the
@@ -119,7 +117,7 @@ you can see why the EMS chose exactly this value — see
 | | EMS + Dashboard | Admin Console | Appliance Manager |
 | --- | --- | --- | --- |
 | Runs as | Docker container `ems-solarflow-api-control` | Docker container `ems-solarflow-admin` | Two system services on the Raspberry Pi, outside Docker |
-| Address | `http://<host>:8080`, which sends you on to the Admin Console | `http://<host>:8090`, the address you open | `http://ems-solarflow.local:8088` |
+| Address | `http://127.0.0.1:8080`, on the host only | `http://<host>:8090`, the address you open | `http://ems-solarflow.local:8088` |
 | Does | Controls the inverters; answers the live flow, devices, energy, history and diagnostics the dashboard pages show | Serves the app with the dashboard's pages; guided setup, device discovery, writes `config/config.json`, deploys and upgrades the EMS, maintenance, backup and restore | OS updates, its own updates, network and WLAN, SSH and backup access, installs, updates, repairs and rolls back the Admin Console |
 | Does not | — | Run the control loop or set an inverter's output | Edit EMS configuration, discover devices, or change the EMS container |
 | Needed for control | **Yes** | No | No |
@@ -158,15 +156,16 @@ sequenceDiagram
 
 On a machine you already run, step 1 is one command instead: the
 [Admin Console install script](admin-console.md). Steps 2 and 3 are identical.
-[Docker Bootstrap](docker-bootstrap.md), which starts the EMS from the shell
-without the Admin Console, is deprecated; such an installation keeps its
-dashboard at port 8080 and can move to the Admin Console where it stands.
+[Docker Bootstrap](docker-bootstrap.md), which started the EMS from the shell
+without the Admin Console, is discontinued since v0.11.0; an installation made
+with it keeps its dashboard at port 8080 and can move to the Admin Console
+where it stands.
 
 ## What keeps running when something stops
 
 | What stops | What happens to control |
 | --- | --- |
-| The Admin Console | Nothing. The EMS keeps controlling, and its own dashboard answers at port 8080. |
+| The Admin Console | Nothing. The EMS keeps controlling, and its own dashboard answers on the host at port 8080. |
 | The Appliance Manager, for example during its own update | Nothing. The EMS keeps controlling. |
 | The EMS | Control stops. The inverters keep the last output limit they were given until the EMS is back. |
 | The whole machine, for example a reboot after an OS update | As above: the last output limit stays in force. See [while the appliance is down](appliance/overview.md#while-the-appliance-is-down). |

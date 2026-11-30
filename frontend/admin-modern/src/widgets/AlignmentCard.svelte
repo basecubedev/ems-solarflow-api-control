@@ -13,7 +13,7 @@
   /**
    * A system alignment holds the console, as going back to the version that
    * runs leaves one when the Admin console already ran it. Continue sends the
-   * server's resume, as Classic's Resume does; the server decides the step.
+   * server's resume; the server decides the step.
    */
   const view = $derived(upgrade.stage === "returned" && !upgrade.returnAligns ? null : alignmentView(system.alignment.data?.transition));
   let busy = $state(false);

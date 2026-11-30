@@ -37,14 +37,4 @@ test.describe("system_build_browser_gate packaged Admin", { tag: ["@system-build
     expect(validation.action_state.alignment_state).toBe("aligned");
     await setup.continueToDevices();
   });
-
-  test("v0.7.0 keeps the packaged modern Admin and advances", async ({ page }) => {
-    const setup = new ModernSetup(page);
-    await setup.open();
-    const validation = await setup.verify("v0.7.0");
-    expect(validation.action_state.compatibility_mode).toBe("legacy_release");
-    expect(validation.action_state.resource_strategy).toBe("release_archive");
-    expect(validation.action_state.admin_update_allowed).toBe(false);
-    await setup.continueToDevices();
-  });
 });

@@ -292,7 +292,8 @@ class TibberPulseGridMeterClient:
     meter's telegrams: the stream carries every head of the bridge, so a meter
     that names itself in neither way is only asked for. The stream is given
     ``STREAM_PATIENCE_SECONDS`` per new reading: the reading is stale after
-    ``max_age_seconds`` whatever the stream does, a connection that has stuck
+    ``max_age_seconds`` (a number, or a callable asked at every reading)
+    whatever the stream does, a connection that has stuck
     is found a little later, and opening one anew still costs the bridge less
     than a poll every few seconds. A stream that ends after a new reading is
     opened again. One that brings none hands over to asking, for five minutes, twice
@@ -309,7 +310,7 @@ class TibberPulseGridMeterClient:
                  max_age_seconds=MAX_AGE_SECONDS, clock=time.monotonic, start=True):
         self.bridge = bridge
         self.poll_interval = float(poll_interval)
-        self.max_age_seconds = float(max_age_seconds)
+        self._max_age_seconds = max_age_seconds
         self._clock = clock
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -496,6 +497,13 @@ class TibberPulseGridMeterClient:
         """Return the cached grid power, recording a failure once it is stale."""
 
         return self.get_reading().power_w
+
+    @property
+    def max_age_seconds(self):
+        """How old a reading may be and still count, as it holds now."""
+
+        value = self._max_age_seconds
+        return float(value() if callable(value) else value)
 
     def get_reading(self):
         """The cached grid power; each new frame is one reading, dated when it came in."""

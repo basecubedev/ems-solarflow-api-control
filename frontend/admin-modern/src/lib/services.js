@@ -33,7 +33,7 @@ export function serviceView(plan, service) {
 
 /**
  * What a plan asked for after ``since`` says of the saved settings: in effect
- * (true, EMS started after the file was last written) or not (false); null
+ * (true, the file EMS runs) or not (false); null
  * while no such plan is here, as one asked for earlier cannot know of a save
  * or a restart that came later, and while the server cannot tell
  * (``unknown``, e.g. EMS not running).

@@ -399,5 +399,6 @@ while active.
 ## Next step
 
 - Most users: [Admin Console](admin-console.md)
-- Shell-only install: [Docker Bootstrap](docker-bootstrap.md)
+- Installed with [Docker Bootstrap](docker-bootstrap.md) before v0.11.0: it is
+  discontinued; move the installation to the Admin Console
 - Development or source checkout: [Developer Setup](../developer/developer-setup.md)

@@ -117,7 +117,7 @@ test("a figure is listed for some AC charging or peak, a measured channel, and a
   assert.equal(figureListed(solar, figureValue(oneUnmeasured, solar), oneUnmeasured, true), true);
 });
 
-test("a figure reads as text with Classic's partial mark, and a missing one as a dash without it", () => {
+test("a figure reads as text with its partial mark, and a missing one as a dash without it", () => {
   const f = createFormat("en");
   const figure = Object.fromEntries(periodFigures([{ id: "grid_import" }], true).map((item) => [item.id, item]));
   const { selfSufficiency: ratio, "channel.grid_import": gridImport } = figure;

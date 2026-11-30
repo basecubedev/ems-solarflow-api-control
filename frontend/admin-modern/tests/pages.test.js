@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LEGACY_ADDRESSES, MOBILE_PAGES, PAGES, legacyPage, needsConsole, pinnedPages } from "../src/app/pages.js";
+import { MOBILE_PAGES, PAGES, needsConsole, pinnedPages } from "../src/app/pages.js";
 
 const app = readFileSync(new URL("../src/App.svelte", import.meta.url), "utf8");
 
@@ -42,17 +42,4 @@ test("the phone bar holds four known pages and falls back to its default", () =>
   assert.ok(MOBILE_PAGES.every((id) => PAGES.some((page) => page.id === id)));
   assert.deepEqual(pinnedPages("system,ghost,backups"), ["system", "backups", "overview", "energy"]);
   assert.deepEqual(pinnedPages(null), [...MOBILE_PAGES]);
-});
-
-test("an address of the removed Classic console opens the same page here", () => {
-  assert.ok(Object.values(LEGACY_ADDRESSES).every((id) => PAGES.some((page) => page.id === id)));
-  assert.equal(legacyPage("maintenance"), "status");
-  assert.equal(legacyPage("diagnose"), "diagnostics");
-  assert.equal(legacyPage("maintenance-upgrade-v0.10.5"), "updates");
-  assert.equal(legacyPage("maintenance-settings-features"), "settings");
-  assert.equal(legacyPage("maintenance-status"), "services");
-  assert.equal(legacyPage("maintenance-manual"), "services");
-  assert.equal(legacyPage("maintenance-backup"), "backups");
-  assert.equal(legacyPage("maintenancex"), null);
-  assert.equal(legacyPage("ghost"), null);
 });

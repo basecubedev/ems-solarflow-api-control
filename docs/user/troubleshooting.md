@@ -13,7 +13,9 @@ Start with the Admin Console if you installed EMS through the recommended path.
 The Admin Console runs at `http://127.0.0.1:8090` on the machine where you
 installed it. If it runs on another LAN host, use that host's IP instead.
 
-If you installed with Docker Bootstrap, use the Docker command sections below.
+If you installed with Docker Bootstrap before v0.11.0, the Docker command
+sections below work as before; to manage the installation from the browser,
+[move it to the Admin Console](docker-bootstrap.md#move-to-the-admin-console).
 
 ## Common problems
 
@@ -65,8 +67,9 @@ Also check that the device is powered on and reachable from the LAN.
 
 ### The EMS dashboard is not reachable
 
-Open the dashboard at `http://127.0.0.1:8080`, or `http://<host-ip>:8080` from
-another device on the same network.
+Open the app at `http://<host-ip>:8090`. The EMS's own dashboard answers on
+the host itself at `http://127.0.0.1:8080`; from another device it is reached
+through the app.
 
 - In the Admin Console, open the **Overview** and use **Open the dashboard**.
 - Make sure the EMS container is running and healthy.
@@ -135,10 +138,10 @@ writes no bundle.
 More help: [Getting help](../../README.md#getting-help) and the
 [FAQ](faq.md).
 
-## Docker Bootstrap or advanced shell checks
+## Shell checks on the host
 
-Use these only if you installed with Docker Bootstrap or you are comfortable
-with shell commands.
+Use these on the host of an installation if you are comfortable with shell
+commands.
 
 ```bash
 docker compose ps

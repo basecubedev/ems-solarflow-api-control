@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The Appliance Manager's detail level beside the shared appearance, whether
- * the console opens on the assistant, and the way to the deprecated Classic
- * console.
+ * The Appliance Manager's detail level beside the shared appearance, and
+ * whether the console opens on the assistant.
  */
 import { readStored, writeStored } from "../../../shared/state/prefs.svelte.js";
 
@@ -28,9 +27,4 @@ export function setDetail(level) {
   if (!DETAILS.includes(level)) return;
   detail.level = level;
   writeStored(DETAIL_KEY, level);
-}
-
-/** Classic answers under /classic/ and is only ever opened on purpose: nothing is remembered, the root stays Modern. */
-export function chooseClassic() {
-  globalThis.location.assign("/classic/");
 }

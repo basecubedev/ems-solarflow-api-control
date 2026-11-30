@@ -112,6 +112,9 @@ has already been created.
 
 Notes:
 
+- A config backup made before v0.11.0 keeps the control tuning and the
+  full-charge assist's plan in `config.json`; restored, its runtime state takes
+  them from there, so the EMS runs the backup's values at once.
 - A **config** backup includes `config.json`, the runtime state, the dashboard
   auth/cert/key files, the bundled InfluxDB secret (only when bundled
   InfluxDB is kept, see below), the built-in MQTT broker's and the MQTT mapping's
@@ -509,8 +512,8 @@ before keeps its password.
   per file. Database backups almost always show as conflicts (the snapshot is
   re-serialized) even when the data is the same.
 - **Bundled InfluxDB is not running.** The InfluxDB backup/restore needs the
-  bundled container. Start it (e.g. `python3 emsctl.py influx init` or
-  `python3 emsctl.py stack up`) and check `python3 emsctl.py influx status`.
+  bundled container. Start it (e.g. `python3 emsctl.py influx init`) and check
+  `python3 emsctl.py influx status`.
 - **External InfluxDB is configured.** This tool does not back up or restore
   external InfluxDB. Use your provider's backup tool; the `influxdb` backup type
   is rejected for external mode.

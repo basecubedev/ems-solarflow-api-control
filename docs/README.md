@@ -18,8 +18,10 @@ contributing.
 
 ## Operating models
 
-Admin Console, Docker Bootstrap and the appliance image are the three user setup
-paths; all converge on the same standard `config/config.json` layout. The
+The Admin Console and the appliance image are the two user setup paths; both
+converge on the same standard `config/config.json` layout. Docker Bootstrap,
+the shell installer without the console, is discontinued since v0.11.0; an
+installation made with it keeps running and moves to the Admin Console. The
 appliance is **partly confirmed on physical hardware**: one Pi 3B+ has run the
 image since 2026-08-29, without EMS on it -- see
 [what that means](user/appliance/index.md#what-not-confirmed-means). Developer Setup is a
@@ -28,9 +30,9 @@ source-checkout path for development and contributing, not a normal user setup.
 | Path | Audience | Start here |
 | --- | --- | --- |
 | Admin Console | Most users | [Admin Console](user/admin-console.md) |
-| Docker Bootstrap | Shell-only Docker users | [Docker Bootstrap](user/docker-bootstrap.md) |
 | Appliance image | A Raspberry Pi dedicated to EMS — Pi 3, 3B+, 4 or 5 | [Appliance guides](user/appliance/index.md) |
 | Developer Setup | Developers and contributors only | [Developer Setup](developer/developer-setup.md) |
+| Docker Bootstrap (discontinued) | Installations made with it before v0.11.0 | [Move to the Admin Console](user/docker-bootstrap.md#move-to-the-admin-console) |
 
 ## User documentation
 
@@ -49,14 +51,15 @@ changes, and what to do when the result differs.
 
 ### Setup paths
 
-The three paths named under [Operating models](#operating-models), in detail.
-The first two install onto a machine you already run and converge on the same
-standard `config/config.json` layout; the third is a whole system.
+The two paths named under [Operating models](#operating-models), in detail.
+The Admin Console installs onto a machine you already run; the appliance image
+is a whole system. Both converge on the same standard `config/config.json`
+layout.
 
 | Model | Document | Use |
 |---|---|---|
 | Admin Console | [user/admin-console.md](user/admin-console.md) | Recommended browser-guided setup, discovery, maintenance, updates and backups. |
-| Docker Bootstrap | [user/docker-bootstrap.md](user/docker-bootstrap.md) | Shell-only Docker install without the browser wizard. |
+| Docker Bootstrap (discontinued) | [user/docker-bootstrap.md](user/docker-bootstrap.md) | Discontinued since v0.11.0: how an existing installation moves to the Admin Console. |
 | Appliance image | [user/appliance/index.md](user/appliance/index.md) | A flashed Raspberry Pi that runs EMS and nothing else, and updates itself. |
 
 ### Admin Console guides
@@ -74,7 +77,7 @@ standard `config/config.json` layout; the third is a whole system.
 |---|---|---|
 | How it fits together | [user/how-it-fits-together.md](user/how-it-fits-together.md) | The EMS, the Admin Console and the Appliance Manager: who does what, and where control happens. |
 | Videos | [user/videos.md](user/videos.md) | Videos on YouTube and their guides. |
-| Quickstart | [quickstart.md](quickstart.md) | Docker-first beginner setup from install check to dashboard. |
+| Quickstart | [quickstart.md](quickstart.md) | Admin Console install, then the shell commands from config to dashboard. |
 | First-run checklist | [first-run-checklist.md](first-run-checklist.md) | Safe validation sequence after the first config edit. |
 | Common commands | [common-commands.md](common-commands.md) | Daily Docker-first command sheet with native equivalents. |
 | Config layout | [user/config-layout.md](user/config-layout.md) | Standard `config/config.json` layout and legacy migration. |
@@ -92,7 +95,7 @@ standard `config/config.json` layout; the third is a whole system.
 | Topic | Document | Use |
 |---|---|---|
 | Install Docker | [install-docker.md](install-docker.md) | Docker Engine and Compose plugin install help. |
-| Docker reference | [docker.md](docker.md) | Compose reference, first-run bootstrap and persisted data. |
+| Docker reference | [docker.md](docker.md) | Compose reference, published ports and persisted data. |
 | Native Python / advanced | [native-python.md](native-python.md) | Manual venv setup with local config and dry-run checks. |
 | Standalone dashboard | [dashboard.md](dashboard.md) | The live dashboard's pages, configuration, write mode, API and history sources. |
 | Winter mode | [winter-mode.md](winter-mode.md) | Optional winter minSoc ramp and reconciliation. |
@@ -131,7 +134,7 @@ Architecture, internals and reference. You do not need this for a normal setup.
 | Topic | Document | Use |
 |---|---|---|
 | Architecture | [technical/architecture.md](technical/architecture.md) | Project structure and runtime component boundaries. |
-| Admin architecture | [technical/admin-architecture.md](technical/admin-architecture.md) | Admin Console = UI/orchestration, Docker Bootstrap layout, EMS/Core as source of truth. |
+| Admin architecture | [technical/admin-architecture.md](technical/admin-architecture.md) | Admin Console = UI/orchestration, standard Docker layout, EMS/Core as source of truth. |
 | Admin discovery | [technical/admin-discovery.md](technical/admin-discovery.md) | Full Admin Console internals: wizard, release/build identity, discovery, Docker setup, security. |
 | System-build pairing | [technical/system-build-pairing.md](technical/system-build-pairing.md) | Admin and EMS as one paired system build: pair identity, alignment, embedded resources, known-good. |
 | Admin workflow state | [technical/admin-workflow-state.md](technical/admin-workflow-state.md) | Persisted workflow-state inventory, config write paths, transition matrix and abandonment invariants. |

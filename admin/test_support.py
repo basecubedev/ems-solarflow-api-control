@@ -17,8 +17,6 @@ explicit mismatch/failure fixtures:
 * ``latest``   — modern, already aligned with the running Admin (embedded).
 * ``Development`` — immutable development pair (embedded).
 * ``v9.9.10`` — modern, needs an Admin update (different Admin digest).
-* ``v0.7.0``  — legacy release (``legacy_release`` / ``release_archive``),
-  installable by the modern Admin without a downgrade.
 """
 
 import functools
@@ -32,9 +30,8 @@ import subprocess
 import sys
 import threading
 import uuid
-import zipfile
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
 
 from admin.admin_update import (
     ADMIN_IMAGE_REPO,
@@ -48,7 +45,6 @@ from admin.setup_workflow import SETUP_TRANSITION_MODES, SetupWorkflowArtifacts
 from admin.ems_device_states import control_status_path, saved_config
 from admin.embedded_resources import (
     EmbeddedReleaseResources,
-    ReleaseArchiveResources,
     write_release_resources,
 )
 from admin.gateway_probe import probe_gateway_candidates
@@ -65,8 +61,9 @@ from admin.workflow_lifecycle import (
     ReplacementActivity,
     admin_replacement_activity,
 )
-from ems.control_status import CONTROL_STATUS_SCHEMA_VERSION
+from ems.control_status import CONFIG_FILE_VERSION, CONTROL_STATUS_SCHEMA_VERSION
 from ems.device_fingerprints import FINGERPRINT_VERSION, device_fingerprints, loaded_devices_record
+from ems.file_io import file_sha256
 from ems.zendure_mqtt.builtin_broker import mapping_status_path
 
 TEST_MODE_ENV = "EMS_ADMIN_TEST_MODE"
@@ -78,7 +75,6 @@ _DEVELOPMENT_REVISION = "deadbee1234567890abcdef1234567890abcdef1"
 _DEVELOPMENT_TAG = "dev-development-deadbee-100-1"
 _OLDER_DEVELOPMENT_REVISION = "cafebad1234567890abcdef1234567890abcdef1"
 _OLDER_DEVELOPMENT_TAG = "dev-development-cafebad-99-1"
-_LEGACY_REVISION = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
 _FAILED_UPDATE_TAG = "v9.9.11"
 
 
@@ -108,12 +104,6 @@ _CATALOG = {
                "sha256:admin-999", "sha256:ems-999"),
     "v9.9.10": ("stable", _UPDATE_REVISION, "v9.9.10-abcdef1",
                 "sha256:admin-9910", "sha256:ems-9910"),
-    "v0.7.0": ("stable", _LEGACY_REVISION, "123456789-1",
-               "sha256:admin-070", "sha256:ems-070"),
-    # A legacy release whose historical archive cannot be verified (the offline
-    # download fails), used to prove resource-failure blocks progress visibly.
-    "v0.6.9": ("stable", "b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1", "223456789-1",
-               "sha256:admin-069", "sha256:ems-069"),
     _FAILED_UPDATE_TAG: (
         "stable",
         "c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2",
@@ -122,9 +112,6 @@ _CATALOG = {
         "sha256:ems-9911",
     ),
 }
-
-_BROKEN_RESOURCE_TAG = "v0.6.9"
-_BROKEN_RESOURCE_TAGS = {_BROKEN_RESOURCE_TAG}
 
 # The Admin that is running for the test session is the rolling Latest Admin.
 _RUNNING_TAG = "latest"
@@ -331,21 +318,6 @@ class _TestDocker:
         self._images = _images()
 
 
-def _release_archive(tag):
-    files = {
-        f"{tag}/config.template.json": b'{"devices": []}\n',
-        f"{tag}/docker-compose.example.yml": b"services: {}\n",
-        f"{tag}/install-docker.sh": b"#!/bin/sh\n",
-        f"{tag}/install-docker.ps1": b"Write-Host install\n",
-        f"{tag}/deploy/docker/compose.influxdb.yml": b"services: {}\n",
-    }
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w") as handle:
-        for name, value in files.items():
-            handle.writestr(name, value)
-    return output.getvalue()
-
-
 class _Response(io.BytesIO):
     def __enter__(self):
         return self
@@ -355,7 +327,7 @@ class _Response(io.BytesIO):
 
 
 def _offline_opener(request, timeout=None):
-    """Fake the GitHub metadata + release archive download (network boundary)."""
+    """Fake the GitHub release metadata and resource trees (network boundary)."""
 
     url = request.full_url
     if "/git/trees/" in url:
@@ -369,12 +341,6 @@ def _offline_opener(request, timeout=None):
         return _Response(
             json.dumps({"tree": [{"path": p, "type": "blob"} for p in paths]}).encode()
         )
-    if "/commits/" in url:
-        ref = unquote(url.rsplit("/commits/", 1)[1])
-        tag = ref.rsplit("/", 1)[-1]
-        if tag not in _CATALOG:
-            raise ValueError(f"unknown test release ref: {ref}")
-        return _Response(json.dumps({"sha": _CATALOG[tag][1]}).encode())
     if urlparse(url).hostname == "api.github.com":
         payload = [
             {
@@ -387,20 +353,10 @@ def _offline_opener(request, timeout=None):
                 _FAILED_UPDATE_TAG,
                 "v9.9.10",
                 "v9.9.9",
-                "v0.7.0",
-                "v0.6.9",
             )
         ]
         return _Response(json.dumps(payload).encode())
-    tag = urlparse(url).path.rstrip(".zip").rsplit("/", 1)[-1]
-    broken_refs = _BROKEN_RESOURCE_TAGS | {
-        _CATALOG[item][1] for item in _BROKEN_RESOURCE_TAGS
-    }
-    if tag in broken_refs:
-        import urllib.error
-
-        raise urllib.error.URLError("release resources could not be verified")
-    return _Response(_release_archive(tag if tag in _CATALOG else "v0.7.0"))
+    raise ValueError(f"unexpected test network request: {url}")
 
 
 def _write_stub_source(root: Path):
@@ -475,9 +431,6 @@ def build_test_system_alignment(
         transition_store=transition_store,
         embedded_resources=EmbeddedReleaseResources(
             release_manager=release_manager, resources_dir=bundle_dir
-        ),
-        release_archive_resources=ReleaseArchiveResources(
-            release_manager=release_manager
         ),
         known_good_store=KnownGoodStore(state_dir),
         current_identity=lambda: identify_image(
@@ -568,7 +521,6 @@ def _install_resource_import_hold(system_alignment):
         provider.import_into_cache = import_into_cache
 
     wrap(system_alignment._embedded)
-    wrap(system_alignment._release_archive)
     return state
 
 
@@ -645,6 +597,7 @@ def write_started_ems_snapshot(context=None, *, release="this", pv_input_hints=N
     if release != "earlier":
         status["started_at"] = utc_now_iso()
         status["loaded_devices"] = loaded_devices_record(device_fingerprints(config))
+        status["config_file"] = {"version": CONFIG_FILE_VERSION, "sha256": file_sha256(context.config_path)}
     if release == "later":
         status["loaded_devices"]["version"] = FINGERPRINT_VERSION + 1
     if pv_input_hints is not None:
@@ -2009,8 +1962,6 @@ def build_test_runtime(*, data_dir):
                 "scenario": scenario,
                 "settled": _settle_resource_import_hold(resource_hold),
             }
-        elif scenario == "system_build_v070_resource_failure":
-            _BROKEN_RESOURCE_TAGS.add("v0.7.0")
         elif scenario == "setup_cleanup_pending":
             # A terminal Guided Setup whose cleanup did not converge: the
             # workflow stays the owner of the file it left behind, so a
@@ -2244,8 +2195,6 @@ def build_test_runtime(*, data_dir):
         commit_hold["armed"] = False
         commit_hold["release"].set()
         docker.restore_images()
-        _BROKEN_RESOURCE_TAGS.clear()
-        _BROKEN_RESOURCE_TAGS.add(_BROKEN_RESOURCE_TAG)
         context = detect_install_context()
         Path(control_status_path(context, saved_config(context) or {})).unlink(missing_ok=True)
         try:
