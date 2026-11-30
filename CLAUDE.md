@@ -172,7 +172,7 @@ package plus systemd units that manage a Raspberry Pi host running the EMS in
 Docker. It is not part of the EMS control loop and must not import from `ems/`.
 
 - Two processes, one privilege boundary: an unprivileged web service
-  (`web.py`, `static/app.js`) talks over a unix socket to a root agent
+  (`web.py`, the console built into `static/modern/`) talks over a unix socket to a root agent
   (`agent.py`, `commands.py`) that executes an allowlisted set of operations.
   The allowlist is enforced on the agent side (`protocol.py`,
   `operation_schema.py`); reaching that socket as an allowed uid is an
@@ -214,7 +214,7 @@ Docker. It is not part of the EMS control loop and must not import from `ems/`.
 Compile check and tests:
 
 ```bash
-python3 -m py_compile appliance/*.py && node --check appliance/static/app.js
+python3 -m py_compile appliance/*.py
 pytest tests/ -k appliance -m "not docker and not browser and not slow"
 npx playwright test --config=playwright.appliance.config.ts
 ```

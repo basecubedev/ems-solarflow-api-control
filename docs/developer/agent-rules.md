@@ -63,11 +63,11 @@ logical device is enabled.
 ### Shared design-token invariant
 
 Admin, Dashboard and Appliance are separate deployables, but they render one
-product and already share sixteen identically named design tokens. A colour,
-surface or shape value that more than one surface uses has exactly one
-authoritative definition; a per-surface `:root` block is a copy, and copies
-drift silently because a slightly different border alpha looks like nobody's
-bug until a theme makes it three maintenance sites.
+product and read one set of design tokens, `frontend/shared/styles/tokens.css`.
+A colour, surface or shape value that more than one surface uses has exactly
+one authoritative definition there; a per-surface `:root` block would be a copy,
+and copies drift silently because a slightly different border alpha looks like
+nobody's bug until a theme makes it three maintenance sites.
 
 Adding a token to one surface that another surface already defines, or changing
 a shared token in one surface only, is the prohibited pattern. Either extend the
@@ -287,18 +287,19 @@ MUST NOT be renamed casually.
 
 Use established Admin and Dashboard patterns, reuse existing tokens and
 classes, and do not create a new visual system. The Modern dashboard
-(`frontend/dashboard-modern/`, the dashboard's `/`) and the Modern Admin
-console (`frontend/admin-modern/`, the Admin server's `/`) have one visual
+(`frontend/dashboard-modern/`, the dashboard's `/`), the Modern Admin console
+(`frontend/admin-modern/`, the Admin server's `/`) and the Modern Appliance
+Manager (`frontend/appliance-modern/`, the Manager's `/`) have one visual
 system, built from the shared design system in `frontend/shared/`, and
 [`dashboard-modern-style-guide.md`](dashboard-modern-style-guide.md) is its
 rule set. Every rule there binds every app alike. Read that guide before UI
-work. A part, helper, string or token both apps can use lives once in
-`frontend/shared/`, never copied into one app. The Classic dashboard and Admin
-console have been removed; the Appliance Manager keeps its Classic front end,
-which never borrows Modern's classes, nor Modern Classic's. A Modern source
+work. A part, helper, string or token more than one app can use lives once in
+`frontend/shared/`, never copied into one app. The Classic front ends of the
+dashboard, the Admin console and the Appliance Manager have been removed. A Modern source
 change is committed together with its rebuilt output in
-`dashboard/static/modern/` or `admin/static/modern/` -- both, when the change
-is in `frontend/shared/`.
+`dashboard/static/modern/`, `admin/static/modern/` or
+`appliance/static/modern/` -- all three, when the change is in
+`frontend/shared/`.
 
 Keep semantic labels, inputs, selects and buttons, keyboard accessibility,
 escaped dynamic text, and authentication/CSRF gates. Prefer `textContent` and

@@ -100,7 +100,7 @@ def test_the_minimum_set_the_task_specified_is_complete():
 
 
 def test_every_capture_photographs_the_modern_console():
-    """The address opens Modern; Classic at /classic/ is deprecated and photographed no more."""
+    """Every capture photographs the console at its address."""
 
     spec = SPEC.read_text("utf-8")
 

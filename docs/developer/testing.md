@@ -382,9 +382,8 @@ Four things are worth knowing before adding a spec to either:
   run yet. A reflow clears the pending scroll, so a heavier page hides it and a
   lighter one exposes it, which makes it look like a flake and look like it
   belongs to whatever last touched the CSS. Real input is not undone in either
-  engine: press a key. `tests/e2e-appliance/helpers.ts` has `parkAtBottom`,
-  which presses `End` and then waits for the page to actually arrive instead of
-  assuming it did.
+  engine: press a key such as `End`, and then wait for the page to actually
+  arrive instead of assuming it did.
 
 ### Prerequisites
 

@@ -22,13 +22,12 @@ you want it, and on a phone.
 
 ### 1 — Open the Appearance menu
 
-![The Overview with the Appearance menu open at the top right: colour scheme, language, density, side menu and motion, and the switch to the classic view](../../assets/screenshots/appliance/appliance-appearance-menu.png)
+![The Overview with the Appearance menu open at the top right: colour scheme, language, density, side menu and motion](../../assets/screenshots/appliance/appliance-appearance-menu.png)
 
 **What you select:** the **Appearance** button, the sliders icon at the right
 end of the top bar.
 
-**What you see:** **Appearance** with five choices and the way to the old
-design:
+**What you see:** **Appearance** with five choices:
 
 | Choice | Values |
 | --- | --- |
@@ -38,9 +37,8 @@ design:
 | **Side menu** | **Auto** (text beside the icons on a desktop, icons only below 1024 px), **With text** or **Icons** |
 | **Motion** | The console's small movements, such as the sheet sliding in on a phone, **On** or **Off** |
 
-**Switch to classic view** opens the deprecated Classic console. **Hide menu
-text** at the foot of the side menu switches the text beside the icons as well,
-and is kept like the choice in the menu.
+**Hide menu text** at the foot of the side menu switches the text beside the
+icons as well, and is kept like the choice in the menu.
 
 ### 2 — Choose a colour scheme
 
@@ -80,12 +78,12 @@ choose others: what a recovery visit needs first — and **More**. The cards sta
 in one column. The **Basic** / **Expert** switch moves to **Settings**, under
 **Detail level**.
 
-![The More sheet on a phone: the pages Assistant, Network, SSH & backup access and Settings, the quick settings for language and colour scheme, Sign out, Open EMS Admin, Choose the pages in the bar and Switch to classic view](../../assets/screenshots/appliance/appliance-phone-more.png)
+![The More sheet on a phone: the pages Assistant, Network, SSH & backup access and Settings, the quick settings for language and colour scheme, Sign out, Open EMS Admin, About & licenses and Choose the pages in the bar](../../assets/screenshots/appliance/appliance-phone-more.png)
 
 **More** opens a sheet with the other pages (**Assistant**, **Network**, **SSH
 & backup access**, **Settings**), **Quick settings** for the language and the
-colour scheme, **Sign out**, **Open EMS Admin**, **Choose the pages in the bar**
-and **Switch to classic view**. To change the bar, choose **Choose the pages in
+colour scheme, **Sign out**, **Open EMS Admin**, **About & licenses** and
+**Choose the pages in the bar**. To change the bar, choose **Choose the pages in
 the bar**, tap two pages to swap them — one **In the bar**, one **Under More** —
 and **Done**; **Default pages** puts the four back. Swipe the sheet down or tap
 its handle to close it. A dot on **More** says that a page under it has
@@ -98,8 +96,6 @@ something waiting.
   state and change nothing on the Raspberry Pi.
 - The EMS Admin console and the EMS Dashboard are separate addresses, so their
   choices are separate too, although they offer the same ones.
-- The Classic console keeps its own appearance; changing one never changes the
-  other.
 - A system that asks for reduced motion gets none, whatever **Motion** says.
 
 ## Expected result
@@ -113,7 +109,7 @@ every time, in this browser.
 | --- | --- | --- |
 | Another browser shows the default again | The choices belong to the browser they were made in | Choose them there too |
 | A message is in English | It comes from the appliance and has no translation | It is still accurate; report it if it matters to you |
-| The address opens the Classic console | `?ui=classic` in the address, or a browser too old for Modern | See [The deprecated Classic console](index.md#the-deprecated-classic-console) |
+| The address says the browser is too old | The console needs a newer browser | See [Browsers](index.md#browsers-and-the-removed-classic-console) |
 
 ## Recovery or next steps
 

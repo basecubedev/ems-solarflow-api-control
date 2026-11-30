@@ -38,7 +38,8 @@ CHANGED_DURING_BUILD = "build_source_changed_during_build"
 BUILD_CRITICAL_ROOTS = ("appliance", "packaging", "scripts", "config", ".github")
 
 # Trees a build takes whole rather than file by file: build-deb.sh packages
-# every file under appliance/static, and the image layer copies its overlays.
+# every file under appliance/static/modern, and the image layer copies its
+# overlays; the whole of appliance/static is held to that.
 # An ignored file there reaches the artefact while the tree hash leaves it out.
 PACKAGED_WHOLE = ("appliance/static", "packaging/appliance/image")
 

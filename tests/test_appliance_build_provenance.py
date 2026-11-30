@@ -902,7 +902,7 @@ def test_the_generator_runs_with_a_bytecode_cache_outside_its_tree():
 
 @requires_git
 def test_an_ignored_file_in_a_tree_the_package_takes_whole_is_refused(tmp_path):
-    """build-deb.sh packages every file under appliance/static, ignored or not;
+    """build-deb.sh packages every file under appliance/static/modern, ignored or not;
     an attested tree hash that left one out does not describe the package."""
 
     from appliance import project_source

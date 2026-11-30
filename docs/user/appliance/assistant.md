@@ -64,8 +64,8 @@ Some details worth knowing:
 - **It happens once per load, without a history entry.** The console replaces
   its bare address with the assistant's, so the browser's Back button leaves
   the console rather than bouncing you back to it. Moving between pages
-  afterwards never sends you to the assistant again, and a page you open, or a
-  switch to the Classic view, before the console has chosen is left alone.
+  afterwards never sends you to the assistant again, and a page you open
+  before the console has chosen is left alone.
 - **You can always open it from the menu.** **Assistant** is the second entry
   of the side menu, right below **Overview**. On a phone it is under **More**.
 - **The menu shows when something is left.** An amber dot beside

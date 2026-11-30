@@ -48,18 +48,10 @@ from appliance.version import installed_version
 from appliance.web_audit import WebAuditReporter
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-STATIC_FILES = {
-    "app.js": "application/javascript; charset=utf-8",
-    "theme.js": "application/javascript; charset=utf-8",
-    "styles.css": "text/css; charset=utf-8",
-}
-# The Modern console is a build output (frontend/appliance-modern/) served at
-# the root; the deprecated Classic page and its three files answer under
-# /classic/. The build's file names are fixed, so the extension decides the
-# type; a file of any other kind is not served.
+# The console is a build output (frontend/appliance-modern/) served at the
+# root. The build's file names are fixed, so the extension decides the type; a
+# file of any other kind is not served.
 MODERN_DIR = "modern"
-CLASSIC_PREFIX = "/classic"
-LEGACY_MODERN_PATH = "/modern"
 MODERN_CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
@@ -939,16 +931,9 @@ class ApplianceRequestHandler(BaseHTTPRequestHandler):
     # --- routing ---------------------------------------------------------
 
     def do_GET(self):
-        raw_path, _, query = self.path.partition("?")
-        path = posixpath.normpath(raw_path)
+        path = posixpath.normpath(self.path.partition("?")[0])
         if path in ("/", "/index.html"):
             return self._serve_modern("index.html")
-        if path in (CLASSIC_PREFIX, CLASSIC_PREFIX + "/index.html"):
-            return self._serve_index()
-        if path.startswith(CLASSIC_PREFIX + "/"):
-            return self._serve_static(path[len(CLASSIC_PREFIX) + 1 :])
-        if path == LEGACY_MODERN_PATH or path.startswith(LEGACY_MODERN_PATH + "/"):
-            return self._moved("/" + path[len(LEGACY_MODERN_PATH) :].lstrip("/\\"), query)
         if path == "/api/session":
             return self._session_state()
         if path.startswith("/api/support/archive/"):
@@ -1356,28 +1341,6 @@ class ApplianceRequestHandler(BaseHTTPRequestHandler):
 
     # --- static ----------------------------------------------------------
 
-    def _serve_index(self):
-        return self._serve_file("index.html", "text/html; charset=utf-8")
-
-    def _moved(self, location, query=""):
-        """An old address of Modern (``/modern/...``), sent to the same page at the root.
-
-        Temporary and never cached: a browser that remembered it would loop
-        between ``/`` and ``/modern/`` after a return to an earlier Manager,
-        whose ``/`` still sends it to ``/modern/``. A line break in the value
-        is percent-encoded, since it is written into a response header, and
-        so is a backslash, which a browser would read as a slash.
-        """
-
-        target = f"{location}?{query}" if query else location
-        self.send_response(302)
-        self.send_header("Location", target.replace("\r", "%0D").replace("\n", "%0A").replace("\\", "%5C"))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", "0")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        return None
-
     def _download_support_archive(self, operation_id):
         """Hand the operator the archive the docs tell them to attach.
 
@@ -1411,11 +1374,6 @@ class ApplianceRequestHandler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
         return None
-
-    def _serve_static(self, name):
-        if name not in STATIC_FILES:
-            return self._error(404, "not_found", "unknown asset")
-        return self._serve_file(name, STATIC_FILES[name])
 
     def _serve_modern(self, name):
         """A file of the Modern build, by its path below static/modern/.
@@ -1452,7 +1410,7 @@ class ApplianceRequestHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        # Revalidate every time: an appliance-manager update changes app.js
+        # Revalidate every time: an appliance-manager update changes the console
         # against an API that changed with it, and a cached copy of the old one
         # is a UI that misreports the host it is talking to.
         self.send_header("Cache-Control", "no-cache")

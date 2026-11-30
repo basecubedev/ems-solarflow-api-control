@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Contracts of the Modern Appliance Manager, at ``/`` beside the deprecated Classic at ``/classic/``.
+"""Contracts of the Modern Appliance Manager, the console at ``/``.
 
 Modern is a build output committed under ``appliance/static/modern/``, made from
 ``frontend/appliance-modern/`` and the shared design system in
@@ -115,7 +115,7 @@ def fetch(port, path):
 # --- serving -----------------------------------------------------------------
 
 
-def test_the_manager_serves_modern_at_the_root_and_classic_under_classic(server):
+def test_the_manager_serves_modern_at_the_root_and_nothing_under_the_old_addresses(server):
     for path in ("/", "/index.html"):
         status, headers, body = fetch(server, path)
         assert status == 200, path
@@ -130,27 +130,18 @@ def test_the_manager_serves_modern_at_the_root_and_classic_under_classic(server)
         "/licenses.json": "application/json",
         "/Inter.LICENSE": "text/plain",
         "/fallback.js": "application/javascript",
-        "/classic/app.js": "application/javascript",
-        "/classic/styles.css": "text/css",
-        "/classic/theme.js": "application/javascript",
+        "/unsupported.html": "text/html",
+        "/unsupported.css": "text/css",
     }
     for path, content_type in expected.items():
         status, headers, _ = fetch(server, path)
         assert status == 200, path
         assert headers["Content-Type"].startswith(content_type), path
-    for path in ("/classic/", "/classic", "/classic/index.html"):
-        status, _, body = fetch(server, path)
-        assert status == 200 and b"Appliance Manager" in body and b'id="classic-notice"' in body, path
-    for path in ("/static/app.js", "/app.js", "/classic/web.py", "/classic/../web.py"):
+    for path in (
+        "/classic/", "/classic", "/classic/index.html", "/classic/app.js", "/classic/styles.css", "/classic/theme.js",
+        "/modern/", "/modern", "/modern/assets/appliance.js", "/static/app.js", "/app.js", "/classic/web.py", "/classic/../web.py",
+    ):
         assert fetch(server, path)[0] == 404, path
-
-
-def test_the_old_addresses_move_to_the_root_and_are_never_cached(server):
-    for path, location in (("/modern/", "/"), ("/modern", "/"), ("/modern/#/x", "/"), ("/modern/assets/appliance.js?v=1", "/assets/appliance.js?v=1"), ("/modern/\\evil.example", "/evil.example"), ("/modern/a\\b", "/a%5Cb")):
-        status, headers, _ = fetch(server, path.split("#", 1)[0])
-        assert status == 302, path
-        assert headers["Location"] == location, path
-        assert headers["Cache-Control"] == "no-store", path
 
 
 def test_nothing_outside_the_build_or_of_another_kind_is_served(server, tmp_path, monkeypatch):
@@ -230,18 +221,15 @@ def test_the_package_ships_the_modern_build():
     assert 'appliance/static/modern/index.html" ] ||' in script
 
 
-def test_the_classic_page_links_to_modern_says_it_is_deprecated_and_remembers_nothing():
-    page = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert '<a id="modern-link" class="ghost-button" href="/">' in page
-    assert 'id="classic-notice"' in page
-    for asset in ("theme.js", "styles.css", "app.js"):
-        assert f'"/classic/{asset}"' in page
-    early = (STATIC / "theme.js").read_text(encoding="utf-8")
-    assert "location.replace" not in early and "ems-appliance-ui" not in early
-    prefs = (SOURCE / "src" / "state" / "prefs.svelte.js").read_text(encoding="utf-8")
-    assert "ems-appliance-ui" not in prefs and '"/classic/"' in prefs
+def test_a_browser_too_old_for_the_console_is_told_so_before_the_first_paint():
+    """The shared fallback, as the dashboard and the Admin console have it; no way leads to the removed Classic page."""
+
     built = (MODERN / "index.html").read_text(encoding="utf-8")
     assert built.index('<script src="/fallback.js"></script>') < built.index('type="module"')
+    fallback = (MODERN / "fallback.js").read_text(encoding="utf-8")
+    assert fallback == (ROOT / "frontend" / "shared" / "unsupported" / "fallback.js").read_text(encoding="utf-8")
+    assert "/unsupported.html" in fallback and "/classic/" not in fallback
+    assert sorted(path.name for path in STATIC.iterdir()) == ["modern"]
 
 
 # --- the vocabulary is the backend's ------------------------------------------
@@ -356,14 +344,6 @@ def test_the_audit_finding_states_only_what_the_backend_says():
 
     assert "appliance agent was unreachable" in web_audit.DEGRADED_MESSAGE
     assert "Authentication itself still works" in web_audit.DEGRADED_MESSAGE
-
-
-def test_the_plan_reads_in_classic_s_order():
-    classic = (STATIC / "app.js").read_text(encoding="utf-8")
-    block = classic.split("var PLAN_FIELD_ORDER = [", 1)[1].split("];", 1)[0]
-    assert js_list("lib/plan.js", "PLAN_FIELD_ORDER") == re.findall(r'"([a-z_]+)"', block)
-    block = classic.split("var PLAN_EXPERT_FIELDS = [", 1)[1].split("];", 1)[0]
-    assert js_list("lib/plan.js", "PLAN_EXPERT_FIELDS") == re.findall(r'"([a-z_]+)"', block)
 
 
 PLAN_OBJECT_FIELDS = frozenset(

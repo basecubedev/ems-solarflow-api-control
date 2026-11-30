@@ -1039,7 +1039,7 @@ def test_the_shutdown_plan_says_how_to_start_the_raspberry_pi_again(tmp_path):
 
 @pytest.mark.parametrize("action", ["reboot", "shutdown"])
 def test_the_modern_page_says_in_english_what_the_agent_says(action):
-    """Modern translates the note, Classic shows the agent's text: the English two are one text."""
+    """The console translates the note; its English is the agent's own text."""
 
     from pathlib import Path
 
