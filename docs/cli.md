@@ -420,13 +420,18 @@ By default, `emsctl.py` uses this config lookup order:
 ```text
 --config PATH
 EMS_CONFIG_FILE
+config.json next to emsctl.py, while config/config.json does not exist yet
 config/config.json
-config.json
 ```
 
-`config/config.json` wins when both exist. A legacy local setup that keeps
-only `config.json` next to `emsctl.py` still works, and the recommended Docker
-setup uses `/app/config/config.json` automatically.
+A `config.json` next to `emsctl.py` waits for the next EMS start that names no
+config file, which moves it to `config/config.json`. Until then emsctl reads it
+where it is and says so on stderr (`diagnose` reports it as
+`config_at_install_root`); it moves nothing itself. `config init` edits that
+file and refuses to write a second config beside it in `config/`. A command
+that would write the file after an EMS start moved it writes nothing and asks
+to be run again. The recommended Docker setup uses `/app/config/config.json`
+automatically.
 
 Relative `runtime_state_path` and dashboard `auth_file` values are still
 resolved relative to the application directory. The runtime-state path always

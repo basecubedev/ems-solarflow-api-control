@@ -23,14 +23,12 @@ from ems.runtime_state import RuntimeState, last_good_runtime_state_path, read_l
 from ems.zendure_mqtt.builtin_broker import builtin_broker_view
 from ems.paths import (
     BASE_DIR,
-    LAYOUT_LEGACY_ROOT_ONLY,
-    detect_config_layout_state,
+    root_config_waiting,
     resolve_config_path as resolve_ems_config_path,
     resolve_control_status_path,
     resolve_runtime_path,
     resolve_dashboard_auth_path,
     resolve_schedules_path,
-    standard_config_path,
 )
 from ems import schedule_cli
 from ems.schedule_store import ScheduleStore
@@ -324,8 +322,9 @@ def build_parser():
     parser.add_argument(
         "--config",
         help=(
-            "Path to config.json. Default discovery: EMS_CONFIG_FILE, "
-            "config/config.json, then legacy config.json."
+            "Path to config.json. Default: EMS_CONFIG_FILE, else config/config.json "
+            "(a config.json at the install root is read where it is until the next "
+            "EMS start moves it there)."
         )
     )
     parser.add_argument(
@@ -1066,6 +1065,22 @@ def parse_args(argv=None):
     return build_parser().parse_args(argv)
 
 
+def root_config_moved_since_read(args):
+    """Why emsctl must not write the root ``config.json`` it read, or None.
+
+    An EMS start may move that file into ``config/`` while a command runs; a
+    write to the old path then would leave the change beside the config the
+    EMS reads.
+    """
+
+    if getattr(args, "config_waiting", False) and root_config_waiting(BASE_DIR) is None:
+        return (
+            f"{args.config} is no longer the config: config/config.json appeared while emsctl ran, as an EMS "
+            "start moves it there; nothing was written. Run the command again."
+        )
+    return None
+
+
 def load_config(path):
     if not path or not os.path.exists(path):
         return {}
@@ -1082,7 +1097,29 @@ def load_config(path):
     return data
 
 
+ROOT_CONFIG_SILENT_COMMANDS = frozenset({"diagnose", "examples", "completion", "help"})
+
+
 def resolve_config_path(args):
+    """The config emsctl reads: ``--config``, ``EMS_CONFIG_FILE``, a root ``config.json`` still waiting, else ``config/config.json``.
+
+    Only the EMS's start moves a root ``config.json`` into ``config/``; until
+    then emsctl reads it where it is and says so on stderr, so a command never
+    works on an empty config while the real one waits.
+    """
+
+    args.config_waiting = False
+    if not args.config and not os.environ.get("EMS_CONFIG_FILE"):
+        waiting = root_config_waiting(BASE_DIR)
+        if waiting is not None:
+            args.config_waiting = True
+            if getattr(args, "command", None) not in ROOT_CONFIG_SILENT_COMMANDS:
+                print(
+                    f"config.json is still at the install root ({waiting}); emsctl reads it there until the "
+                    "next EMS start moves it to config/config.json.",
+                    file=sys.stderr,
+                )
+            return str(waiting)
     return str(resolve_ems_config_path(args.config, base_dir=BASE_DIR))
 
 
@@ -3568,7 +3605,8 @@ def print_restore_done(args, config, *, backup_type="config", influx=None, archi
         choice = prompt_text("Run diagnose now? [y/n]", default="n")
         if choice and choice.strip().lower().startswith("y"):
             diag_args = make_args(
-                config=args.config,
+                command="diagnose",
+                config=args.config if getattr(args, "config_explicit", False) else None,
                 runtime_state=getattr(args, "runtime_state", None),
                 dashboard_auth=getattr(args, "dashboard_auth", None),
                 json=False,
@@ -4058,6 +4096,9 @@ def maybe_refresh_config_comments(args, config, *, layout=None):
         config,
         BASE_DIR,
     )
+    moved = root_config_moved_since_read(args)
+    if moved:
+        return fail(moved, code=2)
     config_mod.write_config_json_atomic(
         args.config,
         refreshed,
@@ -4094,6 +4135,9 @@ def write_config_upgrade(args, config, updated_config, layout, do_backup):
     else:
         print("Continuing without backup. Existing config.json will be modified.")
 
+    moved = root_config_moved_since_read(args)
+    if moved:
+        return fail(moved, code=2)
     config_mod.write_config_json_atomic(
         args.config,
         updated_config,
@@ -4123,31 +4167,15 @@ def resolve_config_init_backup_policy(args, plan):
     return bool(args.backup), "ok"
 
 
-def notify_legacy_root_config(args):
-    """Warn when config init targets the legacy root config by default.
-
-    New setups should live in the standard ``config/config.json`` layout. When
-    only the legacy root config exists and no explicit ``--config`` was given,
-    the resolver keeps editing it (so native installs keep working) but the user
-    is told so the legacy file is never changed silently.
-    """
-
-    if getattr(args, "config_explicit", False):
-        return
-    if detect_config_layout_state(base_dir=BASE_DIR) != LAYOUT_LEGACY_ROOT_ONLY:
-        return
-    standard = standard_config_path(base_dir=BASE_DIR)
-    print("Legacy root config.json detected.")
-    print(f"The standard Docker/Admin layout uses {standard}.")
-    print(
-        "Editing the legacy config.json. To create a standard-layout config "
-        "instead, pass an explicit output path (--config)."
-    )
-    print()
-
-
 def handle_config_init_command(args, config):
-    notify_legacy_root_config(args)
+    waiting = root_config_waiting(BASE_DIR)
+    if waiting is not None and os.path.abspath(args.config) == os.path.abspath(os.path.join(BASE_DIR, "config", "config.json")):
+        return fail(
+            f"config.json is still at the install root ({waiting}); config init would write a second one "
+            "beside it. Start the EMS once, which moves it to config/config.json, or run config init without "
+            "--config or EMS_CONFIG_FILE to edit it where it is.",
+            code=2,
+        )
     config_exists = os.path.exists(args.config)
     if args.yes and not args.dry_run and config_exists:
         kind = config_init_mod.classify_config(config, config_exists, BASE_DIR)
@@ -4192,6 +4220,9 @@ def handle_config_init_command(args, config):
     elif plan["kind"] == "edited":
         print("Continuing without backup. Existing config.json will be modified.")
 
+    moved = root_config_moved_since_read(args)
+    if moved:
+        return fail(moved, code=2)
     config_mod.write_config_json_atomic(
         args.config,
         updated,

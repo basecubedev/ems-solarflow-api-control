@@ -27,10 +27,10 @@ mkdir -p config data
 cp config/config.template.json config/config.json
 ```
 
-Older native checkouts may still use a root `config.json`. That legacy layout is
-still read as a fallback, but new setups should use `config/config.json`. See
-[Config Layout](../user/config-layout.md) for the full layout and legacy
-migration states.
+Older native checkouts may still have a root `config.json`. v0.11.0 reads only
+`config/config.json`: the next EMS start that names no config file moves the
+root file there; until then emsctl and `emsctl diagnose` read the waiting file
+where it is, name it, and move nothing. See [Config Layout](../user/config-layout.md).
 
 `config.json` and `config/config.json` are local and ignored by Git. Do not
 commit real tokens or passwords, Zendure serial numbers, or local IP

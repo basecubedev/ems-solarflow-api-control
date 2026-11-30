@@ -36,11 +36,10 @@ def test_canonical_config_wins_over_legacy(tmp_path):
     assert paths.resolve_config_path(base_dir=tmp_path) == canonical
 
 
-def test_legacy_config_is_supported(tmp_path):
-    legacy = tmp_path / "config.json"
-    legacy.touch()
+def test_a_root_config_is_never_the_resolved_config(tmp_path):
+    (tmp_path / "config.json").touch()
 
-    assert paths.resolve_config_path(base_dir=tmp_path) == legacy
+    assert paths.resolve_config_path(base_dir=tmp_path) == tmp_path / "config" / "config.json"
 
 
 def test_missing_config_returns_canonical_target(tmp_path):

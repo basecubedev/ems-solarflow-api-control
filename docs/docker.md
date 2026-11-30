@@ -159,8 +159,8 @@ over MQTT. Manual editing of
 
 ## CLI Inside Docker
 
-With the recommended Compose service name `ems`, `emsctl.py` automatically
-uses `/app/config/config.json` when no legacy `/app/config.json` exists:
+With the recommended Compose service name `ems`, `emsctl.py` uses
+`/app/config/config.json`:
 
 ```bash
 docker compose exec ems python3 emsctl.py status

@@ -16,18 +16,18 @@ The versioned template lives at:
 
 ## Standard vs legacy
 
-New setups (Admin, Docker, and developer) create their config at
-`config/config.json`. Older native checkouts may still use a root
-`config.json`. That legacy location is read as a fallback so existing installs
-keep working, but new setups should not create it.
-
-Path resolution prefers the standard location:
-
-```text
-If ./config/config.json exists  -> use it
-Else if ./config.json exists    -> use it (legacy fallback)
-Else (new config generation)    -> create ./config/config.json
-```
+Every setup (Admin, Docker, and developer) keeps its config at
+`config/config.json`, and since v0.11.0 that is the only place the EMS reads.
+Native checkouts set up before 2026-07-05 used a root `config.json`: the first
+time the EMS starts, it moves a root `config.json` into `config/` and keeps the
+old file as `config.json.moved-to-config`. Until then `emsctl` reads the root
+file where it is, says so on stderr and moves nothing; `emsctl diagnose`
+reports it as `config_at_install_root`. A simulation, replay or self-test moves
+nothing and, until the move, runs with the safe default config. A
+`config/config.json` already there was the one older releases read too, so a
+root file beside it stays untouched. An explicit `--config` or
+`EMS_CONFIG_FILE` moves nothing. A backup of a root config restores into
+`config/config.json` once the installation keeps its config there.
 
 `./config/config.template.json` is the canonical template shipped in the
 repository. Template resolution prefers it and falls back to a legacy root
@@ -84,6 +84,8 @@ mkdir -p config
 cp config.json config/config.json
 ```
 
-`config init` does not overwrite a legacy `config.json` silently: when only the
-legacy root config exists it prints a notice and keeps editing that file unless
-you pass an explicit `--config` output path.
+`config init` writes no second config beside a legacy `config.json`: while only
+the root file exists it edits that file where it is, and it refuses when
+`--config` or `EMS_CONFIG_FILE` names `config/config.json`; the next EMS start
+moves the root file there. Should that start move it while an emsctl command
+runs, the command writes nothing and asks to be run again.

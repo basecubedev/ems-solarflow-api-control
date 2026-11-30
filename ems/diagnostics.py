@@ -51,6 +51,7 @@ from ems.paths import (
     resolve_runtime_path,
     resolve_dashboard_auth_path,
     resolve_template_path,
+    root_config_waiting,
 )
 from ems.build_info import collect_build_info
 from ems.control_status import CONTROL_STATUS_SCHEMA_VERSION
@@ -4472,6 +4473,18 @@ def diagnose_runtime_paths(checks, args):
             )
 
 
+def diagnose_config_missing_message(config_path):
+    """What diagnose says of a missing ``config/config.json``: where a root ``config.json`` waits for the next EMS start."""
+
+    message = f"config.json missing: {config_path}"
+    config_dir = os.path.dirname(str(config_path))
+    if os.path.basename(config_dir) == "config":
+        waiting = root_config_waiting(os.path.dirname(config_dir))
+        if waiting is not None:
+            message += f"; a config.json is still at the install root ({waiting}), the next EMS start moves it there"
+    return message
+
+
 def diagnose_collect(args):
     checks = []
     mode, mode_sources = diagnose_container_mode()
@@ -4538,12 +4551,21 @@ def diagnose_collect(args):
     if config_error is None:
         if isinstance(config_data, dict):
             diagnose_add(checks, "config", "ok", "config_valid_json", "config.json is valid JSON", path=config_path)
+            if getattr(args, "config_waiting", False):
+                diagnose_add(
+                    checks,
+                    "config",
+                    "warning",
+                    "config_at_install_root",
+                    f"config.json is still at the install root ({config_path}); the next EMS start moves it to config/config.json",
+                    path=config_path,
+                )
             diagnose_template_placeholders(checks, config_data)
         else:
             diagnose_add(checks, "config", "error", "config_not_object", "config.json must contain a JSON object", path=config_path)
             config_data = {}
     elif config_error == "missing":
-        diagnose_add(checks, "config", "error", "config_missing", f"config.json missing: {config_path}", path=config_path)
+        diagnose_add(checks, "config", "error", "config_missing", diagnose_config_missing_message(config_path), path=config_path)
         config_data = {}
     else:
         diagnose_add(checks, "config", "error", "config_invalid_json", f"config.json is invalid JSON: {config_error}", path=config_path)

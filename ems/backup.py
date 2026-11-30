@@ -49,6 +49,7 @@ from ems.paths import (
     SCHEDULES_FILENAME,
     resolve_data_dir,
     resolve_schedules_path,
+    root_config_waiting,
     runtime_state_setting,
 )
 from ems.zendure_mqtt.builtin_broker import broker_settings_path, mappings_path
@@ -1708,6 +1709,10 @@ def _looks_binary(data):
     return False
 
 
+ROOT_CONFIG_NAME_BEFORE_V0_11 = "config.json"
+"""The archive name of a config kept at the install root, which v0.11.0 restores into ``config/``."""
+
+
 def _runtime_state_targets(tar, manifest, base_dir):
     """Where a backup's runtime state and schedules, at the names a release before v0.11.0 gave them, go now.
 
@@ -1736,9 +1741,33 @@ def _runtime_state_targets(tar, manifest, base_dir):
     }
 
 
+def _root_config_target(base_dir):
+    """Where a backup's root ``config.json`` goes: ``config/`` once the install keeps its config there.
+
+    A root file that is still the only config (an install that names it with
+    ``--config`` or ``EMS_CONFIG_FILE``) is restored where it is.
+    """
+
+    standard = os.path.join(base_dir, "config", "config.json")
+    if os.path.isfile(standard) or not os.path.exists(os.path.join(base_dir, ROOT_CONFIG_NAME_BEFORE_V0_11)):
+        return {("config", ROOT_CONFIG_NAME_BEFORE_V0_11): standard}
+    return {}
+
+
+def _root_config_moved_since_planned(entry, base_dir):
+    """Whether ``entry`` restores the root ``config.json``, which an EMS start has since moved into ``config/``."""
+
+    root = os.path.join(base_dir, ROOT_CONFIG_NAME_BEFORE_V0_11)
+    return (
+        entry.get("kind") == "config"
+        and os.path.abspath(entry["target"]) == os.path.abspath(root)
+        and root_config_waiting(base_dir) is None
+    )
+
+
 def _build_restore_entries(tar, manifest, base_dir):
     entries = []
-    moved = _runtime_state_targets(tar, manifest, base_dir)
+    moved = {**_root_config_target(base_dir), **_runtime_state_targets(tar, manifest, base_dir)}
     for file_entry in manifest["files"]:
         arcname = file_entry["path"]
         data = _read_member_bytes(tar, arcname)
@@ -2120,6 +2149,13 @@ def restore_backup(
                     continue
                 # decision == "replace" falls through to write.
 
+            if _root_config_moved_since_planned(entry, base_dir):
+                error = BackupError(
+                    f"restore aborted at {entry['path']}: config.json was moved into config/ while the restore "
+                    "ran, as an EMS start does; run the restore again."
+                )
+                error.created = list(created)
+                raise error
             try:
                 if entry.get("kind") == "sqlite":
                     _restore_sqlite(entry["target"], entry["_data"])

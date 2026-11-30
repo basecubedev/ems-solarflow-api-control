@@ -218,10 +218,11 @@ layout.
 
 ### I already have `config.json` in the project root. What should I do?
 
-That is the legacy layout. New Docker and Admin Console setups use
-`config/config.json`. The Admin Console's **System** page names a legacy root
-config under **Files on this machine** and offers **Move the settings**. See the
-[config layout guide](config-layout.md).
+That is the layout before 2026-07-05. Since v0.11.0 the EMS at its start, and
+`emsctl` with any command but `diagnose`, move it into `config/config.json` and
+keep the old file as `config.json.moved-to-config`. Before that, the Admin Console's
+**System** page names it under **Files on this machine** and offers **Move the
+settings**. See the [config layout guide](config-layout.md).
 
 ## Updates and backups
 

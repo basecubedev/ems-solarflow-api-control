@@ -13,8 +13,8 @@ Data:    ./data/
 ```
 
 New developer setups use the standard `config/config.json` layout. Older
-checkouts may still use a root `config.json`; that is supported as a fallback,
-but new setups should use `config/config.json`.
+checkouts may still have a root `config.json`: the next EMS start moves it to
+`config/config.json`, see [Config Layout](../user/config-layout.md).
 
 ## Steps
 

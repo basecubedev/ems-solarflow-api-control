@@ -19,6 +19,8 @@ from ems.device_fingerprints import device_fingerprints
 from ems.logging_utils import log_event
 from ems.modbus_meters import PROFILES_BY_TYPE as MODBUS_METER_PROFILES
 from ems.paths import (
+    ROOT_CONFIG_MOVED_SUFFIX,
+    move_root_config_into_config_dir,
     resolve_config_path,
     resolve_template_path,
     runtime_state_setting,
@@ -2804,6 +2806,23 @@ def load_config(args=None, base_dir=None):
     LOADED_DEVICES = []
     args = args or ARGS
     base_dir = base_dir or BASE_DIR or os.getcwd()
+    checked = any(getattr(args, flag, False) for flag in ("simulate", "replay", "self_test"))
+    if not args.config and not os.environ.get("EMS_CONFIG_FILE") and not checked:
+        try:
+            moved = move_root_config_into_config_dir(base_dir)
+        except OSError as exc:
+            moved = None
+            _emit_startup_config_message(
+                logging.WARNING,
+                f"config.json at the install root could not be moved into config/: {exc}. "
+                "Move it there by hand; v0.11.0 reads only config/config.json.",
+            )
+        if moved is not None:
+            _emit_startup_config_message(
+                logging.WARNING,
+                f"config.json moved from the install root to {moved}; the root file is kept as "
+                f"config.json{ROOT_CONFIG_MOVED_SUFFIX}.",
+            )
     path = str(resolve_config_path(args.config, base_dir=base_dir))
     args.config = path
 
