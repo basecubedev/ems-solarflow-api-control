@@ -6175,20 +6175,6 @@ def test_fresh_deployment_start_exception_leaves_recoverable_transition(tmp_path
     )
 
 
-class _TransitionGateAdminUpdate:
-    def __init__(self):
-        self.plan_calls = []
-        self.execute_calls = []
-
-    def plan(self, target_release):
-        self.plan_calls.append(target_release)
-        return {"ok": True, "plan_id": "plan-1"}
-
-    def execute(self, plan_id, confirm):
-        self.execute_calls.append((plan_id, confirm))
-        return {"ok": True, "status": "admin_update_started", "reconnect": True}
-
-
 class _TransitionGateRestorePlan:
     blocked = False
     block_reason = None
@@ -6243,16 +6229,6 @@ class _TransitionGateBackupService:
     ("path", "body", "blocked_call"),
     (
         (
-            "/api/admin/maintenance/admin-update/plan",
-            {"target_release": "v0.8.0"},
-            "admin_update_plan",
-        ),
-        (
-            "/api/admin/maintenance/admin-update/execute",
-            {"plan_id": "plan-1", "confirm": True},
-            "admin_update",
-        ),
-        (
             "/api/admin/maintenance/backups/restore/execute",
             {"plan_id": "restore-1", "confirm": True},
             "restore_execute",
@@ -6263,17 +6239,15 @@ class _TransitionGateBackupService:
             "delete",
         ),
     ),
-    ids=("admin-update-plan", "admin-update", "backup-restore", "backup-delete"),
+    ids=("backup-restore", "backup-delete"),
 )
 def test_failed_transition_blocks_unrelated_maintenance_mutations(
     tmp_path, path, body, blocked_call
 ):
     alignment = _FakeSystemAlignment(stage="failed_recoverable")
-    admin_update = _TransitionGateAdminUpdate()
     backups = _TransitionGateBackupService()
     srv, base = _serve(
         release_manager=_TrackingReleaseManager(tmp_path),
-        admin_update=admin_update,
         backup_service=backups,
     )
     _attach_system_alignment(srv, alignment)
@@ -6286,9 +6260,28 @@ def test_failed_transition_blocks_unrelated_maintenance_mutations(
     assert status == 409
     assert payload["error"] == "system_transition_in_progress"
     assert payload["transition"]["stage"] == "failed_recoverable"
-    assert admin_update.plan_calls == []
-    assert admin_update.execute_calls == []
     assert not any(call[0] == blocked_call for call in backups.calls)
+
+
+def test_a_system_transition_holds_off_an_influxdb_job(tmp_path):
+    """The console replaces itself only as a step of a transition; while one holds the console, no InfluxDB job starts."""
+
+    from tests.test_admin_influx_upgrade_routes import NEW, UPGRADE, FakeService
+
+    alignment = _FakeSystemAlignment(stage="failed_recoverable")
+    service = FakeService()
+    srv, base = _serve(release_manager=_TrackingReleaseManager(tmp_path), influx_upgrade=service)
+    _attach_system_alignment(srv, alignment)
+    try:
+        status, _, payload = _request(base + UPGRADE, method="POST", body={"confirm": True, "target_image": NEW})
+    finally:
+        service.release.set()
+        srv.shutdown()
+        srv.server_close()
+
+    assert status == 409
+    assert payload["error"] == "system_transition_in_progress"
+    assert service.calls == []
 
 
 def test_failed_transition_blocks_legacy_config_migration(tmp_path, monkeypatch):

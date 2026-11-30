@@ -185,7 +185,6 @@ def test_one_influxdb_job_holds_off_every_container_action_and_a_restore(served_
     assert srv.backup_service.restore_lock.acquire(blocking=False) is False
     for path in (
         "/api/admin/maintenance/upgrade/execute",
-        "/api/admin/maintenance/admin-update/execute",
         "/api/admin/system-alignment/resume",
         "/api/admin/system-alignment/return-to-running-build",
         "/api/setup/deployment/prepare",
@@ -277,15 +276,6 @@ def test_a_container_writer_between_its_checks_and_its_claim_holds_off_an_influx
     assert status == 409 and payload["status"] == "busy" and service.calls == []
 
 
-def test_an_admin_update_in_progress_holds_off_an_influxdb_job(served_server, monkeypatch):
-    service, base, srv = served_server
-    monkeypatch.setattr(srv.admin_update, "update_in_progress", lambda: True, raising=False)
-
-    status, payload = request(f"{base}{UPGRADE}", method="POST", body={"confirm": True, "target_image": NEW})
-
-    assert status == 409 and payload["status"] == "busy" and service.calls == []
-
-
 def test_a_refused_container_writer_leaves_the_gate_count_alone(served_server):
     service, base, srv = served_server
     request(f"{base}{UPGRADE}", method="POST", body={"confirm": True, "target_image": NEW})
@@ -304,7 +294,6 @@ def test_a_refused_container_writer_leaves_the_gate_count_alone(served_server):
         "/api/admin/system-alignment/resume",
         "/api/admin/system-alignment/return-to-running-build",
         "/api/admin/maintenance/upgrade/execute",
-        "/api/admin/maintenance/admin-update/execute",
         "/api/setup/system-build/update-admin",
         "/api/setup/deployment/prepare",
         "/api/setup/deployment/start",

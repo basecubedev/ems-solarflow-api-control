@@ -18,32 +18,20 @@ from admin import admin_update as admin_update_module
 from admin.admin_update import (
     ADMIN_IMAGE_REPO,
     PENDING_TRANSITION_FILE,
-    REASON_CURRENT_UNKNOWN,
-    REASON_DIGEST_CHANGED,
-    REASON_DIGEST_MATCH,
-    REASON_DIGEST_UNKNOWN,
     STAGE_FAILED,
-    STAGE_PLANNED,
     STAGE_STARTED,
     STAGE_SUCCEEDED,
     SUPPORTED_TRANSITION_MODES,
     TRANSITION_SCHEMA_VERSION,
     AdminUpdateLauncher,
-    AdminUpdateService,
     PendingAdminUpdateStore,
     PendingTransitionStore,
     PendingUpdateStateError,
     TransitionStateError,
-    decide_admin_update,
-    detect_current_admin_identity,
     make_transition_record,
-    resolve_admin_image_target,
     target_admin_image_for_release,
     validate_release_tag,
 )
-from admin.image_identity import ImageIdentity
-from admin.server import ScanRegistry, create_server
-from tests.admin_auth_helpers import authenticate, raw_request
 
 pytestmark = [
     pytest.mark.admin,
@@ -122,38 +110,6 @@ def test_target_admin_image_rejects_arbitrary_refs(bad):
 # --- current identity detection ------------------------------------------
 
 
-def test_current_identity_from_docker_inspect():
-    docker = FakeDocker(
-        images={CURRENT_REF: _image(CURRENT_REF, "sha256:aaa")},
-        container_image=CURRENT_REF,
-    )
-    identity, source = detect_current_admin_identity(
-        docker=docker, environ={"EMS_ADMIN_CONTAINER_NAME": "ems-solarflow-admin"}
-    )
-    assert source == "docker_inspect"
-    assert identity.image_ref == CURRENT_REF
-    assert identity.digest == "sha256:aaa"
-
-
-def test_current_identity_env_fallback():
-    # No container found via Docker, but the compose/installer env is present.
-    docker = FakeDocker(images={CURRENT_REF: _image(CURRENT_REF, "sha256:aaa")})
-    identity, source = detect_current_admin_identity(
-        docker=docker,
-        environ={"EMS_ADMIN_IMAGE": ADMIN_IMAGE_REPO, "EMS_ADMIN_TAG": "v0.6.2"},
-    )
-    assert source == "env"
-    assert identity.image_ref == CURRENT_REF
-    assert identity.digest == "sha256:aaa"
-
-
-def test_current_identity_unknown_does_not_crash():
-    identity, source = detect_current_admin_identity(docker=None, environ={})
-    assert source == "unknown"
-    assert identity.image_ref is None
-    assert identity.digest is None
-
-
 def test_an_uninspectable_container_is_not_identified_from_its_environment(tmp_path):
     # This identity is what verification rests on, so it proves or it answers
     # unknown. The process environment names the build the container was created
@@ -196,48 +152,6 @@ def test_an_uninspectable_container_is_not_identified_from_its_environment(tmp_p
 # --- update decision -----------------------------------------------------
 
 
-def test_decide_no_update_when_digests_match():
-    current = ImageIdentity(image_ref=CURRENT_REF, digest="sha256:same")
-    target = ImageIdentity(image_ref=TARGET_REF, digest="sha256:same")
-    decision = decide_admin_update(current, target)
-    assert decision.update_required is False
-    assert decision.reason == REASON_DIGEST_MATCH
-    assert decision.warning is None
-
-
-def test_decide_update_when_digests_differ():
-    current = ImageIdentity(image_ref=CURRENT_REF, digest="sha256:aaa")
-    target = ImageIdentity(image_ref=TARGET_REF, digest="sha256:ccc")
-    decision = decide_admin_update(current, target)
-    assert decision.update_required is True
-    assert decision.reason == REASON_DIGEST_CHANGED
-
-
-def test_decide_uncertain_when_target_digest_unknown():
-    current = ImageIdentity(image_ref=CURRENT_REF, digest="sha256:aaa")
-    target = ImageIdentity(image_ref=TARGET_REF, digest=None)
-    decision = decide_admin_update(current, target)
-    assert decision.update_required is True
-    assert decision.reason == REASON_DIGEST_UNKNOWN
-    assert decision.warning  # requires explicit confirmation
-
-
-def test_decide_uncertain_when_current_unknown():
-    current = ImageIdentity()
-    target = ImageIdentity(image_ref=TARGET_REF, digest="sha256:ccc")
-    decision = decide_admin_update(current, target)
-    assert decision.update_required is True
-    assert decision.reason == REASON_CURRENT_UNKNOWN
-    assert decision.warning
-
-
-def test_resolve_target_reads_local_digest():
-    docker = FakeDocker(images={TARGET_REF: _image(TARGET_REF, "sha256:ccc")})
-    target = resolve_admin_image_target("v0.7.0", docker=docker)
-    assert target.image_ref == TARGET_REF
-    assert target.digest == "sha256:ccc"
-
-
 # --- pending state store --------------------------------------------------
 
 
@@ -262,210 +176,7 @@ def test_pending_state_corrupt_returns_recovery_error(tmp_path):
     assert "corrupt" in excinfo.value.message.lower()
 
 
-def test_pending_state_stores_no_secrets(tmp_path):
-    # Sanity guard: the plan record never carries a password field.
-    docker = FakeDocker(
-        images={
-            CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-            TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-        },
-        container_image=CURRENT_REF,
-    )
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    svc = AdminUpdateService(
-        docker=docker,
-        store=store,
-        environ={"EMS_ADMIN_CONTAINER_NAME": "ems-solarflow-admin"},
-        worker_launcher=lambda plan_id: None,
-    )
-    svc.plan("v0.7.0")
-    raw = store.path.read_text(encoding="utf-8").lower()
-    assert "password" not in raw
-    assert "secret" not in raw
-
-
 # --- service plan / execute / resume -------------------------------------
-
-
-def _service(tmp_path, images, container_image=CURRENT_REF, launcher=None, launched=None):
-    if launcher is None:
-        launched = launched if launched is not None else []
-        launcher = launched.append
-    docker = FakeDocker(images=images, container_image=container_image)
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    svc = AdminUpdateService(
-        docker=docker,
-        store=store,
-        environ={"EMS_ADMIN_CONTAINER_NAME": "ems-solarflow-admin"},
-        worker_launcher=launcher,
-    )
-    return svc, store, docker
-
-
-class _DigestPinnedAdminDocker:
-    """A running Admin created from a digest-pinned reference.
-
-    ``docker ps`` names its image by the short image id (Docker 29 with the
-    containerd store, as read on a Pi 3B+ on 2026-10-03), and only the image's
-    labels carry the release.
-    """
-
-    IMAGE_ID = "sha256:" + "a" * 64
-    LABELS = {
-        "de.basecubedev.ems.release_tag": "v0.8.10",
-        "org.opencontainers.image.version": "v0.8.10",
-    }
-
-    def __init__(self, environ_name="ems-solarflow-admin"):
-        self.name = environ_name
-
-    def probe(self):
-        return {"state": "ready"}
-
-    def inspect_container(self, name):
-        if name != self.name:
-            return None
-        return {"image": "aaaaaaaaaaaa", "status": "running"}
-
-    def inspect_container_image_id(self, name):
-        return self.IMAGE_ID if name == self.name else None
-
-    def inspect_image(self, image_ref):
-        if image_ref in ("aaaaaaaaaaaa", self.IMAGE_ID):
-            return {"image_ref": image_ref, "digest": "sha256:" + "d" * 64,
-                    "labels": dict(self.LABELS)}
-        return None
-
-
-def test_status_names_the_running_admin_release_from_its_image_labels(tmp_path):
-    """Field report 2026-10-03: the status named the running Admin with no version.
-
-    The Appliance Manager read v0.8.10 from the same container's labels; the
-    status carried only the short image id it was handed.
-    """
-
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    svc = AdminUpdateService(
-        docker=_DigestPinnedAdminDocker(),
-        store=store,
-        environ={"EMS_ADMIN_CONTAINER_NAME": "ems-solarflow-admin"},
-    )
-
-    status = svc.status()
-
-    assert status["current_admin"]["release"] == "v0.8.10"
-    assert status["current_admin"]["source"] == "docker_inspect"
-
-
-def test_status_reads_the_default_admin_container_when_none_is_named(tmp_path):
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    svc = AdminUpdateService(docker=_DigestPinnedAdminDocker(), store=store, environ={})
-
-    assert svc.status()["current_admin"]["release"] == "v0.8.10"
-
-
-def test_service_status_reports_unsupported_without_docker(tmp_path):
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    svc = AdminUpdateService(docker=None, store=store, environ={})
-    status = svc.status()
-    assert status["ok"] is True
-    assert status["supported"] is False
-    assert status["reason"] == "docker_unavailable"
-
-
-def test_service_plan_flags_update_required(tmp_path):
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    svc, store, _ = _service(tmp_path, images)
-    plan = svc.plan("v0.7.0")
-    assert plan["ok"] is True
-    assert plan["update_required"] is True
-    assert plan["reason"] == REASON_DIGEST_CHANGED
-    assert plan["target_admin"]["image_ref"] == TARGET_REF
-    # The plan was persisted.
-    assert store.read()["id"] == plan["plan_id"]
-
-
-def test_service_plan_unchanged_when_digest_matches(tmp_path):
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:same"),
-        TARGET_REF: _image(TARGET_REF, "sha256:same"),
-    }
-    svc, _, _ = _service(tmp_path, images)
-    plan = svc.plan("v0.7.0")
-    assert plan["update_required"] is False
-    assert plan["reason"] == REASON_DIGEST_MATCH
-
-
-def test_service_execute_requires_confirm(tmp_path):
-    images = {CURRENT_REF: _image(CURRENT_REF, "sha256:aaa")}
-    launched = []
-    svc, _, _ = _service(tmp_path, images, launched=launched)
-    plan = svc.plan("v0.7.0")
-    result = svc.execute(plan["plan_id"], False)
-    assert result["ok"] is False
-    assert result["error"] == "confirm_required"
-    assert launched == []  # no worker started
-
-
-def test_service_execute_rejects_unknown_plan(tmp_path):
-    images = {CURRENT_REF: _image(CURRENT_REF, "sha256:aaa")}
-    svc, _, _ = _service(tmp_path, images)
-    svc.plan("v0.7.0")
-    result = svc.execute("not-the-plan-id", True)
-    assert result["ok"] is False
-    assert result["error"] == "unknown_plan"
-
-
-def test_service_execute_starts_worker_and_reconnects(tmp_path):
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    launched = []
-    svc, store, _ = _service(tmp_path, images, launched=launched)
-    plan = svc.plan("v0.7.0")
-    result = svc.execute(plan["plan_id"], True)
-    assert result["ok"] is True
-    assert result["status"] == STAGE_STARTED
-    assert result["reconnect"] is True
-    assert result["poll_url"] == "/api/admin/auth/status"
-    assert launched == [plan["plan_id"]]
-    assert store.read()["stage"] == STAGE_STARTED
-
-
-def test_service_resume_reconciles_started_to_succeeded(tmp_path):
-    # After the restart the running Admin now IS the target image; resume must
-    # promote the plan to succeeded so the browser can continue the EMS upgrade.
-    images = {TARGET_REF: _image(TARGET_REF, "sha256:ccc")}
-    svc, store, _ = _service(
-        tmp_path, images, container_image=TARGET_REF
-    )
-    store.write(
-        {
-            "schema_version": 1,
-            "id": "plan-1",
-            "stage": STAGE_STARTED,
-            "target_release": "v0.7.0",
-            "target_admin": {"image_ref": TARGET_REF, "digest": "sha256:ccc"},
-            "next_step": "resume_ems_upgrade",
-        }
-    )
-    resume = svc.resume()
-    assert resume["ok"] is True
-    assert resume["resume_available"] is True
-    assert resume["pending"]["stage"] == STAGE_SUCCEEDED
-    assert resume["next_step"] == "resume_ems_upgrade"
-
-
-def test_service_resume_empty_when_no_pending(tmp_path):
-    svc, _, _ = _service(tmp_path, {})
-    resume = svc.resume()
-    assert resume["ok"] is True
-    assert resume["pending"] is None
-    assert resume["resume_available"] is False
 
 
 # --- updater worker (admin.update_apply) ---------------------------------
@@ -1153,174 +864,6 @@ def test_a_compose_environment_tag_is_not_an_image_reference(tmp_path):
 # --- HTTP API: auth, CSRF, and gating ------------------------------------
 
 
-@pytest.fixture()
-def admin_update_server(isolated_install_root, tmp_path):
-    """A live Admin server with a fake, docker-ready Admin update service.
-
-    The worker launcher is a no-op recorder so /execute never touches real
-    Docker; the fake docker reports both current and target images locally so
-    planning is deterministic.
-    """
-
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    launched = []
-    docker = FakeDocker(images=images, container_image=CURRENT_REF)
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    service = AdminUpdateService(
-        docker=docker,
-        store=store,
-        environ={"EMS_ADMIN_CONTAINER_NAME": "ems-solarflow-admin"},
-        worker_launcher=launched.append,
-    )
-    registry = ScanRegistry(scan_runner=lambda *a, **k: ([], []))
-    srv = create_server("127.0.0.1", 0, registry=registry, admin_update=service)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    base = f"http://127.0.0.1:{srv.server_address[1]}"
-    authenticate(base)
-    try:
-        yield base, store, launched
-    finally:
-        srv.shutdown()
-        srv.server_close()
-
-
-def _cookie_only_headers(base):
-    from tests.admin_auth_helpers import _CREDENTIALS
-
-    cookie, _csrf = _CREDENTIALS.get(base, ("", None))
-    return {"Cookie": cookie} if cookie else {}
-
-
-def _auth(base, method):
-    from tests.admin_auth_helpers import auth_headers
-
-    return auth_headers(base + "/x", method)
-
-
-def test_admin_update_status_requires_auth(admin_update_server):
-    base, _store, _launched = admin_update_server
-    status, _headers, _payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/status"
-    )
-    assert status in (401, 403)
-
-
-def test_admin_update_plan_requires_auth(admin_update_server):
-    base, _store, _launched = admin_update_server
-    status, _headers, _payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/plan",
-        method="POST",
-        body={"target_release": "v0.7.0"},
-    )
-    assert status in (401, 403)
-
-
-def test_admin_update_post_requires_csrf(admin_update_server):
-    base, _store, _launched = admin_update_server
-    # Valid session cookie but no X-CSRF-Token must be rejected.
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/plan",
-        method="POST",
-        body={"target_release": "v0.7.0"},
-        headers=_cookie_only_headers(base),
-    )
-    assert status == 403
-    assert payload.get("error") == "csrf_failed"
-
-
-def test_admin_update_status_ok_when_authenticated(admin_update_server):
-    base, _store, _launched = admin_update_server
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/status",
-        headers=_auth(base, "GET"),
-    )
-    assert status == 200
-    assert payload["ok"] is True
-    assert payload["supported"] is True
-    assert payload["current_admin"]["image_ref"] == CURRENT_REF
-
-
-def test_admin_update_plan_rejects_arbitrary_image_ref(admin_update_server):
-    base, _store, _launched = admin_update_server
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/plan",
-        method="POST",
-        body={"target_release": "ghcr.io/evil/image:latest"},
-        headers=_auth(base, "POST"),
-    )
-    assert status == 400
-    assert payload["error"] == "invalid_release"
-
-
-def test_admin_update_execute_requires_confirm(admin_update_server):
-    base, _store, _launched = admin_update_server
-    _s, _h, plan = raw_request(
-        base + "/api/admin/maintenance/admin-update/plan",
-        method="POST",
-        body={"target_release": "v0.7.0"},
-        headers=_auth(base, "POST"),
-    )
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/execute",
-        method="POST",
-        body={"plan_id": plan["plan_id"], "confirm": False},
-        headers=_auth(base, "POST"),
-    )
-    assert status == 400
-    assert payload["error"] == "confirm_required"
-
-
-def test_admin_update_execute_returns_update_started_before_replacement(
-    admin_update_server,
-):
-    base, _store, launched = admin_update_server
-    _s, _h, plan = raw_request(
-        base + "/api/admin/maintenance/admin-update/plan",
-        method="POST",
-        body={"target_release": "v0.7.0"},
-        headers=_auth(base, "POST"),
-    )
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/execute",
-        method="POST",
-        body={"plan_id": plan["plan_id"], "confirm": True},
-        headers=_auth(base, "POST"),
-    )
-    assert status == 202
-    assert payload["status"] == STAGE_STARTED
-    assert payload["reconnect"] is True
-    # The disruptive work is handed to the worker, which ran before replacing us.
-    assert launched == [plan["plan_id"]]
-
-
-def test_admin_update_resume_endpoint(admin_update_server):
-    base, store, _launched = admin_update_server
-    # No pending update yet.
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/resume",
-        headers=_auth(base, "GET"),
-    )
-    assert status == 200
-    assert payload["resume_available"] is False
-
-
-def test_admin_update_resume_recovers_from_corrupt_state(admin_update_server):
-    base, store, _launched = admin_update_server
-    store.path.parent.mkdir(parents=True, exist_ok=True)
-    store.path.write_text("{corrupt", encoding="utf-8")
-    status, _headers, payload = raw_request(
-        base + "/api/admin/maintenance/admin-update/resume",
-        headers=_auth(base, "GET"),
-    )
-    assert status == 200
-    assert payload["ok"] is False
-    assert payload["error"] == "state_corrupt"
-
-
 # --- release catalogue validation (Fix 5) --------------------------------
 
 
@@ -1335,215 +878,10 @@ class FakeReleaseCatalogue:
         return {"releases": list(self._releases)}
 
 
-def _catalogue_service(tmp_path, releases):
-    docker = FakeDocker(
-        images={
-            CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-            TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-        },
-        container_image=CURRENT_REF,
-    )
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    return AdminUpdateService(
-        docker=docker,
-        release_manager=FakeReleaseCatalogue(releases, data_dir=tmp_path),
-        store=store,
-        environ={"EMS_ADMIN_CONTAINER_NAME": "ems-solarflow-admin"},
-        worker_launcher=lambda plan_id: None,
-    )
-
-
-def test_plan_rejects_unknown_release_when_catalogue_present(tmp_path):
-    svc = _catalogue_service(tmp_path, [{"tag": "v0.7.0", "selectable": True}])
-    with pytest.raises(ValueError):
-        svc.plan("v9.9.9")  # syntactically valid, absent from the catalogue
-
-
-def test_plan_accepts_selectable_known_release(tmp_path):
-    svc = _catalogue_service(tmp_path, [{"tag": "v0.7.0", "selectable": True}])
-    plan = svc.plan("v0.7.0")
-    assert plan["ok"] is True
-
-
-def test_plan_rejects_non_selectable_release(tmp_path):
-    svc = _catalogue_service(tmp_path, [{"tag": "v0.7.0", "selectable": False}])
-    with pytest.raises(ValueError):
-        svc.plan("v0.7.0")
-
-
-def test_plan_syntax_only_without_catalogue(tmp_path):
-    # No release manager: keep the syntax-only behavior (no catalogue lookup).
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    svc, _store, _docker = _service(tmp_path, images)
-    assert svc.plan("v0.7.0")["ok"] is True
-
-
 # --- execute refuses a no-op plan (Fix 6) --------------------------------
 
 
-def test_execute_refuses_when_update_not_required(tmp_path):
-    # Digests match -> update_required False -> execute must not launch the worker.
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:same"),
-        TARGET_REF: _image(TARGET_REF, "sha256:same"),
-    }
-    launched = []
-    svc, _store, _docker = _service(tmp_path, images, launched=launched)
-    plan = svc.plan("v0.7.0")
-    assert plan["update_required"] is False
-    result = svc.execute(plan["plan_id"], True)
-    assert result["ok"] is False
-    assert result["error"] == "admin_update_not_required"
-    assert launched == []  # no updater started
-
-
 # --- EMS-upgrade gate (Fix 1) --------------------------------------------
-
-
-def test_ems_gate_allows_when_update_not_required(tmp_path):
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:same"),
-        TARGET_REF: _image(TARGET_REF, "sha256:same"),
-    }
-    svc, _store, _docker = _service(tmp_path, images)
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    assert gate["allowed"] is True
-    assert gate["reason"] == "admin_update_not_required"
-
-
-def test_ems_gate_allows_when_pending_same_target_update_not_required(tmp_path):
-    # A persisted no-op plan (digests match) must not block the EMS upgrade even
-    # though its stage is only "planned".
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:same"),
-        TARGET_REF: _image(TARGET_REF, "sha256:same"),
-    }
-    svc, _store, _docker = _service(tmp_path, images)
-    plan = svc.plan("v0.7.0")
-    assert plan["update_required"] is False
-
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-
-    assert gate["allowed"] is True
-    assert gate["reason"] == "admin_update_not_required"
-
-
-def test_ems_gate_warns_when_update_required(tmp_path):
-    # A newer Admin image is recommended, not required: the EMS upgrade may still
-    # proceed with a warning.
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    svc, _store, _docker = _service(tmp_path, images)
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    assert gate["allowed"] is True
-    assert gate["severity"] == "warning"
-    assert gate["reason"] == "admin_update_recommended"
-
-
-def test_ems_gate_allows_when_pending_same_target_succeeded(tmp_path):
-    images = {TARGET_REF: _image(TARGET_REF, "sha256:ccc")}
-    svc, store, _docker = _service(tmp_path, images, container_image=TARGET_REF)
-    store.write(
-        {
-            "schema_version": 1,
-            "id": "plan-1",
-            "stage": STAGE_SUCCEEDED,
-            "target_release": "v0.7.0",
-            "target_admin": {"image_ref": TARGET_REF, "digest": "sha256:ccc"},
-        }
-    )
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    assert gate["allowed"] is True
-    assert gate["reason"] == "admin_update_completed"
-
-
-def test_ems_gate_warns_when_pending_target_differs(tmp_path):
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    svc, store, _docker = _service(tmp_path, images)
-    # A succeeded update for a *different* release does not authorize this one.
-    store.write(
-        {
-            "schema_version": 1,
-            "id": "plan-other",
-            "stage": STAGE_SUCCEEDED,
-            "target_release": "v0.9.9",
-            "target_admin": {"image_ref": f"{ADMIN_IMAGE_REPO}:v0.9.9"},
-        }
-    )
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    # The differing release does not match this tag, so the gate falls back to
-    # image identity (aaa != ccc): recommend an update, do not block.
-    assert gate["allowed"] is True
-    assert gate["severity"] == "warning"
-    assert gate["reason"] == "admin_update_recommended"
-
-
-def test_ems_gate_warns_when_pending_same_target_planned(tmp_path):
-    # A planned (not yet running) Admin update recommends, but does not block.
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    svc, store, _docker = _service(tmp_path, images)
-    store.write(
-        {
-            "schema_version": 1,
-            "id": "plan-p",
-            "stage": STAGE_PLANNED,
-            "target_release": "v0.7.0",
-            "target_admin": {"image_ref": TARGET_REF, "digest": "sha256:ccc"},
-        }
-    )
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    assert gate["allowed"] is True
-    assert gate["severity"] == "warning"
-    assert gate["reason"] == "admin_update_recommended"
-
-
-def test_ems_gate_blocks_when_pending_same_target_running(tmp_path):
-    # An actively running Admin self-update must not overlap the EMS upgrade.
-    images = {
-        CURRENT_REF: _image(CURRENT_REF, "sha256:aaa"),
-        TARGET_REF: _image(TARGET_REF, "sha256:ccc"),
-    }
-    svc, store, _docker = _service(tmp_path, images)
-    store.write(
-        {
-            "schema_version": 1,
-            "id": "plan-r",
-            "stage": STAGE_STARTED,
-            "target_release": "v0.7.0",
-            "target_admin": {"image_ref": TARGET_REF, "digest": "sha256:ccc"},
-        }
-    )
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    assert gate["allowed"] is False
-    assert gate["error"] == "admin_update_in_progress"
-
-
-def test_ems_gate_warns_when_docker_unavailable(tmp_path):
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    svc = AdminUpdateService(docker=None, store=store, environ={})
-    gate = svc.ems_upgrade_allowed("v0.7.0")
-    assert gate["allowed"] is True
-    assert gate["severity"] == "warning"
-    assert gate["reason"] == "admin_update_unavailable"
-
-
-def test_ems_gate_rejects_invalid_release(tmp_path):
-    images = {CURRENT_REF: _image(CURRENT_REF, "sha256:aaa")}
-    svc, _store, _docker = _service(tmp_path, images)
-    gate = svc.ems_upgrade_allowed("v0.7.0;rm")
-    assert gate["allowed"] is False
-    assert gate["error"] == "invalid_release"
 
 
 # --- updater launcher: sidecar by default (Fix 3) ------------------------
@@ -1924,46 +1262,6 @@ def test_variable_driven_compose_without_env_creates_env_tag(tmp_path):
 
     assert update_apply.update_admin_image_reference(compose, TARGET_REF) is True
     assert (tmp_path / ".env.admin").read_text(encoding="utf-8") == "EMS_ADMIN_TAG=v0.7.0\n"
-
-
-def test_resolve_compose_service_prefers_service_env():
-    assert (
-        update_apply._resolve_compose_service(
-            {"EMS_ADMIN_COMPOSE_SERVICE": "custom-svc", "EMS_ADMIN_CONTAINER_NAME": "ctr"}
-        )
-        == "custom-svc"
-    )
-
-
-def test_resolve_compose_service_ignores_container_name():
-    # The container name must never be used as the compose service name.
-    assert (
-        update_apply._resolve_compose_service({"EMS_ADMIN_CONTAINER_NAME": "custom-ctr"})
-        == "ems-solarflow-admin"
-    )
-
-
-def test_worker_recreate_uses_compose_service(tmp_path):
-    store = PendingAdminUpdateStore(tmp_path / "state")
-    plan_id = _seed_started(store)
-    compose = tmp_path / "docker-compose.admin.yml"
-    compose.write_text(f"    image: {CURRENT_REF}\n", encoding="utf-8")
-    recreated = []
-    result = update_apply.apply_admin_update(
-        plan_id,
-        store=store,
-        docker=FakeDocker(),
-        environ={
-            "EMS_ADMIN_COMPOSE_FILE": str(compose),
-            "EMS_ADMIN_COMPOSE_SERVICE": "custom-service",
-            "EMS_ADMIN_CONTAINER_NAME": "custom-container",
-        },
-        compose_recreate=lambda cf, svc: recreated.append(svc),
-        delay_seconds=0,
-    )
-    assert result["ok"] is True
-    # Recreate targets the compose service, not the container name.
-    assert recreated == ["custom-service"]
 
 
 # --- Phase 5 staged system-build transition lifecycle --------------------
@@ -2873,3 +2171,45 @@ def test_an_updated_compose_file_keeps_its_mode(tmp_path):
 
     assert (compose.stat().st_mode & 0o777) == 0o644
     assert ((tmp_path / ".env.admin").stat().st_mode & 0o777) == 0o644
+
+
+def test_resolve_compose_service_prefers_service_env():
+    assert (
+        update_apply._resolve_compose_service(
+            {"EMS_ADMIN_COMPOSE_SERVICE": "custom-svc", "EMS_ADMIN_CONTAINER_NAME": "ctr"}
+        )
+        == "custom-svc"
+    )
+
+
+
+def test_resolve_compose_service_ignores_container_name():
+    # The container name must never be used as the compose service name.
+    assert (
+        update_apply._resolve_compose_service({"EMS_ADMIN_CONTAINER_NAME": "custom-ctr"})
+        == "ems-solarflow-admin"
+    )
+
+
+
+def test_worker_recreate_uses_compose_service(tmp_path):
+    store = PendingAdminUpdateStore(tmp_path / "state")
+    plan_id = _seed_started(store)
+    compose = tmp_path / "docker-compose.admin.yml"
+    compose.write_text(f"    image: {CURRENT_REF}\n", encoding="utf-8")
+    recreated = []
+    result = update_apply.apply_admin_update(
+        plan_id,
+        store=store,
+        docker=FakeDocker(),
+        environ={
+            "EMS_ADMIN_COMPOSE_FILE": str(compose),
+            "EMS_ADMIN_COMPOSE_SERVICE": "custom-service",
+            "EMS_ADMIN_CONTAINER_NAME": "custom-container",
+        },
+        compose_recreate=lambda cf, svc: recreated.append(svc),
+        delay_seconds=0,
+    )
+    assert result["ok"] is True
+    # Recreate targets the compose service, not the container name.
+    assert recreated == ["custom-service"]

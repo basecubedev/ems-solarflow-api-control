@@ -20,9 +20,7 @@ from admin.admin_update import (
     EMS_IMAGE_REPO,
     TRANSITION_STAGE_ADMIN_RECONNECT_PENDING,
     TRANSITION_STAGE_HEALTHCHECK_PENDING,
-    AdminUpdateService,
     PendingTransitionStore,
-    detect_current_admin_identity,
     make_transition_record,
 )
 from admin.image_identity import (
@@ -49,7 +47,6 @@ OLD_REVISION = "a" * 40
 NEW_REVISION = "b" * 40
 ADMIN_CONTAINER = "ems-solarflow-admin"
 RUNNING_IMAGE_ID = "sha256:" + "1" * 64
-RUNNING_DIGEST = "sha256:" + "2" * 64
 LATEST_DIGEST = "sha256:" + "3" * 64
 
 
@@ -65,117 +62,6 @@ def _labels(tag, revision):
 
 def _image(ref, digest, tag, revision):
     return {"image_ref": ref, "digest": digest, "labels": _labels(tag, revision)}
-
-
-class _AdminDocker:
-    """A digest-pinned Admin as Docker 26 reports it.
-
-    ``docker ps`` names the container's image by ``shown``: the bare repository
-    (which Docker resolves to a local ``:latest`` of another build) or a short
-    image id. The container itself still knows its immutable image id and the
-    digest reference it was created from.
-    """
-
-    def __init__(self, shown):
-        self.shown = shown
-        self.declared = f"{ADMIN_IMAGE_REPO}@{RUNNING_DIGEST}"
-        self.images = {
-            RUNNING_IMAGE_ID: _image(RUNNING_IMAGE_ID, RUNNING_DIGEST, "v0.8.14", NEW_REVISION),
-            self.declared: _image(self.declared, RUNNING_DIGEST, "v0.8.14", NEW_REVISION),
-            f"{ADMIN_IMAGE_REPO}:v0.8.14": _image(
-                f"{ADMIN_IMAGE_REPO}:v0.8.14", RUNNING_DIGEST, "v0.8.14", NEW_REVISION
-            ),
-            ADMIN_IMAGE_REPO: _image(ADMIN_IMAGE_REPO, LATEST_DIGEST, "v0.8.9", OLD_REVISION),
-            f"{ADMIN_IMAGE_REPO}:latest": _image(
-                f"{ADMIN_IMAGE_REPO}:latest", LATEST_DIGEST, "v0.8.9", OLD_REVISION
-            ),
-        }
-
-    def probe(self):
-        return {"state": "ready"}
-
-    def inspect_container(self, name):
-        if name != ADMIN_CONTAINER:
-            return None
-        return {"container_name": name, "status": "running", "image": self.shown}
-
-    def inspect_container_image_id(self, name):
-        return RUNNING_IMAGE_ID if name == ADMIN_CONTAINER else None
-
-    def inspect_container_image_ref(self, name):
-        return self.declared if name == ADMIN_CONTAINER else None
-
-    def inspect_image(self, ref):
-        return self.images.get(ref)
-
-
-ENVIRON = {"EMS_ADMIN_CONTAINER_NAME": ADMIN_CONTAINER}
-
-
-@pytest.mark.parametrize("shown", (ADMIN_IMAGE_REPO, "3f2a1b9c0d4e"))
-def test_the_admin_update_reads_the_running_admin_by_its_image_id(shown, tmp_path):
-    """Field report 2026-10-03: the status named the Admin by ``docker ps``.
-
-    A digest-pinned Admin shows as its bare repository on Docker 26, which
-    resolves to a local ``:latest`` of another build, or as a short image id.
-    Its identity is read from the image the container runs, and its reference
-    is the one it was created from.
-    """
-
-    docker = _AdminDocker(shown)
-
-    identity, source = detect_current_admin_identity(docker=docker, environ=ENVIRON)
-
-    assert source == "docker_inspect"
-    assert identity.digest == RUNNING_DIGEST
-    assert identity.version_label == "v0.8.14"
-    assert identity.image_ref == docker.declared
-
-    service = AdminUpdateService(docker=docker, environ=ENVIRON, state_dir=tmp_path)
-    current = service.status()["current_admin"]
-    assert current["image_ref"] == docker.declared
-    assert current["digest"] == RUNNING_DIGEST
-    assert current["release"] == "v0.8.14"
-    assert service.plan("v0.8.14")["update_required"] is False
-
-
-def test_a_running_admin_that_cannot_be_named_is_not_named_from_its_environment():
-    """The environment names what the container was created from, not what runs."""
-
-    class Unnamed(_AdminDocker):
-        def inspect_container_image_id(self, name):
-            return None
-
-        def inspect_container_image_ref(self, name):
-            return ADMIN_IMAGE_REPO
-
-    environ = {
-        **ENVIRON,
-        "EMS_ADMIN_IMAGE": ADMIN_IMAGE_REPO,
-        "EMS_ADMIN_TAG": "v0.8.14",
-    }
-
-    identity, source = detect_current_admin_identity(
-        docker=Unnamed(ADMIN_IMAGE_REPO), environ=environ
-    )
-
-    assert source == "unknown"
-    assert identity.digest is None
-
-
-def test_the_environment_answers_when_no_admin_container_runs():
-    class NoAdmin(_AdminDocker):
-        def inspect_container(self, name):
-            return None
-
-    environ = {"EMS_ADMIN_IMAGE": ADMIN_IMAGE_REPO, "EMS_ADMIN_TAG": "v0.8.14"}
-
-    identity, source = detect_current_admin_identity(
-        docker=NoAdmin(ADMIN_IMAGE_REPO), environ=environ
-    )
-
-    assert source == "env"
-    assert identity.digest == RUNNING_DIGEST
 
 
 def _identity(role, tag, revision, digest):
