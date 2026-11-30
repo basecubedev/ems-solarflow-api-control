@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Docker-first installer for EMS SolarFlow API control (Windows PowerShell).
+# Prepares an EMS SolarFlow installation for the Admin Console (Windows PowerShell).
 #
 # Requires Docker Desktop with Linux containers and working `docker compose`.
-#
-# Run from an empty folder, no repository checkout required:
-#   powershell -ExecutionPolicy Bypass -File .\install-docker.ps1
-#   powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -Analytics
+# It stays beside install-docker.sh, which the Admin Console runs with
+# --no-start. Docker Bootstrap, a run that starts the EMS without the Admin
+# Console, is discontinued since v0.11.0.
 
 [CmdletBinding()]
 param(
@@ -26,34 +25,37 @@ function Write-Info($msg) { Write-Host $msg }
 
 function Show-Usage {
     @"
-EMS SolarFlow Docker-first installer (Windows PowerShell)
+EMS SolarFlow installation preparation for the Admin Console (Windows PowerShell)
+
+Docker Bootstrap, the EMS without the Admin Console, is discontinued since
+v0.11.0: install the Admin Console, which prepares the EMS itself.
+https://basecubedev.github.io/ems-solarflow-api-control/user/admin-console.html
 
 Usage:
-  powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 [options]
+  powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -NoStart [options]
 
 Options:
   -Analytics      Enable Analytics (bundled InfluxDB) alongside EMS.
   -Tag <tag>      Container image tag to use (default: latest).
-  -NoStart        Set everything up but do not start the stack.
+  -NoStart        Set everything up for the Admin Console to start.
   -DryRun         Show what would happen without writing or starting anything.
   -Force          Overwrite an existing docker-compose.yml / config.json.
   -Help           Show this help.
 
 Examples:
-  powershell -ExecutionPolicy Bypass -File .\install-docker.ps1
-  powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -Analytics
-  powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -Tag v0.6.0
+  powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -NoStart
   powershell -ExecutionPolicy Bypass -File .\install-docker.ps1 -DryRun
-
-After install:
-  docker compose ps
-  docker compose logs -f
-  docker compose exec ems python3 emsctl.py diagnose
-  docker compose exec ems python3 emsctl.py influx status   # with -Analytics
 "@ | Write-Host
 }
 
 if ($Help) { Show-Usage; exit 0 }
+
+if (-not $NoStart -and -not $DryRun) {
+    Write-Host "Docker Bootstrap, the EMS without the Admin Console, is discontinued since v0.11.0."
+    Write-Host "Install the Admin Console instead; it sets up and starts the EMS: https://basecubedev.github.io/ems-solarflow-api-control/user/admin-console.html"
+    Write-Host "This installer only prepares an installation for it (-NoStart)."
+    exit 2
+}
 
 function Invoke-Step {
     param([scriptblock]$Action, [string]$Describe)
@@ -104,7 +106,7 @@ function Test-Docker {
 }
 
 $ComposeYaml = @'
-# EMS SolarFlow API control — Docker-first setup.
+# EMS SolarFlow API control — prepared for the Admin Console.
 #
 # EMS only:
 #   docker compose up -d
@@ -271,43 +273,5 @@ if ($Analytics) {
     Enable-AnalyticsProfile
 }
 
-if ($NoStart -or $DryRun) {
-    Write-Info ""
-    Write-Info "Setup prepared. Start it with:"
-    if ($Analytics) {
-        Write-Info "  docker compose --profile with-analytics up -d"
-    } else {
-        Write-Info "  docker compose up -d"
-    }
-    exit 0
-}
-
-Invoke-Compose up -d
-
-if ($Analytics) {
-    & docker compose exec -T ems python3 emsctl.py influx sync
-    & docker compose exec -T ems python3 emsctl.py influx status
-}
-
 Write-Info ""
-Write-Info "EMS is starting."
-Write-Info "  dashboard:  http://localhost:8080"
-if ($Analytics) {
-    Write-Info "  analytics:  http://localhost:8086 (bundled InfluxDB)"
-}
-Write-Info ""
-Write-Info "Useful commands:"
-Write-Info "  docker compose ps"
-Write-Info "  docker compose logs -f"
-Write-Info "  docker compose exec ems python3 emsctl.py diagnose"
-if ($Analytics) {
-    Write-Info "  docker compose exec ems python3 emsctl.py influx status"
-}
-Write-Info ""
-Write-Info "Next: choose your grid meter and set your devices in config/config.json,"
-Write-Info "or run the guided setup assistant:"
-Write-Info "  docker compose exec ems python3 emsctl.py config init"
-Write-Info 'For a Zendure SmartMeter D0, select "Zendure Grid Meter via local HTTP" (recommended).'
-Write-Info "Then restart EMS with: docker compose restart"
-Write-Info ""
-Write-Warning "Docker Bootstrap without the Admin console is deprecated. Install the Admin console in this folder to set up, update and back up this installation: https://basecubedev.github.io/ems-solarflow-api-control/user/admin-console.html"
+Write-Info "Setup prepared for the Admin Console, which starts it."

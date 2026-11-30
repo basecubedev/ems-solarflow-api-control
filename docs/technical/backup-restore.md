@@ -509,8 +509,8 @@ before keeps its password.
   per file. Database backups almost always show as conflicts (the snapshot is
   re-serialized) even when the data is the same.
 - **Bundled InfluxDB is not running.** The InfluxDB backup/restore needs the
-  bundled container. Start it (e.g. `python3 emsctl.py influx init` or
-  `python3 emsctl.py stack up`) and check `python3 emsctl.py influx status`.
+  bundled container. Start it (e.g. `python3 emsctl.py influx init`) and check
+  `python3 emsctl.py influx status`.
 - **External InfluxDB is configured.** This tool does not back up or restore
   external InfluxDB. Use your provider's backup tool; the `influxdb` backup type
   is rejected for external mode.

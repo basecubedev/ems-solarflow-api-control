@@ -96,7 +96,7 @@ EMS runs in two shapes, and they do not have the same hardware requirements.
 
 | Shape | What it is | Hardware |
 |---|---|---|
-| Docker deployment | The normal install — Admin Console or Docker Bootstrap on an existing 64-bit OS | Any 64-bit machine that meets the memory table above |
+| Docker deployment | The normal install — the Admin Console on an existing 64-bit OS | Any 64-bit machine that meets the memory table above |
 | Appliance image | A prepared image: one writable root, patched by `apt` | Raspberry Pi 3, 3B+, 4 or 5 |
 
 ### Which Raspberry Pi

@@ -339,17 +339,6 @@ def init_args(**overrides):
     return SimpleNamespace(**values)
 
 
-def stack_args(**overrides):
-    values = {
-        "stack_action": "up",
-        "json": False,
-        "no_sync": False,
-        "dry_run": False,
-    }
-    values.update(overrides)
-    return SimpleNamespace(**values)
-
-
 @pytest.fixture
 def patch_base(monkeypatch, tmp_path):
     monkeypatch.setattr(influx_setup, "BASE_DIR", str(tmp_path))
@@ -663,6 +652,20 @@ def test_influx_init_no_start_skips_docker_and_sync(patch_base, monkeypatch):
     assert calls["sync"] == 0
 
 
+def test_influx_init_without_start_names_itself_as_the_next_step(patch_base, monkeypatch, capsys):
+    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: pytest.fail("docker ran"))
+
+    rc = emsctl.handle_influx_command(
+        init_args(no_start=True),
+        {"influxdb": {"enabled": True, "mode": "bundled"}},
+    )
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "start InfluxDB:    python3 emsctl.py influx init" in out
+    assert "stack" not in out
+
+
 def test_influx_init_json_is_single_object_without_secrets(patch_base, monkeypatch, capsys):
     monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
     monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
@@ -705,22 +708,6 @@ def test_influx_init_json_embeds_sync_result_single_object(patch_base, monkeypat
     payload = json.loads(out)
     assert payload["command"] == "influx init"
     assert payload["started"] is True
-    assert payload["synced"] is True
-    assert payload["sync_result"] == report
-
-
-def test_stack_up_json_embeds_sync_result_single_object(patch_base, monkeypatch, capsys):
-    report = {"buckets": [{"name": "ems_raw"}], "tasks": ["downsample_1m"]}
-    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op(report))
-    rc = emsctl.handle_stack_command(
-        stack_args(json=True),
-        {"influxdb": {"enabled": True, "mode": "bundled"}},
-    )
-    assert rc == 0
-    out = capsys.readouterr().out
-    payload = json.loads(out)
-    assert payload["command"] == "stack up"
     assert payload["synced"] is True
     assert payload["sync_result"] == report
 
@@ -796,25 +783,6 @@ def _fake_docker_run_emitting_status():
     return fake_run
 
 
-def test_stack_up_json_keeps_docker_text_off_stdout(patch_base, monkeypatch, capsys):
-    # End-to-end: docker emits a status line, yet stdout stays exactly one JSON
-    # object and the docker noise is diverted to stderr.
-    monkeypatch.setattr(subprocess, "run", _fake_docker_run_emitting_status())
-    monkeypatch.setattr(
-        emsctl, "execute_influx_schema_op", fake_schema_op({"buckets": [], "tasks": []})
-    )
-    rc = emsctl.handle_stack_command(
-        stack_args(json=True),
-        {"influxdb": {"enabled": True, "mode": "bundled"}},
-    )
-    assert rc == 0
-    out = capsys.readouterr()
-    payload = json.loads(out.out)  # raises if docker text leaked onto stdout
-    assert payload["command"] == "stack up"
-    assert "Container ems-influxdb Running" not in out.out
-    assert "Container ems-influxdb Running" in out.err
-
-
 def test_influx_init_json_keeps_docker_text_off_stdout(patch_base, monkeypatch, capsys):
     monkeypatch.setattr(subprocess, "run", _fake_docker_run_emitting_status())
     report = {"buckets": [{"name": "ems_raw"}], "tasks": []}
@@ -834,200 +802,6 @@ def test_influx_init_json_keeps_docker_text_off_stdout(patch_base, monkeypatch, 
     assert "Container ems-influxdb Running" in out.err
 
 
-def test_stack_up_non_json_passes_through_docker_output(patch_base, monkeypatch):
-    # Human (non-JSON) mode must not redirect: run_docker_compose receives
-    # stdout_to_stderr=False so docker output stays on stdout for the operator.
-    captured = {}
-
-    def fake_docker(command, cwd, dry_run=False, stdout_to_stderr=False):
-        captured["stdout_to_stderr"] = stdout_to_stderr
-        return 0
-
-    monkeypatch.setattr(emsctl, "run_docker_compose", fake_docker)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(json=False),
-        {"influxdb": {"enabled": True, "mode": "bundled"}},
-    )
-    assert rc == 0
-    assert captured["stdout_to_stderr"] is False
-
-
-def test_stack_up_disabled_uses_base_file_only(patch_base, monkeypatch):
-    captured = {}
-
-    def fake_docker(command, cwd, dry_run=False, stdout_to_stderr=False):
-        captured["command"] = command
-        return 0
-
-    monkeypatch.setattr(emsctl, "run_docker_compose", fake_docker)
-    rc = emsctl.handle_stack_command(
-        stack_args(), {"influxdb": {"enabled": False}}
-    )
-    assert rc == 0
-    assert captured["command"] == [
-        "docker", "compose", "-f", "docker-compose.example.yml", "up", "-d",
-    ]
-
-
-def test_stack_up_bundled_includes_overlays_and_syncs(patch_base, monkeypatch):
-    captured = {}
-
-    def fake_docker(command, cwd, dry_run=False, stdout_to_stderr=False):
-        captured["command"] = command
-        return 0
-
-    def fake_sync(influx_config, action):
-        captured["sync"] = action
-        return 0, {"action": action, "ok": True, "url": "", "report": {}}
-
-    monkeypatch.setattr(emsctl, "run_docker_compose", fake_docker)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_sync)
-    rc = emsctl.handle_stack_command(
-        stack_args(), {"influxdb": {"enabled": True, "mode": "bundled"}}
-    )
-    assert rc == 0
-    assert "deploy/docker/compose.influxdb.yml" in captured["command"]
-    assert "deploy/docker/compose.ems-influx-env.yml" in captured["command"]
-    # Base compose file comes first so env_file paths resolve at the repo root.
-    assert captured["command"][2:4] == ["-f", "docker-compose.example.yml"]
-    assert captured["sync"] == "sync"
-    assert (patch_base / "deploy" / "docker" / "influxdb.env").exists()
-
-
-def test_stack_up_bundled_creates_data_dir_before_docker(patch_base, monkeypatch):
-    observed = {}
-
-    def fake_docker(command, cwd, dry_run=False, stdout_to_stderr=False):
-        observed["data_dir_exists"] = (patch_base / "data" / "influxdb").is_dir()
-        return 0
-
-    monkeypatch.setattr(emsctl, "run_docker_compose", fake_docker)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(), {"influxdb": {"enabled": True, "mode": "bundled"}}
-    )
-    assert rc == 0
-    assert observed["data_dir_exists"] is True
-    assert (patch_base / "data" / "influxdb").is_dir()
-
-
-def test_stack_up_bundled_json_reports_data_dir(patch_base, monkeypatch, capsys):
-    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(json=True), {"influxdb": {"enabled": True, "mode": "bundled"}}
-    )
-    assert rc == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["data_dir"] == "data/influxdb"
-
-
-def test_stack_up_disabled_skips_data_dir(patch_base, monkeypatch):
-    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
-    rc = emsctl.handle_stack_command(
-        stack_args(), {"influxdb": {"enabled": False}}
-    )
-    assert rc == 0
-    # Non-bundled stack must not create the bundled InfluxDB data directory.
-    assert not (patch_base / "data" / "influxdb").exists()
-
-
-def test_stack_up_external_mode_no_overlays(patch_base, monkeypatch):
-    captured = {}
-
-    def fake_docker(command, cwd, dry_run=False, stdout_to_stderr=False):
-        captured["command"] = command
-        return 0
-
-    monkeypatch.setattr(emsctl, "run_docker_compose", fake_docker)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(), {"influxdb": {"enabled": True, "mode": "external"}}
-    )
-    assert rc == 0
-    # External mode must not pull in the bundled InfluxDB overlays.
-    assert "deploy/docker/compose.influxdb.yml" not in captured["command"]
-    assert "deploy/docker/compose.ems-influx-env.yml" not in captured["command"]
-    assert not (patch_base / "deploy" / "docker" / "influxdb.env").exists()
-
-
-def test_stack_up_non_default_secret_file_refused(patch_base, monkeypatch):
-    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(),
-        {
-            "influxdb": {
-                "enabled": True,
-                "mode": "bundled",
-                "secret_file": "deploy/docker/other.env",
-            }
-        },
-    )
-    assert rc == 2
-
-
-def test_stack_up_auto_init_false_skips_secret_creation(patch_base, monkeypatch):
-    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(),
-        {"influxdb": {"enabled": True, "mode": "bundled", "auto_init": False}},
-    )
-    assert rc == 0
-    assert not (patch_base / "deploy" / "docker" / "influxdb.env").exists()
-
-
-def test_stack_up_auto_sync_false_skips_sync(patch_base, monkeypatch):
-    calls = {"sync": 0}
-    monkeypatch.setattr(emsctl, "run_docker_compose", lambda *a, **k: 0)
-
-    def fake_sync(influx_config, action):
-        calls["sync"] += 1
-        return 0, {"action": action, "ok": True, "url": "", "report": {}}
-
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_sync)
-    rc = emsctl.handle_stack_command(
-        stack_args(),
-        {"influxdb": {"enabled": True, "mode": "bundled", "auto_sync": False}},
-    )
-    assert rc == 0
-    assert calls["sync"] == 0
-
-
-def test_stack_up_dry_run_no_side_effects(patch_base, monkeypatch):
-    calls = {"sync": 0}
-
-    def fake_sync(influx_config, action):
-        calls["sync"] += 1
-        return 0, {"action": action, "ok": True, "url": "", "report": {}}
-
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_sync)
-    rc = emsctl.handle_stack_command(
-        stack_args(dry_run=True),
-        {"influxdb": {"enabled": True, "mode": "bundled"}},
-    )
-    assert rc == 0
-    # No secret file created, no sync run during a dry run.
-    assert not (patch_base / "deploy" / "docker" / "influxdb.env").exists()
-    assert calls["sync"] == 0
-
-
-def test_stack_up_dry_run_json_is_single_object(patch_base, monkeypatch, capsys):
-    monkeypatch.setattr(emsctl, "execute_influx_schema_op", fake_schema_op())
-    rc = emsctl.handle_stack_command(
-        stack_args(dry_run=True, json=True),
-        {"influxdb": {"enabled": True, "mode": "bundled"}},
-    )
-    assert rc == 0
-    out = capsys.readouterr().out
-    payload = json.loads(out)
-    assert payload["command"] == "stack up"
-    assert payload["dry_run"] is True
-    assert "+ docker compose" not in out
-
-
 # --- CLI help / discovery ---------------------------------------------------
 
 
@@ -1039,12 +813,14 @@ def test_influx_init_appears_in_help():
     assert "init" in result.stdout
 
 
-def test_stack_command_appears_in_help():
+def test_there_is_no_stack_command_any_more():
     result = subprocess.run(
-        [sys.executable, str(EMSCTL), "stack", "--help"],
+        [sys.executable, str(EMSCTL), "stack", "up"],
         cwd=ROOT, text=True, capture_output=True, check=False,
     )
-    assert "up" in result.stdout
+    assert result.returncode == 2
+    assert "invalid choice: 'stack'" in result.stderr
+    assert not hasattr(emsctl, "handle_stack_command")
 
 
 # --- runtime URL / token resolution (native host vs container) --------------

@@ -372,7 +372,7 @@ def test_emsctl_completion_bash_contains_commands_and_configured_device(tmp_path
     result = run_emsctl(tmp_path, "completion", "bash")
 
     assert result.returncode == 0, result.stderr
-    assert "status system device winter ac-charge battery-care schedule dashboard influx stack diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
+    assert "status system device winter ac-charge battery-care schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
     assert "set-password change-password disable-auth auth-status" in result.stdout
     assert "off eco standard" in result.stdout
     assert "output input" in result.stdout
@@ -467,7 +467,8 @@ def test_the_completion_reads_the_first_word_of_each_command_from_its_parser():
     assert COMMAND_FIRST_WORDS["config"] == ["init", "upgrade", "migrate-zendure-mqtt"]
     assert COMMAND_FIRST_WORDS["completion"] == ["bash", "zsh"]
     assert {"list", "status", "pause", "resume", "add", "move", "skip"} <= set(COMMAND_FIRST_WORDS["schedule"])
-    assert {"influx", "stack", "grid-meter"} <= set(COMMAND_FIRST_WORDS)
+    assert {"influx", "grid-meter"} <= set(COMMAND_FIRST_WORDS)
+    assert "stack" not in COMMAND_FIRST_WORDS
     assert not {"device", "status", "diagnose", "help"} & set(COMMAND_FIRST_WORDS)
 
 
@@ -608,7 +609,7 @@ def test_emsctl_completion_zsh_contains_commands_and_configured_device(tmp_path)
     result = run_emsctl(tmp_path, "completion", "zsh")
 
     assert result.returncode == 0, result.stderr
-    assert "commands=(status system device winter ac-charge battery-care schedule dashboard influx stack diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
+    assert "commands=(status system device winter ac-charge battery-care schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
     assert "devices=(WR1)" in result.stdout
     assert not (tmp_path / "runtime-state.json").exists()
 

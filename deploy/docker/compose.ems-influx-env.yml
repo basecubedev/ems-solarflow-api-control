@@ -8,9 +8,8 @@
 #   docker compose -f docker-compose.example.yml up -d        # no env_file needed
 #
 # It is only added when bundled InfluxDB is enabled, by:
-#   python3 emsctl.py stack up
 #   python3 emsctl.py influx init
-# which always invoke compose from the repo root with docker-compose.example.yml
+# which always invokes compose from the repo root with docker-compose.example.yml
 # first, so the env_file path below (repo-root relative, matching how Compose
 # resolves it against the project directory) points at the generated secrets.
 #

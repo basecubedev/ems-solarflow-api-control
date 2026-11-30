@@ -1,7 +1,7 @@
 # Admin architecture
 
-This page describes how the Admin Console, the Docker Bootstrap deployment
-layout, and EMS/Core relate to each other. It is the architecture reference for
+This page describes how the Admin Console, the standard Docker layout, and
+EMS/Core relate to each other. It is the architecture reference for
 the Admin path. For the full Admin internals (wizard, release/build-identity
 gating, network discovery, Docker setup and security) see
 [admin-discovery.md](admin-discovery.md). For the user-facing guide see
@@ -18,9 +18,13 @@ There are three layers, with clear ownership:
   device discovery, config generation, diagnostics, updates, backups and
   restore. It orchestrates EMS containers and calls EMS/Core tools. It does not
   run the control loop and it does not own config or backup semantics.
-- **Docker Bootstrap = standard deployment layout.** The Docker Bootstrap path
-  owns the standard on-disk deployment layout (compose file, `config/`, `data/`)
-  that every path converges on. The Admin Console deploys onto this same layout.
+- **Standard Docker layout = deployment shape.** The release installer
+  `install-docker.sh`, which the Admin Console runs with `--no-start`, writes
+  the standard on-disk deployment layout (compose file, `config/`, `data/`)
+  that every path converges on. The Admin Console deploys onto this layout.
+  Running the installer by hand to start the EMS (Docker Bootstrap) is
+  discontinued since v0.11.0; an installation made that way has the same
+  layout, and the console takes it over where it stands.
 - **EMS / Core = source of truth.** EMS remains the source of truth. EMS owns
   the control loop, config schema and semantics, diagnostics, and backup/restore
   behavior. Every Admin Console backup is a normal EMS backup archive, and every
@@ -29,8 +33,8 @@ There are three layers, with clear ownership:
 The key rule:
 
 > EMS remains the source of truth. The Admin Console is UI and orchestration
-> only. The Docker Bootstrap layout is the standard deployment shape both paths
-> share.
+> only. The standard Docker layout is the deployment shape both operating
+> models share.
 
 Because EMS/Core owns config, diagnostics and backup/restore semantics, the
 Admin Console never invents its own config format or its own backup format — it
@@ -156,8 +160,9 @@ without the Popover API to `/unsupported.html` before the first paint; see the
 
 ## Standard deployment layout
 
-All three operating models (Admin Console, Docker Bootstrap, Developer Setup)
-converge on the same standard layout, so an installation can move between them:
+Both operating models (Admin Console, Developer Setup) converge on the same
+standard layout, so an installation can move between them. An installation made
+with Docker Bootstrap before v0.11.0 has it too:
 
 ```text
 standard layout:
@@ -448,7 +453,7 @@ never downgrades the Admin to the historical release.
 ## Why this split matters
 
 - A single source of truth (EMS/Core) means the Admin Console, the CLI and the
-  Docker Bootstrap path all produce and validate the same `config/config.json`.
+  standard Docker layout all produce and validate the same `config/config.json`.
 - Orchestration bugs in the Admin Console cannot silently change control
   semantics, because those live in EMS/Core.
 - Backups and restores behave identically whether triggered from the Admin

@@ -18,7 +18,7 @@ nav = [
     "user/index.md",
     { "Setup paths" = [
       { "Admin Console" = "user/admin-console.md" },
-      { "Docker Bootstrap" = "user/docker-bootstrap.md" },
+      { "Docker Bootstrap (discontinued)" = "user/docker-bootstrap.md" },
       { "How it fits together" = "user/how-it-fits-together.md" },
     ] },
     { "Admin Console guides" = [

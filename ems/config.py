@@ -217,7 +217,7 @@ CONFIG_UPGRADE_BACKUP_FAILURE_POLICIES = ("continue_without_upgrade",)
 INFLUXDB_DEFAULTS = {
     "enabled": True,
     # "bundled" = the bundled docker-compose InfluxDB managed by the setup
-    # helpers (emsctl influx init / stack up). "external" = a pre-existing
+    # helper (emsctl influx init). "external" = a pre-existing
     # InfluxDB the operator runs and provides a token for; setup helpers do not
     # create secrets or start containers for it.
     "mode": "bundled",
@@ -232,7 +232,7 @@ INFLUXDB_DEFAULTS = {
     # EMS runtime (in-container) URL. Inside the Docker network the bundled
     # InfluxDB is reachable by its compose service name.
     "url": "http://influxdb:8086",
-    # Host-side URL used by emsctl (influx init/sync/status, stack up). The
+    # Host-side URL used by emsctl (influx init/sync/status). The
     # Docker service name "influxdb" is not resolvable on the host, so host-side
     # CLI operations for bundled mode use this instead of "url".
     "host_url": "http://127.0.0.1:8086",

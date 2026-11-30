@@ -756,13 +756,12 @@ class InfluxTelemetryWriter:
             if in_container:
                 return (
                     "InfluxDB is enabled but not reachable. To add the bundled "
-                    "InfluxDB run on the host: sh install-docker.sh --analytics."
+                    "InfluxDB, switch Analytics on in the Admin Console (Settings & devices, Features)."
                     + way_out
                 )
             return (
                 "InfluxDB is enabled but not reachable. For bundled mode run: "
-                "python3 emsctl.py influx init or start the full stack with: "
-                "python3 emsctl.py stack up." + way_out
+                "python3 emsctl.py influx init." + way_out
             )
         emsctl = (
             "docker compose exec ems python3 emsctl.py"

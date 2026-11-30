@@ -139,9 +139,9 @@ update:
 
 ### Other ways to install
 
-Prefer the shell? [Docker Bootstrap](docs/user/docker-bootstrap.md) is a shell-only Docker setup;
-[Developer Setup](docs/developer/developer-setup.md) is for developing or building from source. Both
-converge on the same `config/config.json`, so you can switch later.
+[Developer Setup](docs/developer/developer-setup.md) is for developing or building from source.
+[Docker Bootstrap](docs/user/docker-bootstrap.md), the shell installer, is discontinued since v0.11.0;
+an installation made with it keeps running, and the Admin Console takes it over in the same folder.
 
 ### Connection types (reference)
 

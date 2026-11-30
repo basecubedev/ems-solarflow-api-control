@@ -2,15 +2,13 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Docker-first installer for EMS SolarFlow API control.
+# Prepares an EMS SolarFlow installation for the Admin Console.
 #
-# Run from an empty folder, no repository checkout required:
-#   sh install-docker.sh                 # EMS only
-#   sh install-docker.sh --analytics     # EMS + Analytics (bundled InfluxDB)
-#
-# It writes docker-compose.yml, config/ and data/, creates config/config.json
-# through the supported config-init flow, and (with --analytics) generates local
-# bundled InfluxDB secrets in config/influxdb.env and starts the stack.
+# The Admin Console runs it with --no-start: it writes docker-compose.yml,
+# config/ and data/, creates config/config.json through the supported
+# config-init flow, and (with --analytics) generates local bundled InfluxDB
+# secrets in config/influxdb.env. Docker Bootstrap, a run that starts the EMS
+# without the Admin Console, is discontinued since v0.11.0.
 
 set -eu
 
@@ -31,30 +29,27 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 
 usage() {
     cat <<'EOF'
-EMS SolarFlow Docker-first installer
+EMS SolarFlow installation preparation for the Admin Console
+
+Docker Bootstrap, the EMS without the Admin Console, is discontinued since
+v0.11.0: install the Admin Console, which runs this with --no-start.
+https://basecubedev.github.io/ems-solarflow-api-control/user/admin-console.html
 
 Usage:
-  sh install-docker.sh [options]
+  sh install-docker.sh --no-start [options]
 
 Options:
   --analytics       Enable Analytics (bundled InfluxDB) alongside EMS.
   --tag <tag>       Container image tag to use (default: latest).
-  --no-start        Set everything up but do not start the stack.
+  --no-start        Set everything up for the Admin Console to start.
   --dry-run         Show what would happen without writing or starting anything.
   --force           Overwrite an existing docker-compose.yml / config.json.
   --help            Show this help.
 
 Examples:
-  sh install-docker.sh
-  sh install-docker.sh --analytics
-  sh install-docker.sh --tag v0.6.0
+  sh install-docker.sh --no-start
+  sh install-docker.sh --no-start --analytics --tag v0.11.0
   sh install-docker.sh --dry-run
-
-After install:
-  docker compose ps
-  docker compose logs -f
-  docker compose exec ems python3 emsctl.py diagnose
-  docker compose exec ems python3 emsctl.py influx status   # with --analytics
 EOF
 }
 
@@ -72,6 +67,14 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+if [ "$START" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+    err "Docker Bootstrap, the EMS without the Admin Console, is discontinued since v0.11.0."
+    err "Install the Admin Console instead; it sets up and starts the EMS:"
+    err "  https://basecubedev.github.io/ems-solarflow-api-control/user/admin-console.html"
+    err "This installer only prepares an installation for it (--no-start)."
+    exit 2
+fi
 
 run() {
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -140,7 +143,7 @@ write_compose() {
         return 0
     fi
     cat > docker-compose.yml <<'YAML'
-# EMS SolarFlow API control — Docker-first setup.
+# EMS SolarFlow API control — prepared for the Admin Console.
 #
 # EMS only:
 #   docker compose up -d
@@ -303,50 +306,8 @@ main() {
         enable_analytics_profile
     fi
 
-    if [ "$START" -eq 0 ] || [ "$DRY_RUN" -eq 1 ]; then
-        log ""
-        log "Setup prepared. Start it with:"
-        if [ "$ANALYTICS" -eq 1 ]; then
-            log "  docker compose --profile with-analytics up -d"
-        else
-            log "  docker compose up -d"
-            log "(config/config.json is created from the template on first start.)"
-        fi
-        return 0
-    fi
-
-    compose up -d
-
-    if [ "$ANALYTICS" -eq 1 ]; then
-        compose exec -T ems python3 emsctl.py influx sync || \
-            log "Analytics sync will retry on next run; check 'docker compose logs -f influxdb'."
-        compose exec -T ems python3 emsctl.py influx status || true
-    fi
-
     log ""
-    log "EMS is starting."
-    log "  dashboard:  http://localhost:8080"
-    if [ "$ANALYTICS" -eq 1 ]; then
-        log "  analytics:  http://localhost:8086 (bundled InfluxDB)"
-    fi
-    log ""
-    log "Useful commands:"
-    log "  docker compose ps"
-    log "  docker compose logs -f"
-    log "  docker compose exec ems python3 emsctl.py diagnose"
-    if [ "$ANALYTICS" -eq 1 ]; then
-        log "  docker compose exec ems python3 emsctl.py influx status"
-    fi
-    log ""
-    log "Next: choose your grid meter and set your devices in config/config.json,"
-    log "or run the guided setup assistant:"
-    log "  docker compose exec ems python3 emsctl.py config init"
-    log "For a Zendure SmartMeter D0, select \"Zendure Grid Meter via local HTTP\" (recommended)."
-    log "Then restart EMS with: docker compose restart"
-    log ""
-    warn "Docker Bootstrap without the Admin console is deprecated. Install the Admin"
-    warn "console in this folder to set up, update and back up this installation:"
-    warn "  https://basecubedev.github.io/ems-solarflow-api-control/user/admin-console.html"
+    log "Setup prepared for the Admin Console, which starts it."
 }
 
 main

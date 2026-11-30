@@ -2,7 +2,8 @@
 
 Only for development, debugging and contributing from a Git checkout with a local
 Python environment. This is not the normal user path — for a home install, use
-the [Admin Console](../user/admin-setup.md) or [Docker Bootstrap](../user/docker-bootstrap.md).
+the [Admin Console](../user/admin-setup.md) or the
+[appliance image](../user/appliance/index.md).
 
 ## Layout
 

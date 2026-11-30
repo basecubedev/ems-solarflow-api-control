@@ -64,7 +64,6 @@ TOP_LEVEL_COMMANDS = (
     "schedule",
     "dashboard",
     "influx",
-    "stack",
     "diagnose",
     "grid-meter",
     "backup",
@@ -741,45 +740,6 @@ Examples:
             "date and delete nothing; leave a task switched off and any retention "
             "whose shortening would drop data as they are."
         ),
-    )
-
-    stack = subparsers.add_parser(
-        "stack",
-        help="Start the EMS docker-compose stack (with bundled InfluxDB).",
-        description=(
-            "Beginner-friendly host-side helper that starts the EMS "
-            "docker-compose stack. With bundled InfluxDB enabled it also "
-            "creates local secrets, includes the InfluxDB compose files and "
-            "runs the schema sync, so Analytics works from one command. Runs "
-            "docker on the host; the EMS controller never manages Docker."
-        ),
-        epilog="""\
-Examples:
-  python3 emsctl.py stack up
-  python3 emsctl.py stack up --no-sync
-  python3 emsctl.py stack up --json
-""",
-        formatter_class=EMSHelpFormatter,
-    )
-    stack.add_argument(
-        "stack_action",
-        choices=("up",),
-        help="up: create secrets if needed, start containers, sync schema.",
-    )
-    stack.add_argument(
-        "--json",
-        action="store_true",
-        help="Print machine-readable output.",
-    )
-    stack.add_argument(
-        "--no-sync",
-        action="store_true",
-        help="Skip the InfluxDB schema sync step.",
-    )
-    stack.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print the docker compose command without running it.",
     )
 
     config_cmd = subparsers.add_parser(
@@ -1863,7 +1823,7 @@ def prompt_new_password(args, password_attr="password"):
 def resolve_influx_token_with_secret_file(influx_config):
     """Resolve a token from config/env, falling back to the bundled secret file.
 
-    Running the bundled stack on the host means the ``token_env`` variable is
+    Running the bundled InfluxDB on the host means the ``token_env`` variable is
     usually only present inside the secret file, not the host environment, so
     bundled mode reads it from there when config/env do not provide one.
 
@@ -1903,7 +1863,7 @@ def run_docker_compose(command, cwd, dry_run=False, stdout_to_stderr=False):
     except FileNotFoundError:
         print(
             "ERROR: 'docker' not found. Install Docker (with the compose "
-            "plugin) or start the stack manually.",
+            "plugin) or start InfluxDB manually.",
             file=sys.stderr,
         )
         return 1
@@ -1935,7 +1895,7 @@ def execute_influx_schema_op(
     """Run a schema 'sync'/'status'/'prune' op, no printing. Returns (code, result).
 
     ``result`` is a single dict — ``{"action", "ok", "url", "report"|"error"}`` —
-    so callers (the standalone command, ``influx init``, ``stack up``) embed the
+    so callers (the standalone command and ``influx init``) embed the
     data in their own single JSON object instead of this function emitting a
     second JSON fragment to stdout.
 
@@ -2497,7 +2457,7 @@ def print_influx_init(env_report, started, sync_ran, ready, args):
 
     print("\nNext steps:")
     if not started:
-        print("  - start the stack:   python3 emsctl.py stack up")
+        print("  - start InfluxDB:    python3 emsctl.py influx init")
     elif not sync_ran:
         print("  - reconcile schema:  python3 emsctl.py influx sync")
     print("  - check status:      python3 emsctl.py influx status")
@@ -2522,116 +2482,6 @@ def print_influx_init_external(influx_config, ready, synced, do_sync):
     if not synced:
         print("  - reconcile schema:  python3 emsctl.py influx sync")
     print("  - check status:      python3 emsctl.py influx status")
-
-
-def handle_stack_command(args, config):
-    from ems.config import resolve_influxdb_config
-    from ems import influx_setup
-    from ems.paths import BASE_DIR
-
-    influx_config = resolve_influxdb_config(config)
-    bundled = (
-        influx_config["enabled"] and influx_config["mode"] == "bundled"
-    )
-
-    # The bundled Compose overlays read a fixed env_file path, so a custom
-    # secret_file would write secrets the container never sees. Refuse clearly.
-    if bundled and not influx_setup.uses_default_secret_file(influx_config):
-        return fail(
-            "influxdb.secret_file is not the default "
-            f"'{influx_setup.DEFAULT_SECRET_FILE}'. The bundled Docker Compose "
-            "overlays currently only read that path. Set secret_file to "
-            f"'{influx_setup.DEFAULT_SECRET_FILE}' to start the bundled stack.",
-            code=2,
-        )
-
-    # 1 + 2. For bundled mode with auto_init, create local secrets first.
-    # --dry-run only previews the docker command, so it stays side-effect-free.
-    env_report = None
-    if bundled and influx_config["auto_init"] and not args.dry_run:
-        env_report = public_influx_env_report(
-            influx_setup.ensure_secret_file(influx_config)
-        )
-
-    # Pre-create the local InfluxDB bind-mount target (idempotent). --dry-run
-    # only previews the command, so it stays side-effect-free.
-    if bundled and not args.dry_run:
-        influx_setup.ensure_data_dir()
-
-    # 3 + 4. Build and run the compose command with the right files.
-    files = influx_setup.compose_files(influx_config)
-    command = influx_setup.build_compose_command(files, action=("up", "-d"))
-    code = run_docker_compose(
-        command, cwd=BASE_DIR, dry_run=args.dry_run, stdout_to_stderr=args.json
-    )
-    if code != 0:
-        return fail("docker compose up failed")
-    if args.dry_run:
-        if args.json:
-            print(json.dumps(
-                {
-                    "ok": True,
-                    "command": "stack up",
-                    "bundled_influxdb": bundled,
-                    "compose_files": files,
-                    "dry_run": True,
-                },
-                indent=2,
-                sort_keys=True,
-            ))
-        return 0
-
-    # 5. Sync schema once InfluxDB is ready (bundled mode only). The nested op
-    # returns its data so it stays inside this command's single JSON object.
-    sync_ran = False
-    sync_result = None
-    errors = []
-    do_sync = bundled and not args.no_sync and influx_config["auto_sync"]
-    if do_sync:
-        rc, sync_result = execute_influx_schema_op(influx_config, "sync")
-        if rc == 0:
-            sync_ran = True
-        else:
-            errors.append(sync_result["error"])
-
-    ok = not errors
-    if args.json:
-        payload = {
-            "ok": ok,
-            "command": "stack up",
-            "bundled_influxdb": bundled,
-            "compose_files": files,
-            "secret_file": (
-                env_report["relative_path"] if env_report else None
-            ),
-            "secret_file_created": (
-                env_report["created"] if env_report else None
-            ),
-            "data_dir": influx_setup.DEFAULT_DATA_DIR if bundled else None,
-            "synced": sync_ran,
-            "sync_skipped": not do_sync,
-            "errors": errors,
-        }
-        if bundled:
-            payload["token"] = describe_token_status(influx_config)
-        if sync_result is not None and sync_result.get("ok"):
-            payload["sync_result"] = sync_result["report"]
-        print(json.dumps(payload, indent=2, sort_keys=True))
-        return 0 if ok else 1
-
-    if not ok:
-        return fail(errors[0])
-
-    print("\nEMS stack started.")
-    print("  dashboard: http://localhost:8080")
-    if bundled:
-        print("  influxdb:  http://localhost:8086")
-        print(f"  data dir:  {influx_setup.DEFAULT_DATA_DIR} (gitignored)")
-        if sync_ran:
-            print("  analytics: ready (schema synced)")
-        else:
-            print("  analytics: run 'python3 emsctl.py influx sync' when ready")
-    return 0
 
 
 def print_influx_sync(report):
@@ -4561,9 +4411,6 @@ def main(argv=None):
 
         if args.command == "influx":
             return handle_influx_command(args, config)
-
-        if args.command == "stack":
-            return handle_stack_command(args, config)
 
         if args.command == "config":
             return handle_config_command(args, config)

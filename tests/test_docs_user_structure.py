@@ -625,7 +625,7 @@ def test_faq_update_guidance_is_admin_first():
     assert "Admin Console" in section
     assert "Maintenance" in section
     assert "Guided upgrade" in section
-    assert "For Docker Bootstrap or advanced shell use" in section
+    assert "Docker Bootstrap" not in section
     assert section.index("Admin Console") < section.index("docker compose")
 
 

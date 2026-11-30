@@ -353,13 +353,12 @@
     "_comment_mode": [
       "'bundled' uses the docker-compose InfluxDB managed by this project.",
       "Run 'python3 emsctl.py influx init' for the complete setup.",
-      "Use 'python3 emsctl.py stack up' to start InfluxDB and EMS together.",
       "'external' points at an InfluxDB instance you manage yourself."
     ],
     "mode": "bundled",
     "_comment_auto": [
-      "auto_init lets setup commands create bundled InfluxDB secrets.",
-      "It can also start the bundled container during setup.",
+      "auto_init lets the Admin console create bundled InfluxDB secrets",
+      "and start the bundled container when it applies Analytics.",
       "The EMS control loop never starts Docker by itself.",
       "auto_sync applies the schema during setup; the EMS adds what is missing.",
       "Set both values false when managing InfluxDB fully by hand."

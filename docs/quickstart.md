@@ -2,15 +2,15 @@
 
 > **Video:** [Install Without Pi](https://www.youtube.com/watch?v=rx4xNv-EDIE)
 
-This guide starts a normal Docker installation, creates or edits the config,
-runs diagnostics, and opens the dashboard.
+This guide installs the EMS with the Admin Console, then shows the commands
+that configure it, run diagnostics and open the dashboard on the host of the
+installation. The [Admin Console guide](user/admin-console.md) does the same
+from the browser, with screenshots.
 
-![Docker-first install demo](assets/install-demo.gif)
-
-The preview shows the Docker-first Analytics bootstrap — install commands,
-installer output, a guided `config init` with example values, and the running
-dashboard. It is also available as video: [MP4](assets/install-demo.mp4) ·
-[WebM](assets/install-demo.webm).
+Docker Bootstrap, the shell installer `install-docker.sh` without the console,
+is discontinued since v0.11.0. An installation made with it keeps running; see
+[Docker Bootstrap (discontinued)](user/docker-bootstrap.md) for the move to the
+Admin Console.
 
 The advanced native Python path is documented separately in
 [native-python.md](native-python.md).
@@ -49,52 +49,26 @@ docker --version
 docker compose version
 ```
 
-## 3. Start With Docker
+## 3. Install the Admin Console
 
-### Quick install (recommended)
-
-The installer writes `docker-compose.yml`, creates `config/` and `data/`, and
-starts EMS. No repository clone is required. For EMS-only installs,
-`config/config.json` is created on first container start; with Analytics the
-installer creates it during setup because it runs `config init --analytics`.
-
-Linux/macOS, EMS only:
+Install and start the Admin Console in a local EMS folder:
 
 ```bash
-mkdir -p ems-solarflow-api-control && cd ems-solarflow-api-control
-curl -fsSLo install-docker.sh https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/install-docker.sh
-sh install-docker.sh
-```
-
-Linux/macOS, EMS + Analytics (bundled InfluxDB):
-
-```bash
-mkdir -p ems-solarflow-api-control && cd ems-solarflow-api-control
-curl -fsSLo install-docker.sh https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/install-docker.sh
-sh install-docker.sh --analytics
-```
-
-Windows PowerShell (Docker Desktop with Linux containers), EMS only:
-
-```powershell
-mkdir ems-solarflow-api-control
+mkdir -p ems-solarflow-api-control
 cd ems-solarflow-api-control
-irm https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/install-docker.ps1 -OutFile install-docker.ps1
-powershell -ExecutionPolicy Bypass -File .\install-docker.ps1
+curl -fsSLO https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/deploy/admin/install-admin-console.sh
+sh install-admin-console.sh
 ```
 
-Add `-Analytics` for EMS + Analytics. `chmod +x` is not required on
-Linux/macOS: run the script through `sh install-docker.sh`.
+Then open `http://127.0.0.1:8090`, or `http://<host-ip>:8090` from another
+machine, create the password and choose **Set up a new system**. The guided
+setup writes `docker-compose.yml`, `config/` and `data/`, and starts the EMS.
+Analytics (bundled InfluxDB) is a switch under **Features** in its
+**03 Settings** step. The details are in
+[Admin Console](user/admin-console.md) and
+[Guided setup](user/admin/guided-setup.md).
 
-### Manual install (full control)
-
-If you prefer to run each step yourself, see the manual path in
-[docker.md](docker.md). It downloads `docker-compose.yml`, runs `config init`,
-and starts the stack with the same commands the installer uses.
-
-On first start, the container creates `config/config.json` from the built-in
-template if the file does not exist yet. Existing `config/config.json` files
-are not overwritten.
+### On the host
 
 The generated Compose file uses service name `ems`, publishes port 8080 on
 this host only (`EMS_DASHBOARD_PUBLISH`, see [Docker](docker.md#published-ports)), and bind
@@ -110,6 +84,10 @@ docker compose logs -f
 Stop following logs with `Ctrl+C`; the container keeps running.
 
 ## 4. Configure EMS
+
+The Admin Console's guided setup and **Settings & devices** write the
+configuration from the browser. On the host of the installation, the shell
+offers the same in two ways.
 
 ### Option A: Guided Setup Assistant
 
@@ -167,17 +145,15 @@ docker compose exec ems python3 emsctl.py diagnose --hardware
 
 ## 7. Open Dashboard
 
-Open:
+The dashboard is part of the Admin Console's app. Open:
 
 ```text
-http://<host-ip>:8080
+http://<host-ip>:8090
 ```
 
-On the same machine, use:
-
-```text
-http://127.0.0.1:8080
-```
+On the same machine, use `http://127.0.0.1:8090`. The EMS's own copy answers
+at `http://127.0.0.1:8080` on the host itself only
+([published ports](docker.md#published-ports)).
 
 The dashboard opens with its **Overview** page; the guides in
 [EMS Dashboard](user/dashboard/index.md) walk through every page.
@@ -198,7 +174,9 @@ The dashboard opens with its **Overview** page; the guides in
 
 ## 9. Safe Updates
 
-Before pulling a new image, create backups. Password-protected backups are
+With the Admin Console, update with **Updates**; see
+[Guided Upgrade](user/admin/guided-upgrade.md). For advanced shell use on the
+host of the installation: before pulling a new image, create backups. Password-protected backups are
 recommended, especially for config archives:
 
 ```bash

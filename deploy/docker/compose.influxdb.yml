@@ -8,13 +8,10 @@
 #
 # Zero-config quick start (recommended):
 #   # in config.json set influxdb.enabled=true (mode stays "bundled")
-#   python3 emsctl.py stack up
-# This generates deploy/docker/influxdb.env automatically, starts InfluxDB and
-# the EMS with a shared INFLUXDB_TOKEN, and reconciles buckets/tasks.
-#
-# Manual equivalent:
 #   python3 emsctl.py influx init      # creates influxdb.env, starts, syncs
 #   python3 emsctl.py influx status
+# influx init generates deploy/docker/influxdb.env, starts InfluxDB and
+# reconciles buckets/tasks.
 #
 # All bootstrap values (DOCKER_INFLUXDB_INIT_*) and the EMS token live directly
 # in influxdb.env, never in ${...} interpolation: Compose variable substitution
@@ -29,7 +26,7 @@
 #   docker compose -f docker-compose.example.yml \
 #     -f deploy/docker/compose.influxdb.yml \
 #     -f deploy/docker/compose.ems-influx-env.yml up -d
-# (emsctl.py stack up / influx init do this for you.)
+# (emsctl.py influx init does this for the influxdb service.)
 #
 # influxdb.env is gitignored. Never commit real tokens or passwords.
 # See docs/influxdb.md for the full setup and the bucket/task sync workflow.
