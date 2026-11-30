@@ -6,8 +6,8 @@ A ``.tar.gz`` archive provides no confidentiality, so password-protected
 backups are encrypted into a ``.tar.gz.enc`` file. New backups use a versioned
 streaming AEAD format (version 2): the archive is encrypted in independently
 authenticated chunks, so neither encryption nor decryption ever loads the whole
-archive into memory. Older whole-file Fernet backups (version 1) remain
-restorable.
+archive into memory. The whole-file Fernet backups (version 1) of releases
+before v0.7 are no longer restorable since v0.11.0.
 
 Encrypted file layout (version 2)::
 
@@ -35,13 +35,11 @@ import struct
 import tempfile
 
 from cryptography.exceptions import InvalidTag
-from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 MAGIC = b"EMSBKENC"
-LEGACY_FERNET_VERSION = 1
 STREAMING_VERSION = 2
 
 # ChaCha20-Poly1305 is the default: it is fast on ARM/Raspberry Pi hardware
@@ -71,9 +69,6 @@ MAX_KDF_ITERATIONS = 10_000_000
 MAX_HEADER_SIZE = 64 * 1024
 MAX_CIPHERTEXT_OVERHEAD = 16  # AEAD authentication tag bytes per chunk
 
-# Legacy whole-file Fernet parameters (read-only support).
-LEGACY_KDF_ITERATIONS = 200_000
-LEGACY_ENCRYPTION_METHOD = "fernet-pbkdf2-sha256"
 
 
 class BackupError(Exception):
@@ -318,8 +313,7 @@ def decrypt_file_to_temp(
 ):
     """Decrypt ``encrypted_path`` to a temp ``.tar.gz`` file and return its path.
 
-    Auto-detects the streaming (version 2) and legacy Fernet (version 1)
-    formats. Raises :class:`BackupPasswordError` on a wrong password or tampered
+    Reads the streaming format (version 2). Raises :class:`BackupPasswordError` on a wrong password or tampered
     data and :class:`BackupFormatError` on a malformed/unsupported file. The
     caller is responsible for deleting the returned temp file.
     """
@@ -364,8 +358,6 @@ def _decryptor(handle):
     version = version_byte[0]
     if version == STREAMING_VERSION:
         return _decrypt_streaming
-    if version == LEGACY_FERNET_VERSION:
-        return _decrypt_legacy_fernet
     raise BackupFormatError(f"unsupported encrypted backup version {version}")
 
 
@@ -475,55 +467,3 @@ def _decrypt_streaming(handle, password, out):
                     "trailing data after final encrypted chunk"
                 )
             return
-
-
-def _decrypt_legacy_fernet(handle, password, out):
-    """Decrypt a version-1 backup within the bounds a version-2 header must meet.
-
-    The legacy header is read before any authentication, so an unchecked
-    iteration count let a crafted file cost hours of PBKDF2 per restore try.
-    """
-
-    iterations = struct.unpack(">I", _read_exact(handle, 4))[0]
-    if not MIN_KDF_ITERATIONS <= iterations <= MAX_KDF_ITERATIONS:
-        raise BackupFormatError(f"PBKDF2 iterations out of range: {iterations}")
-    salt_len = _read_exact(handle, 1)[0]
-    if salt_len != SALT_BYTES:
-        raise BackupFormatError("encrypted backup header has invalid salt length")
-    salt = _read_exact(handle, salt_len)
-    token = handle.read()
-
-    key = base64.urlsafe_b64encode(_derive_key(password, salt, iterations))
-    fernet = Fernet(key)
-    try:
-        plaintext = fernet.decrypt(token)
-    except InvalidToken as exc:
-        raise BackupPasswordError(
-            "incorrect password or corrupted backup"
-        ) from exc
-
-    out.write(plaintext)
-
-
-def _encrypt_file_legacy_fernet(
-    plaintext_path, encrypted_path, password, iterations=LEGACY_KDF_ITERATIONS
-):
-    """Produce a legacy version-1 Fernet backup (kept for restore-compat tests)."""
-
-    salt = os.urandom(SALT_BYTES)
-    key = base64.urlsafe_b64encode(_derive_key(password, salt, iterations))
-    fernet = Fernet(key)
-    with open(plaintext_path, "rb") as handle:
-        token = fernet.encrypt(handle.read())
-
-    header = (
-        MAGIC
-        + bytes([LEGACY_FERNET_VERSION])
-        + struct.pack(">I", iterations)
-        + bytes([len(salt)])
-        + salt
-    )
-    with open(encrypted_path, "wb") as out:
-        out.write(header)
-        out.write(token)
-    return encrypted_path
