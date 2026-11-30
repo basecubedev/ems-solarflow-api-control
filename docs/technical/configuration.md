@@ -2046,10 +2046,19 @@ name, the OpenDTU's address, the inverter's serial number, port, maximum age and
 read-only access is on and offers each inverter it reads, with its serial
 ([Admin discovery](admin-discovery.md)).
 
-### Legacy config compatibility
+### Config shapes of older releases
 
-Legacy configs with only `shelly.ip` still work. New configs should use
-`grid_meter`.
+v0.11.0 reads only `grid_meter`, with an MQTT meter's connection in
+`grid_meter.mqtt`. At its first start it rewrites, once and behind the backup
+an auto-upgrade takes, the two older shapes earlier releases also read: a
+top-level `shelly` block becomes `grid_meter` (when the config names none) and
+goes, and the connection keys an MQTT grid meter kept beside `grid_meter.mqtt`
+move into it, where a key the block holds already keeps its value. The log
+names each rewrite (`Config shapes older releases read were rewritten`). It
+happens at a live start whatever `config_upgrade.on_startup` says, unless that
+is `disabled`. A config the EMS may not write keeps its old shape on disk; the
+EMS, `emsctl`, `diagnose` and the Admin console read it through the same
+rewrite until it is written.
 
 If your meter returns a different JSON structure, please open a GitHub issue
 and include the meter type, relevant config, logs, and an anonymized example

@@ -123,19 +123,12 @@ class CredentialIntent:
 
 @dataclass(frozen=True)
 class MutationPolicy:
-    """The workflow-specific half of a mutation.
-
-    ``preserve_legacy_representations`` is the Maintenance promise that an
-    existing Core-supported shape (a legacy flat MQTT grid meter) is edited
-    where it lives instead of being migrated by the act of previewing it.
-    Setup generates a new config and always writes the canonical shape.
-    """
+    """The workflow-specific half of a mutation."""
 
     workflow: str
     scope: str
     allow_secret: bool = True
     preserve_unknown_keys: bool = True
-    preserve_legacy_representations: bool = False
     allow_create: bool = True
     allow_remove: bool = True
 
@@ -144,14 +137,12 @@ SETUP_POLICY = MutationPolicy(
     workflow=WORKFLOW_SETUP,
     scope="setup",
     allow_secret=True,
-    preserve_legacy_representations=False,
 )
 
 MAINTENANCE_POLICY = MutationPolicy(
     workflow=WORKFLOW_MAINTENANCE,
     scope="maintenance",
     allow_secret=False,
-    preserve_legacy_representations=True,
 )
 
 
@@ -636,15 +627,11 @@ def _apply_grid_meter_mqtt(grid, changes, policy, index, meter_type, credential,
     current = grid_meter_mqtt_settings(grid)
     nested = grid.get("mqtt")
     has_nested = isinstance(nested, dict)
-    has_flat = any(key in grid for key in mqtt_grid_meter_keys())
-    keep_flat = policy.preserve_legacy_representations and has_flat and not has_nested
 
     def container():
         nonlocal nested, has_nested
         if has_nested:
             return nested
-        if keep_flat:
-            return grid
         nested = {}
         grid["mqtt"] = nested
         has_nested = True

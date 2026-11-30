@@ -1086,9 +1086,6 @@ def _default_config(system_overrides):
             "type": "shelly",
             "ip": ""
         },
-        "shelly": {
-            "ip": ""
-        }
     }
 
 
@@ -1113,21 +1110,12 @@ def _deep_merge_defaults(defaults, values):
 
 
 def apply_runtime_config_defaults(config):
+    """``config`` in the shapes v0.11.0 reads, merged over the runtime defaults."""
+
     if not isinstance(config, dict):
         config = {}
-
-    merged = _deep_merge_defaults(default_runtime_config(), config)
-    legacy_shelly = config.get("shelly", {})
-    if (
-        "grid_meter" not in config
-        and isinstance(legacy_shelly, dict)
-        and legacy_shelly.get("ip")
-    ):
-        merged["grid_meter"] = {
-            "type": "shelly",
-            "ip": str(legacy_shelly.get("ip", "")),
-        }
-    return merged
+    config, _rewritten = rewrite_retired_config_shapes(config)
+    return _deep_merge_defaults(default_runtime_config(), config)
 
 
 def _is_comment_key(key):
@@ -1156,7 +1144,6 @@ def _load_template_upgrade_data(base_dir=None):
     view = copy.deepcopy(template)
     view["config_schema_version"] = LATEST_CONFIG_SCHEMA_VERSION
     view["devices"] = []
-    view.pop("shelly", None)
     view.pop(CONFIG_REVISION_KEY, None)
     return view, path, device_defaults, layout
 
@@ -1315,23 +1302,49 @@ def _migration_entry_parts(entry):
     return getattr(entry, "__name__", "schema migration"), entry
 
 
+def rewrite_retired_config_shapes(config):
+    """``config`` in the shapes v0.11.0 reads, and one line per rewrite.
+
+    Releases before v0.11.0 also read two older shapes, which v0.11.0 rewrites
+    instead: a top-level ``shelly`` block (config schema 1) becomes
+    ``grid_meter`` when the config names none, and goes; the connection keys an
+    MQTT grid meter kept beside ``grid_meter.mqtt`` move into that block, where
+    a key it already holds keeps its value. A config with neither comes back
+    unchanged, with no lines.
+    """
+
+    if not isinstance(config, dict):
+        return config, []
+    rewritten = copy.deepcopy(config)
+    changes = []
+    if "shelly" in rewritten:
+        shelly = rewritten.pop("shelly")
+        ip = str(shelly.get("ip") or "").strip() if isinstance(shelly, dict) else ""
+        if ip and not isinstance(rewritten.get("grid_meter"), dict):
+            rewritten["grid_meter"] = {"type": "shelly", "ip": ip}
+            changes.append(f"shelly.ip -> grid_meter.ip ({json.dumps(ip)})")
+        changes.append("shelly removed")
+    grid = rewritten.get("grid_meter")
+    if isinstance(grid, dict) and str(grid.get("type") or "").strip().lower() in MQTT_GRID_METER_TYPES:
+        flat = [key for key in MQTT_GRID_METER_KEYS if key in grid]
+        if flat:
+            nested = dict(grid["mqtt"]) if isinstance(grid.get("mqtt"), dict) else {}
+            for key in flat:
+                value = grid.pop(key)
+                if key in nested:
+                    changes.append(f"grid_meter.{key} removed; grid_meter.mqtt.{key} kept")
+                else:
+                    nested[key] = value
+                    changes.append(f"grid_meter.{key} -> grid_meter.mqtt.{key}")
+            grid["mqtt"] = nested
+    return rewritten, changes
+
+
 def migrate_config_1_to_2(config, changes):
-    legacy_shelly = config.get("shelly", {})
-    if (
-        "grid_meter" not in config
-        and isinstance(legacy_shelly, dict)
-        and legacy_shelly.get("ip")
-    ):
-        config["grid_meter"] = {
-            "type": "shelly",
-            "ip": str(legacy_shelly.get("ip", "")),
-        }
-        changes.append({
-            "path": "grid_meter.ip",
-            "value": config["grid_meter"]["ip"],
-            "reason": "from legacy shelly.ip",
-        })
-    return config
+    rewritten, lines = rewrite_retired_config_shapes(config)
+    for line in lines:
+        changes.append({"path": "grid_meter", "value": line, "reason": "retired config shape"})
+    return rewritten
 
 
 def migrate_config_2_to_3(config, changes):
@@ -1403,21 +1416,12 @@ def _missing_or_placeholder(value, *, address=False):
 
 
 def grid_meter_mqtt_settings(grid_meter):
-    """Return MQTT backend settings from either nested or legacy flat config."""
+    """Return the MQTT backend settings of ``grid_meter.mqtt``."""
 
     if not isinstance(grid_meter, dict):
         return {}
-
-    settings = {}
     nested = grid_meter.get("mqtt")
-    if isinstance(nested, dict):
-        settings.update(copy.deepcopy(nested))
-
-    for key in MQTT_GRID_METER_KEYS:
-        if key not in settings and key in grid_meter:
-            settings[key] = copy.deepcopy(grid_meter[key])
-
-    return settings
+    return copy.deepcopy(nested) if isinstance(nested, dict) else {}
 
 
 def _zendure_mqtt_broker_connection(config, broker_ref):
@@ -2201,6 +2205,55 @@ def normalize_startup_config_switches(raw_config, path, base_dir, *, backup, bac
     return written
 
 
+def rewrite_startup_config_shapes(raw_config, path, base_dir, *, backup, backup_factory, emit_message):
+    """The config in the shapes v0.11.0 reads, written once before EMS starts.
+
+    ``rewrite_retired_config_shapes`` decides what changes; this writes it behind
+    the same backup as an auto-upgrade, so the file holds what runs. With
+    nothing to rewrite, nothing is written. A config that cannot be written
+    keeps its old shape on disk; the EMS rewrites it in memory at every start
+    until it can.
+    """
+
+    rewritten, changes = rewrite_retired_config_shapes(raw_config)
+    if not changes:
+        return raw_config
+    if not _config_writable(path):
+        emit_message(logging.INFO, "Config shape rewrite skipped: config.json is not writable.")
+        return raw_config
+    try:
+        with open(path) as handle:
+            text = handle.read()
+        layout = _own_layout(text)
+        unchanged = _same_config(json.loads(text), raw_config)
+    except (OSError, ValueError) as exc:
+        emit_message(logging.WARNING, f"Config shape rewrite skipped: {exc}")
+        return raw_config
+    if not unchanged:
+        emit_message(logging.INFO, "Config shape rewrite skipped: config.json changed while the EMS started.")
+        return raw_config
+    written = _write_startup_config(
+        raw_config,
+        rewritten,
+        path,
+        base_dir,
+        label="Config shape rewrite",
+        layout=layout,
+        backup=backup,
+        backup_factory=backup_factory,
+        emit_message=emit_message,
+        unwritable_level=logging.INFO,
+        expected_text=text,
+    )
+    if written is None:
+        return raw_config
+    emit_message(
+        logging.WARNING,
+        "Config shapes older releases read were rewritten as v0.11.0 reads them:\n  " + "\n  ".join(changes),
+    )
+    return written
+
+
 def move_startup_operating_values(runtime_data, persist, *, path=None, base_dir=None, emit_message=None, loaded=True):
     """Move the operating values still in ``config.json`` into the runtime state, once.
 
@@ -2535,6 +2588,14 @@ def perform_startup_config_upgrade(
         return raw_config
 
     if refresh_defaults:
+        raw_config = rewrite_startup_config_shapes(
+            raw_config,
+            path,
+            base_dir,
+            backup=upgrade_config["backup_before_apply"],
+            backup_factory=backup_factory,
+            emit_message=emit_message,
+        )
         raw_config = _refresh_startup_config_defaults(
             raw_config,
             path,
@@ -2723,7 +2784,6 @@ def offgrid_socket_mode_for(grid_off_mode):
     return "off"
 ZENDURE_CONFIG = []
 ZENDURE_MQTT_CONFIG = {}
-SHELLY_IP = ""
 GRID_METER_CONFIG = {
     "type": "shelly",
     "ip": ""
@@ -2770,6 +2830,7 @@ def load_config(args=None, base_dir=None):
         and normalize_config_upgrade_config(raw_config.get("config_upgrade", {}))["on_startup"] != "disabled"
         and stored_revision(raw_config, CONFIG_REVISION_KEY) >= DEFAULTS_REVISION
     )
+    raw_config, _rewritten = rewrite_retired_config_shapes(raw_config)
     STARTED_RAW_CONFIG = copy.deepcopy(raw_config)
     LOADED_DEVICES = device_fingerprints(raw_config)
     runtime_config = apply_runtime_config_defaults(raw_config)
@@ -2832,7 +2893,7 @@ def initialize(args, base_dir):
     global INFLUXDB_CONFIG
     global ENERGY_SAVINGS_CONFIG, BATTERY_FULL_CHARGE_ASSIST_CONFIG
     global AC_CHARGE_CONTROL_CONFIG, BATTERY_CARE_CONFIG
-    global ZENDURE_CONFIG, ZENDURE_MQTT_CONFIG, SHELLY_IP, GRID_METER_CONFIG
+    global ZENDURE_CONFIG, ZENDURE_MQTT_CONFIG, GRID_METER_CONFIG
 
     ARGS = args
     BASE_DIR = base_dir
@@ -2943,9 +3004,6 @@ def initialize(args, base_dir):
     ZENDURE_CONFIG = CONFIG["devices"]
     zendure_mqtt_config = CONFIG.get("zendure_mqtt", {})
     ZENDURE_MQTT_CONFIG = zendure_mqtt_config if isinstance(zendure_mqtt_config, dict) else {}
-    legacy_shelly_config = CONFIG.get("shelly", {})
-    if not isinstance(legacy_shelly_config, dict):
-        legacy_shelly_config = {}
     configured_grid_meter = CONFIG.get("grid_meter")
     if isinstance(configured_grid_meter, dict):
         GRID_METER_CONFIG = dict(configured_grid_meter)
@@ -3006,11 +3064,7 @@ def initialize(args, base_dir):
                 normalized_channels.append(value)
             GRID_METER_CONFIG["channels"] = normalized_channels
     else:
-        GRID_METER_CONFIG = {
-            "type": "shelly",
-            "ip": str(legacy_shelly_config.get("ip", ""))
-        }
-    SHELLY_IP = str(legacy_shelly_config.get("ip", GRID_METER_CONFIG.get("ip", "")))
+        GRID_METER_CONFIG = {"type": "shelly", "ip": ""}
 
     return CONFIG
 

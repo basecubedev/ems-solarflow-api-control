@@ -1722,10 +1722,13 @@ def test_create_grid_meter_client_supports_zendure_smartmeter_d0_preset():
 
 def test_create_grid_meter_client_rejects_mqtt_missing_config():
     with pytest.raises(ValueError, match="requires host"):
-        create_grid_meter_client({"type": "mqtt", "topic": "meter/grid"}, SessionStub())
+        create_grid_meter_client({"type": "mqtt", "mqtt": {"topic": "meter/grid"}}, SessionStub())
 
     with pytest.raises(ValueError, match="requires topic"):
-        create_grid_meter_client({"type": "mqtt", "host": "mqtt.local"}, SessionStub())
+        create_grid_meter_client({"type": "mqtt", "mqtt": {"host": "mqtt.local"}}, SessionStub())
+
+    with pytest.raises(ValueError, match="requires host"):
+        create_grid_meter_client({"type": "mqtt", "host": "mqtt.local", "topic": "meter/grid"}, SessionStub())
 
 
 def test_create_grid_meter_client_rejects_unknown_type():

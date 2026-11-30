@@ -301,7 +301,7 @@ switched on again (see
 A config that still holds template placeholders is reported as a warning,
 `template_placeholders_safe_mode`, with every field that keeps EMS in safe mode
 (a device field also names the device). It is judged the way EMS loads the
-file, so a legacy `shelly` block counts as the grid meter. `--control` then
+file. `--control` then
 shows the dry run EMS actually runs with and names the same fields as the first
 likely cause. A warning rather than an error, because safe mode is a state EMS
 chose: the exit code stays 0, and a Guided Upgrade health check still passes. A
