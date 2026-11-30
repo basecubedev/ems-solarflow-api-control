@@ -287,6 +287,7 @@ class EMSController:
         self.last_control_explanation = None
         self.runtime_intents = {}
         self.full_charge_assist_now = None
+        self.full_charge_assist_settings_now = None
         self.ac_input_watched = set()
         self.charges_being_left = set()
         self.full_charge_assist_charges = {}
@@ -3995,7 +3996,16 @@ class EMSController:
             return False
 
     def full_charge_assist_config(self):
-        return cfg.BATTERY_FULL_CHARGE_ASSIST_CONFIG
+        """The assist's settings: the cycle's, once it began, as the runtime state held them then.
+
+        One reading per cycle, as the clock (``full_charge_assist_clock``): a
+        dashboard write between the claim and the caps would otherwise hand
+        one cycle two plans.
+        """
+
+        if self.full_charge_assist_settings_now is not None:
+            return self.full_charge_assist_settings_now
+        return cfg.full_charge_assist_settings(self.runtime_state)
 
     def full_charge_assist_enabled(self):
         return bool(self.full_charge_assist_config().get("enabled", False))
@@ -6189,6 +6199,7 @@ class EMSController:
 
         now = datetime.now().astimezone()
         self.full_charge_assist_now = now
+        self.full_charge_assist_settings_now = cfg.full_charge_assist_settings(self.runtime_state)
         full_charge_feature_transition = (
             self.full_charge_assist_feature_transition(now)
         )

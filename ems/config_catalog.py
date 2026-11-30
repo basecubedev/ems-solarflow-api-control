@@ -1700,6 +1700,7 @@ _SECTIONS = [
                 "number",
                 unit="days",
                 minimum=1,
+                maximum=90,
             ),
             _field(
                 "battery_full_charge_assist.assist_window_days",
@@ -1709,6 +1710,7 @@ _SECTIONS = [
                 level="advanced",
                 unit="days",
                 minimum=0,
+                maximum=30,
             ),
             _field(
                 "battery_full_charge_assist.assist_start_soc",
@@ -1737,6 +1739,7 @@ _SECTIONS = [
                 level="advanced",
                 unit="W",
                 minimum=0,
+                maximum=2400,
                 risk="control_stability",
             ),
             _field(

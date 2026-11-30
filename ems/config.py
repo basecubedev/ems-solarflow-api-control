@@ -2505,6 +2505,14 @@ def _readable(value, field):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if kind == "enum":
         return isinstance(value, str) and value in (field[1] or ())
+    if kind == "time":
+        if not isinstance(value, str) or not value.strip():
+            return False
+        try:
+            normalize_force_time(value)
+        except ValueError:
+            return False
+        return True
     return True
 
 
@@ -4562,6 +4570,56 @@ def winter_settings(runtime_state=None):
     if isinstance(data, dict) and isinstance(data.get("winter"), dict):
         settings.update(data["winter"])
     return settings
+
+
+def full_charge_assist_settings(runtime_state=None):
+    """The full-charge assist as it holds now: the runtime section over the config, read as the EMS reads it.
+
+    Its operating values (``SECTION_FIELDS["battery_full_charge_assist"]`` in
+    ``ems.runtime_commands``) are read every cycle against whatever runtime
+    state the caller holds; the state database stays installation. A time the
+    runtime state holds in a form the EMS cannot read gives way to the
+    config's.
+    """
+
+    data = getattr(runtime_state, "data", None)
+    return full_charge_assist_over(BATTERY_FULL_CHARGE_ASSIST_CONFIG, data)
+
+
+def full_charge_assist_over(settings, runtime_data):
+    """``settings``, the config's full-charge assist as normalized, with ``runtime_data``'s operating values over it.
+
+    The one way the EMS and diagnose read it: the state database stays the
+    config's, and a time held in a form the EMS cannot read gives way to the
+    config's.
+    """
+
+    held = runtime_data.get("battery_full_charge_assist") if isinstance(runtime_data, dict) else None
+    if not isinstance(held, dict):
+        return dict(settings)
+    held = {key: value for key, value in held.items() if key != "state_database_path"}
+    if not _readable(held.get("force_time"), ("time", None)):
+        held.pop("force_time", None)
+    return normalize_battery_full_charge_assist_config({**settings, **held})
+
+
+def readable_time_of_day(value):
+    """Whether the EMS reads ``value`` as a time of day (``HH:MM``), as it reads ``force_time``."""
+
+    return _readable(value, ("time", None))
+
+
+def readable_full_charge_assist_config(config):
+    """``normalize_battery_full_charge_assist_config``, a time it cannot read left to the default rather than refused.
+
+    For a reader that must not stop at a hand-edited ``config.json``, as
+    emsctl's seed of a runtime state.
+    """
+
+    config = dict(config) if isinstance(config, dict) else {}
+    if "force_time" in config and not _readable(config["force_time"], ("time", None)):
+        config.pop("force_time")
+    return normalize_battery_full_charge_assist_config(config)
 
 
 def winter_config_bool(key, default=False, runtime_state=None):

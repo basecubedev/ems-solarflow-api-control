@@ -372,7 +372,7 @@ def test_emsctl_completion_bash_contains_commands_and_configured_device(tmp_path
     result = run_emsctl(tmp_path, "completion", "bash")
 
     assert result.returncode == 0, result.stderr
-    assert "status system device winter ac-charge battery-care schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
+    assert "status system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
     assert "set-password change-password disable-auth auth-status" in result.stdout
     assert "off eco standard" in result.stdout
     assert "output input" in result.stdout
@@ -609,7 +609,7 @@ def test_emsctl_completion_zsh_contains_commands_and_configured_device(tmp_path)
     result = run_emsctl(tmp_path, "completion", "zsh")
 
     assert result.returncode == 0, result.stderr
-    assert "commands=(status system device winter ac-charge battery-care schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
+    assert "commands=(status system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
     assert "devices=(WR1)" in result.stdout
     assert not (tmp_path / "runtime-state.json").exists()
 
@@ -2338,6 +2338,20 @@ def test_ac_charge_can_be_switched_off_at_runtime(tmp_path):
     status = run_emsctl(tmp_path, "ac-charge", "status")
     assert status.returncode == 0
     assert "ac_charge_control" in status.stdout
+
+
+def test_the_full_charge_assist_can_be_switched_off_at_runtime(tmp_path):
+    """Its plan is set in the Admin console; on and off is an emsctl command too."""
+
+    assert run_emsctl(tmp_path, "full-charge-assist", "disable").returncode == 0
+    assert runtime_state(tmp_path)["battery_full_charge_assist"]["enabled"] is False
+
+    assert run_emsctl(tmp_path, "full-charge-assist", "enable").returncode == 0
+    assert runtime_state(tmp_path)["battery_full_charge_assist"]["enabled"] is True
+
+    status = run_emsctl(tmp_path, "full-charge-assist", "status")
+    assert status.returncode == 0
+    assert "battery_full_charge_assist" in status.stdout and "force_time" in status.stdout
 
 
 def test_a_single_device_can_be_taken_out_of_charging(tmp_path):

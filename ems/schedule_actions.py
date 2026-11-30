@@ -46,6 +46,27 @@ EXCLUDED_KEYS = {
     "system.loop_interval": (
         "a tuning value every ramp and filter is defined against, not a control target"
     ),
+    "battery_full_charge_assist.enabled": (
+        "the full-charge assist picks its own days; switch it in the Admin console or with emsctl"
+    ),
+    "battery_full_charge_assist.interval_days": (
+        "the full-charge assist's own plan, not a target to move by the hour"
+    ),
+    "battery_full_charge_assist.assist_window_days": (
+        "the full-charge assist's own plan, not a target to move by the hour"
+    ),
+    "battery_full_charge_assist.assist_start_soc": (
+        "the full-charge assist's own plan, not a target to move by the hour"
+    ),
+    "battery_full_charge_assist.force_time": (
+        "the hour of the full-charge assist's own plan, not a target to move by the hour"
+    ),
+    "battery_full_charge_assist.ac_charge_power": (
+        "the full-charge assist's own charge power, not a target to move by the hour"
+    ),
+    "battery_full_charge_assist.enable_ac_charge_mode": (
+        "the full-charge assist's own plan, not a target to switch by the hour"
+    ),
     "battery_care.enabled": (
         "battery protection, not a target to switch by the hour"
     ),
