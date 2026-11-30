@@ -53,7 +53,6 @@ export const RELEASE_NOTES = Object.freeze({
   "Already running this EMS build.": "updates.note.alreadyCurrent",
   "Earlier patch in the release line you are running. Selectable as a rollback; it is not an upgrade.": "updates.note.rollback",
   "Legacy image metadata missing. Upgrade check uses SemVer fallback.": "updates.note.legacySemver",
-  "Legacy image metadata missing. This upgrade cannot be fully verified and is allowed only by admin test override.": "updates.note.legacyUnverified",
   "The current release cannot be compared safely; no downgrade claim was made.": "updates.note.uncomparable",
 });
 

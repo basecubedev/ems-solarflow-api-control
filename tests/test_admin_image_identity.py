@@ -17,7 +17,6 @@ from admin.image_identity import (
     BLOCKING_UPGRADE_STATES,
     DOWNGRADE_BLOCKED,
     IDENTITY_UNKNOWN,
-    LEGACY_UNVERIFIED,
     OLDER_THAN_RUNNING_BUILD,
     ROLLBACK_AVAILABLE,
     UPGRADE_AVAILABLE,
@@ -367,47 +366,6 @@ def test_assess_legacy_semver_upgrade_carries_a_warning():
     assert result.warning  # "Legacy image metadata missing ... SemVer fallback."
 
 
-def test_assess_override_allows_unverifiable_legacy_with_warning():
-    # Running ``latest`` (known serial) to a legacy stable with no labels: the
-    # override turns the otherwise-unknown verdict into an allowed upgrade.
-    result = assess_upgrade(
-        ImageIdentity(channel="latest", build_serial=1200),
-        ImageIdentity(digest="sha256:s"),
-        current_version=None, target_version=_v(0, 6, 0),
-        allow_unverified=True,
-    )
-
-    assert result.state == UPGRADE_AVAILABLE
-    assert result.basis == LEGACY_UNVERIFIED
-    assert result.is_upgrade and result.warning
-
-
-def test_assess_override_is_ignored_without_the_flag():
-    result = assess_upgrade(
-        ImageIdentity(channel="latest", build_serial=1200),
-        ImageIdentity(digest="sha256:s"),
-        current_version=None, target_version=_v(0, 6, 0),
-        allow_unverified=False,
-    )
-
-    assert result.state == IDENTITY_UNKNOWN
-    assert result.blocked
-
-
-def test_assess_override_never_relaxes_a_semver_downgrade():
-    # A SemVer-proven downgrade stays blocked even with the override enabled.
-    # v0.7.0 -> v0.6.1 leaves the release line; the same pair one patch apart is
-    # a rollback and has its own verdict below.
-    result = assess_upgrade(
-        ImageIdentity(digest="sha256:a"), ImageIdentity(digest="sha256:b"),
-        current_version=_v(0, 7, 0), target_version=_v(0, 6, 1),
-        allow_unverified=True,
-    )
-
-    assert result.state == DOWNGRADE_BLOCKED
-    assert result.blocked and result.warning is None
-
-
 def test_assess_allows_a_rollback_inside_the_release_line():
     """Undoing a bad patch is a move an operator has to be able to make.
 
@@ -472,17 +430,3 @@ def test_assess_target_latest_same_digest_is_still_already_current():
 
     assert result.state == ALREADY_CURRENT
     assert result.basis == "digest"
-
-
-def test_assess_build_serial_wins_over_override_when_labels_present():
-    # With serials on both sides the serial decides; the override never applies.
-    result = assess_upgrade(
-        ImageIdentity(channel="latest", build_serial=1200),
-        ImageIdentity(build_serial=1100),
-        current_version=None, target_version=_v(0, 6, 0),
-        allow_unverified=True,
-    )
-
-    assert result.state == OLDER_THAN_RUNNING_BUILD
-    assert result.basis == "build_serial"
-    assert result.blocked

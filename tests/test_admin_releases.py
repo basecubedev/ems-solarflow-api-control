@@ -20,8 +20,6 @@ from admin.releases import (
     REPO,
     ReleaseError,
     ReleaseManager,
-    legacy_release_resource_ref,
-    legacy_release_resource_url,
 )
 from admin.system_build import SystemBuildError, SystemBuildResolver
 
@@ -528,34 +526,6 @@ def test_no_local_images_means_no_local_entry(tmp_path):
     result = manager.list_releases(for_upgrade=False)
 
     assert all(r["tag"] != "local" for r in result["releases"])
-
-
-def test_legacy_versioned_resources_come_from_exact_tag():
-    ref = legacy_release_resource_ref(
-        tag="v0.7.0", channel="stable", revision=LEGACY_REVISION
-    )
-    assert ref == "v0.7.0"
-    url = legacy_release_resource_url(
-        tag="v0.7.0", channel="stable", revision=LEGACY_REVISION
-    )
-    assert url == f"https://codeload.github.com/{REPO}/zip/refs/tags/v0.7.0"
-
-
-def test_legacy_latest_resources_come_from_exact_revision():
-    ref = legacy_release_resource_ref(
-        tag="latest", channel="latest", revision=LEGACY_REVISION
-    )
-    assert ref == LEGACY_REVISION
-    url = legacy_release_resource_url(
-        tag="latest", channel="latest", revision=LEGACY_REVISION
-    )
-    assert url == f"https://codeload.github.com/{REPO}/zip/{LEGACY_REVISION}"
-    assert "refs/heads/main" not in url
-
-
-def test_legacy_latest_without_pinned_revision_is_rejected():
-    with pytest.raises(ReleaseError):
-        legacy_release_resource_ref(tag="latest", channel="latest", revision=None)
 
 
 def test_legacy_latest_preparation_pins_to_revision_never_main(tmp_path):
@@ -1315,61 +1285,6 @@ def test_running_stable_offers_a_patch_rollback_without_proposing_it(tmp_path):
     assert by_tag["v0.6.0"]["selectable"] is True
     assert "rollback" in by_tag["v0.6.0"]["reason"]
     assert result["default_release"] != "v0.6.0"
-
-
-def test_verify_unlabeled_semver_downgrade_blocks_even_with_override(tmp_path, monkeypatch):
-    # The override must never turn a SemVer-proven downgrade into an upgrade.
-    monkeypatch.setenv("ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES", "true")
-    manager = _verify_manager(
-        tmp_path,
-        "v0.7.0",
-        images={_ref("v0.7.0"): _image(digest="sha256:a")},
-    )
-
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
-
-    assert assessment.state == "downgrade_blocked"
-    assert assessment.blocked
-
-
-def test_verify_override_allows_unlabeled_legacy_with_warning(tmp_path, monkeypatch):
-    # Running ``latest`` (known build) to an unlabeled legacy stable: blocked by
-    # default (see ``test_verify_target_unknown_when_pulled_image_has_no_labels``),
-    # but the test override allows it and returns a clear warning.
-    monkeypatch.setenv("ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES", "true")
-    manager = _verify_manager(
-        tmp_path,
-        "latest",
-        images={_ref("latest"): _image(digest="sha256:l", build_serial=1200, channel="latest")},
-        pullable={_ref("v0.6.1"): {"digest": "sha256:s", "labels": {}}},
-    )
-
-    assessment = manager.verify_upgrade_target("v0.6.1", pull=manager._docker.pull)
-
-    assert assessment.state == "upgrade_available"
-    assert assessment.basis == "legacy_unverified"
-    assert assessment.is_upgrade and assessment.warning
-    assert manager._docker.pulled == [_ref("v0.6.1")]
-
-
-def test_prepare_override_allows_unverifiable_legacy(tmp_path, monkeypatch):
-    # Same latest->legacy case the default blocks in
-    # ``test_prepare_blocks_when_upgrade_cannot_be_proven`` now prepares.
-    monkeypatch.setenv("ADMIN_ALLOW_LEGACY_UNVERIFIED_UPGRADES", "true")
-    manager = ReleaseManager(
-        data_dir=tmp_path / "data",
-        project_dir=_project_compose(tmp_path, "latest"),
-        urlopen=_opener(),
-        docker=_FakeDocker(
-            container=_running_container("latest"),
-            images={_ref("latest"): _image(build_serial=1200, channel="latest")},
-        ),
-    )
-    manager.list_releases()
-
-    result = manager.prepare("v0.6.0")
-
-    assert result["status"] == "ready"
 
 
 def test_no_docker_inspector_keeps_semver_only_behaviour(tmp_path):
