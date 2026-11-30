@@ -91,7 +91,7 @@ worker liveness:
 |---|---|---|
 | L1 | `ems-admin-config-draft` | yes |
 | L2 | `ems-admin-config-dismissed` | yes |
-| L3 | `ems-admin-config-dismissed-serials` | yes |
+| L3 | `ems-admin-config-dismissed-devices` | yes |
 | L4 | `ems-admin-config-features` | yes (`clearFeatureValues`) |
 | L5 | `ems-admin-config-mqtt-preview` | yes (`clearMqttSelection`) |
 | L6 | `ems-admin-config-mqtt-manual-devices` | yes |

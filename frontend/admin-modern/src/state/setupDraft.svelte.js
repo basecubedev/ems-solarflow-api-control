@@ -56,8 +56,7 @@ import {
   storeEnvelope,
   supportedGridMeters,
   syncGridFeatures,
-  withItemIds,
-  withNames,
+  draftRows,
   withValue,
   withoutValue,
 } from "../lib/setupDraft.js";
@@ -96,16 +95,15 @@ function loadDraft() {
   const manual = json(STORE.manual, []);
   const broker = json(STORE.broker, {});
   const features = json(STORE.features, {});
-  return withNames({
-    items: withItemIds(readStore(stored(STORE.items))),
+  return {
+    items: draftRows(readStore(stored(STORE.items))),
     selections: readStore(stored(STORE.selections)).filter((entry) => isMapping(entry) && entry.id != null),
     manual: Array.isArray(manual) ? manual.filter(isMapping) : [],
     broker: isMapping(broker) ? broker : {},
     features: isMapping(features) ? features : {},
     dismissedObservations: readStore(stored(STORE.dismissedObservations)),
     dismissedPhysical: opaqueIds(readStore(stored(STORE.dismissedPhysical))),
-    legacyDismissals: readStore(stored(STORE.legacyDismissals)).map((value) => String(value ?? "").trim()).filter(Boolean),
-  });
+  };
 }
 
 function emptyPlan() {
@@ -176,7 +174,6 @@ function save() {
   write(STORE.features, JSON.stringify(storableFeatures(draft.features, setupDraft.catalog)));
   write(STORE.dismissedObservations, storeEnvelope(draft.dismissedObservations));
   write(STORE.dismissedPhysical, storeEnvelope(draft.dismissedPhysical));
-  write(STORE.legacyDismissals, draft.legacyDismissals.length ? storeEnvelope(draft.legacyDismissals) : null);
 }
 
 function commit(next) {
@@ -250,7 +247,7 @@ async function requestPlan(options = {}) {
   const plan = { ...emptyPlan(), ...payload };
   setupDraft.plan = plan;
   const adopted = adoptDismissals(setupDraft.draft, plan);
-  if (JSON.stringify([adopted.dismissedPhysical, adopted.legacyDismissals, adopted.dismissedObservations]) !== JSON.stringify([setupDraft.draft.dismissedPhysical, setupDraft.draft.legacyDismissals, setupDraft.draft.dismissedObservations])) commit(adopted);
+  if (JSON.stringify([adopted.dismissedPhysical, adopted.dismissedObservations]) !== JSON.stringify([setupDraft.draft.dismissedPhysical, setupDraft.draft.dismissedObservations])) commit(adopted);
   const generation = String(plan.generation || "");
   if (generation !== setupDraft.answerGeneration) {
     setupDraft.answerGeneration = generation;

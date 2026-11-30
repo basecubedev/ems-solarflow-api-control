@@ -363,25 +363,20 @@ question and is therefore keyed differently:
 | `ems-admin-config-mqtt-manual-devices` | manual entry | local index |
 | `transportInverterNames` (memory) | display name | issued identity, else local handle |
 
-Each store is a versioned envelope written by `setupStoreEnvelope()` in
-`admin.js`:
+Each store is a versioned envelope written by `storeEnvelope()` in
+`frontend/admin-modern/src/lib/setupDraft.js`:
 
 ```json
 {"schema_version": 1, "items": []}
 ```
 
-`readSetupStore()` also accepts the bare array an older release wrote, so a
-store written before the envelope existed reads as the unversioned contract and
-is rewritten in envelope form on its first save. The migration is therefore
-idempotent and needs no separate pass. `SETUP_IDENTITY_SCHEMA_VERSION` in
-`admin.js` and `IDENTITY_SCHEMA_VERSION` in `admin/setup_planner.py` name the
-same contract, and the legacy shapes stay recognizable on their own terms:
-
-- a legacy draft item has no `draft_item_id`, and its `source_id` is the old
-  `<api_family>:<serial>` / `<source>:<ip>:<port>` key rather than `obs:v1:…`;
-- a legacy dismissal store holds bare serials under
-  `ems-admin-config-dismissed-serials`, which the typed store replaces;
-- a legacy MQTT selection carries no `physical_identity_token`.
+`readStore()` reads only that envelope, and a draft row without its
+`draft_item_id` is not read. Since v0.11.0 the shapes older releases wrote are
+left out of the draft: a store kept as a bare array reads as empty, rows
+without ids are dropped, and the bare-serial dismissals under
+`ems-admin-config-dismissed-serials` are no longer read.
+`IDENTITY_SCHEMA_VERSION` in `setupDraft.js` and in `admin/setup_planner.py`
+name the same contract.
 
 #### Trusted candidates, handles and hints
 
@@ -392,7 +387,7 @@ them is exactly the failure this boundary exists to prevent.
 |---|---|---|
 | Trusted candidate | a current discovery observation, a current MQTT proposal | everything: identity, grouping, capability, verdict |
 | Handle | `observation_id`, proposal `id`, `draft_item_id`, `observation_ref`, a confirmation token | *which* server-owned record or local row is meant |
-| Hint | a persisted `serial_number`, `ip`, `mqtt.device_id`, a bare-serial dismissal | *where to look* — never what was found |
+| Hint | a persisted `serial_number`, `ip`, `mqtt.device_id` | *where to look* — never what was found |
 
 `POST /api/setup/device-plan` accepts handles and hints, never candidates. Its
 candidate set is the server's own discovery view (`mdns_provider.devices()`
@@ -414,11 +409,10 @@ and:
 | none | `legacy_match: "unmatched"` — no issued ids, entry preserved, `legacy_state_unresolved` warning |
 | several | `legacy_match: "ambiguous"` — no issued ids, entry preserved, `legacy_state_ambiguous` warning |
 
-A dismissal resolves on physical identity alone (two routes to one device are
-still one dismissal); an already-issued `opaque:v1:` token is the browser's
-migrated store rather than a hint and stands on its own. A masked or placeholder
-value never resolves. Rehydration is idempotent: re-planning migrated state
-returns the same `plan_id`.
+A physical dismissal is an issued `opaque:v1:` token and names a physical
+identity alone (two routes to one device are still one dismissal); any other
+value dismisses nothing and is not echoed back. Rehydration is idempotent:
+re-planning the same state returns the same `plan_id`.
 
 #### Verdict-to-operation enforcement
 
