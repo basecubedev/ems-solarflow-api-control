@@ -3228,7 +3228,10 @@ class AdminHandler(BaseHTTPRequestHandler):
                 and status.get("running") is True
                 and status.get("dashboard_reachable") is True
             )
-            return HealthValidationResult(success=passed)
+            problem = (status.get("dashboard_problem") if isinstance(status, dict) else None) or {}
+            if passed or not problem:
+                return HealthValidationResult(success=passed)
+            return HealthValidationResult(success=False, error_code=problem.get("code"), message=problem.get("message"))
         try:
             diagnostics = self.server.ems_cli.run()
         except Exception:
@@ -7511,14 +7514,15 @@ class AdminHandler(BaseHTTPRequestHandler):
                     operation_id=operation_id, succeeded=True
                 )
             healthy = job.get("dashboard_reachable") is True
+            problem = job.get("dashboard_problem") or {}
             completion = self.server.system_alignment.finish_healthcheck(
                 operation_id=operation_id,
                 passed=healthy,
-                error_code=None if healthy else "healthcheck_failed",
+                error_code=None if healthy else problem.get("code", "healthcheck_failed"),
                 error_message=(
                     None
                     if healthy
-                    else "EMS started but its dashboard health check failed."
+                    else problem.get("message", "EMS started but its dashboard health check failed.")
                 ),
             )
             if (completion or {}).get("stage") == "completed":

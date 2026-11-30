@@ -198,6 +198,7 @@ class _ScriptedDeployment(DeploymentService):
         self.prepare_calls = 0
         self.start_calls = 0
         self.healthy = True
+        self.problem = None
         self._on_complete = None
         self._on_healthcheck = None
         self._start_snapshot = None
@@ -258,9 +259,9 @@ class _ScriptedDeployment(DeploymentService):
     def containers_running(self):
         self._on_healthcheck(dict(self._start_snapshot))
 
-    def finish(self, *, dashboard_reachable):
+    def finish(self, *, dashboard_reachable, dashboard_problem=None):
         self._start_snapshot.update(
-            status="succeeded", dashboard_reachable=dashboard_reachable
+            status="succeeded", dashboard_reachable=dashboard_reachable, dashboard_problem=dashboard_problem
         )
         self._on_complete(dict(self._start_snapshot))
 
@@ -278,6 +279,7 @@ class _ScriptedDeployment(DeploymentService):
             "docker": {"state": "ready", "code": None},
             "dashboard_url": "http://localhost:8080",
             "dashboard_reachable": self.healthy,
+            "dashboard_problem": self.problem,
             "errors": [],
         }
 
@@ -504,6 +506,30 @@ def test_failed_healthcheck_never_reports_completion(tmp_path):
         srv.server_close()
 
 
+def test_a_failed_healthcheck_names_an_install_too_deep_for_the_ems_socket(tmp_path):
+    from admin.ems_forwarding import socket_path_too_long
+
+    message = socket_path_too_long().message
+    srv, base, deployment, store, known_good = _serve_fresh_install(tmp_path)
+    try:
+        _walk_to_started_deployment(base, deployment)
+        deployment.containers_running()
+
+        deployment.finish(
+            dashboard_reachable=False,
+            dashboard_problem={"code": "ems_socket_path_too_long", "message": message},
+        )
+        transition = _sample_transition(base)
+
+        assert transition["stage"] == "failed_recoverable"
+        assert transition["error_code"] == "ems_socket_path_too_long"
+        assert transition["error_message"] == message
+        assert "completed" not in store.stages
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 def test_reload_recovers_durable_stage_and_completes_after_restart(tmp_path):
     srv, base, deployment, _, _ = _serve_fresh_install(tmp_path)
     try:
@@ -532,6 +558,34 @@ def test_reload_recovers_durable_stage_and_completes_after_restart(tmp_path):
         assert _sample_transition(base2)["stage"] == "completed"
         assert known_good2.current()["build_id"] == f"{TAG}-f7265fc"
         assert deployment2.start_calls == 0
+    finally:
+        srv2.shutdown()
+        srv2.server_close()
+
+
+def test_a_resumed_healthcheck_names_an_install_too_deep_for_the_ems_socket(tmp_path):
+    from admin.ems_forwarding import socket_path_too_long
+
+    srv, base, deployment, _, _ = _serve_fresh_install(tmp_path)
+    try:
+        operation_id = _walk_to_started_deployment(base, deployment)
+        deployment.containers_running()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    srv2, base2, deployment2, store2, known_good2 = _serve_fresh_install(tmp_path)
+    try:
+        refusal = socket_path_too_long()
+        deployment2.healthy = False
+        deployment2.problem = {"code": refusal.code, "message": refusal.message}
+
+        _request(f"{base2}/api/admin/system-alignment/resume", method="POST", body={"operation_id": operation_id})
+        transition = _sample_transition(base2)
+
+        assert transition["stage"] == "failed_recoverable"
+        assert (transition["error_code"], transition["error_message"]) == (refusal.code, refusal.message)
+        assert known_good2.current() is None
     finally:
         srv2.shutdown()
         srv2.server_close()

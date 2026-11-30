@@ -104,24 +104,17 @@ forwards it (`admin/ems_forwarding.py`):
   The file is `0660` in a `0750` directory, owned by the `PUID:PGID` both
   containers run as; a directory others may write to is refused. At its start
   the EMS replaces a socket file that refuses connections and leaves anything
-  else in place. An EMS without
-  the socket, as an older one after going back a version, or one whose socket
-  does not answer, is reached at its port: the `dashboard` port and HTTPS
-  switch of the installed `config.json`, read as the EMS reads them
-  (`normalize_dashboard_config`, `safe_bool`, `safe_int`), on this host's
-  loopback: the console runs in the host's network. A console in a Docker bridge network reaches the host at its
-  default gateway, or as `host.docker.internal` where `EMS_ADMIN_EMS_HOST` and a
-  `host-gateway` entry say so (the bridge compose files and the installer's
-  `--bridge` set both; an installation from before them is found through the
-  gateway). The gateway is tried only by a process in such a bridge network,
-  and taken only once it answered `/api/ui-config` as the EMS does (over HTTPS
-  with the EMS's own certificate): on the host's own network it is the LAN's
-  router, and a password forwarded there would leave the host. The
-  host-network compose files and the installer name the loopback outright. With HTTPS, the
-  dashboard's own certificate is the trust anchor. An
-  EMS that is not set up, whose dashboard is off, or that does not answer is
-  refused with `ems_not_configured`, `ems_dashboard_disabled` or
-  `ems_unreachable`, and the app shows that in place of the page.
+  else in place. The socket is the only way in, in the host's network and in
+  a Docker bridge network alike: v0.11.0 cannot go back to an EMS older than
+  the socket, so the console reaches no EMS at a port. An EMS that is not set
+  up, whose dashboard is off, or whose socket does not answer is refused with `ems_not_configured`, `ems_dashboard_disabled` or
+  `ems_unreachable`, and the app shows that in place of the page. A socket
+  address holds 107 bytes: an install directory so deep that
+  `data/run/dashboard.sock` beneath it is longer cannot be reached, which the
+  Admin installer warns of and the console names as `ems_socket_path_too_long`:
+  on the EMS pages, in the Setup's dashboard check and as the failed health
+  check's reason. The answer leaves out the path itself, since it is given
+  before any sign-in.
 - **Which client.** The EMS counts sign-in attempts and live streams per
   client; behind the console every request comes from the console. The console
   names the client in `X-Forwarded-For` and proves it is the console with
@@ -149,15 +142,12 @@ sign-in: every `/api/` path but `/api/ui-config` is refused with `410`
 `moved_to_console`, `/api/ui-config` says `signpost: true`, and the page shows
 only the way to the console and starts nothing that reads the EMS
 (`frontend/dashboard-modern/src/app/Signpost.svelte`). A request through the
-socket, or one with the console's forwarding key (the console's own way in
-when the socket is out of reach), is answered in full. A page opened while the
+socket, or one with the console's forwarding key, is answered in full. A page opened while the
 console was down starts over on the first `moved_to_console` it gets. Without a
 console, with an older one that carries no dashboard, or with
 `dashboard.signpost` set to `false` (a proxy or VPN that reaches this port and
 not the console), the port answers as it always did, so going back a version
-leaves the dashboard where it was. The console finds the port an EMS without
-the socket publishes on this host's loopback first and at the container's
-default gateway after that (`dashboard/host_reach.py`). The server maps the addresses with `dashboard/static_files.py`
+leaves the dashboard where it was. The server maps the addresses with `dashboard/static_files.py`
 (`modern_asset_path`, `modern_redirect`), as the dashboard does: an old
 `/modern/...` address, and one of the removed Classic console under
 `/classic/`, is sent to the root, never cached. `fallback.js` sends a browser

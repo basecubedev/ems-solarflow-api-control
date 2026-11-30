@@ -8,7 +8,7 @@ import { EMS_REFUSALS, emsRefusal } from "../src/lib/ems.js";
 
 const FORWARDING = readFileSync(new URL("../../../admin/ems_forwarding.py", import.meta.url), "utf8");
 
-test("every refusal the forwarding gives is read as one of the three states the pages explain", () => {
+test("every refusal the forwarding gives is read as one of the states the pages explain", () => {
   const codes = [...FORWARDING.matchAll(/ForwardingRefusal\(\s*"([a-z_]+)"/g)].map((match) => match[1]);
   assert.ok(codes.length >= 6);
   const ems = codes.filter((code) => code.startsWith("ems_"));

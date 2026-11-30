@@ -1053,3 +1053,21 @@ def test_installer_bridge_publishes_loopback_port(tmp_path):
 
 def test_smoke_marker():
     assert sys.executable
+
+
+def test_admin_installer_warns_of_an_install_dir_too_deep_for_the_ems_socket(tmp_path):
+    deep = "/opt/" + "x" * 90
+    result = subprocess.run(
+        ["sh", str(INSTALLER), "--dry-run", "--install-dir", deep],
+        capture_output=True, text=True,
+    )
+
+    assert result.returncode == 0
+    assert "warning: the install directory is too long" in result.stderr
+    assert "cannot reach the EMS" in result.stderr
+
+    short = subprocess.run(
+        ["sh", str(INSTALLER), "--dry-run", "--install-dir", "/opt/ems-solarflow"],
+        capture_output=True, text=True,
+    )
+    assert "install directory is too long" not in short.stderr

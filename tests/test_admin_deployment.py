@@ -1942,6 +1942,35 @@ def test_start_runs_compose_in_prepared_workspace_with_analytics_profile(tmp_pat
     assert job["dashboard_reachable"] is True
 
 
+def _dashboard_step(job):
+    return next(step for step in job["steps"] if step["key"] == "checking_dashboard")
+
+
+def test_start_names_an_install_too_deep_for_the_ems_socket(tmp_path):
+    deep = tmp_path / ("d" * 100)
+    deep.mkdir()
+    service = _service(deep, influx=BUNDLED, dashboard_probe=lambda _url: False)
+    _run_prepare(service)
+
+    _, job = _run_start(service)
+
+    assert job["dashboard_reachable"] is False
+    assert job["dashboard_problem"]["code"] == "ems_socket_path_too_long"
+    assert "install EMS in a shorter directory" in _dashboard_step(job)["detail"]
+    assert str(deep) not in _dashboard_step(job)["detail"]
+
+
+def test_start_of_an_install_whose_socket_fits_says_the_dashboard_may_still_be_starting(tmp_path, monkeypatch):
+    monkeypatch.setattr(deployment, "dashboard_socket_path_fits", lambda _path: True)
+    service = _service(tmp_path, influx=BUNDLED, dashboard_probe=lambda _url: False)
+    _run_prepare(service)
+
+    _, job = _run_start(service)
+
+    assert job["dashboard_problem"] is None
+    assert _dashboard_step(job)["detail"] == "Dashboard not reachable yet; it may still be starting."
+
+
 def test_start_announces_healthcheck_before_dashboard_probe(tmp_path):
     events = []
 
@@ -2261,6 +2290,23 @@ def test_replace_running_conflict_rejects_unknown_name_and_missing_image(tmp_pat
     assert unknown["reason"] == "unknown_container_name"
     assert missing["reason"] == "selected_image_missing"
     assert docker.stopped == []
+
+
+def test_status_of_a_running_ems_too_deep_for_its_socket_names_the_reason(tmp_path):
+    name = "ems-solarflow-api-control"
+    selected = "ghcr.io/basecubedev/ems-solarflow-api-control:v0.6.0"
+    deep = tmp_path / ("d" * 100)
+    deep.mkdir()
+    docker = _FakeDocker(containers={name: {"image": selected, "status": "running"}})
+    compose = _FakeCompose(services=[{"name": name, "service": "ems", "image": selected, "state": "running"}])
+    service = _service(deep, docker=docker, compose=compose, dashboard_probe=lambda _url: False)
+    _run_prepare(service)
+    _set_fixed_ems_container(service)
+
+    status = service.status()
+
+    assert (status["running"], status["dashboard_reachable"]) == (True, False)
+    assert status["dashboard_problem"]["code"] == "ems_socket_path_too_long"
 
 
 def test_status_running_selected_image_has_no_conflict(tmp_path):

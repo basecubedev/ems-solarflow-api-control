@@ -622,6 +622,13 @@ main() {
         esac
     fi
     admin_data_dir="$install_dir/data/admin"
+    socket_path="$install_dir/data/run/dashboard.sock"
+    socket_bytes="$(printf '%s' "$socket_path" | LC_ALL=C wc -c | tr -d ' ')"
+    if [ "$socket_bytes" -gt 107 ]; then
+        warn "the install directory is too long: the console reaches EMS through $socket_path,"
+        warn "which is longer than a socket address holds (107 bytes), so it cannot reach the EMS."
+        warn "Install in a shorter directory."
+    fi
 
     require_docker
     resolve_ids

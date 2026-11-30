@@ -7,12 +7,10 @@ import { ApiError } from "../../../shared/lib/api.js";
  * (admin/ems_forwarding.py): the EMS is not set up, its dashboard is switched
  * off, or it does not answer. Anything else is read as not answering. Pure.
  */
-export const EMS_REFUSALS = Object.freeze(["ems_not_configured", "ems_dashboard_disabled", "ems_unreachable"]);
+export const EMS_REFUSALS = Object.freeze(["ems_not_configured", "ems_dashboard_disabled", "ems_socket_path_too_long", "ems_unreachable"]);
 const READ_AS = Object.freeze({
   ems_config_unreadable: "ems_not_configured",
   ems_timeout: "ems_unreachable",
-  ems_certificate_unreadable: "ems_unreachable",
-  ems_certificate_mismatch: "ems_unreachable",
 });
 
 /** The state a failed read of the EMS says it is in. */

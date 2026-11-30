@@ -129,6 +129,20 @@ def resolve_data_dir(explicit_path=None, *, base_dir=None):
 DASHBOARD_SOCKET_FILENAME = "dashboard.sock"
 
 
+UNIX_SOCKET_PATH_MAX_BYTES = 107
+
+
+def dashboard_socket_path_fits(path):
+    """Whether ``path`` fits a Unix socket address: at most ``UNIX_SOCKET_PATH_MAX_BYTES`` bytes.
+
+    A longer one cannot be bound or connected to, so the Admin console, which
+    sees the install directory at its host path, has no way to an EMS
+    installed that deep.
+    """
+
+    return len(os.fsencode(str(path))) <= UNIX_SOCKET_PATH_MAX_BYTES
+
+
 def resolve_dashboard_socket_path(data_dir):
     """The local socket the EMS's dashboard server answers on besides its port.
 

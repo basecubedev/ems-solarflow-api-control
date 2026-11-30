@@ -168,10 +168,8 @@ InfluxDB's as well:
 | `EMS_INFLUX_PUBLISH` | `127.0.0.1:8086` | InfluxDB on this host only: the EMS reaches it inside Docker, the Admin Console through `docker exec`, `emsctl` on the host at `127.0.0.1:8086`. `8086` opens it to the network, for a Grafana on another machine. |
 
 The Admin Console reaches the EMS through the socket file
-`data/run/dashboard.sock`, not through either port. An EMS from before the
-socket, as after going back a version, is reached at `127.0.0.1:8080` only, so
-moving or closing the EMS's port is for an installation that stays on a
-current version. An installation from
+`data/run/dashboard.sock`, not through either port, so moving the EMS's port
+or keeping it on this host changes nothing for the console. An installation from
 before these lines publishes `8080:8080` and `8086:8086`; the Admin Console's
 next EMS update rewrites those two entries, and only those, to the lines above.
 
