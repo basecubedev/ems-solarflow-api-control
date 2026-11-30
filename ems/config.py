@@ -2313,16 +2313,15 @@ def without_operating_values(data):
 
     The template still names them, as the starting values of a config written
     by hand that the first live start moves; the config upgrade never adds one
-    back, and diagnose does not miss one. A value ``config.json`` keeps a copy
-    of for a rollback (``ROLLBACK_CONFIG_COPIES``) stays.
+    back, and diagnose does not miss one.
     """
 
-    from ems.runtime_commands import OPERATION_DEVICE_KEYS, OPERATION_SETTING_PATHS, ROLLBACK_CONFIG_COPIES
+    from ems.runtime_commands import OPERATION_DEVICE_KEYS, OPERATION_SETTING_PATHS
 
     stripped = copy.deepcopy(data)
     if not isinstance(stripped, dict):
         return stripped
-    for setting in OPERATION_SETTING_PATHS - ROLLBACK_CONFIG_COPIES:
+    for setting in OPERATION_SETTING_PATHS:
         section, _, key = setting.partition(".")
         block = stripped.get(section)
         if isinstance(block, dict):
@@ -2378,15 +2377,12 @@ def _without_operating_values(raw_config, runtime_data):
     ``dropped`` names each moved value the config held differently from the
     runtime state, ``(path, config value, running value)``: the running one
     is kept, so a value edited into the file by hand does not take effect.
-    A value the config keeps a copy of for a rollback to an earlier v0.10
-    release (``ROLLBACK_CONFIG_COPIES``) does not move.
     """
 
     from ems.runtime_commands import (
         DEVICE_FIELDS,
         OPERATION_DEVICE_KEYS,
         OPERATION_SETTING_PATHS,
-        ROLLBACK_CONFIG_COPIES,
         SECTION_FIELDS,
         SYSTEM_FIELDS,
     )
@@ -2395,7 +2391,7 @@ def _without_operating_values(raw_config, runtime_data):
     runtime_data = runtime_data if isinstance(runtime_data, dict) else {}
     moved = []
     dropped = []
-    for setting in sorted(OPERATION_SETTING_PATHS - ROLLBACK_CONFIG_COPIES):
+    for setting in sorted(OPERATION_SETTING_PATHS):
         section, _, key = setting.partition(".")
         block = remaining.get(section)
         held = runtime_data.get(section)

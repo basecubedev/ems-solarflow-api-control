@@ -368,17 +368,15 @@ def test_the_winter_months_are_a_list_of_months_each_once(months, accepted):
         assert runtime_commands.validate_section_values("winter", {"months": months}) == {"months": accepted}
 
 
-@pytest.mark.parametrize("source", ["dashboard", "emsctl", "schedule"])
-def test_a_value_config_json_keeps_a_copy_of_is_written_by_the_admin_only(tmp_path, source):
-    """Another source would leave the copy a rollback runs behind."""
+@pytest.mark.parametrize("source", ["admin", "dashboard", "emsctl", "schedule"])
+def test_the_winter_plan_is_written_from_any_source_as_it_has_no_copy_in_the_config(tmp_path, source):
+    """The runtime state is the winter plan's only home, so no source is held back."""
 
     state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
     state.load_if_changed(force=True)
 
-    with pytest.raises(RuntimeWriteError, match="winter.months can be changed in the Admin console only"):
-        runtime_commands.apply_section_update(state, "winter", {"months": [11, 12]}, source=source)
     runtime_commands.apply_section_update(state, "winter", {"enabled": False}, source=source)
-    runtime_commands.apply_section_update(state, "winter", {"months": [11, 12]}, source="admin")
+    runtime_commands.apply_section_update(state, "winter", {"months": [11, 12]}, source=source)
 
     assert state.data["winter"]["months"] == [11, 12]
     assert state.data["winter"]["enabled"] is False

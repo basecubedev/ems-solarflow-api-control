@@ -588,11 +588,9 @@ runs neither read nor write it.
 | `adjust_hour` | The local hour a timed step is due from, 0 to 23 |
 
 The EMS reads them every cycle, so a change applies without a restart.
-`config.json` keeps a copy of them, which the Admin writes as well, so a
-rollback to an earlier v0.10 release runs the same values; for that, only the
-Admin console may change them, and `ems.runtime_commands` refuses them from the
-dashboard's API, `emsctl` and the scheduler. The policy per device type stays
-in `config.json`.
+Like every operating value they live here alone; the first start moves them
+out of `config.json`. The Admin console changes them; the scheduler offers
+none of them. The policy per device type stays in `config.json`.
 
 ## AC Charging Fields
 

@@ -29,11 +29,10 @@ reserves, the step and the step hour are operating values too: the Admin
 Console's **Settings & devices** changes them under **Winter mode** on the
 **Features** tab, and the EMS takes a change at once, without a restart; a
 reserve lowered below the minSoc a battery holds brings it down in the next
-cycle. The EMS reads them from `runtime-state.json`; `config.json` keeps a
-copy the Admin writes as well, so a rollback to an earlier v0.10 release runs
-the same values, and a value edited into `config.json` by hand does not take
-effect once the runtime state holds one. The policy per device type stays in
-`config.json`.
+cycle. They live in `runtime-state.json` alone: the first start moves them
+out of `config.json`, and a value edited into `config.json` by hand does not
+take effect once the runtime state holds one. The policy per device type stays
+in `config.json`.
 
 ## Configuration
 
