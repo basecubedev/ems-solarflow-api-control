@@ -4,7 +4,7 @@
  * The Guided Upgrade as the owner follows it (admin/guided_upgrade.py,
  * admin/system_alignment.py). The server verifies, plans and runs every step
  * and decides what may happen; this turns its steps and stages into the few
- * phases an owner can follow, and builds the requests Classic sends.
+ * phases an owner can follow, and builds the requests it sends.
  */
 
 /** Where the console is with a Guided Upgrade (state/upgrade.svelte.js). */
@@ -104,7 +104,7 @@ export function isDevelopment(release) {
   return release?.channel === "development" || (tag.length <= 128 && DEVELOPMENT_TAG.test(tag));
 }
 
-/** The verification request; choosing a development build is its acknowledgement, as in Classic. */
+/** The verification request; choosing a development build is its acknowledgement. */
 export function validateBody(release) {
   return isDevelopment(release) ? { tag: release.tag, acknowledge_risk: true } : { tag: release.tag };
 }

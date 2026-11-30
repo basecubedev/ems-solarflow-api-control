@@ -34,7 +34,6 @@ pytestmark = [
         ({"scope": "maintenance"}, "setup", False),
         ({"scope": "setup"}, "maintenance", False),
         ({}, "setup", False),
-        ({"scope": "both", "level": "deprecated"}, "setup", False),
         ({"scope": "both", "editable": False}, "setup", False),
         ({"scope": "both", "editable": True}, "setup", True),
     ],

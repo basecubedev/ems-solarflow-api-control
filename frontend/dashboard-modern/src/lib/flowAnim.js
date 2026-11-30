@@ -4,16 +4,15 @@
  * Moves one run of flow dashes with a transform animation from
  * element.animate() and literal keyframes. Transform stays on the compositor,
  * and literal keyframes cost no style recalculation per frame — the two
- * findings of the dashboard performance studies that Classic's flow renderer
- * is built on. The dashes are Classic's, with round ends, scaled to Modern's
- * shorter and finer wires: 18 px long and 12 px apart. They are drawn into the layer's
+ * findings of the dashboard performance studies. The dashes have round ends,
+ * scaled to the shorter and finer wires: 18 px long and 12 px apart. They are drawn into the layer's
  * own background, so the layer is painted once and then only moved.
  */
 
 export const DASH_PX = 18;
 export const DASH_GAP_PX = 12;
 export const DASH_PERIOD_PX = DASH_PX + DASH_GAP_PX;
-/** animation_mode "reduced" keeps the flow moving at half speed, as Classic slows its pipes from about 1.5 s to 3 s a cycle. */
+/** animation_mode "reduced" keeps the flow moving at half speed. */
 const REDUCED_FACTOR = 2;
 
 /** The dash pattern for a pipe of the given thickness, in the colour of the run's --c. */

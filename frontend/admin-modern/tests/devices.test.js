@@ -124,7 +124,7 @@ test("a generation drops a model it cannot be; a model brings its write profile;
   assert.deepEqual(modelsForGeneration(catalog, "legacy").map((model) => model.id), ["", "hub"]);
 });
 
-test("the editor starts from the draft with every MQTT device's control derived, as Classic loads it", () => {
+test("the editor starts from the draft with every MQTT device's control derived when it loads", () => {
   const draft = { devices: [{ kind: "zendure_mqtt", hardware_model: "pro2", mqtt: { device_id: "ID1" }, product_key: "PK", capabilities: { read_power: true, write_output_limit: false } }, { name: "Local" }] };
   const editable = editableDraft(draft, catalog);
   assert.deepEqual([editable.devices[0].output_control, editable.devices[0].capabilities.write_output_limit], [true, true]);

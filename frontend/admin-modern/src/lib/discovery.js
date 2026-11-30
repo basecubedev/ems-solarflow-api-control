@@ -436,8 +436,7 @@ function findInverter(configured, discovered, used) {
 }
 
 /**
- * The review of a search against the draft, item by item, as Classic builds
- * it: each configured device found, missing, moved or reachable another way,
+ * The review of a search against the draft, item by item: each configured device found, missing, moved or reachable another way,
  * the grid meter, new devices, read-only devices, then every MQTT proposal.
  */
 export function buildReview(discovered, proposals, draft, saved) {

@@ -116,7 +116,7 @@ function emptyPlan() {
 /**
  * Guided Setup's hardware draft and the server's answers about it: the device
  * plan that authorizes it and the preview that turns it into a config. Kept
- * in Classic's stores, so the draft survives a reload and a change of console.
+ * in the browser's store, so the draft survives a reload and a change of console.
  */
 class SetupDraft {
   draft = $state.raw(loadDraft());

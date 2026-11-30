@@ -471,7 +471,7 @@ def _is_maintenance_field(field):
     """True for catalog feature fields the maintenance editor may write.
 
     Device and grid-meter paths are owned by the dedicated hardware editors;
-    deprecated, read-only and secret fields stay out so the editor can never
+    read-only and secret fields stay out so the editor can never
     surface a secret value or write outside the catalog.
     """
 

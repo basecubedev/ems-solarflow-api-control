@@ -53,7 +53,7 @@ export const RUNTIME_RETRY_MS = 5000;
 /**
  * The newest request wins, so a slow answer never replaces a newer one. A
  * failed read is said beside the write mode and tried again soon while signed
- * in, as Classic does: right after a sign-in into an EMS that is still
+ * in: right after a sign-in into an EMS that is still
  * restarting, the 30 s refresh would leave the settings locked for half a minute.
  */
 export async function loadRuntime() {
@@ -124,7 +124,7 @@ export function startLive(config = null) {
 
 /**
  * A runtime read that failed while signed out is asked again the moment a
- * session starts, as Classic reloads it after every sign-in, so the pill's
+ * session starts, so the pill's
  * "retrying" is true from the first second. It waits for the page's own
  * effects of that sign-in, so a page that reads the runtime itself is not
  * asked twice.

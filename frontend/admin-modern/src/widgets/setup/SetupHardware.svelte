@@ -46,7 +46,7 @@
   } from "../../state/setupDraft.svelte.js";
 
   const LABELS = { local_api: "API", local_mqtt: "MQTT", zendure_mqtt: "Zendure MQTT", modbus_tcp: "Modbus TCP" };
-  const HIDDEN = new Set(["deprecated", "internal"]);
+  const HIDDEN = new Set(["internal"]);
 
   let manual = $state({ name: "", role: "inverter", type: "", host: "", port: "", serial: "" });
   let manualError = $state("");

@@ -13,7 +13,7 @@
   /**
    * One uPlot instance per chart, kept across data refreshes (setData) and
    * rebuilt only when its structure changes: the series, the colour scheme,
-   * the language or the height. That is Classic's chart contract. A mouse
+   * the language or the height. A mouse
    * drag across the plot zooms into that stretch; a refresh of the same data
    * keeps the zoom, and a new range, device or view (``scope``) drops it.
    * The wheel, a two-finger pinch and the + and − buttons zoom too; a
@@ -24,9 +24,9 @@
    * ``onzoom`` hears every window, and null for the way back, so a page can
    * read the window from the server. A page that leaves the zoom by itself
    * changes ``scope``. A series in percent reads against its own 0-100
-   * scale on the right, as Classic draws the SoC, labelled in the series'
+   * scale on the right, as the SoC is drawn, labelled in the series'
    * ``ink`` -- a text colour, since the line's own may be too dark to read.
-   * The battery is drawn as Classic draws it, charging below zero, and its
+   * The battery is drawn charging below zero, and its
    * legend and table read Charge or Discharge (``shownValue``).
    * ``stacked`` draws each series on top of the ones before it, as parts of
    * one whole; the legend and the table keep each series' own value.

@@ -146,7 +146,7 @@ export async function loadSourceStatus() {
   await Promise.allSettled([pollMdns(), loadBrokers()]);
 }
 
-/** mDNS state and what it found, as Classic polls it from sign-in on. */
+/** mDNS state and what it found, polled from sign-in on. */
 export async function pollMdns() {
   const [status, devices] = await Promise.allSettled([adminGet("/api/discovery/mdns/status"), adminGet("/api/discovery/devices")]);
   if (status.status === "fulfilled") setupDiscovery.mdns = status.value;

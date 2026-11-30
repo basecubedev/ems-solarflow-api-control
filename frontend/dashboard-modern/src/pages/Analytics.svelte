@@ -133,7 +133,7 @@
   );
   const statesSummary = $derived(data ? laneSummary(laneTotals(data.time || [], laneRows), t, f, lanesCoarse(data.time || [])) : "");
 
-  /** A window that is not one of the ranges is named by its length, as Classic names the KPIs' period. */
+  /** A window that is not one of the ranges is named by its length. */
   function spanText(seconds) {
     const span = zoomSpan(seconds);
     return span ? t(span.key, { n: f.number(span.n, Number.isInteger(span.n) ? 0 : 1) }) : "";
@@ -147,7 +147,7 @@
     return `${f.dateTime(start * 1000)}–${f.dateTime(end * 1000)}`;
   }
 
-  /** The KPIs' period is the one their answer was read for, as Classic takes it from the answer. */
+  /** The KPIs' period is the one their answer was read for, taken from the answer. */
   function periodLabel(period) {
     if (period.zoom && liveSpan && period.zoom.end < liveSpan[1] - 60) return windowText(period.zoom.start, period.zoom.end);
     if (period.zoom) return spanText(period.zoom.end - period.zoom.start);
@@ -304,7 +304,7 @@
     applied = { start: start / 1000, end: end / 1000 };
   }
 
-  /** A click on the range or view already shown leaves a zoom and reads it again, as in Classic. */
+  /** A click on the range or view already shown leaves a zoom and reads it again. */
   function again() {
     if (zoom) leaveZoom();
     else load();

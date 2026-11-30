@@ -468,7 +468,7 @@ async function awaitReplacement() {
 }
 
 /**
- * Resumes a stuck setup transition as Classic's recovery does: the server's
+ * Resumes a stuck setup transition: the server's
  * resume, its resource check once the Admin console is aligned, then the
  * setup picks up where the transition stands.
  */

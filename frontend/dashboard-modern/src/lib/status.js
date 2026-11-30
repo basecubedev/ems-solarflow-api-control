@@ -12,7 +12,7 @@ import { fleetSummary, normalizedDevices } from "./devices.js";
 
 export const STALE_FLOOR_SECONDS = 30;
 
-/** Classic's rule, timed by the browser clock so a skewed EMS clock cannot keep a dead feed live. */
+/** When the feed goes stale, timed by the browser clock so a skewed EMS clock cannot keep a dead feed live. */
 export function staleAfterMs(loopIntervalSeconds) {
   const loop = Number(loopIntervalSeconds) || 5;
   return Math.max(STALE_FLOOR_SECONDS, loop * 3) * 1000;

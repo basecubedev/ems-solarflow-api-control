@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * Per-browser appearance of the Modern front ends. Every key carries the
- * "ems-modern." prefix: Modern never touches Classic's appearance keys, so
- * switching back finds Classic exactly as it was left. The dashboard and the
+ * "ems-modern." prefix. The dashboard and the
  * Admin console are separate origins, so each keeps its own copy.
  */
 

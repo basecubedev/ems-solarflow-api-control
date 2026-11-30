@@ -145,7 +145,7 @@ function enumLabel(field, value) {
   return { key: "fw.unknownValue", vars: { value: String(value) } };
 }
 
-/** acStatus decides "active"; acMode only names the standby direction, as on the Classic card. */
+/** acStatus decides "active"; acMode only names the standby direction. */
 export function acPath(raw) {
   const acMode = Number(raw?.ac_mode ?? 0);
   const acStatus = Number(raw?.ac_status ?? 0);
@@ -189,8 +189,7 @@ export const ASSIST_STATUSES = Object.freeze(["active", "waiting", "unavailable"
 const ASSIST_DESCRIPTIONS = Object.freeze({ waiting: "assist.desc.waiting", unavailable: "assist.desc.unavailable", window: "assist.desc.window", overdue: "assist.desc.overdue" });
 
 /**
- * The full-charge assist as Classic's device card shows it
- * (renderFullChargeAssist): the facts each status names, what it means, and
+ * The full-charge assist as the device card shows it: the facts each status names, what it means, and
  * the restore facts once a restore is pending. A restore flag while the
  * assist still charges is a plan for afterwards, not a restore problem. An
  * active assist in its PV-only phase names when its AC charge may begin; an

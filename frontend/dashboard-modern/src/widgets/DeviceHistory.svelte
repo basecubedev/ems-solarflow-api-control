@@ -63,7 +63,7 @@
     }
   }
 
-  /** The range already shown is read again and leaves a zoom, as in Classic. */
+  /** The range already shown is read again and leaves a zoom. */
   function pickRange(value) {
     if (value !== range) {
       range = value;
