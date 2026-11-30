@@ -82,7 +82,7 @@ def test_config_template_system_matches_code_defaults():
 
 
 def test_a_live_config_without_a_key_runs_the_template_value():
-    """Only the fail-closed switches and the legacy runtime-state file keep a value of their own."""
+    """Only the fail-closed switches keep a value of their own, and the runtime-state path, which a config without it leaves open."""
 
     system = cfg.apply_runtime_config_defaults({})["system"]
     template = template_system()
@@ -93,7 +93,7 @@ def test_a_live_config_without_a_key_runs_the_template_value():
     assert differing == {
         "dry_run": True,
         "allow_state_reconciliation_writes": False,
-        "runtime_state_path": "runtime-state.json",
+        "runtime_state_path": None,
     }
 
 

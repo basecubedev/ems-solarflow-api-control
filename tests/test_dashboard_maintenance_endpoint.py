@@ -1335,13 +1335,30 @@ def test_a_bare_named_entry_names_the_normalised_location(tmp_path, monkeypatch)
     assert any(expected in warning and "/../" not in warning for warning in plan["warnings"])
 
 
-def test_a_restore_takes_back_the_runtime_state_the_ems_uses_for_a_config_without_a_path():
-    """Without ``system.runtime_state_path`` that is ``runtime-state.json`` in the installation folder."""
+def test_a_restore_takes_back_the_runtime_state_the_ems_uses_for_a_config_without_a_path(tmp_path):
+    """Without ``system.runtime_state_path`` that is ``data/runtime-state.json``, or an earlier release's file until it moved."""
 
-    sources = maintenance._config_restore_sources({"system": {}})
+    assert "data/runtime-state.json" in maintenance._config_restore_sources({"system": {}}, base_dir=str(tmp_path))
+
+    (tmp_path / "runtime-state.json").write_text("{}")
+    sources = maintenance._config_restore_sources({"system": {}}, base_dir=str(tmp_path))
 
     assert "runtime-state.json" in sources
     assert "data/runtime-state.json" not in sources
+
+
+def test_a_backup_from_before_the_move_is_restorable_from_the_dashboard_once_the_state_moved(tmp_path):
+    """Its runtime state is named ``runtime-state.json``; the core restore puts it into ``data/``."""
+
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "runtime-state.json").write_text("{}")
+
+    allowed = maintenance._config_restore_paths({"system": {}}, str(tmp_path))
+
+    assert {"runtime-state.json", "data/runtime-state.json"} <= allowed
+    assert "runtime-state.json" not in maintenance._config_restore_paths(
+        {"system": {"runtime_state_path": "data/runtime-state.json"}}, str(tmp_path)
+    )
 
 
 def test_a_maintenance_answer_leaves_once_the_single_flight_lock_is_free(tmp_path, monkeypatch):

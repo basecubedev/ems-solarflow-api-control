@@ -19,9 +19,9 @@ from ems.device_fingerprints import device_fingerprints
 from ems.logging_utils import log_event
 from ems.modbus_meters import PROFILES_BY_TYPE as MODBUS_METER_PROFILES
 from ems.paths import (
-    RUNTIME_STATE_PATH_WITHOUT_SETTING,
     resolve_config_path,
     resolve_template_path,
+    runtime_state_setting,
 )
 from ems.read_only_devices import E3DC_MODBUS_DEVICE_TYPE, is_read_only_device_config
 from ems.retired_defaults import (
@@ -107,7 +107,7 @@ SYSTEM_DEFAULTS = {
 MISSING_KEY_SYSTEM_DEFAULTS = {
     "dry_run": True,
     "allow_state_reconciliation_writes": False,
-    "runtime_state_path": RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    "runtime_state_path": None,
 }
 
 SIMULATION_SYSTEM_OVERRIDES = {
@@ -1054,8 +1054,8 @@ def default_runtime_config():
     its default. Three keys keep a value of their own when missing
     (``MISSING_KEY_SYSTEM_DEFAULTS``): a config without ``dry_run`` or
     ``allow_state_reconciliation_writes`` stays without those writes, and one
-    without ``runtime_state_path`` keeps its runtime state in the file it
-    always used. The write gates resolve to the release defaults, the same with
+    without ``runtime_state_path`` names none, so its runtime state is found
+    where ``ems.paths.runtime_state_setting`` finds it. The write gates resolve to the release defaults, the same with
     or without a config-upgrade file rewrite. Safe-mode paths keep
     ``default_safe_config``.
     """
@@ -1882,7 +1882,7 @@ def build_config_upgrade_plan(
     if refresh_defaults and _template_defaults_revision(base_dir) >= DEFAULTS_REVISION:
         migrated_config, refreshed_defaults = refresh_config_defaults(migrated_config, template)
     upgraded = _merge_template_upgrade_view(
-        without_operating_values(template),
+        without_keys_the_upgrade_leaves_out(template),
         migrated_config,
         without_operating_values({"devices": [device_defaults]})["devices"][0],
     )
@@ -2333,6 +2333,24 @@ def without_operating_values(data):
     return stripped
 
 
+def without_keys_the_upgrade_leaves_out(data):
+    """``data``, a config or the template, without the keys the config upgrade never adds.
+
+    Every operating value (``without_operating_values``), and
+    ``system.runtime_state_path``: a config without it runs
+    ``data/runtime-state.json``, the template's value anyway, and naming it
+    would leave behind the runtime state a release before v0.11.0 kept beside
+    the installation, which the start moves only for a config that names none
+    (``ems.runtime_state.move_runtime_state_into_data``).
+    """
+
+    stripped = without_operating_values(data)
+    system = stripped.get("system") if isinstance(stripped, dict) else None
+    if isinstance(system, dict):
+        system.pop("runtime_state_path", None)
+    return stripped
+
+
 def only_operating_values_removed(original, current):
     """Whether ``current`` is ``original`` with none, some or all of its operating values removed, and nothing else.
 
@@ -2631,6 +2649,7 @@ def _write_startup_config(
 
 ARGS = None
 START_MAY_MOVE_OPERATING_VALUES = False
+START_MAY_MOVE_RUNTIME_STATE = False
 STARTED_RAW_CONFIG = None
 OPERATING_VALUES_MOVED_KEY = "operating_values_moved"
 BASE_DIR = None
@@ -2643,7 +2662,7 @@ MAX_DEVICE_POWER = 0
 DEADBAND = 0
 LOOP_INTERVAL = 5
 OUTPUT_CONTROL_CONFIG = OUTPUT_CONTROL_DEFAULTS.copy()
-RUNTIME_STATE_PATH = "runtime-state.json"
+RUNTIME_STATE_PATH = None
 MIN_OUTPUT_LIMIT = 0
 GRID_TARGET_DISCHARGE_W = 0
 GRID_TARGET_CHARGE_W = 0
@@ -2722,7 +2741,7 @@ def load_config(args=None, base_dir=None):
     not part of what this EMS runs (ems/history/confirmed_retention.py).
     """
 
-    global LOADED_DEVICES, SETTINGS_READ_AT, START_MAY_MOVE_OPERATING_VALUES, STARTED_RAW_CONFIG
+    global LOADED_DEVICES, SETTINGS_READ_AT, START_MAY_MOVE_OPERATING_VALUES, START_MAY_MOVE_RUNTIME_STATE, STARTED_RAW_CONFIG
     LOADED_DEVICES = []
     args = args or ARGS
     base_dir = base_dir or BASE_DIR or os.getcwd()
@@ -2740,6 +2759,7 @@ def load_config(args=None, base_dir=None):
         sys.exit(1)
 
     may_refresh = _start_may_refresh_defaults(args, raw_config)
+    START_MAY_MOVE_RUNTIME_STATE = may_refresh
     raw_config = perform_startup_config_upgrade(
         raw_config,
         path,
@@ -3510,10 +3530,23 @@ def state_reconciliation_writes_allowed(control_gate="api"):
 def runtime_state_path():
     """Return absolute path to mutable runtime state."""
 
-    if os.path.isabs(RUNTIME_STATE_PATH):
-        return RUNTIME_STATE_PATH
+    path = runtime_state_setting({"runtime_state_path": RUNTIME_STATE_PATH}, BASE_DIR)
+    if os.path.isabs(path):
+        return path
 
-    return os.path.join(BASE_DIR, RUNTIME_STATE_PATH)
+    return os.path.join(BASE_DIR, path)
+
+
+def runtime_state_moves_into_data():
+    """Whether this start moves a runtime state an earlier release kept beside the installation into ``data/``.
+
+    Only a live start (``START_MAY_MOVE_RUNTIME_STATE``: not a check, test,
+    simulation, replay or dry run) of a config that names no
+    ``runtime_state_path``; the config upgrade never adds one
+    (``without_keys_the_upgrade_leaves_out``).
+    """
+
+    return bool(START_MAY_MOVE_RUNTIME_STATE) and not RUNTIME_STATE_PATH
 
 
 def recorded_defaults_revision(config):

@@ -45,9 +45,11 @@ from ems.mqtt_credentials import (
 )
 from ems.paths import (
     BASE_DIR,
-    RUNTIME_STATE_PATH_WITHOUT_SETTING,
+    RUNTIME_STATE_PATH_BEFORE_V0_11,
+    SCHEDULES_FILENAME,
     resolve_data_dir,
     resolve_schedules_path,
+    runtime_state_setting,
 )
 from ems.zendure_mqtt.builtin_broker import broker_settings_path, mappings_path
 
@@ -80,7 +82,6 @@ INFLUX_EXTERNAL_MESSAGE = (
 )
 INFLUX_ARCHIVE_SUBDIR = "influxdb"
 
-DEFAULT_RUNTIME_STATE_PATH = RUNTIME_STATE_PATH_WITHOUT_SETTING
 DEFAULT_DASHBOARD_AUTH_PATH = DASHBOARD_DEFAULTS["auth_file"]
 DEFAULT_DASHBOARD_CERT_PATH = DASHBOARD_DEFAULTS["ssl_cert_file"]
 DEFAULT_DASHBOARD_KEY_PATH = DASHBOARD_DEFAULTS["ssl_key_file"]
@@ -277,10 +278,7 @@ def collect_config_backup_files(
     if runtime_state_path:
         rt_path = runtime_state_path
     else:
-        rt_path = _resolve(
-            system.get("runtime_state_path", DEFAULT_RUNTIME_STATE_PATH),
-            base_dir,
-        )
+        rt_path = _resolve(runtime_state_setting(system, base_dir), base_dir)
     candidates.append((rt_path, "runtime_state", False))
     candidates.append((str(resolve_schedules_path(rt_path)), "schedules", False))
 
@@ -1710,8 +1708,37 @@ def _looks_binary(data):
     return False
 
 
+def _runtime_state_targets(tar, manifest, base_dir):
+    """Where a backup's runtime state and schedules, at the names a release before v0.11.0 gave them, go now.
+
+    A config without ``system.runtime_state_path`` kept them beside the
+    installation, as ``runtime-state.json`` and ``schedules.json``. They go
+    where that config's runtime state is now (``ems.paths.
+    runtime_state_setting``): beside the installation until the EMS moved it,
+    in ``data/`` after. A backup whose config names its own path keeps its
+    names.
+    """
+
+    config_entry = next((entry for entry in manifest.get("files") or [] if entry.get("kind") == "config"), None)
+    if config_entry is None:
+        return {}
+    try:
+        config = json.loads(_read_member_bytes(tar, config_entry["path"]))
+    except (BackupError, ValueError, UnicodeDecodeError):
+        return {}
+    system = config.get("system") if isinstance(config, dict) else None
+    if isinstance(system, dict) and system.get("runtime_state_path"):
+        return {}
+    runtime = os.path.join(base_dir, runtime_state_setting({}, base_dir))
+    return {
+        ("runtime_state", RUNTIME_STATE_PATH_BEFORE_V0_11): runtime,
+        ("schedules", SCHEDULES_FILENAME): str(resolve_schedules_path(runtime)),
+    }
+
+
 def _build_restore_entries(tar, manifest, base_dir):
     entries = []
+    moved = _runtime_state_targets(tar, manifest, base_dir)
     for file_entry in manifest["files"]:
         arcname = file_entry["path"]
         data = _read_member_bytes(tar, arcname)
@@ -1734,7 +1761,7 @@ def _build_restore_entries(tar, manifest, base_dir):
             target = None
             status = "outside_project"
         else:
-            target = os.path.join(base_dir, *arcname.split("/"))
+            target = moved.get((file_entry.get("kind"), arcname)) or os.path.join(base_dir, *arcname.split("/"))
             if os.path.isfile(target):
                 current_sha = _sha256_file(target)
                 status = "identical" if current_sha == actual_sha else "conflict"

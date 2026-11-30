@@ -1766,7 +1766,7 @@ def test_an_operating_change_creates_the_runtime_state_where_the_ems_has_not(tmp
     assert status == 200
     assert payload["ok"] is True
     assert payload["operating_sync"]["applied"] == ["system.loop_interval"]
-    created = json.loads((tmp_path / "runtime-state.json").read_text())
+    created = json.loads((tmp_path / "data" / "runtime-state.json").read_text())
     assert created["system"]["loop_interval"] == 7
     assert created["defaults_revision"] == 0
     assert json.loads((tmp_path / "config" / "config.json").read_text())["system"]["loop_interval"] == 3
@@ -1794,7 +1794,7 @@ def test_a_created_runtime_state_records_the_configs_defaults_revision(tmp_path,
         srv.server_close()
 
     assert status == 200 and payload["operating_sync"]["applied"] == ["system.loop_interval"]
-    assert json.loads((tmp_path / "runtime-state.json").read_text())["defaults_revision"] == DEFAULTS_REVISION
+    assert json.loads((tmp_path / "data" / "runtime-state.json").read_text())["defaults_revision"] == DEFAULTS_REVISION
 
 
 def test_a_page_loaded_before_a_change_elsewhere_puts_back_no_operating_value(tmp_path):

@@ -87,8 +87,10 @@ and this documentation show. Three keys keep a value of their own when
 missing: without `system.dry_run` the EMS runs as a dry run, without
 `system.allow_state_reconciliation_writes` it writes no device state, and
 without `system.runtime_state_path` it keeps the runtime state in
-`runtime-state.json` in the installation folder, where such a config always
-had it. Normal startup does not add the keys to `config.json`; it writes the
+`data/runtime-state.json`, as the template names it. A release before v0.11.0
+kept it in `runtime-state.json` in the installation folder; the first live
+start moves it, see [runtime-state.md](runtime-state.md#runtime-state-in-data).
+Normal startup does not add the keys to `config.json`; it writes the
 file only to refresh [old defaults](#old-defaults).
 
 To review missing keys:

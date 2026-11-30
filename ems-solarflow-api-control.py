@@ -28,7 +28,8 @@ from ems.device_identity import broker_sources_from_config
 from ems.device_settings import offered_by_device
 from ems.logging_utils import log_event, setup_logging
 from ems.runtime_commands import LiveValidationContext
-from ems.runtime_state import build_runtime_defaults, start_runtime_state
+from ems.file_io import FileLockTimeout
+from ems.runtime_state import build_runtime_defaults, move_runtime_state_into_data, start_runtime_state
 from ems.schedule_store import ScheduleStore
 from ems.scheduler import Scheduler, local_zone
 from ems.simulation import (
@@ -364,6 +365,14 @@ def main():
             waited_seconds=GRID_METER_READY_SECONDS,
         )
 
+    if cfg.runtime_state_moves_into_data():
+        try:
+            moved_to = move_runtime_state_into_data(cfg.BASE_DIR)
+        except (OSError, FileLockTimeout) as exc:
+            log_event(logging.WARNING, "runtime_state_move_skipped", reason=str(exc))
+        else:
+            if moved_to:
+                log_event(logging.INFO, "runtime_state_moved_into_data", path=moved_to)
     runtime_state = start_runtime_state(
         cfg.runtime_state_path(),
         build_runtime_defaults(devices, cfg.ZENDURE_CONFIG),
