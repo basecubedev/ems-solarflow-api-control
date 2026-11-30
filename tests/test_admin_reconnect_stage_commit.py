@@ -28,8 +28,8 @@ The closing contract:
 
 The second finding is the identity proof itself. Archive 104 compared only the
 selected build fields, so a durable record that shared the operation id but
-differed in ``request_fingerprint``, ``resource_strategy``, the Admin-alignment
-decision or the orchestrator Admin was classified as the caller's own commit.
+differed in ``request_fingerprint``, ``resource_strategy`` or the Admin-alignment
+decision was classified as the caller's own commit.
 Commit classification now compares the canonical immutable projection of a
 transition record — every field ``make_transition_record`` fixes, with only the
 documented lifecycle fields excluded.
@@ -115,7 +115,6 @@ def _aligning_service(tmp_path, *, transitions=None, build=None, launcher=None):
         resolver=_Resolver(build),
         transition_store=transitions,
         embedded_resources=_Resources(),
-        release_archive_resources=_Resources(),
         known_good_store=KnownGoodStore(tmp_path / "state"),
         current_identity=_outdated_admin,
         current_ems_identity=lambda: _ems_identity_for(build),
@@ -482,7 +481,6 @@ def test_transition_identity_covers_every_field_that_is_not_lifecycle_state():
         "resource_strategy",
         "development_risk_acknowledged",
         "development_risk_acknowledged_for_tag",
-        "orchestrator_admin_digest",
     } <= set(TRANSITION_IDENTITY_FIELDS)
 
 
@@ -526,18 +524,12 @@ class _IdentityDriftStore(PendingTransitionStore):
 
 IDENTITY_DRIFTS = {
     "request_fingerprint": {"request_fingerprint": "sha256:" + "a" * 64},
-    "resource_strategy": {"resource_strategy": "release_archive"},
-    "compatibility_mode": {"compatibility_mode": "legacy_release"},
+    "resource_strategy": {"resource_strategy": "drifted"},
+    "compatibility_mode": {"compatibility_mode": "drifted"},
     "admin_alignment": {"admin_alignment_required": False},
     "development_acknowledgement": {
         "development_risk_acknowledged": True,
         "development_risk_acknowledged_for_tag": "v0.8.0",
-    },
-    "orchestrator_admin": {
-        "orchestrator_build_id": "v0.9.0-bbbbbbb",
-        "orchestrator_revision": "b" * 40,
-        "orchestrator_admin_image": f"{ADMIN_IMAGE_REPO}:v0.9.0",
-        "orchestrator_admin_digest": "sha256:orchestrator-admin",
     },
     "expires_at": {"expires_at": "2026-07-14T18:00:00Z"},
     "next_step": {"next_step": "resume_admin"},

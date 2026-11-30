@@ -328,6 +328,6 @@ def test_a_dataclass_record_is_read_whole_for_its_digests():
     @dataclass
     class Transition:
         admin_digest: str
-        orchestrator_admin_digest: str
+        previous_admin_digest: str
 
     assert _digests_in(Transition("sha256:a", "sha256:o")) == {"sha256:a", "sha256:o"}

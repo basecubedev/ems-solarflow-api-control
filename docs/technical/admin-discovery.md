@@ -76,23 +76,10 @@ Admin does not match the selected build it is aligned first
 selection pointer is stored under
 `$EMS_ADMIN_DATA_DIR/state/selected-release.json` and survives an Admin restart.
 
-#### Legacy release fallback (older releases only)
-
-For **older, pre-embedded releases** (the legacy-release compatibility class),
-Admin instead reads public release metadata from GitHub and downloads the
-selected release **source archive**, extracting only the whitelisted setup
-resources into `data/admin/releases/<tag>/`: `config.template.json`,
-`docker-compose.example.yml`, both `install-docker` scripts, and
-`deploy/docker/*`. This is a **compatibility path for older releases**, not the
-normal current System Build flow, and it never touches the embedded bundle. A
-manifest records the concrete tag and cached paths. If GitHub is unavailable,
-already cached releases remain selectable.
-
-Admin Setup is a Docker-only path. Releases from `v0.6.0` onward are supported
-when their resources can be verified — embedded for current builds, or (for a
-legacy release) the config template, Linux and Windows Docker installers, Compose
-example, and `deploy/docker` resources fetched from GitHub. Older releases remain
-visible but disabled. Unstable builds (release candidates) newer than the support
+Admin Setup is a Docker-only path. Releases from `v0.8.0` onward are listed
+when their setup resources are present; Step 1 then verifies the running
+Admin's embedded resources for the selected build. Older releases are not
+listed. Unstable builds (release candidates) newer than the support
 floor stay selectable in the **Unstable** group with a not-stable warning.
 
 The release list itself, and whether each release's setup resources are
@@ -118,17 +105,15 @@ from the repository's `main` branch. It is selectable when those resources can b
 verified, but it is never treated as stable and never replaces the newest
 supported stable release as the default. If stable resources cannot be found,
 `latest` is the fallback for a setup; an upgrade never proposes it (see the
-upgrade rule below). Resource availability is checked again during
-preparation before the strict extraction whitelist is applied.
+upgrade rule below).
 
 The build-identity gate only applies to the **maintenance/upgrade** flow, which
 requests the release list with `?flow=upgrade` (`list_releases(for_upgrade=True)`).
 **Guided Setup** is a fresh install with no running build to protect, so it lists
 releases without the gate (`for_upgrade=False`): every supported release
-(`>= v0.6.0`) with available Docker resources is selectable, including legacy
-`v0.6.x` images that predate the build-identity labels. Only the running-build
-comparison below is skipped for Setup — the `< v0.6.0` filter and `latest`-first
-ordering are unchanged.
+(`>= v0.8.0`) with available Docker resources is selectable. Only the
+running-build comparison below is skipped for Setup — the `< v0.8.0` filter and
+`latest`-first ordering are unchanged.
 
 In the upgrade flow, release selection allows an upgrade or a rollback inside
 the running release line; anything further back belongs to the Backup/Restore
@@ -188,11 +173,11 @@ then refuse it only if it is genuinely older or still unverifiable — so the gu
 lives in the backend, not only the UI, and a not-yet-local stable target is not
 blocked prematurely.
 
-Older published images (`v0.6.x`) predate the build-identity labels. When both
-sides lack a `build_serial` but carry comparable supported SemVer tags, the
-SemVer comparison is authoritative on its own: `v0.6.0 -> v0.6.1` is a normal
-upgrade (still `upgrade_available`), `v0.6.1 -> v0.6.0` is `rollback_available`, `v0.7.0 -> v0.6.1` is
-`downgrade_blocked`,
+When both sides lack a `build_serial` (Docker cannot be asked, or the baseline
+came only from Compose or known-good) but carry comparable supported SemVer
+tags, the SemVer comparison is authoritative on its own: `v0.8.0 -> v0.8.1` is a
+normal upgrade (still `upgrade_available`), `v0.8.1 -> v0.8.0` is
+`rollback_available`, `v0.9.0 -> v0.8.1` is `downgrade_blocked`,
 and each such upgrade carries an `upgrade_warning` noting the SemVer fallback.
 Only the unprovable case — a running `latest` whose build cannot be ordered
 against an unlabeled stable — stays `identity_unknown` and blocked, and build

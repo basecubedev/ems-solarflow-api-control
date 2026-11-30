@@ -383,31 +383,22 @@ build-id kind, and one resource strategy derived from it
   verify.
 - **`local` → `embedded`.** A local checkout bakes its own bundle and verifies it
   the same way.
-- **`legacy_release` → `release_archive`.** A pre-contract CI build id
-  (`<run>-<attempt>`, e.g. `123456789-1`) predates the embedded bundle and the
-  modern transition/resume protocol. The running **modern Admin is kept** as the
-  orchestration layer (never downgraded to the historical Admin image), and the
-  selected EMS image's resources are prepared from the **exact historical
-  tag/revision** through `ReleaseManager.prepare` (`ReleaseArchiveResources`) —
-  never the running Admin's embedded bundle and never `main`.
 
-`validate()` exposes `resource_strategy`, `embedded_resources_applicable` and an
-`embedded_resources_valid` that is `null` (not `false`) when embedded resources
-do not apply, so a legacy release is never blocked by a match it cannot satisfy.
-Step 1 readiness gates on the selected strategy, so selecting a legacy release
-never leaves both *Update Admin Server* and *Continue* disabled while reporting
-ready.
+Images published before v0.8.0 carry the original CI build id
+(`<run>-<attempt>`) and predate the embedded bundle. That shape is not a build
+id this Admin parses, so such a build never resolves, and releases before
+v0.8.0 are not listed. `validate()` exposes `resource_strategy` and
+`embedded_resources_valid`; Step 1 readiness requires the embedded bundle to
+verify. The durable transition and the known-good record hold the selected
+build's Admin, which is the Admin that runs the transition, and Setup discovery
+authorization and resume compare the running Admin to it.
 
-**Identity separation.** For a legacy release the durable transition and the
-known-good record store the running **orchestrator Admin** identity (modern)
-separately from the **selected EMS build** (historical): the transition's
-`orchestrator_admin` block and the known-good `admin_*` fields hold the modern
-Admin, while the flat/`ems_*`/`selected_ems_build` fields hold the historical
-EMS. Setup discovery authorization and resume compare the running Admin to the
-orchestrator identity, not the selected build id. The legacy CI build id is
-accepted by the transition parser on its validated format alone (the modern
-revision-embedding integrity check still applies to modern build ids). Recovery
-never downgrades the Admin to the historical release.
+Records a v0.10 Admin wrote for a v0.6 or v0.7 install are no longer read. Such
+a transition record, finished or not, leaves the console blocked by unreadable
+state until the advanced recovery releases it; it only survives where the Admin
+was replaced outside the console, since an upgrade from the v0.10 console
+starts a new record. Such a known-good record offers no way back to the running
+build, and the upgrade that replaces it prunes no image.
 
 ## Why this split matters
 

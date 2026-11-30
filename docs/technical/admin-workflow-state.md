@@ -760,7 +760,7 @@ field of `TransitionRecord` except the eight the store actually mutates
 `resources_claimed_at` and the four recoverable-failure fields `failed_stage`,
 `resume_stage`, `error_code`, `error_message`). So identity is not "the
 selected build": it also covers `request_fingerprint`, `admin_alignment_required`,
-`compatibility_mode`, `resource_strategy`, the orchestrator Admin identity, the
+`compatibility_mode`, `resource_strategy`, the
 development acknowledgement and its tag, and `created_at` / `expires_at` /
 `next_step` / `resume_path` — all fixed by `make_transition_record` and never
 rewritten afterwards. A field added to the record is therefore immutable
@@ -1327,7 +1327,7 @@ compared only the selected build fields.
    `mode`/tag/build/revision/images/digests only, so a durable record sharing the
    operation id but differing in `request_fingerprint`, `resource_strategy`,
    `compatibility_mode`, the Admin-alignment decision, the development
-   acknowledgement, the orchestrator Admin identity, `expires_at` or `next_step`
+   acknowledgement, `expires_at` or `next_step`
    classified as *this* caller's commit. Both boundaries now compare
    `transition_identity()`, derived by excluding the eight mutable lifecycle
    fields. Section 5.5.

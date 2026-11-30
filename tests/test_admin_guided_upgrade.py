@@ -667,7 +667,7 @@ def test_executor_uses_exactly_the_system_build_ems_image_and_digest(tmp_path):
     assert "influxdb:2.7" in compose_text
 
 
-def test_divergent_legacy_release_assessment_cannot_block_valid_system_build(tmp_path):
+def test_a_divergent_release_manager_assessment_cannot_block_a_valid_system_build(tmp_path):
     install = _install(tmp_path)
     releases = _prepared_release(tmp_path)
     compose = FakeCompose()

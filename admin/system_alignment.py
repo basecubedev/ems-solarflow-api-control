@@ -4,6 +4,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
 from admin.admin_update import (
     CANCELLABLE_TRANSITION_STAGES,
@@ -35,7 +36,6 @@ from admin.system_build import (
     ALIGN_ALIGNED,
     ALIGN_SYSTEM_BUILD_MISMATCH,
     ALIGNMENT_UPDATE_DECISIONS,
-    BuildResourceStrategy,
     SystemBuild,
     SystemBuildError,
     classify_channel,
@@ -43,7 +43,6 @@ from admin.system_build import (
     decide_upgrade_direction,
     running_system_build,
     system_build_compatibility,
-    system_build_keeps_current_admin,
     system_build_resource_strategy,
 )
 from admin.image_identity import ImageIdentity
@@ -78,9 +77,6 @@ STAGE_UNREADABLE_MESSAGE = (
 COMMIT_NOT_COMMITTED = "not_committed"
 COMMIT_COMMITTED = "committed"
 COMMIT_UNPROVABLE = "unprovable"
-
-_STRATEGY_EMBEDDED = BuildResourceStrategy.EMBEDDED.value
-_STRATEGY_RELEASE_ARCHIVE = BuildResourceStrategy.RELEASE_ARCHIVE.value
 
 # How long a replacement probe's answer stands in for the next one. Every
 # poll of the reconnect stage would otherwise shell out to Docker for the
@@ -144,8 +140,8 @@ class EffectiveBuildDecision:
 
     Computed once from the resolved build + running Admin and reused by
     validate, confirm, resource preparation and discovery authorization so those
-    steps can never disagree about alignment, resource strategy or whether the
-    modern Admin is kept. It never opens a transition or touches Docker state.
+    steps can never disagree about alignment or resource strategy. It never
+    opens a transition or touches Docker state.
     """
 
     def __init__(self, *, build, running, decision, effective_alignment,
@@ -157,7 +153,6 @@ class EffectiveBuildDecision:
         self.embedded_state = embedded_state
         self.compatibility_mode = system_build_compatibility(build)
         self.resource_strategy = system_build_resource_strategy(build)
-        self.keeps_current_admin = system_build_keeps_current_admin(build)
 
     @property
     def is_mismatch(self) -> bool:
@@ -172,31 +167,18 @@ class EffectiveBuildDecision:
         return self.effective_alignment == ALIGN_ALIGNED
 
     @property
-    def embedded_applicable(self) -> bool:
-        return self.resource_strategy == _STRATEGY_EMBEDDED
-
-    @property
-    def embedded_valid(self):
-        """``True``/``False`` for an embedded build; ``None`` when not applicable."""
-
-        if not self.embedded_applicable:
-            return None
+    def embedded_valid(self) -> bool:
         return self.embedded_state == "match"
 
     @property
     def resources_ready(self) -> bool:
-        """True when resources are present (embedded) or preparable (archive)."""
+        """True when the running Admin's embedded resources verify for the build."""
 
-        if self.embedded_applicable:
-            return self.embedded_state == "match"
-        # A legacy release always has a verifiable historical archive to prepare.
-        return True
+        return self.embedded_valid
 
     def resource_status(self, *, verified=False) -> str:
         if verified:
             return "prepared"
-        if not self.embedded_applicable:
-            return "ready"
         return {
             "match": "ready",
             "mismatch": "stale",
@@ -231,14 +213,13 @@ class SystemAlignmentService:
 
     def __init__(self, *, resolver, transition_store, embedded_resources,
                  known_good_store, current_identity, persistent_ref, launcher,
-                 current_ems_identity=None, release_archive_resources=None,
+                 current_ems_identity=None,
                  operation_coordinator=None, replacement_activity=None, now=None,
                  installed_ems_identity=None, image_retention=None,
                  running_pair_healthy=None, system_health_verdict=None):
         self._resolver = resolver
         self._transitions = transition_store
         self._embedded = embedded_resources
-        self._release_archive = release_archive_resources
         self._known_good = known_good_store
         self._current_identity = current_identity
         self._current_ems_identity = current_ems_identity or (lambda: {})
@@ -304,8 +285,8 @@ class SystemAlignmentService:
         One comparison shared by both commit boundaries, over the whole
         immutable projection of a transition record: safety-relevant context
         that is not part of the selected build — the request fingerprint, the
-        resource strategy, the Admin-alignment decision, the orchestrator
-        identity — can never silently differ from what the caller resolved.
+        resource strategy, the Admin-alignment decision — can never silently
+        differ from what the caller resolved.
         """
 
         return durable.operation_id == record.operation_id and transition_identity(
@@ -471,43 +452,20 @@ class SystemAlignmentService:
         except Exception:
             return "mismatch"
 
-    def _effective_alignment(self, decision, embedded_state, build=None) -> str:
+    @staticmethod
+    def _effective_alignment(decision, embedded_state) -> str:
         """One alignment verdict shared by validate(), validate_upgrade_target()
         and start().
 
-        A legacy release keeps the running modern Admin as the orchestration
-        layer — it is never downgraded to the historical Admin image, so its
-        alignment is a no-op regardless of the raw digest decision. Otherwise a
-        matching Admin identity whose embedded resources verify as stale is a
+        A matching Admin identity whose embedded resources verify as stale is a
         recreate, not a finished alignment: report it so Update Admin Server
         stays actionable. An ``unknown`` embedded state leaves the decision
         untouched.
         """
 
-        if build is not None and system_build_keeps_current_admin(build):
-            return ALIGN_ALIGNED
         if decision == ALIGN_ALIGNED and embedded_state == "mismatch":
             return ALIGN_ADMIN_RECREATE_REQUIRED
         return decision
-
-    def _orchestrator_admin_identity(self, verdict) -> dict | None:
-        """The orchestrator Admin override to persist, or ``None`` (modern paired).
-
-        A legacy release keeps the running modern Admin as the orchestration
-        layer, so that identity is recorded separately from the selected build's
-        (historical, never-run) Admin image. A modern build has no override: the
-        selected Admin becomes the running Admin.
-        """
-
-        if not verdict.keeps_current_admin:
-            return None
-        running = verdict.running
-        return {
-            "build_id": running.get("build_id"),
-            "revision": running.get("revision"),
-            "image": running.get("image_ref") or running.get("image"),
-            "digest": running.get("digest"),
-        }
 
     def _effective_decision(self, build, running_identity) -> EffectiveBuildDecision:
         """Compute the one shared compatibility/resource verdict for ``build``.
@@ -523,7 +481,7 @@ class SystemAlignmentService:
             running_identity, build, persistent_ref=self._persistent_ref()
         )
         effective_alignment = self._effective_alignment(
-            decision.decision, embedded_state, build
+            decision.decision, embedded_state
         )
         return EffectiveBuildDecision(
             build=build,
@@ -947,7 +905,7 @@ class SystemAlignmentService:
                 "code": "system_build_resources_unavailable",
                 "message": (
                     "The selected System Build resources are unavailable. "
-                    "Verify the packaged resources or release archive and try again."
+                    "Verify the packaged resources and try again."
                 ),
             }
 
@@ -1012,10 +970,6 @@ class SystemAlignmentService:
             and active.admin_digest == build.admin_digest
             and active.ems_digest == build.ems_digest
         )
-        # Readiness gates on the *selected resource strategy*, not on embedded
-        # resources unconditionally: a legacy release is ready to prepare from its
-        # historical archive even though the running Admin's embedded bundle can
-        # never match it.
         base_ready = verdict.alignment_ready and verdict.resources_ready
         # Terminal records remain as history but own no active operation; only a
         # non-terminal record may reserve its build against another selection.
@@ -1065,12 +1019,9 @@ class SystemAlignmentService:
             "compatibility_mode": verdict.compatibility_mode,
             "resource_strategy": verdict.resource_strategy,
             "resource_status": verdict.resource_status(verified=resources_verified),
-            "embedded_resources_applicable": verdict.embedded_applicable,
             "alignment": effective_alignment,
             "admin_update_required": verdict.admin_update_required,
             "admin_update_allowed": action_state["admin_update_allowed"],
-            # ``None`` when embedded resources do not apply (a legacy release), so
-            # a not-applicable check is never rendered as a failure.
             "embedded_resources_valid": verdict.embedded_valid,
             "resources_verified": resources_verified,
             "next_allowed": next_allowed,
@@ -1139,8 +1090,8 @@ class SystemAlignmentService:
         running_identity = self._current_identity()
         # One effective decision, identical to execution and validate(): a
         # matching Admin with stale embedded resources previews as
-        # admin_recreate_required instead of "ready", and a legacy release keeps
-        # the modern Admin (never downgraded). Read-only: no import, no Docker.
+        # admin_recreate_required instead of "ready". Read-only: no import, no
+        # Docker.
         verdict = self._effective_decision(build, running_identity)
         if verdict.is_mismatch:
             raise SystemAlignmentError(
@@ -1362,9 +1313,8 @@ class SystemAlignmentService:
         self._require_mode(mode)
         build = self.resolve(requested_tag)
         # Confirmation reuses the exact effective decision validate() showed: a
-        # legacy release keeps the running modern Admin, so it is aligned here
-        # without an Admin update; a modern build that is not yet aligned is
-        # refused before any transition is opened.
+        # build that is not yet aligned is refused before any transition is
+        # opened.
         verdict = self._effective_decision(build, self._current_identity())
         if verdict.is_mismatch:
             raise SystemAlignmentError(
@@ -1414,15 +1364,11 @@ class SystemAlignmentService:
                 "system_build_mismatch",
                 "the confirmed Setup operation no longer matches its System Build",
             )
-        # The running Admin must match the authorised *orchestrator* identity, not
-        # the selected EMS build: for a legacy release the orchestrator is the
-        # running modern Admin, which can never equal the historical build id.
         running = self._identity_dict(self._current_identity())
-        orchestrator = record.orchestrator_admin
         if (
-            running.get("build_id") != orchestrator["build_id"]
-            or running.get("revision") != orchestrator["revision"]
-            or running.get("digest") != orchestrator["digest"]
+            running.get("build_id") != record.build_id
+            or running.get("revision") != record.revision
+            or running.get("digest") != record.admin_digest
         ):
             raise SystemAlignmentError(
                 "system_build_mismatch",
@@ -1612,7 +1558,6 @@ class SystemAlignmentService:
             admin_alignment_required=effective_alignment != ALIGN_ALIGNED,
             compatibility_mode=verdict.compatibility_mode,
             resource_strategy=verdict.resource_strategy,
-            orchestrator_admin=self._orchestrator_admin_identity(verdict),
             request_fingerprint=request_fingerprint,
             development_risk_acknowledged=(
                 self._development_build(build)
@@ -1944,22 +1889,8 @@ class SystemAlignmentService:
             pass
 
     def _resource_provider_for(self, build):
-        """Return the resource provider for ``build``'s strategy, or fail closed.
+        """Return the resource provider for ``build``: the running Admin's bundle."""
 
-        An embedded build verifies the running Admin's bundle; a legacy release
-        prepares its resources from the exact historical archive. A strategy with
-        no configured provider is refused rather than falling back — main-branch
-        resources are never substituted for a historical release.
-        """
-
-        strategy = system_build_resource_strategy(build)
-        if strategy == _STRATEGY_RELEASE_ARCHIVE:
-            if self._release_archive is None:
-                raise SystemAlignmentError(
-                    "system_build_resources_invalid",
-                    "release-archive resource preparation is unavailable",
-                )
-            return self._release_archive
         return self._embedded
 
     @contextmanager
@@ -1992,10 +1923,9 @@ class SystemAlignmentService:
     def verify_resources(self, *, operation_id) -> dict:
         """Verify/prepare the selected build's resources once, after Admin aligns.
 
-        The resource *source* follows the build's compatibility mode: a modern
-        paired build verifies the embedded bundle, a legacy release prepares the
-        exact historical release archive. Every execution runs inside the
-        operation's worker claim, so abandonment cannot win mid-import.
+        The running Admin's embedded bundle is verified for the build. Every
+        execution runs inside the operation's worker claim, so abandonment cannot
+        win mid-import.
         """
 
         current = self._current_record(operation_id)
@@ -2316,17 +2246,11 @@ class SystemAlignmentService:
         return self._record_known_good(system_build, record)
 
     def _record_known_good(self, system_build, record) -> dict:
-        """Persist known-good with the running orchestrator Admin separated out.
-
-        The installed EMS build comes from ``system_build``; the running Admin
-        identity comes from the transition's orchestrator, so a legacy install
-        records the real modern Admin, never the historical Admin image.
-        """
+        """Persist ``system_build`` as known-good with the transition's Admin."""
 
         outgoing = self._outgoing_known_good_digests()
         recorded = self._known_good.record(
             system_build,
-            orchestrator_admin=record.orchestrator_admin,
             compatibility_mode=record.compatibility_mode,
             resource_strategy=record.resource_strategy,
         )
@@ -2338,10 +2262,21 @@ class SystemAlignmentService:
         return recorded
 
     def _outgoing_known_good_digests(self):
+        """The digests of the build known good until now, or None where the record cannot be read.
+
+        None prunes nothing: a record that exists but is no longer read, as
+        one a v0.10 Admin wrote for a release before v0.8.0, still names the
+        images it ran.
+        """
+
         from admin.image_retention import _digests_in
 
         try:
-            return _digests_in(self._known_good.current())
+            current = self._known_good.current()
+            path = getattr(self._known_good, "path", None)
+            if current is None and path is not None and Path(path).exists():
+                return None
+            return _digests_in(current)
         except Exception:  # noqa: BLE001 - unreadable means nothing is pruned
             return None
 
@@ -2485,13 +2420,11 @@ class SystemAlignmentService:
 
     @staticmethod
     def _known_good_matches(known_good, record):
-        # Bind on the installed EMS System Build identity (ems digest + selected
-        # build id/revision/tag). The running Admin is the orchestrator, which
-        # differs from the selected build's Admin for a legacy release, so it is
-        # compared separately rather than folded into this build-identity check.
+        # Bind on the installed System Build identity: the Admin digest, the EMS
+        # digest and the selected build id/revision/tag.
         if not isinstance(known_good, dict):
             return False
-        if known_good.get("admin_digest") != record.orchestrator_admin["digest"]:
+        if known_good.get("admin_digest") != record.admin_digest:
             return False
         return all(
             known_good.get(field) == getattr(record, field)
@@ -2505,9 +2438,7 @@ class SystemAlignmentService:
 
     @staticmethod
     def _known_good_matches_build(known_good, build):
-        # The rollback target's EMS System Build must equal known-good. The
-        # historical Admin image of a legacy build is never run, so it is not
-        # compared here (known-good records the running orchestrator Admin).
+        # The rollback target's EMS System Build must equal known-good.
         return all(
             known_good.get(field) == getattr(build, field)
             for field in (

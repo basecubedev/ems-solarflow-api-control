@@ -22,7 +22,6 @@ import threading
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
 
 import pytest
 
@@ -96,10 +95,10 @@ def test_a_valid_catalogue_yields_its_releases(tmp_path):
     releases = load_release_catalogue(
         "https://example.test/release-catalogue.json",
         cache_path=tmp_path / "cache.json",
-        urlopen=_serving(_document(_entry("v0.8.4"), _entry("v0.7.0"))),
+        urlopen=_serving(_document(_entry("v0.10.4"), _entry("v0.9.0"))),
     )
 
-    assert [item["tag"] for item in releases["releases"]] == ["v0.8.4", "v0.7.0"]
+    assert [item["tag"] for item in releases["releases"]] == ["v0.10.4", "v0.9.0"]
     assert releases["releases"][0]["resources_present"] is True
     assert releases["main_resources_present"] is True
 
@@ -107,7 +106,7 @@ def test_a_valid_catalogue_yields_its_releases(tmp_path):
 def test_a_malformed_catalogue_is_none_not_empty(tmp_path):
     """"Could not be read" must not become "there are no releases"."""
 
-    for document in (b"not json", _document({"tag": "nonsense"}), _document(_entry("v0.8.4"), schema=99)):
+    for document in (b"not json", _document({"tag": "nonsense"}), _document(_entry("v0.10.4"), schema=99)):
         assert load_release_catalogue(
             "https://example.test/release-catalogue.json",
             cache_path=tmp_path / "cache.json",
@@ -130,13 +129,13 @@ def test_a_transport_failure_uses_a_fresh_cache_and_otherwise_none(tmp_path):
     load_release_catalogue(
         "https://example.test/release-catalogue.json",
         cache_path=cache,
-        urlopen=_serving(_document(_entry("v0.8.4"))),
+        urlopen=_serving(_document(_entry("v0.10.4"))),
     )
 
     cached = load_release_catalogue(
         "https://example.test/release-catalogue.json", cache_path=cache, urlopen=_failing
     )
-    assert [item["tag"] for item in cached["releases"]] == ["v0.8.4"]
+    assert [item["tag"] for item in cached["releases"]] == ["v0.10.4"]
 
     assert load_release_catalogue(
         "https://example.test/release-catalogue.json",
@@ -148,7 +147,7 @@ def test_a_transport_failure_uses_a_fresh_cache_and_otherwise_none(tmp_path):
 def test_a_catalogue_from_the_cache_says_when_it_was_fetched(tmp_path):
     cache = tmp_path / "cache.json"
     load_release_catalogue(
-        "https://example.test/release-catalogue.json", cache_path=cache, urlopen=_serving(_document(_entry("v0.8.4")))
+        "https://example.test/release-catalogue.json", cache_path=cache, urlopen=_serving(_document(_entry("v0.10.4")))
     )
     fetched = datetime.now(timezone.utc).timestamp() - 3600
     os.utime(cache, (fetched, fetched))
@@ -161,7 +160,7 @@ def test_a_catalogue_from_the_cache_says_when_it_was_fetched(tmp_path):
 def test_a_listing_from_the_cached_catalogue_is_checked_as_of_its_fetch(tmp_path):
     cache = tmp_path / "cache.json"
     url = "https://example.test/release-catalogue.json"
-    load_release_catalogue(url, cache_path=cache, urlopen=_serving(_document(_entry("v0.8.4"))))
+    load_release_catalogue(url, cache_path=cache, urlopen=_serving(_document(_entry("v0.10.4"))))
     fetched = datetime.now(timezone.utc).timestamp() - 3600
     os.utime(cache, (fetched, fetched))
     manager = _manager(tmp_path, release_catalogue_source(url, cache_path=cache, urlopen=_failing))
@@ -177,7 +176,7 @@ def test_a_listing_that_starts_while_another_records_its_check_leaves_that_check
 
     cache = tmp_path / "cache.json"
     url = "https://example.test/release-catalogue.json"
-    load_release_catalogue(url, cache_path=cache, urlopen=_serving(_document(_entry("v0.8.4"))))
+    load_release_catalogue(url, cache_path=cache, urlopen=_serving(_document(_entry("v0.10.4"))))
     fetched = datetime.now(timezone.utc).timestamp() - 3600
     os.utime(cache, (fetched, fetched))
     cached = release_catalogue_source(url, cache_path=cache, urlopen=_failing)
@@ -240,7 +239,7 @@ def _manager(tmp_path, source, *, api_opener=None, running_tag="latest", cache_l
             "org.opencontainers.image.version": "latest",
             "org.opencontainers.image.revision": "d" * 40,
             "de.basecubedev.ems.build_id": "latest-x",
-            "de.basecubedev.ems.contains_release": "v0.8.4",
+            "de.basecubedev.ems.contains_release": "v0.10.4",
         },
     }
     return ReleaseManager(
@@ -264,34 +263,34 @@ def test_the_listing_asks_the_api_for_nothing_when_the_catalogue_answers(tmp_pat
 
     manager = _manager(
         tmp_path,
-        lambda: _catalogue(_entry("v0.8.4"), _entry("v0.8.3"), _entry("v0.7.0", published="2026-07-07T00:00:00Z")),
+        lambda: _catalogue(_entry("v0.10.4"), _entry("v0.10.3"), _entry("v0.9.0", published="2026-07-07T00:00:00Z")),
         api_opener=counting,
     )
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
     assert api_calls == []
-    assert set(by_tag) >= {"v0.8.4", "v0.8.3", "v0.7.0", "latest"}
-    assert by_tag["v0.8.4"]["docker_supported"] is True
+    assert set(by_tag) >= {"v0.10.4", "v0.10.3", "v0.9.0", "latest"}
+    assert by_tag["v0.10.4"]["docker_supported"] is True
     assert by_tag["latest"]["docker_supported"] is True
-    assert by_tag["v0.7.0"]["upgrade_state"] == "downgrade_blocked"
-    assert result["default_release"] != "v0.7.0"
+    assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
+    assert result["default_release"] != "v0.9.0"
 
 
 def test_a_release_whose_resources_are_absent_is_not_docker_supported(tmp_path):
-    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.8.4"), _entry("v0.8.3", resources=False)))
+    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.10.4"), _entry("v0.10.3", resources=False)))
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.8.3"]["docker_supported"] is False
-    assert "missing" in by_tag["v0.8.3"]["reason"]
+    assert by_tag["v0.10.3"]["docker_supported"] is False
+    assert "missing" in by_tag["v0.10.3"]["reason"]
 
 
 def test_release_candidates_keep_their_channel(tmp_path):
-    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.9.0-RC1", channel="rc", prerelease=True)))
+    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.11.0-RC1", channel="rc", prerelease=True)))
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert by_tag["v0.9.0-RC1"]["channel"] == "rc"
-    assert by_tag["v0.9.0-RC1"]["prerelease"] is True
+    assert by_tag["v0.11.0-RC1"]["channel"] == "rc"
+    assert by_tag["v0.11.0-RC1"]["prerelease"] is True
 
 
 def test_an_unusable_catalogue_falls_back_to_the_api(tmp_path):
@@ -300,7 +299,7 @@ def test_an_unusable_catalogue_falls_back_to_the_api(tmp_path):
     manager = _manager(tmp_path, lambda: None, api_opener=harness._opener(payload=harness._two_line_payload()))
     by_tag = {item["tag"]: item for item in manager.list_releases()["releases"]}
 
-    assert "v0.8.3" in by_tag
+    assert "v0.10.3" in by_tag
 
 
 def test_a_raising_source_never_breaks_the_listing(tmp_path):
@@ -309,17 +308,17 @@ def test_a_raising_source_never_breaks_the_listing(tmp_path):
 
     manager = _manager(tmp_path, broken, api_opener=harness._opener(payload=harness._two_line_payload()))
 
-    assert "v0.8.3" in {item["tag"] for item in manager.list_releases()["releases"]}
+    assert "v0.10.3" in {item["tag"] for item in manager.list_releases()["releases"]}
 
 
 def test_the_production_source_reads_the_public_catalogue(tmp_path):
     source = release_catalogue_source(
         "https://example.test/release-catalogue.json",
         cache_path=tmp_path / "cache.json",
-        urlopen=_serving(_document(_entry("v0.8.4"))),
+        urlopen=_serving(_document(_entry("v0.10.4"))),
     )
 
-    assert [item["tag"] for item in source()["releases"]] == ["v0.8.4"]
+    assert [item["tag"] for item in source()["releases"]] == ["v0.10.4"]
 
 
 # --- the CI builder ----------------------------------------------------------
@@ -335,18 +334,18 @@ def test_the_builder_records_what_the_admin_used_to_ask_for(tmp_path):
     )]}
     incomplete = {"tree": [{"path": "README.md", "type": "blob"}]}
     listing = [
-        {"tag_name": "v0.8.4", "name": "v0.8.4", "published_at": "2026-09-13T00:00:00Z", "prerelease": False, "draft": False},
-        {"tag_name": "v0.9.0-RC1", "name": "rc", "published_at": "2026-09-14T00:00:00Z", "prerelease": True, "draft": False},
-        {"tag_name": "v0.7.0", "name": "v0.7.0", "published_at": "2026-07-07T00:00:00Z", "prerelease": False, "draft": False},
+        {"tag_name": "v0.10.4", "name": "v0.10.4", "published_at": "2026-09-13T00:00:00Z", "prerelease": False, "draft": False},
+        {"tag_name": "v0.11.0-RC1", "name": "rc", "published_at": "2026-09-14T00:00:00Z", "prerelease": True, "draft": False},
+        {"tag_name": "v0.9.0", "name": "v0.9.0", "published_at": "2026-07-07T00:00:00Z", "prerelease": False, "draft": False},
         {"tag_name": "appliance-image-v0.3.1", "name": "appliance", "prerelease": False, "draft": False},
-        {"tag_name": "v0.6.0", "name": "draft", "prerelease": False, "draft": True},
+        {"tag_name": "v0.8.0", "name": "draft", "prerelease": False, "draft": True},
     ]
 
     def opener(request, timeout=None):
         url = request.full_url
         if "/releases?" in url:
             return _Response(json.dumps(listing if "page=1" in url else []).encode())
-        tree = complete if "/git/trees/v0.7.0" not in url else incomplete
+        tree = complete if "/git/trees/v0.9.0" not in url else incomplete
         return _Response(json.dumps(tree).encode())
 
     payload = builder.build_catalogue("token", opener=opener)
@@ -354,14 +353,14 @@ def test_the_builder_records_what_the_admin_used_to_ask_for(tmp_path):
 
     assert payload["schema"] == CATALOGUE_SCHEMA
     assert payload["main_resources_present"] is True
-    assert list(by_tag) == ["v0.9.0-RC1", "v0.8.4", "v0.7.0"]
-    assert by_tag["v0.9.0-RC1"]["channel"] == "rc"
-    assert by_tag["v0.8.4"]["resources_present"] is True
-    assert by_tag["v0.7.0"]["resources_present"] is False
+    assert list(by_tag) == ["v0.11.0-RC1", "v0.10.4", "v0.9.0"]
+    assert by_tag["v0.11.0-RC1"]["channel"] == "rc"
+    assert by_tag["v0.10.4"]["resources_present"] is True
+    assert by_tag["v0.9.0"]["resources_present"] is False
 
     out = tmp_path / "release-catalogue.json"
     builder.write_catalogue(out, payload)
-    assert [item["tag"] for item in load_release_catalogue(out)["releases"]] == ["v0.9.0-RC1", "v0.8.4", "v0.7.0"]
+    assert [item["tag"] for item in load_release_catalogue(out)["releases"]] == ["v0.11.0-RC1", "v0.10.4", "v0.9.0"]
 
 
 def test_lists_admits_exactly_the_tags_the_builder_writes():
@@ -373,7 +372,7 @@ def test_lists_admits_exactly_the_tags_the_builder_writes():
     import release_catalogue as builder
 
     tags = [
-        "v0.8.15", "v0.9.0-RC1", "appliance-manager-v0.3.13",
+        "v0.10.15", "v0.11.0-RC1", "appliance-manager-v0.3.13",
         "appliance-image-v0.3.9", "appliance-image-ci-25", "latest",
     ]
     listing = [
@@ -388,7 +387,7 @@ def test_lists_admits_exactly_the_tags_the_builder_writes():
 
     written = {item["tag"] for item in builder.build_catalogue("token", opener=opener)["releases"]}
 
-    assert "v0.8.15" in written and "appliance-manager-v0.3.13" not in written
+    assert "v0.10.15" in written and "appliance-manager-v0.3.13" not in written
     assert {tag for tag in tags if builder.main(["lists", tag]) == 0} == written
 
 
@@ -403,7 +402,7 @@ def test_the_rolling_channel_needs_no_api_call_either(tmp_path):
 
     manager = _manager(
         tmp_path,
-        lambda: _catalogue(_entry("v0.8.4"), main_resources=False),
+        lambda: _catalogue(_entry("v0.10.4"), main_resources=False),
         api_opener=counting,
         cache_latest=False,
     )
@@ -442,7 +441,7 @@ def test_placing_the_running_build_costs_one_container_read_per_listing(tmp_path
             "org.opencontainers.image.version": "latest",
             "org.opencontainers.image.revision": "d" * 40,
             "de.basecubedev.ems.build_id": "latest-x",
-            "de.basecubedev.ems.contains_release": "v0.8.4",
+            "de.basecubedev.ems.contains_release": "v0.10.4",
         },
     }
     docker = Counting(
@@ -454,7 +453,7 @@ def test_placing_the_running_build_costs_one_container_read_per_listing(tmp_path
         project_dir=harness._project_compose(tmp_path, "latest"),
         urlopen=harness._opener(),
         docker=docker,
-        release_source=lambda: _catalogue(_entry("v0.8.4"), _entry("v0.7.0")),
+        release_source=lambda: _catalogue(_entry("v0.10.4"), _entry("v0.9.0")),
     )
 
     manager.list_releases()
@@ -463,24 +462,6 @@ def test_placing_the_running_build_costs_one_container_read_per_listing(tmp_path
 
     assert first <= 2
     assert docker.container_reads == 2 * first
-
-
-def test_prepare_learns_the_download_from_the_catalogue_not_the_api(tmp_path):
-    api_calls = []
-
-    def counting(request, timeout=None):
-        api_calls.append(urlparse(request.full_url).hostname)
-        if urlparse(request.full_url).hostname == "api.github.com":
-            raise AssertionError(f"unexpected API call: {request.full_url}")
-        return harness._opener()(request, timeout)
-
-    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.8.4")), api_opener=counting, cache_latest=False)
-    manager._known_downloads.clear()
-
-    manager._catalogued_releases()
-
-    assert "v0.8.4" in manager._known_downloads
-    assert "api.github.com" not in api_calls
 
 
 def test_the_builder_records_an_unknown_ref_as_absent_and_aborts_on_anything_else(tmp_path):
@@ -495,25 +476,25 @@ def test_the_builder_records_an_unknown_ref_as_absent_and_aborts_on_anything_els
 
     assert builder.tree_has_resources("v0.0.1", "token", opener=not_found) is False
     with pytest.raises(urllib.error.HTTPError):
-        builder.tree_has_resources("v0.8.4", "token", opener=rate_limited)
+        builder.tree_has_resources("v0.10.4", "token", opener=rate_limited)
 
 
 def test_a_rolling_install_can_select_the_release_it_was_built_past(tmp_path):
-    """Seen on a live console: on `latest` (serial 170, built from v0.8.4),
-    v0.8.4 was "older than the running EMS build" and not selectable. It is a
+    """Seen on a live console: on `latest` (serial 170, built from v0.10.4),
+    v0.10.4 was "older than the running EMS build" and not selectable. It is a
     rollback inside the 0.8 line: selectable, named as one, never the proposal.
     Neither is the rolling channel itself: an upgrade proposes stable releases
     only (owner 2026-11-13).
     """
 
-    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.8.4"), _entry("v0.8.3"), _entry("v0.7.0", published="2026-07-07T00:00:00Z")))
+    manager = _manager(tmp_path, lambda: _catalogue(_entry("v0.10.4"), _entry("v0.10.3"), _entry("v0.9.0", published="2026-07-07T00:00:00Z")))
     result = manager.list_releases()
     by_tag = {item["tag"]: item for item in result["releases"]}
 
-    assert by_tag["v0.8.4"]["upgrade_state"] == "rollback_available"
-    assert by_tag["v0.8.4"]["selectable"] is True
-    assert "rollback" in by_tag["v0.8.4"]["reason"]
-    assert by_tag["v0.8.3"]["selectable"] is True
-    assert by_tag["v0.7.0"]["upgrade_state"] == "downgrade_blocked"
+    assert by_tag["v0.10.4"]["upgrade_state"] == "rollback_available"
+    assert by_tag["v0.10.4"]["selectable"] is True
+    assert "rollback" in by_tag["v0.10.4"]["reason"]
+    assert by_tag["v0.10.3"]["selectable"] is True
+    assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
     assert result["default_release"] is None
     assert result["latest_stable"] is None

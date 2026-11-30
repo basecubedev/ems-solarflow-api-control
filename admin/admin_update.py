@@ -30,7 +30,7 @@ from pathlib import Path
 
 from admin.installed_release import probe_running_release
 from admin.releases import TAG_PATTERN
-from admin.system_build_id import SystemBuildIdKind, parse_system_build_id
+from admin.system_build_id import parse_system_build_id
 
 # Trusted image repositories. The browser never supplies an image ref; the target
 # is always ``<repo>:<validated-tag>`` derived here.
@@ -384,57 +384,10 @@ def _short_revision(revision) -> str:
     return text[:7]
 
 
-def _build_id_embeds_revision(build_id, kind, revision) -> bool:
-    """True when ``build_id`` is consistent with ``revision`` for its kind.
+def _build_id_embeds_revision(build_id, revision) -> bool:
+    """True when ``build_id`` embeds the short ``revision``, as every build id does."""
 
-    A modern build id embeds the short revision; a legacy CI build id
-    (``<run>-<attempt>``) predates that convention and carries no revision, so
-    only the modern kinds are held to the embedding rule.
-    """
-
-    if kind is SystemBuildIdKind.LEGACY_CI:
-        return True
     return _short_revision(revision) in build_id
-
-
-def _parse_orchestrator_admin(raw, *, selected):
-    """Validate an optional orchestrator-Admin block; return override fields or None.
-
-    ``selected`` is the selected-build Admin identity. When the block is absent
-    or identical to it there is no override (a modern paired build, or an older
-    record). Otherwise it is a legacy orchestrator override, held to the same
-    build-id integrity rules as the selected build.
-    """
-
-    if raw is None:
-        return None
-    if not isinstance(raw, dict):
-        raise TransitionStateError(
-            "state_malformed", "transition orchestrator_admin is not an object"
-        )
-    fields = {}
-    for key in ("build_id", "revision", "image", "digest"):
-        value = raw.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise TransitionStateError(
-                "state_malformed",
-                f"transition orchestrator_admin field '{key}' is missing or invalid",
-            )
-        fields[key] = value.strip()
-    try:
-        kind = parse_system_build_id(fields["build_id"]).kind
-    except (TypeError, ValueError) as exc:
-        raise TransitionStateError(
-            "state_malformed", "transition orchestrator_admin build_id is invalid"
-        ) from exc
-    if not _build_id_embeds_revision(fields["build_id"], kind, fields["revision"]):
-        raise TransitionStateError(
-            "state_tampered",
-            "transition orchestrator_admin build_id does not match its revision",
-        )
-    if all(fields[key] == selected[key] for key in fields):
-        return None
-    return fields
 
 
 def _parse_iso(value):
@@ -505,52 +458,8 @@ class TransitionRecord:
     request_fingerprint: str | None = None
     development_risk_acknowledged: bool = False
     development_risk_acknowledged_for_tag: str | None = None
-    # Compatibility-aware identity separation. For a modern paired build the
-    # running Admin *becomes* the selected Admin, so these stay ``None`` and the
-    # orchestrator identity falls back to the selected Admin fields. For a legacy
-    # release the running modern Admin orchestrates the historical EMS install,
-    # so it is recorded here — never collapsed into the selected build's Admin
-    # image, which is never run.
     compatibility_mode: str | None = None
     resource_strategy: str | None = None
-    orchestrator_build_id: str | None = None
-    orchestrator_revision: str | None = None
-    orchestrator_admin_image: str | None = None
-    orchestrator_admin_digest: str | None = None
-
-    def _orchestrator_override(self) -> dict | None:
-        """The persisted legacy orchestrator override, or ``None`` (modern paired).
-
-        Only a genuine override is persisted; a modern record stores nothing here
-        so a tampered ``admin_digest`` can never be masked by a duplicate copy.
-        """
-
-        if self.orchestrator_admin_digest is None:
-            return None
-        return {
-            "build_id": self.orchestrator_build_id,
-            "revision": self.orchestrator_revision,
-            "image": self.orchestrator_admin_image,
-            "digest": self.orchestrator_admin_digest,
-        }
-
-    @property
-    def orchestrator_admin(self) -> dict:
-        """The effective Admin identity that orchestrates this transition.
-
-        Falls back to the selected Admin fields, so a record persisted before the
-        orchestrator block existed keeps the correct (modern paired) meaning.
-        """
-
-        override = self._orchestrator_override()
-        if override is not None:
-            return dict(override)
-        return {
-            "build_id": self.build_id,
-            "revision": self.revision,
-            "image": self.admin_image,
-            "digest": self.admin_digest,
-        }
 
     @property
     def selected_ems_build(self) -> dict:
@@ -601,11 +510,6 @@ class TransitionRecord:
             ),
             "compatibility_mode": self.compatibility_mode,
             "resource_strategy": self.resource_strategy,
-            # The persisted orchestrator override (``None`` for a modern paired
-            # build, where the orchestrator is the selected Admin) and the derived
-            # selected EMS build. Persisting only a genuine override keeps a
-            # tampered admin_digest from hiding behind a duplicate copy.
-            "orchestrator_admin": self._orchestrator_override(),
             "selected_ems_build": self.selected_ems_build,
         }
 
@@ -691,7 +595,6 @@ def parse_transition_record(data) -> TransitionRecord:
             "state_malformed", "transition field 'build_id' is invalid"
         ) from exc
     values["build_id"] = parsed_build_id.value
-    build_id_kind = parsed_build_id.kind
     if values["mode"] not in SUPPORTED_TRANSITION_MODES:
         raise TransitionStateError(
             "unsupported_mode", f"unsupported transition mode: {values['mode']!r}"
@@ -700,26 +603,12 @@ def parse_transition_record(data) -> TransitionRecord:
         raise TransitionStateError(
             "invalid_stage", f"unsupported transition stage: {values['stage']!r}"
         )
-    # Integrity: a modern build id embeds the short revision, so a tampered
-    # build_id that no longer matches the revision is rejected before resume. A
-    # legacy CI build id (``<run>-<attempt>``) predates that convention and does
-    # not embed a revision; its format is validated above and its release
-    # identity is verified upstream, so the embedding rule is not applied to it.
-    if not _build_id_embeds_revision(
-        values["build_id"], build_id_kind, values["revision"]
-    ):
+    # Integrity: a build id embeds the short revision, so a tampered build_id
+    # that no longer matches the revision is rejected before resume.
+    if not _build_id_embeds_revision(values["build_id"], values["revision"]):
         raise TransitionStateError(
             "state_tampered", "transition build_id does not match its revision"
         )
-    orchestrator = _parse_orchestrator_admin(
-        data.get("orchestrator_admin"),
-        selected={
-            "build_id": values["build_id"],
-            "revision": values["revision"],
-            "image": values["admin_image"],
-            "digest": values["admin_digest"],
-        },
-    )
     compatibility_mode = _optional_transition_str(data, "compatibility_mode")
     resource_strategy = _optional_transition_str(data, "resource_strategy")
     next_step = data.get("next_step")
@@ -814,10 +703,6 @@ def parse_transition_record(data) -> TransitionRecord:
         development_risk_acknowledged_for_tag=development_risk_acknowledged_for_tag,
         compatibility_mode=compatibility_mode,
         resource_strategy=resource_strategy,
-        orchestrator_build_id=orchestrator["build_id"] if orchestrator else None,
-        orchestrator_revision=orchestrator["revision"] if orchestrator else None,
-        orchestrator_admin_image=orchestrator["image"] if orchestrator else None,
-        orchestrator_admin_digest=orchestrator["digest"] if orchestrator else None,
     )
 
 
@@ -864,14 +749,10 @@ def running_admin_matches(record: TransitionRecord, running_admin) -> None:
     """
 
     running = running_admin or {}
-    # Match the *orchestrator* Admin — the Admin that actually runs. For a modern
-    # paired build this is the selected Admin; for a legacy release it is the
-    # running modern Admin, never the historical Admin image that is never run.
-    orchestrator = record.orchestrator_admin
     checks = (
-        ("digest", orchestrator["digest"], running.get("digest")),
-        ("build_id", orchestrator["build_id"], running.get("build_id")),
-        ("revision", orchestrator["revision"], running.get("revision")),
+        ("digest", record.admin_digest, running.get("digest")),
+        ("build_id", record.build_id, running.get("build_id")),
+        ("revision", record.revision, running.get("revision")),
     )
     if any(not actual for _name, _expected, actual in checks):
         raise TransitionStateError(
@@ -928,7 +809,6 @@ def make_transition_record(
     development_risk_acknowledged_for_tag=None,
     compatibility_mode=None,
     resource_strategy=None,
-    orchestrator_admin=None,
     ttl_seconds=DEFAULT_TRANSITION_TTL_SECONDS,
     now=None,
 ) -> TransitionRecord:
@@ -980,7 +860,6 @@ def make_transition_record(
         ),
         "compatibility_mode": compatibility_mode,
         "resource_strategy": resource_strategy,
-        "orchestrator_admin": orchestrator_admin,
     }
     # Reuse the structural validator so make/parse stay consistent.
     return parse_transition_record(candidate)

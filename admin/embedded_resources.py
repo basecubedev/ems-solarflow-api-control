@@ -365,46 +365,6 @@ class EmbeddedReleaseResources:
         return True
 
 
-class ReleaseArchiveResources:
-    """Prepare a legacy release's Setup resources from its exact historical tag.
-
-    A legacy release predates the embedded bundle, so its config template, Docker
-    Compose resources and deployment metadata are fetched (or reused from cache)
-    for the exact selected tag/revision through the existing
-    :class:`admin.releases.ReleaseManager` download/verify/cache path. It never
-    substitutes ``main``-branch resources and never touches the embedded bundle.
-    """
-
-    def __init__(self, *, release_manager):
-        self._manager = release_manager
-
-    def import_into_cache(self, *, running_build) -> str:
-        """Prepare the exact release resources; return the prepared tag.
-
-        Raises :class:`admin.releases.ReleaseError` if the exact release cannot be
-        resolved, downloaded or verified — the caller marks the transition failed
-        before any config/deployment mutation.
-        """
-
-        build = running_build if isinstance(running_build, dict) else {}
-        tag = build.get("canonical_tag") or build.get("system_tag")
-        revision = build.get("revision")
-        if not isinstance(tag, str) or not tag.strip():
-            raise EmbeddedResourcesError(
-                "legacy release resource preparation requires a release tag"
-            )
-        if not isinstance(revision, str) or not revision.strip():
-            raise EmbeddedResourcesError(
-                "legacy release EMS image revision is unavailable; resource "
-                "identity is unverified and cannot be used by the install workflow"
-            )
-        # ReleaseManager.prepare pins a historical ``latest`` image to its exact
-        # revision and a versioned release to its tag, verifies the resources
-        # exist, then extracts them into the normal Admin release cache.
-        self._manager.prepare(tag.strip(), revision=revision)
-        return tag.strip()
-
-
 # --- build-time generator -------------------------------------------------
 
 

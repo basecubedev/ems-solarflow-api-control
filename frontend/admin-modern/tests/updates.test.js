@@ -98,7 +98,7 @@ test("the channel filter offers all and each listed group, counts what is shown,
   const installable = releases.filter((release) => release.installable);
   const choices = channelChoices(releases, installable);
   assert.deepEqual(choices.map((choice) => [choice.id, choice.count]), [["all", 3], ["stable", 1], ["latest", 1], ["rc", 0], ["other", 1]]);
-  assert.deepEqual(choices.map((choice) => choice.tone), [null, CHANNEL_TONES.stable, CHANNEL_TONES.latest, CHANNEL_TONES.rc, CHANNEL_TONES.legacy]);
+  assert.deepEqual(choices.map((choice) => choice.tone), [null, CHANNEL_TONES.stable, CHANNEL_TONES.latest, CHANNEL_TONES.rc, CHANNEL_TONES.unknown]);
   assert.deepEqual(choices.map((choice) => choice.id).filter((id) => !CHANNEL_FILTERS.includes(id)), []);
   assert.deepEqual(channelChoices(releases, releases).map((choice) => choice.count), [5, 2, 1, 1, 1]);
 

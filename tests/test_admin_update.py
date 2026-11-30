@@ -1842,48 +1842,6 @@ def test_transition_tampered_build_id_rejected(tmp_path):
     assert exc.value.reason == "state_tampered"
 
 
-LEGACY_REVISION = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
-LEGACY_BUILD_ID = "123456789-1"
-
-
-def _legacy_txn_kwargs(**over):
-    base = _txn_kwargs(
-        system_tag="v0.7.0",
-        build_id=LEGACY_BUILD_ID,
-        revision=LEGACY_REVISION,
-        admin_image=f"{ADMIN_IMAGE_REPO}:v0.7.0",
-        ems_image="ghcr.io/basecubedev/ems-solarflow-api-control:v0.7.0",
-        mode="fresh_install",
-    )
-    base.update(over)
-    return base
-
-
-def test_transition_accepts_validated_legacy_ci_build_identity(tmp_path):
-    # A legacy CI build id (``<run>-<attempt>``) does not embed a git revision.
-    # It must persist and round-trip: its format is validated and the release
-    # identity is verified upstream, so the modern revision-embedding rule is not
-    # applied to it.
-    store = PendingTransitionStore(tmp_path / "state")
-    record = make_transition_record(now=T0, **_legacy_txn_kwargs())
-    assert record.build_id == LEGACY_BUILD_ID
-    store.begin(record, now=T0)
-    reread = store.read()
-    assert reread.build_id == LEGACY_BUILD_ID
-    assert reread.revision == LEGACY_REVISION
-
-
-def test_transition_tampered_legacy_build_id_rejected(tmp_path):
-    # Corrupting the legacy build id to an unrecognized shape is still rejected;
-    # the legacy exception never disables build-id format validation.
-    store = PendingTransitionStore(tmp_path / "state")
-    store.begin(make_transition_record(now=T0, **_legacy_txn_kwargs()), now=T0)
-    _tamper(tmp_path, build_id="123456789-1-evil")
-    with pytest.raises(TransitionStateError) as exc:
-        store.read()
-    assert exc.value.reason == "state_malformed"
-
-
 def test_transition_modern_revision_tamper_still_rejected(tmp_path):
     # The modern revision-embedding integrity check is preserved: swapping the
     # revision on a modern build id so it no longer embeds is structural tampering.
@@ -1895,116 +1853,39 @@ def test_transition_modern_revision_tamper_still_rejected(tmp_path):
     assert exc.value.reason == "state_tampered"
 
 
-# --- orchestrator Admin vs selected EMS identity (Phase 6) -----------------
-
-MODERN_ADMIN = dict(
-    build_id="v0.8.0-f7265fc",
-    revision=REVISION,
-    image=f"{ADMIN_IMAGE_REPO}:v0.8.0",
-    digest="sha256:modern-admin",
-)
+# --- records a v0.10 Admin wrote ---------------------------------------------
 
 
-def _legacy_with_orchestrator(**over):
-    base = _legacy_txn_kwargs(
-        compatibility_mode="legacy_release",
-        resource_strategy="release_archive",
-        orchestrator_admin=dict(MODERN_ADMIN),
-    )
-    base.update(over)
-    return base
-
-
-def test_modern_record_defaults_orchestrator_to_selected_admin(tmp_path):
-    # A modern paired record carries no separate orchestrator block: the running
-    # Admin *becomes* the selected Admin, so the orchestrator identity is the
-    # selected Admin identity. Old persisted records stay readable this way.
-    record = make_transition_record(now=T0, **_txn_kwargs())
-    orchestrator = record.orchestrator_admin
-    assert orchestrator["build_id"] == "v0.8.0-f7265fc"
-    assert orchestrator["revision"] == REVISION
-    assert orchestrator["digest"] == "sha256:admin-aaa"
-    assert record.compatibility_mode is None  # not set for legacy records
-
-
-def test_legacy_record_separates_orchestrator_admin_from_selected_ems(tmp_path):
+def test_a_record_a_v0_10_admin_wrote_for_a_v0_7_install_is_unreadable(tmp_path):
     store = PendingTransitionStore(tmp_path / "state")
-    record = make_transition_record(
-        now=T0, stage=TRANSITION_STAGE_RESOURCES_VERIFIED,
-        **_legacy_with_orchestrator(),
-    )
-    store.begin(record, now=T0)
-    reread = store.read()
-
-    # The orchestrator is the modern Admin; the selected build is the historical
-    # EMS. Their identities never collapse into one field.
-    assert reread.orchestrator_admin["digest"] == "sha256:modern-admin"
-    assert reread.orchestrator_admin["build_id"] == "v0.8.0-f7265fc"
-    assert reread.ems_digest == _legacy_txn_kwargs()["ems_digest"]
-    assert reread.build_id == LEGACY_BUILD_ID
-    assert reread.orchestrator_admin["digest"] != reread.ems_digest
-    assert reread.compatibility_mode == "legacy_release"
-    assert reread.resource_strategy == "release_archive"
-    as_dict = reread.as_dict()
-    assert as_dict["orchestrator_admin"]["digest"] == "sha256:modern-admin"
-    assert as_dict["selected_ems_build"]["digest"] == reread.ems_digest
-
-
-def test_resume_matches_orchestrator_admin_not_selected_admin(tmp_path):
-    # Resume authorization compares the running Admin to the orchestrator, not to
-    # the historical selected Admin image (which is never run for a legacy build).
-    record = make_transition_record(
-        now=T0, stage=TRANSITION_STAGE_EMS_OPERATION_PENDING,
-        **_legacy_with_orchestrator(),
-    )
-    # The running modern Admin matches the orchestrator identity.
-    ok = admin_update_module.validate_transition_for_resume(
-        record, now=T0, running_admin=dict(MODERN_ADMIN)
-    )
-    assert ok is record
-    # The historical selected Admin identity must NOT authorize resume.
-    with pytest.raises(TransitionStateError) as exc:
-        admin_update_module.validate_transition_for_resume(
-            record,
-            now=T0,
-            running_admin={
-                "build_id": LEGACY_BUILD_ID,
-                "revision": LEGACY_REVISION,
-                "digest": "sha256:oldems-admin",
-            },
-        )
-    assert exc.value.reason == "admin_identity_mismatch"
-
-
-def test_tampered_orchestrator_admin_build_id_rejected(tmp_path):
-    store = PendingTransitionStore(tmp_path / "state")
-    store.begin(
-        make_transition_record(
-            now=T0, stage=TRANSITION_STAGE_RESOURCES_VERIFIED,
-            **_legacy_with_orchestrator(),
-        ),
-        now=T0,
-    )
-    # The orchestrator is modern, so it must still embed its revision.
+    store.begin(make_transition_record(now=T0, **_txn_kwargs()), now=T0)
     _tamper(
         tmp_path,
+        system_tag="v0.7.0",
+        build_id="123456789-1",
+        compatibility_mode="legacy_release",
+        resource_strategy="release_archive",
         orchestrator_admin={
-            **MODERN_ADMIN,
-            "build_id": "v9.9.9-deadbee",
+            "build_id": "v0.10.9-f7265fc",
+            "revision": REVISION,
+            "image": f"{ADMIN_IMAGE_REPO}:v0.10.9",
+            "digest": "sha256:running-admin",
         },
     )
     with pytest.raises(TransitionStateError) as exc:
         store.read()
-    assert exc.value.reason == "state_tampered"
+    assert exc.value.reason == "state_malformed"
 
 
-def test_old_record_without_orchestrator_block_remains_readable(tmp_path):
-    # A modern record persisted before the orchestrator block existed still reads.
+def test_a_v0_10_record_with_an_empty_orchestrator_block_reads(tmp_path):
     store = PendingTransitionStore(tmp_path / "state")
     store.begin(make_transition_record(now=T0, **_txn_kwargs()), now=T0)
-    # Simulate an old on-disk record: no orchestrator/compat/strategy keys.
-    reread = store.read()
-    assert reread.orchestrator_admin["digest"] == "sha256:admin-aaa"
+    _tamper(tmp_path, orchestrator_admin=None)
+
+    record = store.read()
+
+    assert record.admin_digest == "sha256:admin-aaa"
+    assert "orchestrator_admin" not in record.as_dict()
 
 
 def test_transition_wrong_running_admin_rejected(tmp_path):

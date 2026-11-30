@@ -125,7 +125,7 @@ export function buildMessage(build) {
   if (result?.alignment) {
     if (result.recovery_required) return "recovery";
     if (result.transition_in_progress && !result.next_allowed) return "inProgress";
-    if (result.alignment === "aligned") return result.resource_strategy === "release_archive" ? "legacyReady" : "aligned";
+    if (result.alignment === "aligned") return "aligned";
     return "updateRequired";
   }
   return build.tag ? "" : "choose";

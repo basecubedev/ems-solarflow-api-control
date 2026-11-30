@@ -2,20 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Release discovery and setup-resource caching for the Admin wizard."""
 
-import hashlib
-import io
 import json
 import os
 import re
-import shutil
-import tarfile
-import tempfile
-import threading
 import urllib.error
 import urllib.request
-import zipfile
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.parse import quote
 
 from admin.container_names import resolve_ems_container_name
@@ -70,7 +63,7 @@ IDENTITY_UNKNOWN_REASON = (
     "build. Use Backup/Restore for recovery flows."
 )
 # Shown while the target image is not local yet: selection stays allowed and the
-# real check runs (pulling the image) during prepare / Guided Upgrade.
+# real check runs (pulling the image) during Guided Upgrade.
 IDENTITY_UNVERIFIED_REASON = (
     "Guided Upgrade verifies this target's build identity (pulling the image if "
     "needed) before making any changes."
@@ -100,17 +93,10 @@ BLOCKING_UPGRADE_REASONS = {
 TAG_PATTERN = re.compile(r"^v?[0-9A-Za-z][0-9A-Za-z._-]{0,127}$")
 # The git revision embedded in an immutable dev tag's ``-<sha>-<run>-<attempt>``.
 _DEV_TAG_REVISION_PATTERN = re.compile(r"-([0-9a-f]{7,40})-[1-9][0-9]*-[1-9][0-9]*$")
-# A standalone git revision (short or full) used to pin a historical rolling
-# ``latest`` image's resources to its exact build.
-_REVISION_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
-_FULL_REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 VERSION_PATTERN = re.compile(
     r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
 )
-MIN_ADMIN_VERSION = (0, 6, 0, (1,))
-MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
-MAX_FILE_BYTES = 8 * 1024 * 1024
-MAX_EXTRACTED_BYTES = 30 * 1024 * 1024
+MIN_ADMIN_VERSION = (0, 8, 0, (1,))
 
 RESOURCE_PATHS = {
     "config_template": "config.template.json",
@@ -119,11 +105,9 @@ RESOURCE_PATHS = {
     "install_windows": "install-docker.ps1",
     "deploy_docker_dir": "deploy/docker",
 }
-OPTIONAL_FILES = {"docs/install-docker.md", "docs/docker.md"}
 CONFIG_TEMPLATE_NAME = "config.template.json"
-# Release archives may ship the template at the canonical config/ path or, for
-# older releases, at the archive root. Both are flattened to CONFIG_TEMPLATE_NAME
-# in the cache so downstream cache checks stay stable.
+# A release tree may carry the template at the canonical config/ path or, for
+# older releases, at its root.
 ARCHIVE_TEMPLATE_PATHS = ("config/config.template.json", CONFIG_TEMPLATE_NAME)
 REQUIRED_FILES = {
     CONFIG_TEMPLATE_NAME,
@@ -131,7 +115,6 @@ REQUIRED_FILES = {
     "install-docker.sh",
     "install-docker.ps1",
 }
-SOURCE_ARCHIVE_NAME = ".source-archive"
 
 
 class ReleaseError(Exception):
@@ -160,14 +143,6 @@ def default_admin_data_dir():
 
 def _utc_now():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def _sha256_file(path):
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for chunk in iter(lambda: handle.read(64 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _version(tag):
@@ -287,35 +262,6 @@ def _safe_tag(tag):
     return value
 
 
-def _relative_archive_path(name):
-    path = PurePosixPath(str(name).replace("\\", "/"))
-    if path.is_absolute() or ".." in path.parts:
-        raise ReleaseError("Release archive contains an unsafe path.")
-    parts = [part for part in path.parts if part not in ("", ".")]
-    if len(parts) < 2:
-        return None
-    relative = PurePosixPath(*parts[1:])
-    if relative.is_absolute() or ".." in relative.parts:
-        raise ReleaseError("Release archive contains an unsafe path.")
-    return relative
-
-
-def _is_whitelisted(path):
-    value = path.as_posix()
-    return (
-        value in REQUIRED_FILES
-        or value in OPTIONAL_FILES
-        or value in ARCHIVE_TEMPLATE_PATHS
-        or value.startswith("deploy/docker/")
-    )
-
-
-def _cache_relative(relative):
-    if relative.as_posix() in ARCHIVE_TEMPLATE_PATHS:
-        return PurePosixPath(CONFIG_TEMPLATE_NAME)
-    return relative
-
-
 class ReleaseManager:
     def __init__(
         self,
@@ -323,7 +269,6 @@ class ReleaseManager:
         project_dir=None,
         urlopen=None,
         resource_checker=None,
-        revision_resolver=None,
         docker=None,
         development_source=None,
         known_good=None,
@@ -346,7 +291,6 @@ class ReleaseManager:
         )
         self._urlopen = urlopen or urllib.request.urlopen
         self._resource_checker = resource_checker or self._check_remote_resources
-        self._revision_resolver = revision_resolver or self._resolve_remote_revision
         # Optional callable that returns candidate development-build descriptors
         # (from a registry/CI index). ``None`` keeps the catalogue release-only.
         self._development_source = development_source
@@ -362,12 +306,10 @@ class ReleaseManager:
         self._known_good = known_good
         self._identity_cache = {}
         self._running_identity_memo = None
-        self._known_downloads = {}
         self._resource_checks = {}
-        self._prepare_lock = threading.Lock()
         # Versioned tags this manager has seen in a catalogue fetch, so a
-        # later prepare places a running rolling `latest` the same way the
-        # listing that offered the target did.
+        # later verification places a running rolling `latest` the same way
+        # the listing that offered the target did.
         self._newest_seen_tags = set()
 
     def list_releases(self, *, for_upgrade=True):
@@ -415,10 +357,6 @@ class ReleaseManager:
             "github_prerelease": False,
             "kind": "tag",
         }
-        if remote_available:
-            self._known_downloads["latest"] = (
-                f"https://codeload.github.com/{REPO}/zip/refs/heads/main"
-            )
         from admin.system_build import classify_channel
 
         for tag, manifest in cached.items():
@@ -431,7 +369,7 @@ class ReleaseManager:
                 {
                     "tag": tag,
                     "name": tag,
-                    "published_at": manifest.get("downloaded_at"),
+                    "published_at": None,
                     "github_prerelease": False,
                     "kind": "tag" if tag == "latest" else "release",
                 },
@@ -542,7 +480,7 @@ class ReleaseManager:
             )
             if not eligible:
                 item["reason"] = (
-                    "Admin Setup supports Docker releases from v0.6.0 onward"
+                    "Admin Setup supports Docker releases from v0.8.0 onward"
                     if _version(tag)
                     else "This tag is not supported by Admin Setup"
                 )
@@ -592,7 +530,7 @@ class ReleaseManager:
                 "The current release cannot be compared safely; no downgrade claim "
                 "was made."
             )
-        # Pre-v0.6.0 versioned releases (channel "legacy") are unsupported and
+        # Pre-v0.8.0 versioned releases (channel "legacy") are unsupported and
         # never selectable; hide them from Setup and Guided Upgrade entirely.
         releases = sorted(
             (item for item in by_tag.values() if item["channel"] != "legacy"),
@@ -711,220 +649,9 @@ class ReleaseManager:
             "checked_at": record["checked_at"],
         }
 
-    def prepare(self, tag, *, revision=None):
-        tag = _safe_tag(tag)
-        try:
-            with self._prepare_lock:
-                self._ensure_data_directories()
-                return self._prepare_locked(tag, revision=revision)
-        except ReleaseError:
-            raise
-        except OSError as exc:
-            raise self._data_directory_error() from exc
-
-    def _prepare_locked(self, tag, *, revision=None):
-        self._forget_running_identity()
-        try:
-            return self._prepare_with_running_identity(tag, revision=revision)
-        finally:
-            self._forget_running_identity()
-
-    def _prepare_with_running_identity(self, tag, *, revision=None):
-        cached = self._cached_manifests()
-        active = self.detect_active_release()
-        prepared = self._selected_release(cached)
-        baseline = _downgrade_baseline(active, prepared)
-        rolling = self._rolling_baseline(cached)
-        if self._is_downgrade(_downgrade_baseline(active, prepared, rolling), tag):
-            raise ReleaseError(
-                "Downgrades are not supported by the setup assistant. "
-                "Use Backup/Restore flow instead.",
-                status=409,
-            )
-        # Block preparing a release the running build identity proves is not an
-        # upgrade (older serial) or cannot be proven newer at all. Only enforced
-        # when the running build is actually known — never on a fresh install.
-        running = self._running_identity()
-        if _has_build_identity(running):
-            state = self._assess_upgrade(
-                tag, running, True, baseline, pull=self._pull_callable()
-            ).state
-            if state == OLDER_THAN_RUNNING_BUILD:
-                raise ReleaseError(OLDER_THAN_RUNNING_BUILD_REASON, status=409)
-            if state == IDENTITY_UNKNOWN:
-                raise ReleaseError(IDENTITY_UNKNOWN_REASON, status=409)
-        if not _is_admin_version(tag):
-            raise ReleaseError(
-                "Admin Setup supports Docker releases from v0.6.0 onward.", 400
-            )
-
-        manifest = cached.get(tag)
-        if revision:
-            return self._prepare_revision_bound(
-                tag, revision=revision, manifest=manifest
-            )
-        if manifest and self._cache_complete(tag, manifest):
-            manifest = self._normalized_manifest(tag, manifest)
-            self._write_json(self.releases_dir / tag / "manifest.json", manifest)
-            self._write_selected(tag)
-            return self._ready_payload(tag, manifest, reused=True)
-
-        if tag not in self._known_downloads:
-            self._catalogued_releases()
-        if tag not in self._known_downloads:
-            try:
-                self._fetch_release_metadata()
-            except (OSError, ValueError, urllib.error.URLError) as exc:
-                raise ReleaseError(
-                    f"Could not validate release {tag}: {exc}", 503
-                ) from exc
-        archive_url = self._known_downloads.get(tag)
-        if not archive_url:
-            raise ReleaseError(f"Unknown EMS release tag: {tag}", 404)
-        ref = "main" if tag == "latest" else tag
-        if self._resource_status(ref, check_remote=True) is not True:
-            raise ReleaseError(
-                "Docker setup resources are missing or could not be verified "
-                "for this release.",
-                422,
-            )
-
-        archive = self._download(archive_url)
-        manifest = self._extract(
-            tag,
-            archive,
-            identity={
-                "identity_verification": "unverified",
-                "resource_ref": (
-                    "refs/heads/main" if tag == "latest" else f"refs/tags/{tag}"
-                ),
-                "resolved_revision": None,
-                "expected_ems_revision": None,
-            },
-        )
-        self._write_selected(tag)
-        return self._ready_payload(tag, manifest, reused=False)
-
-    def _prepare_revision_bound(self, tag, *, revision, manifest):
-        """Prepare legacy resources bound to the selected EMS OCI revision.
-
-        A live tag resolution detects moved tags. When GitHub is unavailable, a
-        fully verified cache for the same tag and EMS revision remains usable;
-        any incomplete, tampered or differently-bound cache fails closed.
-        """
-
-        reported_revision = str(revision or "").strip().lower()
-        if not _REVISION_PATTERN.fullmatch(reported_revision):
-            raise ReleaseError(
-                "The selected legacy EMS image has an invalid OCI revision.", 422
-            )
-        resource_ref = (
-            reported_revision if tag == "latest" else f"refs/tags/{tag}"
-        )
-        resolved_revision = None
-        resolution_error = None
-        try:
-            if tag == "latest" and _FULL_REVISION_PATTERN.fullmatch(
-                reported_revision
-            ):
-                resolved_revision = reported_revision
-            else:
-                resolved_revision = self._revision_resolver(resource_ref)
-        except (OSError, ValueError, urllib.error.URLError) as exc:
-            resolution_error = exc
-
-        if resolved_revision is not None:
-            resolved_revision = str(resolved_revision).strip().lower()
-            if not _FULL_REVISION_PATTERN.fullmatch(resolved_revision):
-                raise ReleaseError(
-                    "GitHub returned an invalid legacy resource revision.", 502
-                )
-            if not resolved_revision.startswith(reported_revision):
-                raise ReleaseError(
-                    "Legacy release resource revision does not match the selected "
-                    "EMS image revision.",
-                    409,
-                )
-            if self._verified_cache_matches(
-                tag,
-                manifest,
-                resource_ref=resource_ref,
-                resolved_revision=resolved_revision,
-                reported_revision=reported_revision,
-            ):
-                manifest = self._normalized_manifest(tag, manifest)
-                self._write_json(
-                    self.releases_dir / tag / "manifest.json", manifest
-                )
-                self._write_selected(tag)
-                return self._ready_payload(tag, manifest, reused=True)
-        elif self._verified_cache_matches(
-            tag,
-            manifest,
-            resource_ref=resource_ref,
-            resolved_revision=None,
-            reported_revision=reported_revision,
-        ):
-            manifest = self._normalized_manifest(tag, manifest)
-            self._write_selected(tag)
-            return self._ready_payload(tag, manifest, reused=True)
-        else:
-            raise ReleaseError(
-                f"Could not resolve the exact legacy release revision: "
-                f"{resolution_error or 'revision unavailable'}",
-                503,
-            )
-
-        if self._resource_status(resolved_revision, check_remote=True) is not True:
-            raise ReleaseError(
-                "Docker setup resources are missing or could not be verified "
-                "for the selected EMS image revision.",
-                422,
-            )
-        archive_url = f"https://codeload.github.com/{REPO}/zip/{resolved_revision}"
-        archive = self._download(archive_url)
-        manifest = self._extract(
-            tag,
-            archive,
-            identity={
-                "identity_verification": "verified",
-                "resource_ref": resource_ref,
-                "resolved_revision": resolved_revision,
-                # A matching short image label is expanded only after the exact
-                # tag commit has been resolved and compared.
-                "expected_ems_revision": resolved_revision,
-                "reported_ems_revision": reported_revision,
-            },
-        )
-        self._write_selected(tag)
-        return self._ready_payload(tag, manifest, reused=False)
-
-    def _verified_cache_matches(
-        self,
-        tag,
-        manifest,
-        *,
-        resource_ref,
-        resolved_revision,
-        reported_revision,
-    ):
-        if not manifest or not self._cache_complete(tag, manifest):
-            return False
-        cached_revision = manifest.get("resolved_revision")
-        expected_revision = manifest.get("expected_ems_revision")
-        if not (
-            manifest.get("identity_verification") == "verified"
-            and manifest.get("resource_ref") == resource_ref
-            and _FULL_REVISION_PATTERN.fullmatch(str(cached_revision or ""))
-            and cached_revision == expected_revision
-            and cached_revision.startswith(reported_revision)
-        ):
-            return False
-        return resolved_revision is None or cached_revision == resolved_revision
-
     def config_template(self):
         tag = self._selected_release_tag()
-        if not tag:
+        if not tag or self._downloaded_by_an_earlier_admin(tag):
             raise ReleaseError("No release resources prepared yet.", 404)
         template_path = self.releases_dir / tag / "config.template.json"
         try:
@@ -1055,7 +782,7 @@ class ReleaseManager:
         Placing the running build asks for its identity several times per
         listing; one ``docker ps`` per listing is the cost, not one per
         question. The memo and the images read by reference are dropped at
-        both ends of a listing or a prepare, because the container may be
+        both ends of a listing or a verification, because the container may be
         replaced between two requests -- an executed upgrade followed by a
         verify is exactly that -- a tag may move, a target may be pulled, and
         nothing read for one request may answer the next.
@@ -1096,12 +823,6 @@ class ReleaseManager:
             return identity
         self._identity_cache.pop(target_image, None)
         return self._identify(target_image)
-
-    def _pull_callable(self):
-        """The injected Docker's image pull, or ``None`` when it cannot pull."""
-
-        pull = getattr(self._docker, "pull", None)
-        return pull if callable(pull) else None
 
     def _assess_upgrade(self, tag, running, running_known, baseline, *, pull=None):
         """Assess moving from the running build to ``tag`` (see ``assess_upgrade``).
@@ -1195,9 +916,6 @@ class ReleaseManager:
         releases = []
         for entry in catalogue["releases"]:
             tag = entry["tag"]
-            self._known_downloads[tag] = (
-                f"https://codeload.github.com/{REPO}/zip/refs/tags/{tag}"
-            )
             self._resource_checks[tag] = bool(entry["resources_present"])
             releases.append(
                 {
@@ -1208,9 +926,6 @@ class ReleaseManager:
                     "kind": "release",
                 }
             )
-        self._known_downloads["latest"] = (
-            f"https://codeload.github.com/{REPO}/zip/refs/heads/main"
-        )
         return releases, catalogue.get("cached_at")
 
     def _fetch_release_metadata(self):
@@ -1253,9 +968,6 @@ class ReleaseManager:
                 continue
             seen.add(tag)
             prerelease = bool(entry.get("prerelease"))
-            self._known_downloads[tag] = (
-                f"https://codeload.github.com/{REPO}/zip/refs/tags/{tag}"
-            )
             releases.append(
                 {
                     "tag": tag,
@@ -1265,9 +977,6 @@ class ReleaseManager:
                     "kind": "release",
                 }
             )
-        self._known_downloads["latest"] = (
-            f"https://codeload.github.com/{REPO}/zip/refs/heads/main"
-        )
         return releases
 
     def _resource_status(self, ref, check_remote):
@@ -1306,32 +1015,6 @@ class ReleaseManager:
             for item in payload["tree"]
             if isinstance(item, dict) and item.get("type") == "blob"
         )
-
-    def _resolve_remote_revision(self, ref):
-        """Resolve a tag/ref to the full commit SHA through GitHub's commit API."""
-
-        url = (
-            f"https://api.github.com/repos/{REPO}/commits/"
-            f"{quote(str(ref), safe='')}"
-        )
-        request = urllib.request.Request(
-            url,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "ems-solarflow-admin",
-            },
-        )
-        with self._urlopen(request, timeout=10) as response:
-            raw = response.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
-            raise ValueError("GitHub commit response is too large")
-        payload = json.loads(raw.decode("utf-8"))
-        revision = payload.get("sha") if isinstance(payload, dict) else None
-        if not isinstance(revision, str) or not _FULL_REVISION_PATTERN.fullmatch(
-            revision.lower()
-        ):
-            raise ValueError("GitHub returned an invalid commit revision")
-        return revision.lower()
 
     def _development_release_items(self):
         """Return normalized, installable development-build catalogue items.
@@ -1502,142 +1185,6 @@ class ReleaseManager:
 
         return (_version(item["tag"]) or (0, 0, 0, (0,)), item["tag"])
 
-    def _download(self, url):
-        request = urllib.request.Request(
-            url,
-            headers={"Accept": "application/octet-stream", "User-Agent": "ems-solarflow-admin"},
-        )
-        try:
-            with self._urlopen(request, timeout=30) as response:
-                chunks = []
-                total = 0
-                while True:
-                    chunk = response.read(64 * 1024)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > MAX_ARCHIVE_BYTES:
-                        raise ReleaseError(
-                            "Release archive exceeds the download size limit.", 413
-                        )
-                    chunks.append(chunk)
-        except ReleaseError:
-            raise
-        except (OSError, urllib.error.URLError) as exc:
-            raise ReleaseError(f"Could not download release archive: {exc}", 502) from exc
-        return b"".join(chunks)
-
-    def _extract(self, tag, archive, *, identity=None):
-        self.releases_dir.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=f".{tag}-", dir=self.releases_dir))
-        try:
-            extracted = self._extract_archive(archive, staging)
-            missing = sorted(REQUIRED_FILES - extracted)
-            if missing or not any(path.startswith("deploy/docker/") for path in extracted):
-                detail = ", ".join(missing or ["deploy/docker/*"])
-                raise ReleaseError(f"Release archive is missing required resources: {detail}")
-            try:
-                template = json.loads(
-                    (staging / "config.template.json").read_text(encoding="utf-8")
-                )
-            except (OSError, ValueError) as exc:
-                raise ReleaseError("Release config.template.json is invalid.") from exc
-            if not isinstance(template, dict):
-                raise ReleaseError("Release config.template.json is invalid.")
-
-            (staging / SOURCE_ARCHIVE_NAME).write_bytes(archive)
-            resource_hashes = {
-                relative: _sha256_file(staging / relative)
-                for relative in sorted(extracted)
-            }
-            manifest = self._normalized_manifest(
-                tag,
-                {
-                    "tag": tag,
-                    "source": "github",
-                    "downloaded_at": _utc_now(),
-                    "repo": REPO,
-                    "resources": dict(RESOURCE_PATHS),
-                    "archive_sha256": hashlib.sha256(archive).hexdigest(),
-                    "resource_hashes": resource_hashes,
-                    **(identity or {}),
-                },
-            )
-            self._write_json(staging / "manifest.json", manifest)
-            target = self.releases_dir / tag
-            if target.exists():
-                shutil.rmtree(target)
-            staging.replace(target)
-            return manifest
-        except Exception:
-            shutil.rmtree(staging, ignore_errors=True)
-            raise
-
-    def _extract_archive(self, archive, destination):
-        if zipfile.is_zipfile(io.BytesIO(archive)):
-            return self._extract_zip(archive, destination)
-        try:
-            with tarfile.open(fileobj=io.BytesIO(archive), mode="r:*") as handle:
-                return self._extract_tar(handle, destination)
-        except tarfile.TarError as exc:
-            raise ReleaseError("Downloaded release is not a supported archive.") from exc
-
-    def _extract_zip(self, archive, destination):
-        extracted = set()
-        total = 0
-        with zipfile.ZipFile(io.BytesIO(archive)) as handle:
-            for info in handle.infolist():
-                relative = _relative_archive_path(info.filename)
-                if relative is None or info.is_dir() or not _is_whitelisted(relative):
-                    continue
-                if (info.external_attr >> 16) & 0o170000 == 0o120000:
-                    raise ReleaseError("Release archive contains a symbolic link.")
-                total = self._checked_total(total, info.file_size)
-                cache_relative = _cache_relative(relative)
-                with handle.open(info) as source:
-                    self._write_resource(
-                        destination, cache_relative, source.read(MAX_FILE_BYTES + 1)
-                    )
-                extracted.add(cache_relative.as_posix())
-        return extracted
-
-    def _extract_tar(self, handle, destination):
-        extracted = set()
-        total = 0
-        for member in handle.getmembers():
-            relative = _relative_archive_path(member.name)
-            if relative is None or member.isdir() or not _is_whitelisted(relative):
-                continue
-            if not member.isfile():
-                raise ReleaseError("Release archive contains an unsupported resource type.")
-            total = self._checked_total(total, member.size)
-            source = handle.extractfile(member)
-            if source is None:
-                raise ReleaseError("Release archive contains an unreadable resource.")
-            cache_relative = _cache_relative(relative)
-            self._write_resource(
-                destination, cache_relative, source.read(MAX_FILE_BYTES + 1)
-            )
-            extracted.add(cache_relative.as_posix())
-        return extracted
-
-    @staticmethod
-    def _checked_total(total, size):
-        if size < 0 or size > MAX_FILE_BYTES:
-            raise ReleaseError("A release resource exceeds the file size limit.", 413)
-        total += size
-        if total > MAX_EXTRACTED_BYTES:
-            raise ReleaseError("Release resources exceed the extraction size limit.", 413)
-        return total
-
-    @staticmethod
-    def _write_resource(destination, relative, content):
-        if len(content) > MAX_FILE_BYTES:
-            raise ReleaseError("A release resource exceeds the file size limit.", 413)
-        target = destination.joinpath(*relative.parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(content)
-
     def _cached_manifests(self):
         manifests = {}
         try:
@@ -1662,6 +1209,14 @@ class ReleaseManager:
         return manifests
 
     def _cache_complete(self, tag, manifest):
+        """Whether ``tag``'s cache holds a complete set of setup resources this Admin installs from.
+
+        Only a cache the embedded import wrote counts (its manifest says
+        ``"source": "embedded"``, as every one has since v0.8.0). One the
+        release-archive download of an earlier Admin wrote served only the
+        releases before v0.8.0 and is not one.
+        """
+
         root = self.releases_dir / tag
         if manifest.get("repo") != REPO:
             return False
@@ -1678,61 +1233,7 @@ class ReleaseManager:
         if not isinstance(template, dict):
             return False
 
-        # New manifests bind both the source archive and every extracted file.
-        # Older caches remain readable only as explicitly unverified legacy
-        # compatibility data; they can never satisfy revision-bound reuse.
-        verification = manifest.get("identity_verification")
-        if verification not in {"verified", "unverified"}:
-            return True
-        archive_hash = manifest.get("archive_sha256")
-        archive_path = root / SOURCE_ARCHIVE_NAME
-        try:
-            archive_valid = (
-                isinstance(archive_hash, str)
-                and re.fullmatch(r"[0-9a-f]{64}", archive_hash)
-                and archive_path.is_file()
-                and not archive_path.is_symlink()
-                and _sha256_file(archive_path) == archive_hash
-            )
-        except OSError:
-            archive_valid = False
-        if not archive_valid:
-            return False
-        resource_hashes = manifest.get("resource_hashes")
-        if not isinstance(resource_hashes, dict):
-            return False
-        if not REQUIRED_FILES.issubset(resource_hashes) or not any(
-            str(path).startswith("deploy/docker/") for path in resource_hashes
-        ):
-            return False
-        for relative, expected_hash in resource_hashes.items():
-            path = PurePosixPath(str(relative))
-            if (
-                path.is_absolute()
-                or ".." in path.parts
-                or not isinstance(expected_hash, str)
-                or not re.fullmatch(r"[0-9a-f]{64}", expected_hash)
-            ):
-                return False
-            resource = root.joinpath(*path.parts)
-            if not resource.is_file() or resource.is_symlink():
-                return False
-            try:
-                actual_hash = _sha256_file(resource)
-            except OSError:
-                return False
-            if actual_hash != expected_hash:
-                return False
-        if verification == "verified":
-            resolved = manifest.get("resolved_revision")
-            expected = manifest.get("expected_ems_revision")
-            if not (
-                _FULL_REVISION_PATTERN.fullmatch(str(resolved or ""))
-                and resolved == expected
-                and isinstance(manifest.get("resource_ref"), str)
-            ):
-                return False
-        return True
+        return manifest.get("source") == "embedded"
 
     def _selected_release_tag(self):
         try:
@@ -1750,64 +1251,16 @@ class ReleaseManager:
             return selected
         if not cached:
             return None
-        return max(
-            cached,
-            key=lambda tag: cached[tag].get("downloaded_at") or "",
-        )
+        return max(cached, key=lambda tag: _version(tag) or (-1,))
 
-    def _write_selected(self, tag):
-        self.state_dir.mkdir(parents=True, exist_ok=True)
-        self._write_json(
-            self.state_dir / "selected-release.json",
-            {"tag": tag, "selected_at": _utc_now()},
-        )
+    def _downloaded_by_an_earlier_admin(self, tag):
+        """Whether ``tag``'s cache names a source other than the embedded import (``_cache_complete``)."""
 
-    def _ensure_data_directories(self):
-        self.releases_dir.mkdir(parents=True, exist_ok=True)
-        self.state_dir.mkdir(parents=True, exist_ok=True)
         try:
-            with tempfile.NamedTemporaryFile(dir=self.data_dir, prefix=".write-check-"):
-                pass
-        except OSError as exc:
-            raise self._data_directory_error() from exc
-
-    def _data_directory_error(self):
-        return ReleaseError(
-            f"Admin data directory is not writable: {self.data_dir}. "
-            "Check the Docker volume mount for ./data/admin:/data.",
-            500,
-        )
-
-    @staticmethod
-    def _write_json(path, payload):
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(
-            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-        temporary.replace(path)
-
-    def _normalized_manifest(self, tag, manifest):
-        normalized = dict(manifest)
-        normalized.update(
-            {
-                "tag": tag,
-                "release": tag,
-                "repo": REPO,
-                "config_template": RESOURCE_PATHS["config_template"],
-                "docker_compose_template": RESOURCE_PATHS["compose_example"],
-                "docker_image": self._docker_image(tag),
-            }
-        )
-        normalized["prepared_at"] = (
-            normalized.get("prepared_at")
-            or normalized.get("downloaded_at")
-            or _utc_now()
-        )
-        normalized["resources"] = {
-            **normalized.get("resources", {}),
-            **dict(RESOURCE_PATHS),
-        }
-        return normalized
+            manifest = json.loads((self.releases_dir / tag / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return isinstance(manifest, dict) and manifest.get("source") != "embedded"
 
     @staticmethod
     def _is_downgrade(active, selected):
@@ -1869,52 +1322,6 @@ class ReleaseManager:
         if channel:
             return channel in ("latest", "development")
         return self._running_is_rolling()
-
-    def _ready_payload(self, tag, manifest, reused):
-        root = self.releases_dir / tag
-        config_template_loaded = self._valid_cached_template(root)
-        identity_verified = manifest.get("identity_verification") == "verified"
-        warnings = []
-        if not identity_verified:
-            warnings.append(
-                "Legacy resource identity is unverified because the selected EMS "
-                "image revision was unavailable; only an explicit compatibility "
-                "workflow may use these resources."
-            )
-        return {
-            "status": "ready",
-            "tag": tag,
-            "manifest": manifest,
-            "config_template_loaded": config_template_loaded,
-            "docker_image": self._docker_image(tag),
-            "resources": {
-                "config_template_available": config_template_loaded,
-                "config_template_loaded": config_template_loaded,
-                "docker_install_available": (
-                    (root / "install-docker.sh").is_file()
-                    and (root / "install-docker.ps1").is_file()
-                ),
-                "compose_example_available": (
-                    root / "docker-compose.example.yml"
-                ).is_file(),
-                "deploy_docker_available": any(
-                    path.is_file() for path in (root / "deploy" / "docker").glob("**/*")
-                ),
-            },
-            "reused": reused,
-            "legacy_identity_verified": identity_verified,
-            "warnings": warnings,
-        }
-
-    @staticmethod
-    def _valid_cached_template(root):
-        try:
-            template = json.loads(
-                (root / "config.template.json").read_text(encoding="utf-8")
-            )
-        except (OSError, ValueError):
-            return False
-        return isinstance(template, dict)
 
     @staticmethod
     def _docker_image(tag):
