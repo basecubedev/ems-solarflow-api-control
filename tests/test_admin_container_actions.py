@@ -32,6 +32,7 @@ def make_overview(
     ems=None,
     influx=None,
     config_modified_at=None,
+    config_in_effect=None,
 ):
     return {
         "docker": {"available": docker_available},
@@ -40,6 +41,7 @@ def make_overview(
                 "path": "/install/config/config.json",
                 "exists": config_exists,
                 "modified_at": config_modified_at,
+                "in_effect": config_in_effect,
             },
             "compose": {
                 "path": "/install/docker-compose.yml",
@@ -728,6 +730,39 @@ def test_an_ems_started_after_the_last_save_is_not_told_it_missed_a_change():
     assert plan["config_state"]["state"] == "current"
     assert "changed" not in _ems_reason(plan)
     assert "changed" not in plan["summary"]
+
+
+def test_a_file_its_own_start_rewrote_is_the_one_the_running_ems_runs():
+    plan = build_container_sync_plan(
+        {},
+        make_overview(
+            ems=_running_ems("2026-09-09T10:00:00+00:00"),
+            config_modified_at="2026-09-09T10:00:01+00:00",
+            config_in_effect=True,
+        ),
+    )
+    assert plan["config_state"]["state"] == "current"
+    assert "changed" not in _ems_reason(plan)
+
+
+def test_a_file_saved_over_the_one_the_ems_names_is_pending_whatever_its_time():
+    plan = build_container_sync_plan(
+        {},
+        make_overview(
+            ems=_running_ems("2026-09-09T10:05:00+00:00"),
+            config_modified_at="2026-09-09T10:00:00+00:00",
+            config_in_effect=False,
+        ),
+    )
+    assert plan["config_state"]["state"] == "pending"
+
+
+def test_a_stopped_ems_runs_no_file_whatever_it_named():
+    stopped = {"found": True, "running": False, "status": "exited", "name": "ems-solarflow-api-control"}
+
+    plan = build_container_sync_plan({}, make_overview(ems=stopped, config_in_effect=True))
+
+    assert plan["config_state"]["state"] == "unknown"
 
 
 @pytest.mark.parametrize(

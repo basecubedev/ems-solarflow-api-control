@@ -16,6 +16,7 @@ from admin.container_names import (
     DEFAULT_INFLUX_CONTAINER,
     resolve_ems_container_name,
 )
+from admin.ems_device_states import config_in_effect
 from admin.install_context import detect_install_context
 from admin.install_state import (
     STATE_ADMIN_PREPARED_INSTALL,
@@ -133,6 +134,11 @@ def run_maintenance_overview(base_dir=None, docker=None, admin_image=None):
                 "path": str(context.config_path),
                 "exists": context.config_exists,
                 "modified_at": _modified_at(context.config_path),
+                "in_effect": (
+                    config_in_effect(context, ems_started_at=containers["ems"].get("started_at"))
+                    if context.config_exists
+                    else None
+                ),
                 "placeholder_fields": _placeholder_fields(context),
             },
             "data": {

@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import copy
 import functools
+import hashlib
 import json
 import ipaddress
+import locale
 import logging
 import math
 import os
@@ -2086,11 +2088,20 @@ def _emit_startup_config_message(level, message):
 
 
 def _read_raw_config(path):
-    with open(path) as f:
-        data = json.load(f)
+    """The config at ``path`` as an object, as the EMS reads it (scripts/mqtt_write_latency_probe.py reads it so)."""
+
+    return _read_raw_config_and_sha256(path)[0]
+
+
+def _read_raw_config_and_sha256(path):
+    """The config at ``path`` and the SHA-256 of the bytes it was read from, in one read."""
+
+    with open(path, "rb") as f:
+        raw = f.read()
+    data = json.loads(raw.decode(locale.getpreferredencoding(False)))
     if not isinstance(data, dict):
         raise ValueError("config.json must contain a JSON object")
-    return data
+    return data, hashlib.sha256(raw).hexdigest()
 
 
 def _refresh_startup_config_defaults(raw_config, path, base_dir, *, backup, backup_factory, emit_message):
@@ -2777,13 +2788,16 @@ def _write_startup_config(
     except OSError as exc:
         emit_message(unwritable_level, f"{label} skipped: config.json could not be written: {exc}")
         return None
-    return _read_raw_config(path)
+    global RUNNING_CONFIG_SHA256
+    written, RUNNING_CONFIG_SHA256 = _read_raw_config_and_sha256(path)
+    return written
 
 
 ARGS = None
 START_MAY_MOVE_OPERATING_VALUES = False
 START_MAY_MOVE_RUNTIME_STATE = False
 STARTED_RAW_CONFIG = None
+RUNNING_CONFIG_SHA256 = None
 OPERATING_VALUES_MOVED_KEY = "operating_values_moved"
 BASE_DIR = None
 CONFIG = None
@@ -2874,6 +2888,7 @@ def load_config(args=None, base_dir=None):
     """
 
     global LOADED_DEVICES, SETTINGS_READ_AT, START_MAY_MOVE_OPERATING_VALUES, START_MAY_MOVE_RUNTIME_STATE, STARTED_RAW_CONFIG
+    global RUNNING_CONFIG_SHA256
     LOADED_DEVICES = []
     args = args or ARGS
     base_dir = base_dir or BASE_DIR or os.getcwd()
@@ -2899,7 +2914,7 @@ def load_config(args=None, base_dir=None):
 
     SETTINGS_READ_AT = time.time()
     try:
-        raw_config = _read_raw_config(path)
+        raw_config, RUNNING_CONFIG_SHA256 = _read_raw_config_and_sha256(path)
     except FileNotFoundError:
         if args.simulate or args.replay or args.self_test:
             return default_safe_config()

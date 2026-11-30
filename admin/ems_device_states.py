@@ -26,11 +26,14 @@ page tells one EMS from the next.
 """
 
 import json
+from datetime import datetime, timezone
 
 from admin.config_runtime_overlap import read_runtime_state, resolve_runtime_state_path
 from admin.install_context import detect_install_context
 from ems.device_fingerprints import FINGERPRINT_VERSION, device_fingerprints
+from ems.control_status import CONFIG_FILE_VERSION
 from ems.diagnostics import diagnose_live_snapshot, diagnose_loop_interval
+from ems.file_io import file_sha256
 from ems.paths import resolve_control_status_path
 from ems.pv_inputs import is_pv_input_number, unused_pv_inputs
 
@@ -120,6 +123,43 @@ def read_snapshot(context, config):
     if not isinstance(record, dict) or record.get("version") != FINGERPRINT_VERSION or not isinstance(record.get("devices"), list):
         return {"fingerprints": None, "reason": "unnamed", "started_at": started_at}
     return {"fingerprints": record["devices"], "reason": None, "started_at": started_at}
+
+
+def config_in_effect(context, config=None, *, ems_started_at=None):
+    """Whether the running EMS runs ``config.json`` as saved now; None when no fresh snapshot of it names the file it runs.
+
+    The EMS names the SHA-256 of the file as it read it or as its own start
+    last wrote it (``config_file`` in its control snapshot,
+    ems/control_status.py), so a start that moved values out of the file does
+    not read as settings saved since. A snapshot an EMS wrote before
+    ``ems_started_at``, the running container's start, is the run before it
+    and says nothing of this one; one whose ``version`` this console does not
+    know neither.
+    """
+
+    config = saved_config(context) if config is None else config
+    data = _fresh_snapshot(context, config or {})
+    record = data.get("config_file") if isinstance(data, dict) else None
+    ran = record.get("sha256") if isinstance(record, dict) and record.get("version") == CONFIG_FILE_VERSION else None
+    if not isinstance(ran, str):
+        return None
+    container_start = _timestamp(ems_started_at)
+    if container_start is not None:
+        snapshot_start = _timestamp(data.get("started_at"))
+        if snapshot_start is None or snapshot_start < container_start:
+            return None
+    saved = file_sha256(context.config_path)
+    return None if saved is None else saved == ran
+
+
+def _timestamp(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def ems_device_states(context=None):

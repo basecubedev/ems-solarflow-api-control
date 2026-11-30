@@ -27,6 +27,9 @@ CONTROL_STATUS_SCHEMA_VERSION = 1
 GRID_SAMPLE_WINDOW = 30
 
 
+CONFIG_FILE_VERSION = 1
+
+
 def _iso(epoch, timespec="milliseconds"):
     if epoch is None:
         return None
@@ -163,11 +166,16 @@ class ControlStatusWriter:
     ems/device_fingerprints.py records them, so a reader can tell which saved
     entries are in effect; without them the snapshot names none. With a
     ``pv_input_watch`` (ems/pv_input_watch.py) its hints go into every
-    snapshot as ``pv_input_hints``.
+    snapshot as ``pv_input_hints``. With a ``config_sha256`` every snapshot
+    names it as ``config_file``: the SHA-256 of config.json as this EMS
+    read it, or as its own start last wrote it (config.RUNNING_CONFIG_SHA256),
+    so a reader tells a file saved since from one the start rewrote;
+    ``version`` names the rule.
     """
 
-    def __init__(self, path, *, window=GRID_SAMPLE_WINDOW, loaded_devices=None, started_at=None, pv_input_watch=None):
+    def __init__(self, path, *, window=GRID_SAMPLE_WINDOW, loaded_devices=None, started_at=None, pv_input_watch=None, config_sha256=None):
         self.path = Path(path)
+        self.config_file = None if config_sha256 is None else {"version": CONFIG_FILE_VERSION, "sha256": config_sha256}
         self.pv_input_watch = pv_input_watch
         self.grid_samples = deque(maxlen=window)
         self.started_at = _iso(time.time() if started_at is None else started_at)
@@ -207,6 +215,8 @@ class ControlStatusWriter:
             status["started_at"] = self.started_at
             if self.loaded_devices is not None:
                 status["loaded_devices"] = self.loaded_devices
+            if self.config_file is not None:
+                status["config_file"] = self.config_file
             if self.pv_input_watch is not None:
                 status["pv_input_hints"] = self.pv_input_watch.hints(now)
             _write_atomically(self.path, status)

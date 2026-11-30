@@ -150,3 +150,38 @@ def test_a_writer_given_no_fingerprints_names_no_devices_rather_than_none(tmp_pa
 
     assert writer.write(controller, now=1_800_000_000.0, now_monotonic=100.0)
     assert "loaded_devices" not in json.loads(writer.path.read_text())
+
+
+def _sha256(path):
+    import hashlib
+
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _load(path, base_dir):
+    cfg.load_config(SimpleNamespace(config=str(path), dry_run=False, simulate=False, replay=None, self_test=False), str(base_dir))
+
+
+def test_the_ems_names_the_config_it_read_and_not_one_saved_while_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfg, "RUNNING_CONFIG_SHA256", None)
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"config_upgrade": {"on_startup": "disabled"}, "system": {}, "devices": [BALKON]}))
+    read = _sha256(path)
+
+    _load(path, REPO)
+    path.write_text(json.dumps({"config_upgrade": {"on_startup": "disabled"}, "system": {"max_total_power": 900}, "devices": [BALKON]}))
+
+    assert cfg.RUNNING_CONFIG_SHA256 == read != _sha256(path)
+
+
+def test_the_ems_names_the_config_its_own_start_wrote(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfg, "RUNNING_CONFIG_SHA256", None)
+    shutil.copy(REPO / "config" / "config.template.json", tmp_path / "config.template.json")
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"config_upgrade": {"on_startup": "apply"}, "system": {}, "devices": [BALKON]}))
+    before = _sha256(path)
+
+    _load(path, tmp_path)
+
+    assert _sha256(path) != before
+    assert cfg.RUNNING_CONFIG_SHA256 == _sha256(path)

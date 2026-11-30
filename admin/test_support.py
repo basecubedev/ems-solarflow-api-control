@@ -61,8 +61,9 @@ from admin.workflow_lifecycle import (
     ReplacementActivity,
     admin_replacement_activity,
 )
-from ems.control_status import CONTROL_STATUS_SCHEMA_VERSION
+from ems.control_status import CONFIG_FILE_VERSION, CONTROL_STATUS_SCHEMA_VERSION
 from ems.device_fingerprints import FINGERPRINT_VERSION, device_fingerprints, loaded_devices_record
+from ems.file_io import file_sha256
 from ems.zendure_mqtt.builtin_broker import mapping_status_path
 
 TEST_MODE_ENV = "EMS_ADMIN_TEST_MODE"
@@ -596,6 +597,7 @@ def write_started_ems_snapshot(context=None, *, release="this", pv_input_hints=N
     if release != "earlier":
         status["started_at"] = utc_now_iso()
         status["loaded_devices"] = loaded_devices_record(device_fingerprints(config))
+        status["config_file"] = {"version": CONFIG_FILE_VERSION, "sha256": file_sha256(context.config_path)}
     if release == "later":
         status["loaded_devices"]["version"] = FINGERPRINT_VERSION + 1
     if pv_input_hints is not None:

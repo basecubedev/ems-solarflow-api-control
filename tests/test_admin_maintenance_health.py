@@ -198,6 +198,26 @@ def test_settings_older_than_the_running_ems_ask_for_nothing():
     assert build_maintenance_health(_overview())["findings"] == []
 
 
+def _config_paths(modified_at, in_effect):
+    return {
+        "config": {"path": "/srv/config/config.json", "exists": True, "modified_at": modified_at, "in_effect": in_effect},
+        "data": {"path": "/srv/data", "exists": True},
+        "compose": {"path": "/srv/docker-compose.yml", "exists": True},
+    }
+
+
+def test_a_file_the_ems_start_rewrote_is_the_one_it_runs_and_asks_for_nothing():
+    health = build_maintenance_health(_overview(paths=_config_paths("2026-09-01T12:00:01Z", True)))
+
+    assert "settings_await_restart" not in _codes(health)
+
+
+def test_a_file_saved_after_the_one_the_ems_names_asks_for_a_restart_whatever_its_time():
+    health = build_maintenance_health(_overview(paths=_config_paths("2026-09-01T10:00:00Z", False)))
+
+    assert _by_code(health, "settings_await_restart")["severity"] == "info"
+
+
 def test_an_unreadable_timestamp_never_invents_a_restart_finding():
     for modified in (None, "", "not-a-date"):
         health = build_maintenance_health(

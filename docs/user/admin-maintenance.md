@@ -278,8 +278,10 @@ docker compose -f docker-compose.admin.yml up -d
   separate component identities, and the local dashboard's address
   (`http://localhost:8080` by default). It never builds, starts, stops, or
   changes anything. **Saved settings are newer than the running EMS** is the
-  finding for a settings file written after EMS started: until a restart, part
-  of what you saved is not in effect.
+  finding for a settings file that differs from the one EMS runs: until a
+  restart, part of what you saved is not in effect. What EMS itself writes into
+  the file at its start, such as the values it moves into the runtime state,
+  does not count.
 - **Services** shows the EMS and analytics database containers and what a
   restart would change. **Restart EMS now** recreates EMS with the saved
   settings and starts or stops the bundled InfluxDB to match them; when

@@ -598,6 +598,7 @@ def main():
         paths.resolve_control_status_path(cfg.runtime_state_path()),
         loaded_devices=cfg.LOADED_DEVICES,
         pv_input_watch=pv_input_watch,
+        config_sha256=cfg.RUNNING_CONFIG_SHA256,
     )
 
     stopped_by = install_stop_signal_handlers()
