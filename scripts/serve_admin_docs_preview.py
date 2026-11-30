@@ -319,7 +319,6 @@ def build_routes():
         "/api/discovery/mqtt-topics/sessions/demo": mqtt["topics"],
         "/api/admin/auth/status": common["auth_status"],
         "/api/auth/status": EMS_SIGNED_IN,
-        "/api/admin/install-state": common["install_state"],
         "/api/discovery/mdns/status": common["mdns_status"],
         "/api/discovery/devices": common["mdns_devices"],
         "/api/discovery/mqtt-brokers": common["mqtt_brokers"],

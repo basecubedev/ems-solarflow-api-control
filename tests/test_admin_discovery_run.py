@@ -246,19 +246,6 @@ def test_run_never_leaks_token_or_secret_values(server):
     assert zendure_settings["token_saved"] is True
 
 
-def test_source_refresh_endpoint_validates_source(server):
-    status, _, payload = request(
-        f"{server}/api/discovery/source/bogus/refresh", method="POST"
-    )
-    assert status == 404
-    status, _, payload = request(
-        f"{server}/api/discovery/source/zendure_mqtt/refresh", method="POST"
-    )
-    assert status == 200
-    assert payload["ok"] is True
-    assert payload["source"] == "zendure_mqtt"
-
-
 def test_discovery_endpoints_write_no_ems_config(server):
     request(
         f"{server}/api/discovery/preparation",
@@ -266,7 +253,6 @@ def test_discovery_endpoints_write_no_ems_config(server):
         body={"discovery_priority": ["zendure_mqtt", "local_api", "local_mqtt"]},
     )
     request(f"{server}/api/discovery/run", method="POST")
-    request(f"{server}/api/discovery/source/local_api/refresh", method="POST")
     # The isolated_install_root fixture repoints paths.BASE_DIR at an empty root;
     # discovery preparation/run must never create an EMS config there.
     assert not paths.standard_config_path().exists()

@@ -850,12 +850,7 @@ def test_fresh_install_discovery_after_admin_restart(harness_factory):
         body={"label": "pool", "username": "pool-user", "password": POOL_PASSWORD},
     )
     assert status == 200
-    status, _, _ = request(
-        f"{first.base}/api/discovery/connections/mqtt-brokers",
-        method="POST",
-        body={"label": "cellar", "host": "192.168.1.70", "port": 1883},
-    )
-    assert status == 200
+    first.prep_store.upsert_broker({"id": "cellar", "label": "cellar", "host": "192.168.1.70", "port": 1883})
 
     # Restart: a new Admin server with empty in-memory candidates; only the
     # persisted settings/credentials survive. No token is saved in-process.

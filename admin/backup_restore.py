@@ -36,9 +36,6 @@ ALLOWED_ARCHIVE_PATTERNS = ("ems-*.tar.gz", "ems-*.tar.gz.enc")
 # plans are rejected so a stale plan cannot be replayed against a changed archive.
 PLAN_TTL_SECONDS = 600
 
-# Diff output is response-limited so a large text file cannot flood the UI.
-DIFF_MAX_BYTES = 200_000
-
 CREATE_SCOPES = ("config", "databases", "influxdb", "system")
 RESTORE_SCOPES = ("config", "databases", "influxdb", "system")
 CONFLICT_POLICIES = ("abort", "keep", "replace")
@@ -556,33 +553,6 @@ class BackupInspector:
             "influxdb": manifest.get("influxdb"),
         }
 
-    def diff(self, path, file_name, password=None):
-        try:
-            result = backup_mod.diff_backup_file(
-                path, file_name, base_dir=self.env.base_dir, password=password
-            )
-        except backup_mod.BackupPasswordError:
-            raise BackupRestoreError("the backup password is incorrect")
-        except backup_mod.BackupError as exc:
-            raise BackupRestoreError(str(exc))
-        if result.get("sensitive"):
-            raise BackupRestoreError(
-                f"{result.get('path') or file_name} holds credentials; the Admin "
-                "Console does not show its contents. Compare it on the EMS host "
-                "with: python3 emsctl.py backup diff"
-            )
-        if result.get("binary"):
-            return {"ok": True, "binary": True, "text": result.get("text"),
-                    "path": result.get("path")}
-        text = result.get("text") or ""
-        truncated = False
-        if len(text) > DIFF_MAX_BYTES:
-            text = text[:DIFF_MAX_BYTES]
-            truncated = True
-        return {"ok": True, "binary": False, "text": text,
-                "path": result.get("path"), "truncated": truncated}
-
-
 # ---------------------------------------------------------------------------
 # Restore plans
 # ---------------------------------------------------------------------------
@@ -961,13 +931,6 @@ class BackupRestoreService:
         store = self._store()
         path = store.resolve(backup_id)
         return BackupInspector(store.env).inspect(path, password=password)
-
-    def diff_backup_file(self, backup_id, file_name, password=None):
-        if not isinstance(file_name, str) or not file_name:
-            raise BackupRestoreError("a file name is required")
-        store = self._store()
-        path = store.resolve(backup_id)
-        return BackupInspector(store.env).diff(path, file_name, password=password)
 
     # --- delete ----------------------------------------------------------
 
