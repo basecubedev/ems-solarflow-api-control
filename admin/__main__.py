@@ -14,7 +14,6 @@ import json
 import os
 import threading
 
-from admin.ems_forwarding import shares_host_network
 from admin.install_context import detect_install_context
 from admin.https import (
     DEFAULT_ADMIN_HTTPS_PORT,
@@ -30,7 +29,6 @@ from admin.server import (
     create_server,
     resume_pending_guided_upgrade,
 )
-from dashboard.console_address import ConsoleLease, console_address, publish_console_address
 from ems.config import normalize_dashboard_config
 
 DEFAULT_HOST = "127.0.0.1"
@@ -155,10 +153,6 @@ def main(argv=None):
         )
     runtime.https_configured = bool(args.https)
     runtime.https_port = int(args.https_port)
-    publishing = not _env_bool("EMS_ADMIN_TEST_MODE")
-    if publishing and args.host not in LOOPBACK_HOSTS and shares_host_network():
-        runtime.console_address = console_address(args.port, int(args.https_port) if args.https else None)
-
     try:
         http_server = create_server(
             args.host, args.port, runtime=runtime, https_active=False
@@ -203,13 +197,6 @@ def main(argv=None):
             raise SystemExit(f"could not enable admin HTTPS: {exc}")
 
     _print_startup(args, https_server is not None)
-    if publishing:
-        record = getattr(runtime, "console_address", None)
-        if record is None:
-            publish_console_address(detect_install_context().config_path.parent, None)
-        else:
-            ConsoleLease(lambda: detect_install_context().config_path.parent, record).start()
-
     threading.Thread(target=http_server.serve_forever, daemon=True).start()
     if https_server is not None:
         threading.Thread(target=https_server.serve_forever, daemon=True).start()

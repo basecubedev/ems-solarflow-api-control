@@ -127,31 +127,9 @@ forwards it (`admin/ems_forwarding.py`):
   key); without a matching key the EMS ignores the header.
 
 The EMS keeps its own copy of the dashboard at its port, published on the host
-only (`EMS_DASHBOARD_PUBLISH`). With `dashboard.signpost` on (off by default
-since v0.11.0) and while the console answers, that port is only a signpost to
-it. The console writes the
-ports it listens on to `config/admin-console.json`
-(`dashboard/console_address.py`) while it listens on the host's network, and
-removes it while it listens on loopback only; in a bridge network its ports
-are not the host's, and it writes none. The file is a lease: the console
-renews it every 10 seconds (`ConsoleLease`), and the EMS reports the ports in
-`/api/ui-config` only while it was renewed within 30 seconds
-(`read_live_console`), so a console that stopped, or an older one put back that
-renews nothing, stops counting within half a minute, and neither side reaches
-the other over the network for it. The reader may not reach the console (a
-proxy, an IPv6 address, a firewall), so the dashboard page's `connect-src` names the
-console's address at the host the browser asked for, the page asks the
-console's `/api/console` itself, and only once that answered does it send the
-reader there, to the same page, after a few seconds; otherwise the address is
-offered. While the console answers, the port gives out no data and takes no
-sign-in: every `/api/` path but `/api/ui-config` is refused with `410`
-`moved_to_console`, `/api/ui-config` says `signpost: true`, and the page shows
-only the way to the console and starts nothing that reads the EMS
-(`frontend/dashboard-modern/src/app/Signpost.svelte`). A request through the
-socket, or one with the console's forwarding key, is answered in full. A page opened while the
-console was down starts over on the first `moved_to_console` it gets. Without a
-console, with an older one that carries no dashboard, or with
-`dashboard.signpost` off, the port answers in full.
+only (`EMS_DASHBOARD_PUBLISH`), and answers there in full; it knows nothing of
+the console's ports. The signpost that v0.10.7 to v0.10.10 put on that port,
+with its `config/admin-console.json` lease, ended with v0.11.0.
 
 The console's own server maps the addresses with `dashboard/static_files.py`
 (`modern_asset_path`), as the dashboard does; the old `/modern/...` and

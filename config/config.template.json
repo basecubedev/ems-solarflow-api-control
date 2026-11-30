@@ -333,13 +333,7 @@
       "'off' disables continuous pipe animations and glow filters.",
       "This does not affect control behavior or authentication."
     ],
-    "animation_mode": "normal",
-    "_comment_signpost": [
-      "Set true to have the dashboard port only point to the Admin console",
-      "while it runs: no data, no sign-in there. Off by default, since the",
-      "port is published on this host only."
-    ],
-    "signpost": false
+    "animation_mode": "normal"
   },
 
   "influxdb": {

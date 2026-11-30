@@ -76,7 +76,6 @@ def test_the_switches_the_refresh_moves_say_why():
         ("system.output_control.filter_enabled", 2),
         ("system.output_control.device_ramp_enabled", 3),
         ("system.output_control.filter_enabled", 5),
-        ("dashboard.signpost", 5),
     ]
     assert all(reason.strip() for _, _, reason in switches)
 
@@ -816,24 +815,3 @@ def test_the_refresh_keeps_each_device_s_own_layout(tmp_path):
         f'{{\n  "config_schema_version": 3,\n  "config_defaults_revision": {DEFAULTS_REVISION},\n  "system": {{ "loop_interval": 5 }},\n'
         '  "devices": [\n    { "name": "A", "sn": "X" },\n    {\n      "sn": "Y",\n\n      "name": "B"\n    }\n  ]\n}\n'
     )
-
-
-@pytest.mark.parametrize("revision", [None, 1, 4])
-def test_the_signpost_a_release_shipped_is_switched_off_once(tmp_path, revision):
-    values = {"config_schema_version": 3, "dashboard": {"signpost": True}, "devices": []}
-    if revision is not None:
-        values[CONFIG_REVISION_KEY] = revision
-
-    raw, path, messages, backups = _startup(tmp_path, values)
-
-    assert json.loads(path.read_text())["dashboard"]["signpost"] is False
-    assert "dashboard.signpost: true -> false" in _refreshed(messages)
-
-
-def test_a_signpost_switched_on_after_the_refresh_stays_on(tmp_path):
-    values = {"config_schema_version": 3, CONFIG_REVISION_KEY: DEFAULTS_REVISION, "dashboard": {"signpost": True}, "devices": []}
-
-    raw, path, messages, backups = _startup(tmp_path, values)
-
-    assert json.loads(path.read_text())["dashboard"]["signpost"] is True
-    assert backups == []

@@ -26,7 +26,6 @@ from dashboard.auth import (
     resolve_auth_path,
     verify_password_file,
 )
-from dashboard.console_address import CONSOLE_ADDRESS_NAME, read_live_console
 from dashboard.forwarding import FORWARDING_KEY_NAME, ForwardingKey, forwarded_client, sent_by_console, vouched_by_console
 from dashboard.https import HANDSHAKE_TIMEOUT_SECONDS, wrap_listening_socket
 from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path
@@ -61,7 +60,6 @@ ANALYTICS_SCHEMA_UNPLANNED_HINT = (
 )
 MAX_JSON_BODY_BYTES = 16 * 1024
 BODY_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-SIGNPOST_OPEN_PATHS = frozenset({"/api/ui-config"})
 LOCAL_CLIENT = "local"
 SOCKET_MODE = 0o660
 SOCKET_DIR_MODE = 0o750
@@ -579,38 +577,6 @@ class SSEConnectionLimiter:
                 self.by_ip[remote_addr] = current - 1
 
 
-_HOSTNAME = re.compile(r"\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+")
-
-
-def _request_hostname(header):
-    """The host name of a ``Host`` header, without its port, or ``None`` when it is not a plain name or address."""
-
-    raw = header or ""
-    if "\r" in raw or "\n" in raw:
-        return None
-    text = raw.replace("\n", "").strip()
-    name = text[: text.index("]") + 1] if text.startswith("[") and "]" in text else text.split(":", 1)[0]
-    return name if _HOSTNAME.fullmatch(name) else None
-
-
-def _console_sources(handler):
-    """The console's origins at the host this browser asked for, while the EMS names the console.
-
-    The dashboard page may then ask the console itself whether this browser
-    reaches it, before it sends the reader there.
-    """
-
-    payload = getattr(handler, "_ui_config_payload", None)
-    console = payload().get("admin_console") if payload else None
-    host = _request_hostname(handler.headers.get("Host")) if getattr(handler, "headers", None) is not None else None
-    if not console or not host:
-        return ()
-    sources = [f"http://{host}:{console['port']}"]
-    if console.get("https_port"):
-        sources.append(f"https://{host}:{console['https_port']}")
-    return tuple(sources)
-
-
 def _request_client(handler):
     """The client a limit counts: the address, or the one the Admin names with its key."""
 
@@ -659,11 +625,9 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         sse_max_connection_seconds=SSE_MAX_CONNECTION_SECONDS,
         schedule_api=None,
         device_settings=None,
-        signpost=False,
         built_devices=None,
     ):
         super().__init__(address, handler)
-        self.signpost = bool(signpost)
         self.store = store
         self.runtime_state = runtime_state
         self.schedule_api = schedule_api
@@ -778,8 +742,8 @@ class DashboardSocketServer(socketserver.ThreadingMixIn, socketserver.UnixStream
     """The dashboard server's way in through a local socket file, for the Admin console.
 
     It runs the same handler on the network server's state (store, sessions,
-    locks and limits), so the two ways in are one server. It is never a
-    signpost: only a process that may open the file reaches it.
+    locks and limits), so the two ways in are one server; only a process
+    that may open the file reaches it.
     """
 
     daemon_threads = True
@@ -845,9 +809,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if self._refused_by_signpost(parsed.path):
-            return
-
         if parsed.path == "/api/live":
             self._send_json(
                 _external_mqtt_status_payload(
@@ -937,9 +898,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
-        if self._refused_by_signpost(parsed.path):
-            return
-
         if parsed.path == "/api/auth/login":
             self._handle_login()
             return
@@ -984,9 +942,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         parsed = urlparse(self.path)
-        if self._refused_by_signpost(parsed.path):
-            return
-
         if _is_schedule_path(parsed.path):
             self._handle_schedule("PUT", parsed)
             return
@@ -995,9 +950,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         parsed = urlparse(self.path)
-        if self._refused_by_signpost(parsed.path):
-            return
-
         if parsed.path.startswith("/api/runtime/"):
             self._handle_runtime_patch(parsed.path)
             return
@@ -1010,9 +962,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         parsed = urlparse(self.path)
-        if self._refused_by_signpost(parsed.path):
-            return
-
         if _is_schedule_path(parsed.path):
             self._handle_schedule("DELETE", parsed)
             return
@@ -1063,11 +1012,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_security_headers(self, connect=()):
+    def _send_security_headers(self):
         self._security_headers_sent = True
         for key, value in SECURITY_HEADERS.items():
-            if key == "Content-Security-Policy" and connect:
-                value = value.replace("connect-src 'self'", "connect-src 'self' " + " ".join(connect))
             self.send_header(key, value)
 
     def _read_json_body(self):
@@ -1979,21 +1926,9 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         return None
 
     def _ui_config_payload(self):
-        """The page's start-up hints: the animation choice, where the Admin console answers, and whether this address only points there."""
+        """The page's start-up hints: the animation choice, and whether the Admin console's word counts here."""
 
-        console = self._named_console()
-        payload = {"animation_mode": self.server.animation_mode, "admin_console": console, "console_operator": self._console_may_vouch()}
-        if console is not None and not self._answered_in_full():
-            payload["signpost"] = True
-        return payload
-
-    def _named_console(self):
-        """The Admin console's ports, only while it keeps renewing its lease (``dashboard.console_address``) and ``dashboard.signpost`` is on."""
-
-        if not getattr(self.server, "signpost", False):
-            return None
-        config_dir = getattr(self.server, "config_dir", None)
-        return read_live_console(os.path.join(config_dir, CONSOLE_ADDRESS_NAME)) if config_dir else None
+        return {"animation_mode": self.server.animation_mode, "console_operator": self._console_may_vouch()}
 
     def _vouched_by_console(self):
         """Whether the Admin console, the one sign-in, says its signed-in operator sent this request (``dashboard.forwarding``).
@@ -2011,31 +1946,6 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
         key = getattr(self.server, "forwarding_key", None)
         return bool(getattr(self.server, "local_socket", False) and sent_by_console(self.headers, key.read() if key else None))
-
-    def _answered_in_full(self):
-        """Whether the request came through the local socket or from the console itself, by its key."""
-
-        if getattr(self.server, "local_socket", False):
-            return True
-        key = getattr(self.server, "forwarding_key", None)
-        return sent_by_console(self.headers, key.read() if key else None)
-
-    def _refused_by_signpost(self, path):
-        """Refuse an API request on the network listener while it is a signpost to the Admin console.
-
-        The dashboard is part of the console: while the console answers, this
-        port shows the way there and gives out no data and takes no sign-in.
-        Without a console, as after going back to an older one, it answers as
-        it always did.
-        """
-
-        if not path.startswith("/api/") or path in SIGNPOST_OPEN_PATHS or self._answered_in_full():
-            return False
-        console = self._named_console()
-        if console is None:
-            return False
-        self._send_json({"error": "moved_to_console", "admin_console": console}, status=410)
-        return True
 
     def _current_session(self):
         return self.server.sessions.get(
@@ -2137,17 +2047,16 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
-        connect = _console_sources(self) if content_type.startswith("text/html") else ()
         if _if_none_match_matches(self.headers.get("If-None-Match"), etag):
             self.send_response(304)
-            self._send_security_headers(connect)
+            self._send_security_headers()
             self.send_header("ETag", etag)
             self.send_header("Cache-Control", STATIC_CACHE_CONTROL)
             self.end_headers()
             return
 
         self.send_response(200)
-        self._send_security_headers(connect)
+        self._send_security_headers()
         self.send_header("Content-Type", content_type)
         self.send_header("ETag", etag)
         self.send_header("Cache-Control", STATIC_CACHE_CONTROL)
@@ -2249,7 +2158,6 @@ def start_dashboard_server(
     schedule_api=None,
     device_settings=None,
     socket_path=None,
-    signpost=False,
     built_devices=None,
 ):
     server = DashboardHTTPServer(
@@ -2272,7 +2180,6 @@ def start_dashboard_server(
         sse_max_connection_seconds=sse_max_connection_seconds,
         schedule_api=schedule_api,
         device_settings=device_settings,
-        signpost=signpost,
         built_devices=built_devices,
     )
 

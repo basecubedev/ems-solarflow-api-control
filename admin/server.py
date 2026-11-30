@@ -285,7 +285,6 @@ from admin.system_build import (
 from dashboard.auth import LoginRateLimiter, SessionStore, auth_file_fingerprint
 from dashboard.https import HANDSHAKE_TIMEOUT_SECONDS
 from dashboard.api_paths import is_ems_api_path
-from dashboard.console_address import CONSOLE_IDENTITY, CONSOLE_PATH
 from dashboard.static_files import SHARED_ROOT_FILES, build_static_asset_index, lookup_static_asset, modern_asset_path
 from ems import backup as backup_mod
 from ems import backup_staging
@@ -1660,9 +1659,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         # read auth status; every other GET below requires a valid Admin session.
         if path == "/api/admin/auth/status":
             self._send_json(self._auth_status_payload())
-            return
-        if path == CONSOLE_PATH:
-            self._send_json(CONSOLE_IDENTITY)
             return
         if not path.startswith("/api/"):
             self._send_static(path, query)

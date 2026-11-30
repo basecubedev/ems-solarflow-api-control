@@ -389,7 +389,7 @@ EOF
 EOF
     else
         # Bridge networking: publish the UI on the chosen host address and port,
-        # and reach the EMS's published dashboard port through the host.
+        # and name the host for a broker that listens there.
         cat <<EOF
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -423,15 +423,6 @@ EOF
     if [ "$MODE" = "deployment" ]; then
         cat <<EOF
       DOCKER_CONFIG: /tmp/docker
-EOF
-    fi
-    if [ "$NETWORK" = "bridge" ]; then
-        cat <<EOF
-      EMS_ADMIN_EMS_HOST: "host.docker.internal"
-EOF
-    else
-        cat <<EOF
-      EMS_ADMIN_EMS_HOST: "127.0.0.1"
 EOF
     fi
     # Optional parallel HTTPS listener; HTTP on 8090 always stays available.

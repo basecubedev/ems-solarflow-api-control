@@ -263,12 +263,6 @@ export const CATALOG_WORDS = {
   "Log buffer size": t3("Größe des Protokollpuffers", "Grootte van de logbuffer", "Taille du tampon de journal"),
   "Number of recent log lines kept available for the dashboard.": t3("Anzahl der letzten Protokollzeilen, die das Dashboard bereithält.", "Aantal recente logregels dat beschikbaar blijft voor het dashboard.", "Nombre de lignes de journal récentes gardées pour le tableau de bord."),
   "Redact logs": t3("Protokolle schwärzen", "Logs afschermen", "Masquer les données sensibles des journaux"),
-  "Port points to the console": t3("Port zeigt zur Konsole", "Poort wijst naar de console", "Le port renvoie vers la console"),
-  "While the Admin console runs, the dashboard's own port only shows the way there. Off by default, as the port is published on this host only; turn on where it is opened to the network and should lead people to the console.": t3(
-    "Solange die Admin-Konsole läuft, zeigt der eigene Port des Dashboards nur den Weg dorthin. Standardmäßig aus, da der Port nur auf diesem Rechner veröffentlicht ist; einschalten, wo er ins Netzwerk geöffnet ist und zur Konsole führen soll.",
-    "Zolang de Admin-console draait, wijst de eigen poort van het dashboard alleen de weg daarheen. Standaard uit, omdat de poort alleen op deze computer gepubliceerd is; zet het aan waar hij naar het netwerk geopend is en naar de console moet leiden.",
-    "Tant que la console Admin tourne, le port propre du tableau de bord indique seulement le chemin vers elle. Désactivé par défaut, car le port n’est publié que sur cet hôte ; à activer lorsqu’il est ouvert au réseau et doit mener à la console.",
-  ),
   "Hides sensitive values in dashboard-visible logs when possible.": t3("Verbirgt sensible Werte in den im Dashboard sichtbaren Protokollen, wo möglich.", "Verbergt gevoelige waarden in de logs die het dashboard toont, waar mogelijk.", "Masque si possible les valeurs sensibles dans les journaux visibles dans le tableau de bord."),
   "Animation mode": t3("Animationsmodus", "Animatiemodus", "Mode d’animation"),
   "Controls dashboard animation intensity. Use reduced or off on slower devices.": t3("Legt die Stärke der Dashboard-Animationen fest. Auf langsameren Geräten Reduziert oder Aus wählen.", "Bepaalt hoe sterk het dashboard animeert. Kies Verminderd of Uit op tragere apparaten.", "Règle l’intensité des animations du tableau de bord. Choisissez Réduit ou Désactivé sur les appareils plus lents."),

@@ -24,8 +24,7 @@
   import { prefs } from "./state/prefs.svelte.js";
   import { auth, logout } from "./state/auth.svelte.js";
   import { live } from "./state/live.svelte.js";
-  import { consoleAddress } from "./state/console.svelte.js";
-  import { INSTALL_CONSOLE, consoleTarget } from "./lib/console.js";
+  import { INSTALL_CONSOLE } from "./lib/console.js";
 
   const COMPONENTS = { overview: Overview, devices: Devices, consumers: Consumers, energy: Energy, schedule: Schedule, diagnose: Diagnose, logs: Logs, maintenance: Maintenance, about: About };
 
@@ -74,13 +73,7 @@
       signIn: () => (auth.loginOpen = true),
       signOut: logout,
     },
-    get links() {
-      if (!live.uiConfigLoaded) return [];
-      const target = consoleTarget(consoleAddress.record);
-      return target
-        ? [{ href: target.href, icon: "layout-dashboard", label: "nav.console", testid: "open-console" }]
-        : [{ href: INSTALL_CONSOLE, icon: "arrow-up-right", label: "nav.installConsole", testid: "install-console", external: true }];
-    },
+    links: [{ href: INSTALL_CONSOLE, icon: "arrow-up-right", label: "nav.installConsole", testid: "install-console", external: true }],
     about: { notices: [{ name: "uPlot", license: "MIT", file: "/uPlot.LICENSE" }, { name: "Vite", license: "MIT", file: "/Vite.LICENSE" }] },
   });
 </script>

@@ -22,6 +22,3 @@ services:
     # reset tag removes the loopback-only mapping inherited from the base file.
     ports: !reset []
     extra_hosts: !reset []
-    # On the host network the EMS's published port is on the Admin's own loopback.
-    environment:
-      EMS_ADMIN_EMS_HOST: "127.0.0.1"
