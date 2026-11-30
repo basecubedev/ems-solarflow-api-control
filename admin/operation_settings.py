@@ -27,7 +27,11 @@ from admin.config_runtime_overlap import (
 )
 from admin.runtime_convergence import device_holder, write_targets
 from ems.read_only_devices import is_read_only_device_config
-from ems.config import apply_runtime_config_defaults, template_placeholder_paths
+from ems.config import (
+    apply_runtime_config_defaults,
+    operation_setting_section,
+    template_placeholder_paths,
+)
 from ems.runtime_devices import clean_identity, device_name, device_serial, new_runtime_entry
 from ems.runtime_state import PLACEHOLDER_SEEDED_KEY, owned_runtime_device, runtime_reset_pending
 from ems.runtime_commands import (
@@ -267,7 +271,7 @@ def operation_changes(context, current, draft, *, merged=None, resolved=None):
         before, after = features.get(path), drafted[path]
         if not _edited(base, path, after) or not values_differ(before, after):
             continue
-        section, _, key = path.partition(".")
+        section, key = operation_setting_section(path)
         try:
             if section == "system":
                 value = validate_system_values({key: after}, validation_context)[key]

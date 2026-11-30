@@ -298,6 +298,13 @@ scheduler, and taken at once:
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
+- the control tuning: `system.deadband`, `redistribute_clamped_power`,
+  `pv_kwp_weighting`, `battery_kwh_weighting`, the four
+  `pv_charge_balance_*` values, `soc_reconcile_interval` and every key of
+  `system.output_control`
+- the AC charging thresholds, every key of `ac_charge_control` but the limits
+  `max_total_charge_power_w`, `surplus_export_limit_w` and
+  `surplus_export_limit_seconds`, which stay in `config.json`
 - per device: `pv_priority_factor`, `ac_charge_enabled`,
   `ac_discharge_enabled`, `offgrid_socket_mode`, control on or off
   (`enabled`), the AC role and AC charge power, and the device settings
@@ -662,7 +669,10 @@ as primary Admin fields (they no longer require opening Advanced settings); the
 remaining smoothing and bypass fields stay expert-level. All defaults listed
 here apply to newly created configurations only — an existing `config.json`
 keeps whatever it already sets, except an old default the EMS moves once (see
-[Old Defaults](#old-defaults)).
+[Old Defaults](#old-defaults)). They are operating values: the first live start
+moves them into `runtime-state.json`, the Admin console changes them there, and
+the EMS takes a change in its next cycle
+([Control Tuning Fields](runtime-state.md#control-tuning-fields)).
 
 `load_deadband_w` ignores very small load changes before target calculation
 (default 5 W).
@@ -775,7 +785,11 @@ it arrived whatever this says. See
 On by default, like the other features. It draws from the grid only against
 your own export, so an installation that never exports never charges — but a
 config upgrade does enable it for an installation that predates the feature, and
-`docs/user/safety.md` says what to set beforehand if that is not wanted.
+`docs/user/safety.md` says what to set beforehand if that is not wanted. The
+switch and the thresholds are operating values that the first live start moves
+into `runtime-state.json` and the EMS takes in its next cycle
+([AC Charging Fields](runtime-state.md#ac-charging-fields)); the three limits
+stay here.
 
 ```json
 "ac_charge_control": {
@@ -821,7 +835,7 @@ entry and exit at the same threshold, and charging then starts and stops
 repeatedly until the hourly entry cap holds it back — measured at 24 direction
 changes in 200 loops against a steady surplus, against one for the shipped band.
 The values are never rewritten, but `ac_charge_band_collapsed` says so once at
-startup.
+startup and once at each change of the thresholds.
 
 so a configuration whose stop threshold sits above its start threshold cannot be
 expressed. The confirmation window is likewise never shorter than the count it

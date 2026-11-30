@@ -12,6 +12,7 @@ from admin.config_runtime_overlap import (
     read_runtime_state,
     resolve_runtime_state_path,
 )
+from ems.config import section_at
 
 pytestmark = [
     pytest.mark.admin,
@@ -292,7 +293,7 @@ def test_every_overlap_key_defaults_to_what_the_ems_applies(tmp_path, system):
     for section, fields in SECTION_FIELDS.items():
         for key in fields:
             admin = shown[section + "." + key]["config_value"]
-            ems = seeded.get(section, {}).get(key)
+            ems = (section_at(seeded, section) or {}).get(key)
             if admin != ems:
                 differing.append((section + "." + key, admin, ems))
     for key in DEVICE_FIELDS:

@@ -128,6 +128,20 @@ def _inside_repository_secrets(directory):
 
 
 @pytest.fixture(autouse=True)
+def _the_control_tuning_a_test_runs_is_put_back():
+    """A controller takes the control tuning its runtime state holds when it is built
+    (``EMSController.run_live_control_tuning``); the next test starts from the one before."""
+
+    import copy
+
+    from ems import config as cfg
+
+    tuning = copy.deepcopy(cfg.installed_control_tuning())
+    yield
+    cfg.install_control_tuning(tuning)
+
+
+@pytest.fixture(autouse=True)
 def _repository_secrets_stay_untouched(monkeypatch):
     """Refuse any credential-store write into the checkout's ``config/secrets``.
 

@@ -112,6 +112,9 @@ has already been created.
 
 Notes:
 
+- A config backup made before v0.11.0 keeps the control tuning and the
+  full-charge assist's plan in `config.json`; restored, its runtime state takes
+  them from there, so the EMS runs the backup's values at once.
 - A **config** backup includes `config.json`, the runtime state, the dashboard
   auth/cert/key files, the bundled InfluxDB secret (only when bundled
   InfluxDB is kept, see below), the built-in MQTT broker's and the MQTT mapping's

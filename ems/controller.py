@@ -153,6 +153,24 @@ class FullChargeAssistCharge:
         self.record.release()
 
 
+LOAD_FILTER_WINDOW_LIMIT = 1000
+
+
+def changed_control_tuning(before, after):
+    """The settings two control tunings (``ems.config.control_tuning``) differ in, a nested one by its dotted name."""
+
+    changed = []
+    for key in sorted(set(before) | set(after)):
+        old, new = before.get(key), after.get(key)
+        if isinstance(old, dict) and isinstance(new, dict):
+            changed.extend(
+                f"{key}.{name}" for name in sorted(set(old) | set(new)) if old.get(name) != new.get(name)
+            )
+        elif old != new:
+            changed.append(key)
+    return changed
+
+
 def history_decisions(controller):
     """What the EMS decided for each device this cycle, for the history.
 
@@ -221,7 +239,6 @@ class EMSController:
             if battery_full_charge_store is not None
             else self.build_battery_full_charge_store()
         )
-        self.soc_reconcile_counter = cfg.SOC_RECONCILE_INTERVAL
 
         self.last_states = {}
         self.last_seen = {}
@@ -267,13 +284,7 @@ class EMSController:
         # this, so a sudden house load does not wait for the ramp.
         self.desired_total_w = None
         self._desired_before_limits_w = None
-        self.load_history = deque(
-            maxlen=cfg.safe_int(
-                cfg.OUTPUT_CONTROL_CONFIG.get("median_window"),
-                cfg.OUTPUT_CONTROL_DEFAULTS["median_window"],
-                minimum=1
-            )
-        )
+        self.load_history = deque(maxlen=self.load_filter_window())
         self.commanded_device_targets = {}
         self._last_winter_active = None
         self.winter = WinterReserve(lambda: self.runtime_state, store=winter_store)
@@ -312,6 +323,9 @@ class EMSController:
                     self._observe_deferred_write_dispatch(observed_device, result)
 
                 set_observer(observe)
+        self._control_tuning_held = None
+        self.run_live_control_tuning(announce=False)
+        self.soc_reconcile_counter = cfg.SOC_RECONCILE_INTERVAL
 
     def build_battery_full_charge_store(self):
         if not cfg.BASE_DIR:
@@ -364,13 +378,22 @@ class EMSController:
 
         return raw_load >= import_limit or raw_load <= -export_limit
 
+    def load_filter_window(self):
+        """The load filter's window as it holds now, at most ``LOAD_FILTER_WINDOW_LIMIT`` readings."""
+
+        return min(
+            self.output_control_int("median_window", cfg.OUTPUT_CONTROL_DEFAULTS["median_window"], minimum=1),
+            LOAD_FILTER_WINDOW_LIMIT,
+        )
+
     def filter_output_control_load(self, raw_load):
         defaults = cfg.OUTPUT_CONTROL_DEFAULTS
         if not self.output_control_bool("filter_enabled", defaults["filter_enabled"]):
             self.filtered_load_w = raw_load
+            self.load_history.clear()
             return raw_load
 
-        window = self.output_control_int("median_window", defaults["median_window"], minimum=1)
+        window = self.load_filter_window()
 
         if self.load_history.maxlen != window:
             self.load_history = deque(
@@ -6069,6 +6092,44 @@ class EMSController:
         else:
             self._schedule_failure = None
 
+    def run_live_control_tuning(self, *, announce=True):
+        """Run the control tuning the runtime state holds now, from this cycle on.
+
+        docs/developer/settings-operation-store.md: deadbands, ramps, the load
+        filter, the allocation switches and the AC charging thresholds are
+        operating values, so a change on the dashboard, in the Admin console or
+        by hand takes effect at the next cycle, without a restart. The
+        controller takes the tuning the runtime state holds when it is built
+        and again whenever what it holds changes. A value the runtime state
+        does not hold, or holds in a form the EMS cannot read, stays as the EMS
+        runs it (``ems.config.live_control_tuning``). The load filter keeps its
+        readings when its window changes, the newest ones where the window
+        shrinks, and starts empty when it is switched on. A change is logged;
+        the tuning a start finds (``announce`` false) is not.
+        """
+
+        held = cfg.held_control_tuning(self.runtime_state)
+        if held == self._control_tuning_held:
+            return
+        self._control_tuning_held = held
+        tuning = cfg.live_control_tuning(self.runtime_state, emit_warning=lambda _message: None)
+        installed = cfg.installed_control_tuning()
+        if tuning == installed:
+            return
+        cfg.install_control_tuning(tuning)
+        if tuning["ac_charge_control"] != installed["ac_charge_control"]:
+            cfg.normalize_ac_charge_control_config(tuning["ac_charge_control"])
+        window = self.load_filter_window()
+        if self.load_history.maxlen != window:
+            self.load_history = deque(self.load_history, maxlen=window)
+        if not announce:
+            return
+        log_event(
+            logging.INFO,
+            "control_tuning_changed",
+            changed=",".join(changed_control_tuning(installed, tuning)),
+        )
+
     def run_once(self):
         """Execute one EMS cycle."""
 
@@ -6078,6 +6139,7 @@ class EMSController:
         if self.runtime_state:
             self.runtime_state.load_if_changed()
         self.tick_scheduler()
+        self.run_live_control_tuning()
 
         self.write_dead_time.close_cycle(
             self.output_control_float("load_deadband_w", 5, minimum=0)

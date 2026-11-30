@@ -13,6 +13,13 @@ note that a config upgrade turns it on for an installation that predates it.
 
 ## Configuration
 
+The switch and the thresholds below are operating values: the first live start
+moves them from `config.json` into `runtime-state.json`, where the Admin console
+changes them and the EMS takes a change in its next cycle
+([AC Charging Fields](technical/runtime-state.md#ac-charging-fields)). The limits
+`max_total_charge_power_w`, `surplus_export_limit_w` and
+`surplus_export_limit_seconds` stay in `config.json`.
+
 ```json
 {
   "ac_charge_control": {
@@ -579,7 +586,7 @@ cycle: the condition holds as long as the surplus does, and one line per loop
 buries every other event instead of surfacing this one. The usual cause is a
 collapsed band — `charge_hysteresis_w` at 0, or `charge_start_w` at 0 — which
 puts entry and exit at the same threshold; `ac_charge_band_collapsed` names that
-once at startup.
+once at startup and once at each change of the thresholds.
 
 `ac_charge_kept_across_stop` is an `info` and the counterpart of
 `ac_charge_released_on_shutdown`: a stop by SIGTERM or SIGHUP leaves a charging

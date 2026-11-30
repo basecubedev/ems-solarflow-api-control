@@ -34,6 +34,7 @@ from ems.config import (
     INFLUXDB_DEFAULTS,
     resolve_influxdb_config,
     safe_bool,
+    with_operating_values_from,
 )
 from ems.diagnostics import DIAGNOSE_SCHEMA_VERSION, SUPPORT_BUNDLE_VERSION
 from ems.file_io import STARTUP_LOCK_TIMEOUT_SECONDS, FileLockTimeout, exclusive_file_lock
@@ -1754,6 +1755,42 @@ def _root_config_target(base_dir):
     return {}
 
 
+def _backup_config_data(entries):
+    """The config the backup holds, parsed, or None."""
+
+    for entry in entries:
+        if entry.get("kind") == "config":
+            try:
+                data = json.loads(entry["_data"])
+            except (TypeError, ValueError):
+                return None
+            return data if isinstance(data, dict) else None
+    return None
+
+
+def _runtime_state_with_backup_operating_values(data, backup_config):
+    """A backed-up runtime state with the operating values its backup's config holds and it does not.
+
+    A backup made before v0.11.0 keeps the control tuning and the
+    full-charge assist's plan in config.json alone; restored as it is, the
+    running EMS would fill the runtime state with its own start's seed, and a
+    save before the next start would keep those over the backup's.
+    """
+
+    if backup_config is None:
+        return data
+    try:
+        held = json.loads(data)
+    except (TypeError, ValueError):
+        return data
+    if not isinstance(held, dict):
+        return data
+    filled = with_operating_values_from(held, backup_config)
+    if filled == held:
+        return data
+    return (json.dumps(filled, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def _root_config_moved_since_planned(entry, base_dir):
     """Whether ``entry`` restores the root ``config.json``, which an EMS start has since moved into ``config/``."""
 
@@ -2108,6 +2145,7 @@ def restore_backup(
 
         runtime_from_backup = False
         key_decision = None
+        backup_config = _backup_config_data(entries)
         for entry in sorted(entries, key=_restore_order):
             status = entry["status"]
             if status == "identical":
@@ -2156,13 +2194,16 @@ def restore_backup(
                 )
                 error.created = list(created)
                 raise error
+            written_sha256 = entry["actual_sha256"]
             try:
                 if entry.get("kind") == "sqlite":
                     _restore_sqlite(entry["target"], entry["_data"])
                 elif entry.get("kind") == "schedules":
                     _restore_schedules(entry["target"], entry["_data"], keep_applied=not runtime_from_backup)
                 elif entry.get("kind") == "runtime_state":
-                    _restore_runtime_state(entry["target"], entry["_data"])
+                    restored = _runtime_state_with_backup_operating_values(entry["_data"], backup_config)
+                    written_sha256 = hashlib.sha256(restored).hexdigest()
+                    _restore_runtime_state(entry["target"], restored)
                     runtime_from_backup = True
                 elif entry.get("kind") == CREDENTIAL_STORE_KIND:
                     _restore_private(entry["target"], entry["_data"])
@@ -2175,7 +2216,7 @@ def restore_backup(
                 created.append({
                     "path": entry["path"],
                     "target": entry["target"],
-                    "sha256": entry["actual_sha256"],
+                    "sha256": written_sha256,
                 })
             actions.append({
                 "path": entry["path"],

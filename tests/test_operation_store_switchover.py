@@ -196,12 +196,12 @@ def test_diagnose_does_not_miss_an_operating_value_the_config_no_longer_holds():
     from ems.diagnostics import diagnose_missing_template_keys
 
     template = {
-        "system": {"loop_interval": 5, "deadband": 2},
+        "system": {"loop_interval": 5, "deadband": 2, "log_level": "info"},
         "winter": {"enabled": True, "months": [11], "policies": {"battery_only": "noon_step"}},
     }
 
     assert diagnose_missing_template_keys({"system": {}, "winter": {}}, template) == [
-        "system.deadband", "winter.policies",
+        "system.log_level", "winter.policies",
     ]
 
 

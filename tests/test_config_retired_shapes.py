@@ -201,7 +201,7 @@ def test_a_config_the_ems_may_not_write_keeps_its_shape_on_disk(tmp_path, monkey
     assert any(level == logging.INFO and "not writable" in message for level, message in messages)
 
 
-def test_emsctl_tests_an_unwritten_old_grid_meter_shape_as_the_ems_runs_it(monkeypatch):
+def test_emsctl_tests_an_unwritten_old_grid_meter_shape_as_the_ems_runs_it(monkeypatch, tmp_path):
     """``emsctl grid-meter test`` reads the meter as the EMS does; config upgrade still reads the file as it is."""
 
     import argparse
@@ -218,7 +218,7 @@ def test_emsctl_tests_an_unwritten_old_grid_meter_shape_as_the_ems_runs_it(monke
     monkeypatch.setattr(clients, "create_grid_meter_client", capture)
     config = {"grid_meter": {"type": "mqtt", "host": "10.0.0.5", "topic": "meter/power"}}
 
-    emsctl.handle_grid_meter_command(argparse.Namespace(action="test", duration=1, interval=0), config)
+    emsctl.handle_grid_meter_command(argparse.Namespace(action="test", duration=1, interval=0, runtime_state=str(tmp_path / "runtime-state.json")), config)
 
     assert seen["mqtt"]["host"] == "10.0.0.5" and seen["mqtt"]["topic"] == "meter/power"
     assert "host" not in seen

@@ -1041,7 +1041,7 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
         # at all, so its degenerate settings zero -- or inflate -- the statistics
         # as quietly as the sample window does. Read it the way the controller
         # does: unparsable falls back to the default, negative clamps to zero.
-        telemetry_window = diagnose_telemetry_window(system)
+        telemetry_window = diagnose_telemetry_window(config_data, runtime_data)
         plausible_window = max(
             ENERGY_TELEMETRY_WINDOW_MAX_PLAUSIBLE_SECONDS,
             (loop_tick or 0) * ENERGY_TELEMETRY_WINDOW_MAX_PLAUSIBLE_INTERVALS,
@@ -2558,7 +2558,7 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
             diagnose_add(checks, "hardware", "warning", "ecotracker_read_failed", f"EcoTracker read-only probe failed: {exc.__class__.__name__}")
     elif meter_type == config_mod.HOMEWIZARD_P1_GRID_METER_TYPE and grid_meter.get("ip"):
         loop_interval = diagnose_loop_interval(config_data, runtime_data or {})
-        telemetry_window = diagnose_telemetry_window(config_data.get("system"))
+        telemetry_window = diagnose_telemetry_window(config_data, runtime_data)
         _diagnose_homewizard_p1(checks, grid_meter, grid_tracker, loop_interval or 5, telemetry_window)
     elif meter_type == "tasmota_http" and (grid_meter.get("url") or grid_meter.get("ip")):
         url = str(grid_meter.get("url") or "").strip() or f"http://{grid_meter['ip']}/cm?cmnd=Status%2010"
@@ -2929,11 +2929,11 @@ def diagnose_device_control_enabled(runtime_data, name):
     return config_mod.safe_bool(device.get("enabled"), True)
 
 
-def diagnose_telemetry_window(system):
-    """``telemetry_max_age_seconds`` as the controller reads it: unparsable is 10, negative is 0."""
+def diagnose_telemetry_window(config_data, runtime_data):
+    """``telemetry_max_age_seconds`` as the controller reads it, the runtime state's over the config's: unparsable is 10, negative is 0."""
 
-    output_control = system.get("output_control") if isinstance(system, dict) else None
-    output_control = output_control if isinstance(output_control, dict) else {}
+    system, _ac_charge_control = config_mod.control_tuning_sections(config_data, runtime_data)
+    output_control = system["output_control"]
     window = diagnose_float(output_control.get(
         "telemetry_max_age_seconds", config_mod.OUTPUT_CONTROL_DEFAULTS["telemetry_max_age_seconds"]
     ))
@@ -3069,9 +3069,10 @@ def diagnose_control_snapshot(config_data, runtime_data, live_data, runtime_path
     control = diagnose_live_block(live_data, "control")
 
     filtered_grid = diagnose_float(control.get("filtered_load_w"))
+    tuned_system, _ac_charge_control = config_mod.control_tuning_sections(config_data, runtime_data)
     deadband_w = diagnose_float(
         diagnose_nested_get(
-            config_data,
+            {"system": tuned_system},
             [
                 ("system", "output_control", "load_deadband_w"),
                 ("system", "deadband"),
@@ -3484,10 +3485,11 @@ def diagnose_control_staleness(live):
     return staleness
 
 
-def diagnose_load_filter_smooths(config_data):
-    """Whether the config's load filter changes a reading, by the shipped defaults where it says nothing."""
+def diagnose_load_filter_smooths(config_data, runtime_data=None):
+    """Whether the load filter the EMS runs changes a reading: the runtime state's over the config's, the shipped defaults where both say nothing."""
 
-    return config_mod.load_filter_smooths(diagnose_nested_get(config_data, [("system", "output_control")]))
+    system, _ac_charge_control = config_mod.control_tuning_sections(config_data, runtime_data)
+    return config_mod.load_filter_smooths(system["output_control"])
 
 
 def diagnose_control_report(config_data, runtime_path, sample_seconds=0, *, config_readable=True):
@@ -3519,7 +3521,7 @@ def diagnose_control_report(config_data, runtime_path, sample_seconds=0, *, conf
     elif meter.get("reading_repeated") is True:
         control_path.append("Reading already regulated on by an earlier cycle")
     elif filtered is not None and grid is not None and abs(filtered - grid) >= 1:
-        if diagnose_load_filter_smooths(config_data):
+        if diagnose_load_filter_smooths(config_data, runtime_data):
             control_path.append(f"Filter adjusted measurement to {diagnose_format_watts(filtered)}")
         else:
             control_path.append(

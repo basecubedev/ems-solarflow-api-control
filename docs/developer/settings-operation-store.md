@@ -37,8 +37,8 @@ Owner decisions (2026-11-25):
   today (winter months, minimum SoC, full-charge assist, control tuning) move
   later, one by one, each with live reading in the EMS. Owner decision
   (2026-11-27): each such move makes the values editable in the Admin console
-  first; the dashboard and `emsctl` get their fields later. Winter and the
-  full-charge assist have moved; the control tuning is next.
+  first; the dashboard and `emsctl` get their fields later. Winter, the
+  full-charge assist and the control tuning have moved.
 - Hard caps stay in `config.json` and change only in the Admin's Safety tab:
   the total (`system.max_total_power`, or `system.max_total_power_limit`
   where a config sets it) and each device's own
@@ -67,6 +67,18 @@ Into the operation store, out of `config.json`:
   `assist_window_days`, `assist_start_soc`, `force_time`, `ac_charge_power`,
   `enable_ac_charge_mode` (the state database stays installation;
   `emsctl full-charge-assist enable|disable` switches it)
+- the control tuning: `system.deadband`, `redistribute_clamped_power`,
+  `pv_kwp_weighting`, `battery_kwh_weighting`, the four
+  `pv_charge_balance_*` values, `soc_reconcile_interval` and every
+  `system.output_control.*` key, nested in the runtime state as in
+  `config.json` (`OUTPUT_CONTROL_SECTION`, a section whose dotted name the
+  writers resolve, `ems.config.section_at`)
+- the AC charging thresholds: `ac_charge_control.charge_start_w`,
+  `charge_hysteresis_w`, `entry_confirm_cycles`, `entry_window_cycles`,
+  `max_charge_entries_per_hour`, `surplus_export_devices`,
+  `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes`; the
+  limits `max_total_charge_power_w`, `surplus_export_limit_w` and
+  `surplus_export_limit_seconds` stay installation
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
@@ -109,7 +121,12 @@ buzzer, battery heating).
 3. **Switch-over.** At a live start, behind a backup and only after the
    old-defaults refresh, the moving settings leave `config.json` for the
    operation store, the running value winning; template and setup seed the
-   operation store.
+   operation store. A backup made before v0.11.0 still keeps some of them in
+   `config.json` alone: its restored runtime state takes each one it lacks from
+   the backup's config (`ems.backup`, `ems.config.with_operating_values_from`),
+   so a running EMS reads the backup's values rather than its own start's seed.
+   A simulation or replay starts from the installation's runtime state, read
+   and never written, its system switch left out (`ems.simulation.scratch_runtime_defaults`).
 4. **Caps.** The Safety tab shows and edits the caps; every surface shows cap
    and operating value apart.
 
@@ -120,8 +137,8 @@ All four phases are done. The steps as built:
 Phase 2, Admin reads and writes operating values where the dashboard does:
 
 - `ems.runtime_commands` names the operating settings once:
-  `OPERATION_SETTING_PATHS` (system, winter, AC charging, battery care and
-  full-charge assist paths) and `OPERATION_DEVICE_KEYS` (the device keys
+  `OPERATION_SETTING_PATHS` (system, control tuning, winter, AC charging,
+  battery care and full-charge assist paths) and `OPERATION_DEVICE_KEYS` (the device keys
   without `enabled` and `max_power`), derived from the whitelists, and one accessor that answers
   each operating value as the EMS takes it (runtime first, then the config,
   then the default). Its `field_specs()` gives each field's type, range and

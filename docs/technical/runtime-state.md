@@ -81,7 +81,28 @@ Example:
     "loop_interval": 5,
     "min_output_limit": 35,
     "grid_target_discharge_w": 0,
-    "grid_target_charge_w": 0
+    "grid_target_charge_w": 0,
+    "deadband": 2,
+    "redistribute_clamped_power": true,
+    "pv_kwp_weighting": true,
+    "battery_kwh_weighting": true,
+    "pv_charge_balance_enabled": true,
+    "pv_charge_balance_strength": 0.7,
+    "pv_charge_balance_deadband_percent": 1,
+    "pv_charge_balance_full_bias_percent": 15,
+    "soc_reconcile_interval": 10,
+    "output_control": {
+      "load_deadband_w": 5,
+      "target_deadband_w": 5,
+      "filter_enabled": false,
+      "filter_method": "median_ema",
+      "median_window": 2,
+      "ema_alpha": 0.85,
+      "ramp_enabled": true,
+      "ramp_up_w_per_cycle": 500,
+      "ramp_down_w_per_cycle": 300,
+      "...": "the other output_control keys of config.json"
+    }
   },
   "winter": {
     "enabled": true,
@@ -92,7 +113,15 @@ Example:
     "adjust_hour": 12
   },
   "ac_charge_control": {
-    "enabled": true
+    "enabled": true,
+    "charge_start_w": 150,
+    "charge_hysteresis_w": 50,
+    "entry_confirm_cycles": 5,
+    "entry_window_cycles": 7,
+    "max_charge_entries_per_hour": 12,
+    "surplus_export_devices": 1,
+    "surplus_export_min_headroom_percent": 5,
+    "surplus_export_hold_minutes": 15
   },
   "battery_care": {
     "enabled": true,
@@ -159,6 +188,24 @@ EMS parks each device at `min_output_limit` once if needed. It then suppresses
 further `outputLimit` writes until PV telemetry becomes positive again, or until
 an AC charge surplus is confirmed (see
 [control-logic.md](control-logic.md#night--minsoc-idle)).
+
+## Control Tuning Fields
+
+The control tuning of `config.json` (its meaning there:
+[configuration.md](configuration.md)) is an operating value too: `deadband`,
+`redistribute_clamped_power`, `pv_kwp_weighting`, `battery_kwh_weighting`,
+`pv_charge_balance_enabled`, `pv_charge_balance_strength`,
+`pv_charge_balance_deadband_percent`, `pv_charge_balance_full_bias_percent`,
+`soc_reconcile_interval` and every key of `output_control`, nested as in
+`config.json` (`system.output_control.median_window`). The EMS reads them at
+the start of every cycle, so a change applies in the next one, without a
+restart; the load filter keeps its readings when its window changes, the
+newest ones where it shrinks. A value held in a form the EMS cannot read is not
+taken; the EMS keeps the one it runs, the config's from the start. Like every
+operating value they live here alone: the
+first start moves them out of `config.json`, the Admin console changes them,
+and the scheduler offers none of them. `max_total_power` and
+`max_device_power` stay the limits in `config.json`.
 
 ## Device Fields
 
@@ -649,10 +696,15 @@ assist, and the scheduler offers none of them.
 | Field | Meaning |
 |---|---|
 | `enabled` | Switches AC charging from grid surplus on or off at runtime |
+| `charge_start_w`, `charge_hysteresis_w` | The surplus that starts a charge and how far below it the charge ends |
+| `entry_confirm_cycles`, `entry_window_cycles`, `max_charge_entries_per_hour` | How long a surplus must hold before a charge starts, and how often one may start |
+| `surplus_export_devices`, `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes` | The [surplus export](../ac-charging.md): how many full devices may pass their PV out, the headroom a charging device must keep, and how long an export stays allowed |
 
-Seeded from `ac_charge_control.enabled` (on by default). The thresholds stay
-static in `config.json`; per device, `ac_charge_enabled` in the device entry
-stops one device drawing from the grid without a restart.
+Seeded from `ac_charge_control` (on by default). Like the control tuning, the
+thresholds run from the next cycle and the first start moves them out of
+`config.json`; the limits `max_total_charge_power_w`, `surplus_export_limit_w`
+and `surplus_export_limit_seconds` stay there. Per device, `ac_charge_enabled`
+in the device entry stops one device drawing from the grid without a restart.
 
 ## Former Home Assistant Fields
 

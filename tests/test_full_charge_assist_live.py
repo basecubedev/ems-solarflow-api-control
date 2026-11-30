@@ -8,6 +8,7 @@ changes them, and the EMS takes a change in its next cycle. The state database
 stays installation.
 """
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -183,3 +184,124 @@ def test_the_admin_shows_the_time_the_ems_runs_where_the_runtime_state_holds_one
 
     assert unreadable["battery_full_charge_assist.force_time"]["effective_value"] == "16:00"
     assert readable["battery_full_charge_assist.force_time"]["effective_value"] == "07:05"
+
+
+def _v0_10_backup(tmp_path):
+    from ems import backup
+
+    root = tmp_path / "proj"
+    (root / "config").mkdir(parents=True)
+    (root / "data").mkdir()
+    config = {
+        "system": {"runtime_state_path": "data/runtime-state.json", "deadband": 7, "min_output_limit": 30},
+        "battery_full_charge_assist": {"enabled": False, "interval_days": 14, "force_time": "09:30"},
+        "devices": [],
+    }
+    (root / "config" / "config.json").write_text(json.dumps(config))
+    (root / "data" / "runtime-state.json").write_text(json.dumps({"system": {"enabled": True, "min_output_limit": 50}}))
+    archive = backup.create_config_backup(
+        config,
+        base_dir=str(root),
+        config_path=str(root / "config" / "config.json"),
+        runtime_state_path=str(root / "data" / "runtime-state.json"),
+        backup_dir=str(tmp_path / "backups"),
+    )
+    return root, archive
+
+
+def test_a_restored_v0_10_runtime_state_takes_the_operating_values_its_config_holds(tmp_path):
+    from ems import backup
+
+    root, archive = _v0_10_backup(tmp_path)
+    (root / "config" / "config.json").write_text(json.dumps({"system": {"runtime_state_path": "data/runtime-state.json"}, "devices": []}))
+    (root / "data" / "runtime-state.json").write_text(json.dumps({"system": {"enabled": True, "deadband": 2}}))
+
+    backup.restore_backup(archive, base_dir=str(root), on_conflict="replace")
+
+    restored = json.loads((root / "data" / "runtime-state.json").read_text())
+    assert restored["system"] == {"enabled": True, "min_output_limit": 50, "deadband": 7}
+    assert restored["battery_full_charge_assist"] == {"enabled": False, "interval_days": 14, "force_time": "09:30"}
+
+
+def test_the_running_ems_reads_the_restored_plan_and_not_its_own_seed(tmp_path):
+    from ems import backup
+    from ems.runtime_state import RuntimeState
+
+    root, archive = _v0_10_backup(tmp_path)
+    running = RuntimeState(str(root / "data" / "runtime-state.json"), {"battery_full_charge_assist": {"enabled": True}, "system": {"deadband": 2}})
+    running.load_or_create()
+    (root / "data" / "runtime-state.json").write_text(json.dumps({"system": {"enabled": True, "deadband": 2}}))
+
+    backup.restore_backup(archive, base_dir=str(root), on_conflict="replace")
+    running.load_if_changed()
+
+    assert running.data["battery_full_charge_assist"]["enabled"] is False
+    assert running.data["system"]["deadband"] == 7
+
+
+def test_a_restore_records_the_runtime_state_it_wrote_for_a_rollback(tmp_path):
+    from ems import backup
+
+    root, archive = _v0_10_backup(tmp_path)
+    (root / "data" / "runtime-state.json").unlink()
+
+    result = backup.restore_backup(archive, base_dir=str(root), on_conflict="replace")
+
+    created = {item["path"]: item for item in result["created"]}
+    runtime = next(item for path, item in created.items() if path.endswith("runtime-state.json"))
+    assert runtime["sha256"] == backup._sha256_file(str(root / "data" / "runtime-state.json"))
+
+
+def test_a_replay_runs_the_installation_s_operating_values_but_always_regulates(tmp_path, monkeypatch):
+    from ems import simulation
+
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "runtime-state.json").write_text(
+        json.dumps({"system": {"enabled": False, "deadband": 9}, "battery_full_charge_assist": {"force_time": "11:15"}})
+    )
+    monkeypatch.setattr(cfg, "RUNTIME_STATE_PATH", "data/runtime-state.json")
+    monkeypatch.setattr(cfg, "BASE_DIR", str(tmp_path))
+
+    defaults = simulation.scratch_runtime_defaults([])
+
+    assert defaults["system"]["deadband"] == 9
+    assert defaults["battery_full_charge_assist"]["force_time"] == "11:15"
+    assert defaults["system"]["enabled"] == simulation.build_runtime_defaults([])["system"]["enabled"]
+
+
+def test_a_replay_reads_the_runtime_state_of_a_config_that_names_no_path(tmp_path, monkeypatch):
+    from ems import simulation
+
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "runtime-state.json").write_text(json.dumps({"system": {"deadband": 9}}))
+    monkeypatch.setattr(cfg, "RUNTIME_STATE_PATH", None)
+    monkeypatch.setattr(cfg, "BASE_DIR", str(tmp_path))
+
+    assert simulation.scratch_runtime_defaults([])["system"]["deadband"] == 9
+
+
+def test_a_replay_without_a_runtime_state_starts_from_the_seed(tmp_path, monkeypatch):
+    from ems import simulation
+
+    monkeypatch.setattr(cfg, "RUNTIME_STATE_PATH", str(tmp_path / "missing.json"))
+
+    assert simulation.scratch_runtime_defaults([]) == simulation.build_runtime_defaults([])
+
+
+def test_a_replay_s_controller_runs_on_the_installation_s_operating_values(tmp_path, monkeypatch):
+    from ems import simulation
+
+    (tmp_path / "runtime-state.json").write_text(json.dumps({"system": {"deadband": 9}}))
+    monkeypatch.setattr(cfg, "RUNTIME_STATE_PATH", str(tmp_path / "runtime-state.json"))
+    seen = {}
+
+    def controller(*_args, runtime_state, **_kwargs):
+        seen["deadband"] = runtime_state.data["system"]["deadband"]
+
+    monkeypatch.setattr(simulation, "EMSController", controller)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+
+    simulation._run_frames_in([], "trace", [], str(scratch))
+
+    assert seen == {"deadband": 9}

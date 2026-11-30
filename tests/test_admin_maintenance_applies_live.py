@@ -44,6 +44,9 @@ pytestmark = [
         "devices[0].offgrid_socket_mode",
         "devices[0].pv_priority_factor",
         "winter.enabled",
+        "system.deadband",
+        "system.output_control.target_deadband_w",
+        "ac_charge_control.charge_start_w",
     ],
 )
 def test_the_mirrored_keys_take_effect_without_a_restart(path):
@@ -60,7 +63,8 @@ def test_the_mirrored_keys_take_effect_without_a_restart(path):
         "system.allow_mqtt_zendure_control_writes",
         "system.allow_state_reconciliation_writes",
         "system.log_level",
-        "system.output_control.target_deadband_w",
+        "system.output_control",
+        "ac_charge_control.max_total_charge_power_w",
         "system.max_device_power",
         "devices[0].name",
         "devices[0].ip",

@@ -669,6 +669,17 @@ def test_the_runtime_refresh_covers_the_runtime_state_the_ems_builds(monkeypatch
 
     assert {entry.path for entry in RETIRED_DEFAULTS if _lookup(runtime, entry.path.split("."))[0]} == {
         "system.loop_interval",
+        "system.deadband",
+        "system.output_control.device_ramp_down_w_per_cycle",
+        "system.output_control.device_ramp_enabled",
+        "system.output_control.device_ramp_up_w_per_cycle",
+        "system.output_control.ema_alpha",
+        "system.output_control.filter_enabled",
+        "system.output_control.large_export_bypass_w",
+        "system.output_control.median_window",
+        "system.output_control.ramp_down_w_per_cycle",
+        "system.output_control.ramp_up_w_per_cycle",
+        "system.output_control.target_deadband_w",
         "battery_care.summer_full_points",
         "battery_care.winter_full_points",
         "battery_care.pv_only_points",

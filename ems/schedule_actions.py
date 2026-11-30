@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass
 
 from ems.device_settings import SETTINGS, UNMANAGED
-from ems.runtime_commands import OFFGRID_SOCKET_MODES
+from ems.runtime_commands import OFFGRID_SOCKET_MODES, OUTPUT_CONTROL_SECTION, SECTION_FIELDS
 
 GROUP_LABELS = {
     "power": "Power",
@@ -88,6 +88,35 @@ EXCLUDED_KEYS = {
     "battery_care.pv_margin_min_w": (
         "battery protection tuned to the firmware's floor, not a target to move by the hour"
     ),
+    **{
+        f"system.{key}": (
+            "a tuning value of the control loop, set for the installation, not a target to move by the hour"
+        )
+        for key in (
+            "deadband",
+            "redistribute_clamped_power",
+            "pv_kwp_weighting",
+            "battery_kwh_weighting",
+            "pv_charge_balance_enabled",
+            "pv_charge_balance_strength",
+            "pv_charge_balance_deadband_percent",
+            "pv_charge_balance_full_bias_percent",
+            "soc_reconcile_interval",
+        )
+    },
+    **{
+        f"{OUTPUT_CONTROL_SECTION}.{key}": (
+            "a tuning value of the output smoothing and ramps, not a target to move by the hour"
+        )
+        for key in SECTION_FIELDS[OUTPUT_CONTROL_SECTION]
+    },
+    **{
+        f"ac_charge_control.{key}": (
+            "a threshold of AC charging, tuned against relay wear; a rule switches AC charging on or off"
+        )
+        for key in SECTION_FIELDS["ac_charge_control"]
+        if key != "enabled"
+    },
 }
 
 SWITCH = "switch"

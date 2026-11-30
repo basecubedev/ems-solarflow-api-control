@@ -1703,8 +1703,8 @@ def create_grid_meter_client(
 
     ``e3dc_sessions`` lets an E3/DC meter share its connection with an E3/DC
     device read in the same process; without it the meter owns its own.
-    ``max_age_seconds`` bounds a cached reading's age, by default the loaded
-    config's ``telemetry_max_age_seconds``.
+    ``max_age_seconds`` bounds a cached reading's age; without it the client
+    asks at every reading for the ``telemetry_max_age_seconds`` the EMS runs.
     """
 
     config = config if isinstance(config, dict) else {}
@@ -1813,8 +1813,14 @@ def create_grid_meter_client(
             password_provider=password,
         )
         if max_age_seconds is None:
-            max_age_seconds = cfg.OUTPUT_CONTROL_CONFIG.get("telemetry_max_age_seconds", MAX_AGE_SECONDS)
-        max_age = cfg.safe_float(max_age_seconds, MAX_AGE_SECONDS, minimum=1.0)
+            def max_age():
+                return cfg.safe_float(
+                    cfg.OUTPUT_CONTROL_CONFIG.get("telemetry_max_age_seconds", MAX_AGE_SECONDS),
+                    MAX_AGE_SECONDS,
+                    minimum=1.0,
+                )
+        else:
+            max_age = cfg.safe_float(max_age_seconds, MAX_AGE_SECONDS, minimum=1.0)
         return TibberPulseGridMeterClient(bridge, max_age_seconds=max_age)
 
     if meter_type == "tasmota_http":

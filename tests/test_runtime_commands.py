@@ -93,7 +93,7 @@ def test_every_runtime_edit_emsctl_offers_is_a_command_of_the_one_path():
     assert set(emsctl.RUNTIME_COMMAND_SCOPES.values()) == {
         "system",
         "device",
-        *runtime_commands.SECTION_FIELDS,
+        *(set(runtime_commands.SECTION_FIELDS) - runtime_commands.SYSTEM_SUBSECTIONS),
     }
 
 
@@ -106,6 +106,8 @@ def test_every_command_sets_a_whitelisted_key():
         for action, command in table.items():
             assert command.key in fields[scope], (scope, action)
     for section, section_fields in runtime_commands.SECTION_FIELDS.items():
+        if section in runtime_commands.SYSTEM_SUBSECTIONS:
+            continue
         for action, command in SECTION_COMMANDS.items():
             assert command.key in section_fields, (section, action)
 
@@ -330,7 +332,7 @@ def test_the_admin_form_offers_each_operating_value_the_range_the_writer_accepts
     ]
     checked = 0
     for path in paths:
-        scope, key = path.split(".", 1)
+        scope, key = path.rsplit(".", 1)
         if scope == "system":
             value_type, rule = runtime_commands.SYSTEM_FIELDS[key]
         elif scope == "devices[]":
@@ -403,8 +405,33 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
 
     index = get_config_feature_field_index()
     expected = {
-        "system": ("loop_interval", "min_output_limit", "grid_target_discharge_w", "grid_target_charge_w"),
+        "system": (
+            "loop_interval",
+            "min_output_limit",
+            "grid_target_discharge_w",
+            "grid_target_charge_w",
+            "deadband",
+            "pv_charge_balance_strength",
+            "pv_charge_balance_deadband_percent",
+            "pv_charge_balance_full_bias_percent",
+            "soc_reconcile_interval",
+        ),
         "devices": ("pv_priority_factor",),
+        "system.output_control": tuple(
+            key
+            for key, (kind, _rule) in runtime_commands.SECTION_FIELDS["system.output_control"].items()
+            if kind in ("int", "float")
+        ),
+        "ac_charge_control": (
+            "charge_start_w",
+            "charge_hysteresis_w",
+            "entry_confirm_cycles",
+            "entry_window_cycles",
+            "max_charge_entries_per_hour",
+            "surplus_export_devices",
+            "surplus_export_min_headroom_percent",
+            "surplus_export_hold_minutes",
+        ),
         "battery_care": (
             "summer_full_points",
             "winter_full_points",
@@ -419,6 +446,7 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
     prefixes = {
         "system": "system", "devices": "devices[]", "battery_care": "battery_care", "winter": "winter",
         "battery_full_charge_assist": "battery_full_charge_assist",
+        "system.output_control": "system.output_control", "ac_charge_control": "ac_charge_control",
     }
     assert runtime_commands.catalogue_runtime_defaults() == {
         scope: {key: index[f"{prefixes[scope]}.{key}"]["default"] for key in keys}

@@ -219,6 +219,13 @@ def merge_runtime_defaults(data, defaults):
         **defaults.get("system", {}),
         **system
     }
+    default_output_control = defaults.get("system", {}).get("output_control")
+    if isinstance(default_output_control, dict):
+        held = system.get("output_control")
+        merged["system"]["output_control"] = {
+            **default_output_control,
+            **(held if isinstance(held, dict) else {}),
+        }
 
     for section_name, default_section in defaults.items():
         if section_name in ("system", "devices") or not isinstance(default_section, dict):
@@ -1198,8 +1205,8 @@ class RuntimeState:
     def update_section(self, section_name, values):
         with self._file_lock(strict=True):
             self._refresh_from_disk(force=True)
-            section = self.data.setdefault(section_name, {})
-            if not isinstance(section, dict):
+            section = cfg.section_at(self.data, section_name, create=True)
+            if section is None:
                 raise ValueError(f"runtime section {section_name} must be an object")
             section.update(values)
             result = copy.deepcopy(section)
@@ -1339,6 +1346,7 @@ def build_runtime_defaults(devices, config_devices=None):
                 continue
             device_defaults[name] = device_seed(config_entry, cfg.MAX_DEVICE_POWER)
 
+    tuning_system, tuning_ac_charge_control = cfg.control_tuning_seed()
     return {
         "system": {
             "enabled": cfg.SYSTEM_ENABLED,
@@ -1347,13 +1355,15 @@ def build_runtime_defaults(devices, config_devices=None):
             "min_output_limit": cfg.MIN_OUTPUT_LIMIT,
             "grid_target_discharge_w": cfg.GRID_TARGET_DISCHARGE_W,
             "grid_target_charge_w": cfg.GRID_TARGET_CHARGE_W,
+            **tuning_system,
         },
         "winter": {
             "enabled": cfg.winter_config_bool("enabled", False),
             **cfg.winter_operating_values(cfg.winter_settings()),
         },
         "ac_charge_control": {
-            "enabled": cfg.ac_charge_control_enabled()
+            "enabled": cfg.ac_charge_control_enabled(),
+            **tuning_ac_charge_control,
         },
         "battery_care": dict(cfg.BATTERY_CARE_CONFIG),
         "battery_full_charge_assist": {

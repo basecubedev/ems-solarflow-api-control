@@ -35,14 +35,14 @@ class FakeMeterClient:
         return 0
 
 
-def test_grid_meter_test_reports_latency_summary(monkeypatch, capsys):
+def test_grid_meter_test_reports_latency_summary(monkeypatch, capsys, tmp_path):
     fake = FakeMeterClient()
     monkeypatch.setattr(
         clients_mod, "create_grid_meter_client", lambda config, session, **_options: fake
     )
     monkeypatch.setattr(clients_mod, "create_session", lambda: object())
 
-    args = SimpleNamespace(action="test", duration=1, interval=0.0)
+    args = SimpleNamespace(action="test", duration=1, interval=0.0, runtime_state=str(tmp_path / "runtime-state.json"))
     rc = emsctl.handle_grid_meter_command(
         args, {"grid_meter": {"type": "shelly", "ip": "192.0.2.99"}}
     )
@@ -58,7 +58,7 @@ def test_grid_meter_test_reports_latency_summary(monkeypatch, capsys):
     assert rc == 1
 
 
-def test_grid_meter_test_reports_missing_mqtt_value(monkeypatch, capsys):
+def test_grid_meter_test_reports_missing_mqtt_value(monkeypatch, capsys, tmp_path):
     fake = FakeMeterClient()
     fake.provider = "MQTT"
     fake.ip = ""
@@ -73,7 +73,7 @@ def test_grid_meter_test_reports_missing_mqtt_value(monkeypatch, capsys):
     )
     monkeypatch.setattr(clients_mod, "create_session", lambda: object())
 
-    args = SimpleNamespace(action="test", duration=1, interval=0.0)
+    args = SimpleNamespace(action="test", duration=1, interval=0.0, runtime_state=str(tmp_path / "runtime-state.json"))
     rc = emsctl.handle_grid_meter_command(
         args, {"grid_meter": {"type": "mqtt", "host": "mqtt.local", "topic": "meter/grid"}}
     )
@@ -84,7 +84,7 @@ def test_grid_meter_test_reports_missing_mqtt_value(monkeypatch, capsys):
     assert rc == 1
 
 
-def test_grid_meter_test_displays_zendure_smartmeter_d0(monkeypatch, capsys):
+def test_grid_meter_test_displays_zendure_smartmeter_d0(monkeypatch, capsys, tmp_path):
     fake = FakeMeterClient()
     fake.provider = "Zendure SmartMeter D0"
     fake.transport = "mqtt"
@@ -100,7 +100,7 @@ def test_grid_meter_test_displays_zendure_smartmeter_d0(monkeypatch, capsys):
     )
     monkeypatch.setattr(clients_mod, "create_session", lambda: object())
 
-    args = SimpleNamespace(action="test", duration=1, interval=0.0)
+    args = SimpleNamespace(action="test", duration=1, interval=0.0, runtime_state=str(tmp_path / "runtime-state.json"))
     rc = emsctl.handle_grid_meter_command(
         args,
         {
@@ -147,7 +147,7 @@ class RecordingMeterClient:
         pass
 
 
-def test_grid_meter_test_resolves_broker_ref_config(monkeypatch, capsys):
+def test_grid_meter_test_resolves_broker_ref_config(monkeypatch, capsys, tmp_path):
     captured = {}
 
     def _capture(config, session, **_options):
@@ -181,7 +181,7 @@ def test_grid_meter_test_resolves_broker_ref_config(monkeypatch, capsys):
             },
         },
     }
-    args = SimpleNamespace(action="test", duration=1, interval=0.0)
+    args = SimpleNamespace(action="test", duration=1, interval=0.0, runtime_state=str(tmp_path / "runtime-state.json"))
     rc = emsctl.handle_grid_meter_command(args, config)
 
     resolved = captured["config"]["mqtt"]
@@ -195,7 +195,7 @@ def test_grid_meter_test_resolves_broker_ref_config(monkeypatch, capsys):
     assert rc == 0
 
 
-def test_grid_meter_test_reports_unknown_broker_ref(monkeypatch, capsys):
+def test_grid_meter_test_reports_unknown_broker_ref(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(clients_mod, "create_session", lambda: object())
     config = {
         "grid_meter": {
@@ -207,6 +207,31 @@ def test_grid_meter_test_reports_unknown_broker_ref(monkeypatch, capsys):
         },
         "zendure_mqtt": {"enabled": True, "brokers": {}},
     }
-    args = SimpleNamespace(action="test", duration=1, interval=0.0)
+    args = SimpleNamespace(action="test", duration=1, interval=0.0, runtime_state=str(tmp_path / "runtime-state.json"))
     rc = emsctl.handle_grid_meter_command(args, config)
     assert rc == 2
+
+
+def test_grid_meter_test_holds_readings_to_the_telemetry_age_the_ems_runs(monkeypatch, tmp_path):
+    import json
+
+    captured = {}
+
+    def _capture(config, session, **options):
+        captured.update(options)
+        return RecordingMeterClient()
+
+    monkeypatch.setattr(clients_mod, "create_grid_meter_client", _capture)
+    monkeypatch.setattr(clients_mod, "create_session", lambda: object())
+    runtime = tmp_path / "runtime-state.json"
+    runtime.write_text(json.dumps({"system": {"output_control": {"telemetry_max_age_seconds": 25}}}), encoding="utf-8")
+    config = {
+        "system": {"output_control": {"telemetry_max_age_seconds": 10}},
+        "grid_meter": {"type": "shelly", "ip": "192.0.2.99"},
+    }
+
+    emsctl.handle_grid_meter_command(
+        SimpleNamespace(action="test", duration=1, interval=0.0, runtime_state=str(runtime)), config
+    )
+
+    assert captured["max_age_seconds"] == 25

@@ -2362,6 +2362,44 @@ def held_operating_device_values(device):
     }
 
 
+def operation_setting_section(path):
+    """The section an operating setting's path names, and its key.
+
+    ``winter.months`` is ``("winter", "months")``, and a section may nest as in
+    ``config.json``: ``system.output_control.median_window`` is
+    ``("system.output_control", "median_window")``.
+    """
+
+    section, _, key = str(path).rpartition(".")
+    return section, key
+
+
+def section_at(data, section, *, create=False):
+    """The block a section name names in ``data``, a dotted one nested (``system.output_control``); None where there is none.
+
+    With ``create`` a missing block is made; a block that is no object answers None.
+    """
+
+    block = data
+    for name in str(section).split("."):
+        if not isinstance(block, dict):
+            return None
+        if create and name not in block:
+            block[name] = {}
+        block = block.get(name)
+    return block if isinstance(block, dict) else None
+
+
+def operation_field(section, key):
+    """The writer's rule for an operating setting (``ems.runtime_commands``), or None."""
+
+    from ems.runtime_commands import SECTION_FIELDS, SYSTEM_FIELDS
+
+    if section == "system":
+        return SYSTEM_FIELDS.get(key)
+    return SECTION_FIELDS.get(section, {}).get(key)
+
+
 def without_operating_values(data):
     """``data``, a config or the template, without any operating value.
 
@@ -2376,15 +2414,42 @@ def without_operating_values(data):
     if not isinstance(stripped, dict):
         return stripped
     for setting in OPERATION_SETTING_PATHS:
-        section, _, key = setting.partition(".")
-        block = stripped.get(section)
-        if isinstance(block, dict):
+        section, key = operation_setting_section(setting)
+        block = section_at(stripped, section)
+        if block is not None:
             block.pop(key, None)
     for device in stripped.get("devices") if isinstance(stripped.get("devices"), list) else []:
         if isinstance(device, dict):
             for key in OPERATION_DEVICE_KEYS:
                 device.pop(key, None)
     return stripped
+
+
+def with_operating_values_from(data, source, *, leave_out=()):
+    """``data``, a runtime state, with each operating value ``source`` holds readably where ``data`` holds none.
+
+    ``source`` is a config or another runtime state: both nest a setting alike
+    (``ems.runtime_commands.OPERATION_SETTING_PATHS``). A value ``data``
+    already holds stays, as at the first live start; the paths in
+    ``leave_out`` are not taken.
+    """
+
+    from ems.runtime_commands import OPERATION_SETTING_PATHS
+
+    filled = copy.deepcopy(data) if isinstance(data, dict) else {}
+    if not isinstance(source, dict):
+        return filled
+    for setting in sorted(OPERATION_SETTING_PATHS):
+        if setting in leave_out:
+            continue
+        section, key = operation_setting_section(setting)
+        block = section_at(source, section)
+        if not isinstance(block, dict) or key not in block or not _readable(block[key], operation_field(section, key)):
+            continue
+        target = section_at(filled, section, create=True)
+        if isinstance(target, dict) and key not in target:
+            target[key] = copy.deepcopy(block[key])
+    return filled
 
 
 def without_keys_the_upgrade_leaves_out(data):
@@ -2420,9 +2485,9 @@ def only_operating_values_removed(original, current):
     if not _same_config(without_operating_values(original), without_operating_values(current)):
         return False
     for setting in OPERATION_SETTING_PATHS:
-        section, _, key = setting.partition(".")
-        block = current.get(section)
-        if isinstance(block, dict) and key in block and not _holds_same(original.get(section), key, block[key]):
+        section, key = operation_setting_section(setting)
+        block = section_at(current, section)
+        if block is not None and key in block and not _holds_same(section_at(original, section), key, block[key]):
             return False
     original_devices = original.get("devices") if isinstance(original.get("devices"), list) else []
     current_devices = current.get("devices") if isinstance(current.get("devices"), list) else []
@@ -2455,8 +2520,6 @@ def _without_operating_values(raw_config, runtime_data):
         DEVICE_FIELDS,
         OPERATION_DEVICE_KEYS,
         OPERATION_SETTING_PATHS,
-        SECTION_FIELDS,
-        SYSTEM_FIELDS,
     )
 
     remaining = copy.deepcopy(raw_config)
@@ -2464,11 +2527,11 @@ def _without_operating_values(raw_config, runtime_data):
     moved = []
     dropped = []
     for setting in sorted(OPERATION_SETTING_PATHS):
-        section, _, key = setting.partition(".")
-        block = remaining.get(section)
-        held = runtime_data.get(section)
-        field = SYSTEM_FIELDS.get(key) if section == "system" else SECTION_FIELDS.get(section, {}).get(key)
-        if isinstance(block, dict) and key in block and isinstance(held, dict) and key in held and _readable(held[key], field):
+        section, key = operation_setting_section(setting)
+        block = section_at(remaining, section)
+        held = section_at(runtime_data, section)
+        field = operation_field(section, key)
+        if block is not None and key in block and held is not None and key in held and _readable(held[key], field):
             if _values_differ(block[key], held[key]):
                 dropped.append((setting, block[key], held[key]))
             del block[key]
@@ -2867,6 +2930,213 @@ def load_config(args=None, base_dir=None):
     )
 
 
+def control_tuning(system, ac_charge_control, *, emit_warning=None):
+    """The control tuning a ``system`` and an ``ac_charge_control`` section give, read as the EMS reads it.
+
+    One reading for the start, which takes the config's sections, and for
+    every cycle, which takes the runtime state's operating values over them
+    (:func:`live_control_tuning`).
+    """
+
+    system = system if isinstance(system, dict) else {}
+    defaults = SYSTEM_DEFAULTS
+    output_control = system.get("output_control")
+    return {
+        "deadband": system.get("deadband", defaults["deadband"]),
+        "output_control": {
+            **OUTPUT_CONTROL_DEFAULTS,
+            **(output_control if isinstance(output_control, dict) else {}),
+        },
+        "redistribute_clamped_power": _allocation_switch(
+            system.get("redistribute_clamped_power", defaults["redistribute_clamped_power"])
+        ),
+        "pv_kwp_weighting": _allocation_switch(
+            system.get("pv_kwp_weighting", defaults["pv_kwp_weighting"])
+        ),
+        "pv_charge_balance_enabled": safe_bool(
+            system.get("pv_charge_balance_enabled", defaults["pv_charge_balance_enabled"]),
+            defaults["pv_charge_balance_enabled"]
+        ),
+        "pv_charge_balance_deadband_percent": safe_float(
+            system.get(
+                "pv_charge_balance_deadband_percent", defaults["pv_charge_balance_deadband_percent"]
+            ),
+            float(defaults["pv_charge_balance_deadband_percent"]),
+            minimum=0.0
+        ),
+        "pv_charge_balance_full_bias_percent": safe_float(
+            system.get(
+                "pv_charge_balance_full_bias_percent", defaults["pv_charge_balance_full_bias_percent"]
+            ),
+            float(defaults["pv_charge_balance_full_bias_percent"]),
+            minimum=0.0
+        ),
+        "pv_charge_balance_strength": min(
+            1.0,
+            safe_float(
+                system.get("pv_charge_balance_strength", defaults["pv_charge_balance_strength"]),
+                float(defaults["pv_charge_balance_strength"]),
+                minimum=0.0
+            )
+        ),
+        "battery_kwh_weighting": _allocation_switch(
+            system.get("battery_kwh_weighting", defaults["battery_kwh_weighting"])
+        ),
+        "soc_reconcile_interval": system.get(
+            "soc_reconcile_interval", defaults["soc_reconcile_interval"]
+        ),
+        "ac_charge_control": normalize_ac_charge_control_config(
+            ac_charge_control, emit_warning=emit_warning
+        ),
+    }
+
+
+def install_control_tuning(tuning):
+    """Make ``tuning`` (:func:`control_tuning`) the one the EMS runs."""
+
+    global DEADBAND, OUTPUT_CONTROL_CONFIG, REDISTRIBUTE_CLAMPED_POWER, PV_KWP_WEIGHTING
+    global PV_CHARGE_BALANCE_ENABLED, PV_CHARGE_BALANCE_DEADBAND_PERCENT
+    global PV_CHARGE_BALANCE_FULL_BIAS_PERCENT, PV_CHARGE_BALANCE_STRENGTH
+    global BATTERY_KWH_WEIGHTING, SOC_RECONCILE_INTERVAL, AC_CHARGE_CONTROL_CONFIG
+
+    DEADBAND = tuning["deadband"]
+    OUTPUT_CONTROL_CONFIG = tuning["output_control"]
+    REDISTRIBUTE_CLAMPED_POWER = tuning["redistribute_clamped_power"]
+    PV_KWP_WEIGHTING = tuning["pv_kwp_weighting"]
+    PV_CHARGE_BALANCE_ENABLED = tuning["pv_charge_balance_enabled"]
+    PV_CHARGE_BALANCE_DEADBAND_PERCENT = tuning["pv_charge_balance_deadband_percent"]
+    PV_CHARGE_BALANCE_FULL_BIAS_PERCENT = tuning["pv_charge_balance_full_bias_percent"]
+    PV_CHARGE_BALANCE_STRENGTH = tuning["pv_charge_balance_strength"]
+    BATTERY_KWH_WEIGHTING = tuning["battery_kwh_weighting"]
+    SOC_RECONCILE_INTERVAL = tuning["soc_reconcile_interval"]
+    AC_CHARGE_CONTROL_CONFIG = tuning["ac_charge_control"]
+
+
+def installed_control_tuning():
+    """The control tuning the EMS runs now, as :func:`control_tuning` answers it."""
+
+    return {
+        "deadband": DEADBAND,
+        "output_control": OUTPUT_CONTROL_CONFIG,
+        "redistribute_clamped_power": REDISTRIBUTE_CLAMPED_POWER,
+        "pv_kwp_weighting": PV_KWP_WEIGHTING,
+        "pv_charge_balance_enabled": PV_CHARGE_BALANCE_ENABLED,
+        "pv_charge_balance_deadband_percent": PV_CHARGE_BALANCE_DEADBAND_PERCENT,
+        "pv_charge_balance_full_bias_percent": PV_CHARGE_BALANCE_FULL_BIAS_PERCENT,
+        "pv_charge_balance_strength": PV_CHARGE_BALANCE_STRENGTH,
+        "battery_kwh_weighting": BATTERY_KWH_WEIGHTING,
+        "soc_reconcile_interval": SOC_RECONCILE_INTERVAL,
+        "ac_charge_control": AC_CHARGE_CONTROL_CONFIG,
+    }
+
+
+def control_tuning_sections(config, runtime_data):
+    """``config``'s ``system`` and ``ac_charge_control`` with ``runtime_data``'s operating tuning over them.
+
+    A value the runtime state holds in a form the EMS cannot read gives way to
+    the config's. The AC charging switch keeps its own reader
+    (:func:`ac_charge_control_enabled`), so only its thresholds come over.
+    """
+
+    config = config if isinstance(config, dict) else {}
+    system = dict(config.get("system")) if isinstance(config.get("system"), dict) else {}
+    output_control = system.get("output_control")
+    output_control = dict(output_control) if isinstance(output_control, dict) else {}
+    ac_charge_control = config.get("ac_charge_control")
+    ac_charge_control = dict(ac_charge_control) if isinstance(ac_charge_control, dict) else {}
+    return _tuning_held_over(system, output_control, ac_charge_control, runtime_data)
+
+
+def _tuning_held_over(system, output_control, ac_charge_control, runtime_data):
+    """``system`` (with ``output_control``) and ``ac_charge_control`` with the operating tuning ``runtime_data`` holds readably over them."""
+
+    from ems.runtime_commands import OUTPUT_CONTROL_SECTION, SECTION_FIELDS, SYSTEM_FIELDS
+
+    runtime_data = runtime_data if isinstance(runtime_data, dict) else {}
+    tuned = (
+        (system, section_at(runtime_data, "system"), _TUNING_SYSTEM_KEYS, SYSTEM_FIELDS),
+        (output_control, section_at(runtime_data, OUTPUT_CONTROL_SECTION), SECTION_FIELDS[OUTPUT_CONTROL_SECTION], SECTION_FIELDS[OUTPUT_CONTROL_SECTION]),
+        (ac_charge_control, section_at(runtime_data, "ac_charge_control"), _TUNING_AC_CHARGE_KEYS, SECTION_FIELDS["ac_charge_control"]),
+    )
+    for target, held, keys, fields in tuned:
+        for key in keys:
+            if held is not None and key in held and _readable(held[key], fields.get(key)):
+                target[key] = held[key]
+    system["output_control"] = output_control
+    return system, ac_charge_control
+
+
+_TUNING_SYSTEM_KEYS = (
+    "deadband",
+    "redistribute_clamped_power",
+    "pv_kwp_weighting",
+    "battery_kwh_weighting",
+    "pv_charge_balance_enabled",
+    "pv_charge_balance_strength",
+    "pv_charge_balance_deadband_percent",
+    "pv_charge_balance_full_bias_percent",
+    "soc_reconcile_interval",
+)
+_TUNING_AC_CHARGE_KEYS = (
+    "charge_start_w",
+    "charge_hysteresis_w",
+    "entry_confirm_cycles",
+    "entry_window_cycles",
+    "max_charge_entries_per_hour",
+    "surplus_export_devices",
+    "surplus_export_min_headroom_percent",
+    "surplus_export_hold_minutes",
+)
+
+
+def control_tuning_seed(tuning=None):
+    """``tuning`` (:func:`control_tuning`; the one the EMS runs when None) as ``(system, ac_charge_control)``, as a new runtime state starts with it.
+
+    The ``system`` part nests ``output_control`` as ``config.json`` does.
+    """
+
+    from ems.runtime_commands import OUTPUT_CONTROL_SECTION, SECTION_FIELDS
+
+    installed = installed_control_tuning() if tuning is None else tuning
+    system = {key: installed[key] for key in _TUNING_SYSTEM_KEYS}
+    system["output_control"] = {
+        key: installed["output_control"][key]
+        for key in SECTION_FIELDS[OUTPUT_CONTROL_SECTION]
+        if key in installed["output_control"]
+    }
+    ac_charge_control = {
+        key: installed["ac_charge_control"][key]
+        for key in _TUNING_AC_CHARGE_KEYS
+        if key in installed["ac_charge_control"]
+    }
+    return system, ac_charge_control
+
+
+def held_control_tuning(runtime_state=None):
+    """The operating tuning the runtime state holds readably, ``{"system": ..., "ac_charge_control": ...}``."""
+
+    system, ac_charge_control = _tuning_held_over({}, {}, {}, getattr(runtime_state, "data", None))
+    return {"system": system, "ac_charge_control": ac_charge_control}
+
+
+def live_control_tuning(runtime_state=None, *, emit_warning=None):
+    """The control tuning as it holds now: what the runtime state holds readably over what the EMS runs.
+
+    A value the runtime state does not hold, or holds in a form the EMS cannot
+    read, stays as the EMS runs it: the config's from the start, the last one
+    taken from the runtime state after it.
+    """
+
+    installed = installed_control_tuning()
+    system, ac_charge_control = _tuning_held_over(
+        {key: installed[key] for key in _TUNING_SYSTEM_KEYS},
+        dict(installed["output_control"]),
+        dict(installed["ac_charge_control"]),
+        getattr(runtime_state, "data", None),
+    )
+    return control_tuning(system, ac_charge_control, emit_warning=emit_warning)
+
+
 def _allocation_switch(value):
     """An allocation switch: its words as ``safe_bool`` reads them, anything else by its truth, as before."""
 
@@ -2905,21 +3175,17 @@ def config_dry_run(system):
 
 def initialize(args, base_dir):
     global ARGS, BASE_DIR, CONFIG, SYSTEM_ENABLED
-    global MAX_TOTAL_POWER, MAX_DEVICE_POWER, DEADBAND, LOOP_INTERVAL
-    global OUTPUT_CONTROL_CONFIG, RUNTIME_STATE_PATH, MIN_OUTPUT_LIMIT
+    global MAX_TOTAL_POWER, MAX_DEVICE_POWER, LOOP_INTERVAL
+    global RUNTIME_STATE_PATH, MIN_OUTPUT_LIMIT
     global GRID_TARGET_DISCHARGE_W, GRID_TARGET_CHARGE_W
     global DRY_RUN, SIMULATION_MODE, ALLOW_HARDWARE_WRITES
     global ALLOW_MQTT_LOCAL_CONTROL_WRITES, ALLOW_MQTT_ZENDURE_CONTROL_WRITES
     global ALLOW_STATE_RECONCILIATION_WRITES
     global RECONCILE_SMART_MODE, LOG_LEVEL
-    global REDISTRIBUTE_CLAMPED_POWER, PV_KWP_WEIGHTING
-    global PV_CHARGE_BALANCE_ENABLED, PV_CHARGE_BALANCE_DEADBAND_PERCENT
-    global PV_CHARGE_BALANCE_FULL_BIAS_PERCENT, PV_CHARGE_BALANCE_STRENGTH
-    global BATTERY_KWH_WEIGHTING
-    global SOC_RECONCILE_INTERVAL, WINTER_CONFIG, DASHBOARD_CONFIG
+    global WINTER_CONFIG, DASHBOARD_CONFIG
     global INFLUXDB_CONFIG
     global ENERGY_SAVINGS_CONFIG, BATTERY_FULL_CHARGE_ASSIST_CONFIG
-    global AC_CHARGE_CONTROL_CONFIG, BATTERY_CARE_CONFIG
+    global BATTERY_CARE_CONFIG
     global ZENDURE_CONFIG, ZENDURE_MQTT_CONFIG, GRID_METER_CONFIG
 
     ARGS = args
@@ -2929,12 +3195,7 @@ def initialize(args, base_dir):
     SYSTEM_ENABLED = runtime_control_flag(CONFIG["system"], "enabled")
     MAX_TOTAL_POWER = CONFIG["system"]["max_total_power"]
     MAX_DEVICE_POWER = CONFIG["system"]["max_device_power"]
-    DEADBAND = CONFIG["system"]["deadband"]
     LOOP_INTERVAL = CONFIG["system"]["loop_interval"]
-    OUTPUT_CONTROL_CONFIG = {
-        **OUTPUT_CONTROL_DEFAULTS,
-        **CONFIG["system"].get("output_control", {})
-    }
     RUNTIME_STATE_PATH = CONFIG["system"].get(
         "runtime_state_path",
         MISSING_KEY_SYSTEM_DEFAULTS["runtime_state_path"]
@@ -2971,46 +3232,6 @@ def initialize(args, base_dir):
     if args.simulate or args.replay:
         LOG_LEVEL = "debug"
 
-    defaults = SYSTEM_DEFAULTS
-    REDISTRIBUTE_CLAMPED_POWER = _allocation_switch(
-        CONFIG["system"].get("redistribute_clamped_power", defaults["redistribute_clamped_power"])
-    )
-    PV_KWP_WEIGHTING = _allocation_switch(
-        CONFIG["system"].get("pv_kwp_weighting", defaults["pv_kwp_weighting"])
-    )
-    PV_CHARGE_BALANCE_ENABLED = safe_bool(
-        CONFIG["system"].get("pv_charge_balance_enabled", defaults["pv_charge_balance_enabled"]),
-        defaults["pv_charge_balance_enabled"]
-    )
-    PV_CHARGE_BALANCE_DEADBAND_PERCENT = safe_float(
-        CONFIG["system"].get(
-            "pv_charge_balance_deadband_percent", defaults["pv_charge_balance_deadband_percent"]
-        ),
-        float(defaults["pv_charge_balance_deadband_percent"]),
-        minimum=0.0
-    )
-    PV_CHARGE_BALANCE_FULL_BIAS_PERCENT = safe_float(
-        CONFIG["system"].get(
-            "pv_charge_balance_full_bias_percent", defaults["pv_charge_balance_full_bias_percent"]
-        ),
-        float(defaults["pv_charge_balance_full_bias_percent"]),
-        minimum=0.0
-    )
-    PV_CHARGE_BALANCE_STRENGTH = min(
-        1.0,
-        safe_float(
-            CONFIG["system"].get("pv_charge_balance_strength", defaults["pv_charge_balance_strength"]),
-            float(defaults["pv_charge_balance_strength"]),
-            minimum=0.0
-        )
-    )
-    BATTERY_KWH_WEIGHTING = _allocation_switch(
-        CONFIG["system"].get("battery_kwh_weighting", defaults["battery_kwh_weighting"])
-    )
-    SOC_RECONCILE_INTERVAL = CONFIG["system"].get(
-        "soc_reconcile_interval",
-        defaults["soc_reconcile_interval"]
-    )
     WINTER_CONFIG = {
         **WINTER_DEFAULTS,
         **CONFIG.get("winter", {})
@@ -3024,9 +3245,7 @@ def initialize(args, base_dir):
     BATTERY_FULL_CHARGE_ASSIST_CONFIG = normalize_battery_full_charge_assist_config(
         CONFIG.get("battery_full_charge_assist", {})
     )
-    AC_CHARGE_CONTROL_CONFIG = normalize_ac_charge_control_config(
-        CONFIG.get("ac_charge_control")
-    )
+    install_control_tuning(control_tuning(CONFIG["system"], CONFIG.get("ac_charge_control")))
     BATTERY_CARE_CONFIG = normalize_battery_care_config(CONFIG.get("battery_care"))
     ZENDURE_CONFIG = CONFIG["devices"]
     zendure_mqtt_config = CONFIG.get("zendure_mqtt", {})

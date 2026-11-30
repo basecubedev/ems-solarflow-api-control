@@ -864,6 +864,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=500,
                 risk="control_stability",
             ),
             _field(
@@ -874,6 +875,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -884,6 +886,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -894,6 +897,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=500,
                 risk="control_stability",
             ),
             _field(
@@ -904,6 +908,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -914,6 +919,7 @@ _SECTIONS = [
                 "number",
                 unit="W/cycle",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -979,6 +985,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=500,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1002,6 +1009,7 @@ _SECTIONS = [
                 "Number of samples used by the median filter. Higher values smooth more but react slower. Used only while the load filter is on.",
                 "number",
                 minimum=1,
+                maximum=60,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1027,6 +1035,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1035,6 +1044,7 @@ _SECTIONS = [
                 "Controls how much the filter is reset during a fast response event. Used only while the load filter is on.",
                 "number",
                 minimum=0,
+                maximum=10,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1059,6 +1069,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1068,6 +1079,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1076,6 +1088,7 @@ _SECTIONS = [
                 "Multiplies ramp speed during large import or export bypass handling.",
                 "number",
                 minimum=0,
+                maximum=10,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1085,6 +1098,7 @@ _SECTIONS = [
                 "number",
                 unit="s",
                 minimum=0,
+                maximum=600,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1093,6 +1107,7 @@ _SECTIONS = [
                 "Reduces ramp speed when telemetry is stale.",
                 "number",
                 minimum=0,
+                maximum=1,
                 **_OUTPUT_CONTROL,
             ),
             _field(
@@ -1158,6 +1173,7 @@ _SECTIONS = [
                 "number",
                 level="expert",
                 minimum=0,
+                maximum=1,
                 risk="control_stability",
             ),
             _field(
@@ -1175,6 +1191,7 @@ _SECTIONS = [
                 "number",
                 level="expert",
                 minimum=1,
+                maximum=3600,
                 risk="control_stability",
             ),
         ],
@@ -1872,6 +1889,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -1881,6 +1899,7 @@ _SECTIONS = [
                 "number",
                 unit="W",
                 minimum=0,
+                maximum=5000,
                 risk="control_stability",
             ),
             _field(
@@ -1890,6 +1909,7 @@ _SECTIONS = [
                 "number",
                 level="advanced",
                 minimum=1,
+                maximum=100,
                 risk="control_stability",
             ),
             _field(
@@ -1899,6 +1919,7 @@ _SECTIONS = [
                 "number",
                 level="advanced",
                 minimum=1,
+                maximum=100,
                 risk="control_stability",
             ),
             _field(
@@ -1908,6 +1929,7 @@ _SECTIONS = [
                 "number",
                 level="advanced",
                 minimum=1,
+                maximum=120,
                 risk="control_stability",
             ),
             _field(
@@ -1925,6 +1947,7 @@ _SECTIONS = [
                 "How many full devices may pass all their PV out at once (the app's export switch) while another device can charge it from AC. EMS refuses export everywhere else and when nothing can charge. 0: EMS stops setting the switch.",
                 "integer",
                 minimum=0,
+                maximum=4,
                 risk="control_stability",
             ),
             _field(
@@ -1966,6 +1989,7 @@ _SECTIONS = [
                 unit="min",
                 level="advanced",
                 minimum=0,
+                maximum=1440,
                 risk="control_stability",
             ),
         ],

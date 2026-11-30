@@ -26,6 +26,7 @@ from dashboard.server import (
 )
 from dashboard.auth import LoginRateLimiter
 from dashboard.static_files import build_static_asset_index, lookup_static_asset
+from ems.config import section_at
 from ems.runtime_commands import attach_limits, build_validation_context, catalogue_runtime_defaults
 
 pytestmark = [
@@ -1988,7 +1989,7 @@ def test_every_whitelisted_runtime_section_is_reachable(tmp_path):
                 headers=headers,
             )
             assert status == 200, (section, payload)
-            assert runtime_state.data[section][field] is True
+            assert section_at(runtime_state.data, section)[field] is True
 
         # A per-device charge permission is writable too: stopping a device
         # drawing from the grid must not need a restart.

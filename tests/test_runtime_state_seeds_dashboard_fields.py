@@ -50,7 +50,7 @@ def test_every_dashboard_runtime_field_is_seeded_from_config():
 
     assert set(SYSTEM_FIELDS) <= set(defaults["system"])
     for section, fields in SECTION_FIELDS.items():
-        assert set(fields) <= set(defaults[section]), section
+        assert set(fields) <= set(cfg.section_at(defaults, section)), section
     for name, entry in defaults["devices"].items():
         assert set(DEVICE_FIELDS) <= set(entry), name
 
@@ -96,8 +96,8 @@ def test_every_dashboard_runtime_section_reaches_the_runtime_state():
     edited = merge_runtime_defaults({"battery_care": {"winter_full_points": 12}}, defaults)
 
     for section, fields in SECTION_FIELDS.items():
-        assert set(fields) <= set(fresh[section]), section
-        assert set(fields) <= set(legacy[section]), section
+        assert set(fields) <= set(cfg.section_at(fresh, section)), section
+        assert set(fields) <= set(cfg.section_at(legacy, section)), section
     assert edited["battery_care"]["winter_full_points"] == 12
     assert set(SECTION_FIELDS["battery_care"]) <= set(edited["battery_care"])
 
@@ -185,7 +185,7 @@ def test_emsctl_seeds_the_same_runtime_keys_and_ac_charge_values_as_the_ems(monk
         "devices": [dict(device, ac_charge_enabled=False, ac_discharge_enabled=False)],
         "ac_charge_control": {"enabled": False},
     }
-    monkeypatch.setattr(cfg, "AC_CHARGE_CONTROL_CONFIG", {"enabled": False})
+    monkeypatch.setattr(cfg, "AC_CHARGE_CONTROL_CONFIG", cfg.normalize_ac_charge_control_config({"enabled": False}))
 
     cli = emsctl.runtime_defaults(config)
     ems = build_runtime_defaults([_device("WR1", sn="SN1", ac_charge_enabled=False, ac_discharge_enabled=False)])
@@ -193,8 +193,10 @@ def test_emsctl_seeds_the_same_runtime_keys_and_ac_charge_values_as_the_ems(monk
     assert set(cli) == set(ems)
     for section in ("system", "winter", "ac_charge_control"):
         assert set(cli[section]) == set(ems[section]), section
+    assert set(cli["system"]["output_control"]) == set(ems["system"]["output_control"])
     assert set(cli["devices"]["WR1"]) == set(ems["devices"]["WR1"])
-    assert cli["ac_charge_control"] == ems["ac_charge_control"] == {"enabled": False}
+    assert cli["ac_charge_control"] == ems["ac_charge_control"]
+    assert cli["ac_charge_control"]["enabled"] is False
     assert cli["devices"]["WR1"]["ac_charge_enabled"] is ems["devices"]["WR1"]["ac_charge_enabled"] is False
     assert cli["devices"]["WR1"]["ac_discharge_enabled"] is ems["devices"]["WR1"]["ac_discharge_enabled"] is False
 
@@ -206,6 +208,7 @@ def test_emsctl_treats_a_missing_ac_charge_block_as_on_like_the_ems():
         {"system": {}, "devices": [{"name": "WR1", "ip": "192.168.1.100", "sn": "SN1"}]}
     )
 
-    assert defaults["ac_charge_control"] == {"enabled": True}
+    assert defaults["ac_charge_control"]["enabled"] is True
+    assert defaults["ac_charge_control"]["charge_start_w"] == cfg.AC_CHARGE_CONTROL_DEFAULTS["charge_start_w"]
     assert defaults["devices"]["WR1"]["ac_charge_enabled"] is True
     assert defaults["devices"]["WR1"]["ac_discharge_enabled"] is True

@@ -1210,11 +1210,15 @@ def handle_grid_meter_command(args, config):
             return fail(f"cannot resolve grid meter broker: {exc}", code=2)
 
     try:
-        output_control = (config.get("system") or {}).get("output_control") or {}
+        try:
+            runtime_data, _signature = RuntimeState.read_file(resolve_runtime_path(args, config))
+        except (OSError, ValueError):
+            runtime_data = {}
+        system, _ac_charge_control = config_mod.control_tuning_sections(config, runtime_data)
         client = create_grid_meter_client(
             effective,
             create_session(),
-            max_age_seconds=output_control.get("telemetry_max_age_seconds"),
+            max_age_seconds=system["output_control"].get("telemetry_max_age_seconds"),
         )
     except Exception as exc:
         return fail(f"cannot create grid meter client: {exc}", code=2)
@@ -1624,6 +1628,9 @@ def config_section(config, name):
 def runtime_defaults(config, existing=None):
     existing = existing if isinstance(existing, dict) else {}
     system = config_section(config, "system")
+    tuning_system, tuning_ac_charge_control = config_mod.control_tuning_seed(
+        config_mod.control_tuning(system, config.get("ac_charge_control"), emit_warning=lambda _message: None)
+    )
 
     devices = config_device_defaults(config)
     existing_devices = existing.get("devices", {})
@@ -1661,6 +1668,7 @@ def runtime_defaults(config, existing=None):
             ),
             "grid_target_discharge_w": config_mod.grid_target_w(system.get("grid_target_discharge_w", 0)),
             "grid_target_charge_w": config_mod.grid_target_w(system.get("grid_target_charge_w", 0)),
+            **tuning_system,
         },
         "winter": {
             "enabled": config_mod.safe_bool(
@@ -1672,7 +1680,8 @@ def runtime_defaults(config, existing=None):
         "ac_charge_control": {
             "enabled": config_mod.normalize_ac_charge_control_config(
                 config.get("ac_charge_control", {})
-            )["enabled"]
+            )["enabled"],
+            **tuning_ac_charge_control,
         },
         "battery_care": config_mod.normalize_battery_care_config(
             config.get("battery_care")
