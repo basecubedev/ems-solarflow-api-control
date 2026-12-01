@@ -1767,9 +1767,8 @@ def apply_template_placeholder_safety(config, *, emit_message=None):
         system = protected["system"] = {}
     system["enabled"] = False
     system["dry_run"] = True
-    system["allow_hardware_writes"] = False
-    system["allow_mqtt_local_control_writes"] = False
-    system["allow_mqtt_zendure_control_writes"] = False
+    for _transport, gate in _CONTROL_GATE_TRANSPORT.values():
+        system[gate] = False
     system["allow_state_reconciliation_writes"] = False
 
     if emit_message:

@@ -14,7 +14,10 @@
   import { holdReload } from "../../../shared/state/build.svelte.js";
 
   const BACKUP_TYPES = ["config", "databases", "influxdb"];
-  const FILE_KINDS = ["config", "runtime_state", "dashboard_auth", "sqlite", "influxdb"];
+  const FILE_KINDS = [
+    "config", "runtime_state", "schedules", "dashboard_auth", "dashboard_cert", "dashboard_key", "credential_store", "discovery_connections",
+    "mqtt_broker_config", "mqtt_mapping_config", "sqlite", "influxdb", "influxdb_backup", "influxdb_secret",
+  ];
   const INFLUX_MODES = ["bundled", "external"];
 
   let status = $state.raw(null);

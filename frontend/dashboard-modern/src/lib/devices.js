@@ -185,7 +185,7 @@ export function fleetSummary(devices) {
   };
 }
 
-export const ASSIST_STATUSES = Object.freeze(["active", "waiting", "unavailable", "window", "restore_pending", "overdue", "completed", "ok", "unknown"]);
+export const ASSIST_STATUSES = Object.freeze(["active", "waiting", "unavailable", "window", "restore_pending", "overdue", "completed", "ok", "disabled", "ignored_no_battery", "unknown"]);
 const ASSIST_DESCRIPTIONS = Object.freeze({ waiting: "assist.desc.waiting", unavailable: "assist.desc.unavailable", window: "assist.desc.window", overdue: "assist.desc.overdue" });
 
 /**
