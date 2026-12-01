@@ -36,12 +36,24 @@ both mean the same thing: no confirmed battery, no assist.
 On first enable with an empty EMS state database, EMS assumes the battery was
 recently full and seeds `last_full_charge_at` from the current time. The first
 due date is scheduled for `now + interval_days`. EMS does not immediately start
-AC charging only because the feature was enabled.
+AC charging only because the feature was enabled, unless `assist_window_days` is
+at least `interval_days`: then every new schedule is due soon at once, and a
+device whose SoC is at `assist_start_soc` or above starts its assist in the next
+cycle. A device that has no schedule
+yet while the feature is on gets one the same way at its first report with a
+battery: one that was unreadable or reported no battery when the feature was
+switched on, or one set up later. Without it, such a device would get its
+first schedule only from a full charge of its own, which a large battery in
+winter may never reach.
 
 When battery full-charge assist is disabled and later enabled again, EMS treats
 that as a new tracking start. If no assist or restore is active, it resets the
 schedule from the current time and ignores old overdue dates from the previous
-enabled period. This avoids immediate AC charging after seasonal re-enable.
+enabled period. This avoids immediate AC charging after seasonal re-enable. A
+device that misses that cycle (unreadable, no battery reported) or still
+restores the assist it was switched off in gets its new schedule at its first
+report after, before any due date is acted on, as long as its last full charge
+is older than the switch-on.
 
 A device is due from midnight (local time) of its due day, whatever its SoC,
 and due soon within `assist_window_days` before that once its SoC reaches
