@@ -7,6 +7,7 @@ import { prefs, applyDocumentPrefs } from "./prefs.svelte.js";
 import { auth } from "./auth.svelte.js";
 import { normalizedDevices } from "../lib/devices.js";
 import { packsSeen } from "../lib/cells.js";
+import { flowLinks } from "../lib/flow.js";
 
 /**
  * The live snapshot. It is replaced wholesale on every frame and therefore
@@ -23,6 +24,8 @@ class Live {
   runtimeUnavailable = $state(false);
   /** The highest pack number each device has reported cells for since the page loaded. */
   cellPacks = $state.raw({});
+  /** The web pages behind the energy flow's nodes, from /api/ui-config. */
+  flowLinks = $state.raw({});
 }
 
 export const live = new Live();
@@ -83,6 +86,7 @@ export async function loadRuntime() {
 }
 
 function applyUiConfig(config) {
+  live.flowLinks = flowLinks(config?.flow_links);
   if (config && typeof config.animation_mode === "string") {
     prefs.serverAnimation = config.animation_mode;
     applyDocumentPrefs();

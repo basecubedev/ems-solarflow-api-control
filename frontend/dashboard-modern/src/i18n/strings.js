@@ -105,6 +105,7 @@ export const STRINGS = {
   "flow.battery": s("Battery", "Akku", "Batterij", "Batterie"),
   "flow.home": s("Home use", "Hausverbrauch", "Huisverbruik", "Consommation"),
   "flow.grid": s("Grid", "Netz", "Net", "Réseau"),
+  "flow.opens": s("Opens {address}", "Öffnet {address}", "Opent {address}", "Ouvre {address}"),
   "flow.inverter": s("Output", "Ausgang", "Uitgang", "Sortie"),
   "flow.charging": s("charging", "lädt", "laadt", "en charge"),
   "flow.discharging": s("discharging", "entlädt", "ontlaadt", "en décharge"),

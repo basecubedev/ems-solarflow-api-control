@@ -80,6 +80,14 @@ energy today; **Per device** names the two drawing most and gives the rest of
 the house to **Other**, so the three add up to the home use. Each of them opens
 the **Consumers** page.
 
+**Solar**, **Battery**, **Grid** and **Home use** can each open a web page of
+your own in a new tab, for example your OpenDTU behind **Solar** or your Shelly
+behind **Grid**: set it in the Admin console under **Settings** → **Dashboard**
+(*Link behind solar* and the three beside it; `dashboard.flow_links`, see
+[configuration](../../technical/configuration.md)). A box with a link names its
+address when you point at it. **Per device** keeps the links of **Home use**
+and **Grid**.
+
 The switch above the diagram chooses how it is drawn, and the browser
 remembers the choice:
 

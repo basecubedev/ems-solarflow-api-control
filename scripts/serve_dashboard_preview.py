@@ -282,7 +282,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if path == "/api/ui-config":
-            self._send_json({"animation_mode": "normal", "console_operator": True})
+            self._send_json({"animation_mode": "normal", "flow_links": {"solar": "", "battery": "", "grid": "", "home": ""}, "console_operator": True})
             return
 
         if path == "/api/live":

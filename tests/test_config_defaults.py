@@ -198,6 +198,27 @@ def test_dashboard_defaults_include_session_and_log_settings():
     assert DASHBOARD_DEFAULTS["log_redaction"] is False
 
 
+NO_FLOW_LINKS = {"solar": "", "battery": "", "grid": "", "home": ""}
+
+
+def test_dashboard_flow_links_default_to_none_and_keep_web_addresses_only():
+    assert "flow_links" not in DASHBOARD_DEFAULTS
+    assert cfg.normalize_dashboard_config({})["flow_links"] == NO_FLOW_LINKS
+    links = cfg.normalize_dashboard_config(
+        {
+            "flow_links": {
+                "solar": "http://opendtu.local",
+                "battery": "http://",
+                "grid": "HTTPS://192.168.1.40/status",
+                "home": ["http://x"],
+            }
+        }
+    )["flow_links"]
+    assert links == {"solar": "http://opendtu.local", "battery": "", "grid": "HTTPS://192.168.1.40/status", "home": ""}
+    assert cfg.dashboard_flow_links("http://x") == NO_FLOW_LINKS
+    assert cfg.dashboard_flow_links({"grid": "http://[::1"})["grid"] == ""
+
+
 def test_dashboard_animation_mode_default_and_normalization():
     assert DASHBOARD_DEFAULTS["animation_mode"] == "normal"
     # Valid values pass through (case/space-insensitive); invalid -> normal.

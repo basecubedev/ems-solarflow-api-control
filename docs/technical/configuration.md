@@ -645,6 +645,28 @@ The browser-level `prefers-reduced-motion` setting is always respected on top of
 this mode. The value is exposed read-only at `/api/ui-config` and applied as a
 root CSS class by the frontend.
 
+`dashboard.flow_links` puts a web page of your own behind the energy flow on the
+Overview: `solar`, `battery`, `grid` and `home`, each a web address, for
+example an OpenDTU behind solar and a Shelly behind grid. None is set by
+default, and a link cleared in the Admin console is removed from the file. Only an `http://` or `https://` address with a host becomes a link; any
+other value is read as none, so no other kind of address ever reaches the page.
+A link opens in a new tab. The **Per device** view keeps the links of home and
+grid; its solar and battery belong to each device, so they take none. The
+values are exposed read-only at `/api/ui-config`, which answers without a
+sign-in like the live values, so a link must not carry a password or a token.
+Like the other installation values they take effect after the EMS restarts.
+
+```json
+"dashboard": {
+  "flow_links": {
+    "solar": "http://192.168.1.50/",
+    "battery": "",
+    "grid": "http://192.168.1.40/",
+    "home": ""
+  }
+}
+```
+
 Dashboard and Admin runtime writes are constrained by the configured system and
 device power limits. For example, a runtime `max_total_power` update cannot
 exceed the configured `system.max_total_power`, and a device runtime `max_power`

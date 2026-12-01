@@ -215,6 +215,9 @@ def with_server(store, **kwargs):
     return server, f"http://{host}:{port}"
 
 
+NO_FLOW_LINKS = {"solar": "", "battery": "", "grid": "", "home": ""}
+
+
 def test_ui_config_reports_animation_mode():
     store = StoreStub()
     server, base_url = with_server(store, animation_mode="reduced")
@@ -222,7 +225,7 @@ def test_ui_config_reports_animation_mode():
         status, headers, payload = json_response(f"{base_url}/api/ui-config")
         assert status == 200
         assert "application/json" in headers["Content-Type"]
-        assert payload == {"animation_mode": "reduced", "console_operator": False}
+        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "console_operator": False}
     finally:
         server.shutdown()
         server.server_close()
@@ -233,7 +236,32 @@ def test_ui_config_defaults_to_normal_and_sanitizes_invalid():
     server, base_url = with_server(store, animation_mode="bogus")
     try:
         _, _, payload = json_response(f"{base_url}/api/ui-config")
-        assert payload == {"animation_mode": "normal", "console_operator": False}
+        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "console_operator": False}
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_ui_config_sends_the_flow_links_that_are_web_addresses_only():
+    store = StoreStub()
+    server, base_url = with_server(
+        store,
+        flow_links={
+            "solar": " http://192.168.1.50/ ",
+            "battery": "ftp://192.168.1.60/",
+            "grid": "javascript:alert(1)",
+            "home": "https://home.example:8123/lovelace",
+            "inverter": "http://192.168.1.70/",
+        },
+    )
+    try:
+        _, _, payload = json_response(f"{base_url}/api/ui-config")
+        assert payload["flow_links"] == {
+            "solar": "http://192.168.1.50/",
+            "battery": "",
+            "grid": "",
+            "home": "https://home.example:8123/lovelace",
+        }
     finally:
         server.shutdown()
         server.server_close()

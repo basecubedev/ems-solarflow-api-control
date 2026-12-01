@@ -167,6 +167,28 @@ DASHBOARD_DEFAULTS = {
 }
 
 DASHBOARD_ANIMATION_MODES = ("normal", "reduced", "off")
+DASHBOARD_FLOW_LINK_NODES = ("solar", "battery", "grid", "home")
+
+
+def dashboard_flow_links(value):
+    """The energy flow's links by node: a web address with a host, ``http`` or ``https``; anything else is no link.
+
+    Only those two schemes, so no other kind of address, a script above all,
+    ever becomes a link the page opens.
+    """
+
+    links = value if isinstance(value, dict) else {}
+    result = {}
+    for node in DASHBOARD_FLOW_LINK_NODES:
+        text = links.get(node)
+        text = text.strip() if isinstance(text, str) else ""
+        try:
+            parsed = urlparse(text)
+            usable = parsed.scheme in ("http", "https") and bool(parsed.hostname)
+        except ValueError:
+            usable = False
+        result[node] = text if usable else ""
+    return result
 
 ENERGY_SAVINGS_DEFAULTS = {
     "enabled": True,
@@ -4267,6 +4289,7 @@ def normalize_dashboard_config(config):
         mode if mode in DASHBOARD_ANIMATION_MODES
         else DASHBOARD_DEFAULTS["animation_mode"]
     )
+    merged["flow_links"] = dashboard_flow_links(merged.get("flow_links"))
     return merged
 
 
