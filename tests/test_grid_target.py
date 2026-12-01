@@ -21,6 +21,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from ems import config as cfg
 from ems.controller import EMSController
 from ems.grid_reading import GridReading
 from tests.test_ac_charge_regulator import Harness, charging_device, surplus_state
@@ -404,7 +405,8 @@ def test_a_surplus_swinging_below_an_export_charge_target_starts_no_charge():
 def test_an_export_charge_target_raises_the_thresholds_to_its_export():
     harness, _meter = charge_harness(-200, 0, start_w=150, hysteresis_w=50)
 
-    settings = harness.controller.charge_settings()
+    with patch.object(cfg, "AC_CHARGE_CONTROL_CONFIG", harness.feature):
+        settings = harness.controller.charge_settings()
 
     assert (settings.start_w, settings.stop_w) == (250, 200)
 
@@ -413,7 +415,8 @@ def test_an_export_charge_target_raises_the_thresholds_to_its_export():
 def test_a_charge_target_within_the_stop_threshold_keeps_the_thresholds(charge_target, thresholds):
     harness, _meter = charge_harness(charge_target, 0, start_w=150, hysteresis_w=50)
 
-    settings = harness.controller.charge_settings()
+    with patch.object(cfg, "AC_CHARGE_CONTROL_CONFIG", harness.feature):
+        settings = harness.controller.charge_settings()
 
     assert (settings.start_w, settings.stop_w) == thresholds
 

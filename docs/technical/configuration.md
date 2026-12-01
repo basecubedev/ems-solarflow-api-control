@@ -151,7 +151,10 @@ Some defaults turned out not to be good, and a later release replaced them:
 `system.loop_interval` 3 is 5 now, `ac_charge_control.max_total_charge_power_w`
 1200 is no limit, battery care's 5, 10 and 0 points are 3, 4 and 1, the load
 filter (`system.output_control.filter_enabled`) is off, and so is the
-per-device ramp (`system.output_control.device_ramp_enabled`). A value
+per-device ramp (`system.output_control.device_ramp_enabled`); the AC charge's
+hysteresis 50 is 115 beside the start threshold 150 it shipped with, so a charge
+ends at 35 W of surplus left instead of 100 W (revision 6; a start threshold or
+hysteresis tuned by hand stays). A value
 in `config.json` that still equals such an old default was most likely never
 changed by hand, so the EMS moves it to today's default once:
 
@@ -821,10 +824,12 @@ stay here.
 "ac_charge_control": {
   "enabled": true,
   "charge_start_w": 150,
-  "charge_hysteresis_w": 50,
+  "charge_hysteresis_w": 115,
   "entry_confirm_cycles": 5,
   "entry_window_cycles": 7,
   "max_charge_entries_per_hour": 12,
+  "exit_confirm_cycles": 2,
+  "exit_import_w": 1000,
   "max_total_charge_power_w": 0,
   "surplus_export_devices": 1,
   "surplus_export_min_headroom_percent": 5,
@@ -838,9 +843,11 @@ stay here.
 |---|---|
 | `enabled` | Whether the EMS may charge from surplus at all. An operating value, kept in the runtime state. |
 | `charge_start_w` | Surplus needed before charging starts |
-| `charge_hysteresis_w` | How far below the start threshold charging continues |
+| `charge_hysteresis_w` | How far below the start threshold charging continues; the shipped 115 ends a charge at 35 W of surplus left |
 | `entry_confirm_cycles` | Observations that must show surplus before charging starts; one per new meter reading |
 | `entry_window_cycles` | How many recent observations those are counted within |
+| `exit_confirm_cycles` | Readings since a charge began that must show no surplus left before it ends, counted within `entry_window_cycles`; until then the devices stay in charge mode with at least 25 W each. `1` ends a charge on the first. Default `2` |
+| `exit_import_w` | A grid import of at least this ends a charge at once, without the count; `0` waits for the count in every case. Default `1000` |
 | `max_charge_entries_per_hour` | Safety limit on how often a device may enter charging; it also bounds how often the full-charge assist takes its AC input back after failed cycles returned it |
 | `max_total_charge_power_w` | Highest combined charging power across all devices; `0` (the default) sets none beyond the devices' own |
 | `surplus_export_devices` | How many full devices may pass all their PV out at once (`gridReverse = 1`, the app's export switch) while another device can charge it; every other device the EMS manages gets `gridReverse = 2`. `0` stops the EMS setting the switch; the device keeps the value last written. Default `1` |

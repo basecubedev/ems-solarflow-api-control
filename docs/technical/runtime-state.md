@@ -116,10 +116,12 @@ Example:
   "ac_charge_control": {
     "enabled": true,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,
     "surplus_export_hold_minutes": 15
@@ -704,6 +706,7 @@ assist, and the scheduler offers none of them.
 | `enabled` | Switches AC charging from grid surplus on or off at runtime |
 | `charge_start_w`, `charge_hysteresis_w` | The surplus that starts a charge and how far below it the charge ends |
 | `entry_confirm_cycles`, `entry_window_cycles`, `max_charge_entries_per_hour` | How long a surplus must hold before a charge starts, and how often one may start |
+| `exit_confirm_cycles`, `exit_import_w` | How many readings without surplus end a charge, and the import that ends one at once |
 | `surplus_export_devices`, `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes` | The [surplus export](../ac-charging.md): how many full devices may pass their PV out, the headroom a charging device must keep, and how long an export stays allowed |
 
 Seeded from `ac_charge_control` (on by default). Like the control tuning, the

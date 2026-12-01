@@ -172,9 +172,9 @@ surplus between the two nothing to charge, and the battery would feed the
 rest. So that export raises both thresholds: the stop threshold becomes the
 export, and the start threshold at least the export plus the configured band,
 the start threshold less the stop threshold (the hysteresis, unless that is
-larger than the start threshold itself). With the defaults (start 150 W, hysteresis 50 W) a charge target of
--200 W starts a charge on 250 W of surplus, charging about 50 W, and ends it once
-the surplus is 200 W or less; a charge target from -100 W upwards leaves the
+larger than the start threshold itself). With the defaults (start 150 W, hysteresis 115 W) a charge target of
+-200 W starts a charge on 315 W of surplus, charging about 115 W, and ends it once
+the surplus is 200 W or less; a charge target from -35 W upwards leaves the
 thresholds as configured. The check that the chargeable devices can take more
 than the stop threshold keeps the configured one.
 
@@ -377,8 +377,10 @@ runs again within twice the bound.
 A reading from before the switch went out is corrected for it as above, not
 held. A held reading is handled like one in the
 [write dead time](#dead-time-after-a-write): a running charge is judged on it
-against the charge it was sent, so a deficit beyond that still ends the charge
-at once. When it does, a reading held only because a device sent into a
+against the charge it was sent, and held on it without counting it towards the
+[exit](#direction); an import of `exit_import_w` or more in
+the reading itself still ends the charge at once, and with
+`exit_confirm_cycles` 1 so does any deficit beyond the charge it was sent. When it does, a reading held only because a device sent into a
 charge was not yet seen drawing it sizes the discharge from the house load as
 the [way out of a charge](#leaving-a-charge) does, with that device's draw
 taken as at least the deepest charge it was sent since the switch and its
@@ -779,15 +781,32 @@ the commanded charge plus the current load, **before** the ramp limits how far
 it may move this cycle. Reading the ramped value would make an exit that is
 meant to be immediate wait for the ramp.
 
-Exit is immediate and unconditional. It is never gated by a threshold, a
-confirmation counter or the rate limit, because failing closed on the way *back*
-would leave hardware drawing from the grid. A cycle that only repeats a meter
-reading judges the exit on the total that reading asks for, unfiltered
-([One correction per reading](#one-correction-per-reading)): a reading that
-shows the house needs the power back ends the charge on the first cycle that
-repeats it, if its own cycle has not already. A reading a set
-[write dead time](#dead-time-after-a-write) holds is judged on the reading as
-well. A meter slower than the loop shows a change only with its next reading.
+The exit is confirmed, and bounded. A charge ends once
+`ac_charge_control.exit_confirm_cycles` of the readings since it began -- two by
+default, counted within the same `entry_window_cycles` window -- showed no
+surplus left (a desired total at or above minus the stop threshold). A fridge
+compressor's inrush is one reading and no longer ends a charge (discussion
+#460). Until the count is reached the direction is held and the charge winds
+down, but every device the regulator last sent into the charge keeps at least
+half of `MIN_DEVICE_CHARGE_W` (25 W): a target of 0 W is `acMode` 2, the
+direction change the count exists to spare (issue #458). The direction is held
+the same way on any cycle of a running charge whose total is not below zero,
+such as a held reading after the total was wound down. Only readings the
+regulator uses are counted: a cycle that repeats a reading, or a reading the
+[write dead time](#dead-time-after-a-write) or a
+[direction change](#dead-time-after-a-direction-change) holds, holds the charge
+without counting. A cycle on which the meter serves its last value is judged
+on the total from before and counts like a used reading, until the meter is
+stale and the charge ends. The way *back*
+stays bounded, because failing closed on it would leave hardware drawing from
+the grid: an import of at least `exit_import_w` (1000 W by default; 0 off) --
+the import plus what the chargeable devices still feed out beside the charge,
+the same figure the entry judges -- ends a charge at once, a held reading's own
+import included, and so does every reason the charge is no longer possible -- the
+feature or the device switched off, the meter stale, nothing chargeable. With
+`exit_confirm_cycles` 1 a charge ends on the first reading without surplus,
+held or not. A meter slower than the loop shows a change only
+with its next reading.
 
 ### Leaving a charge
 
@@ -821,8 +840,8 @@ there once the devices have left. This is the mirror of the entry, which adds
 back the output that stops when the devices switch. A held meter reading sizes
 nothing.
 
-A device's discharge ramps from zero, not from the charge it left. The exit
-itself is immediate, and measuring the per-device ramp from the charge held the
+A device's discharge ramps from zero, not from the charge it left. Once the
+exit is decided it goes out at once, and measuring the per-device ramp from the charge held the
 first discharge after a 1000 W charge at zero while the total said what the
 house draws, a difference the integrator then wound up into export.
 
@@ -844,8 +863,8 @@ expressed.
 ### Switch rate
 
 Hysteresis alone cannot bound the switch rate — a surplus swinging wider than
-the band crosses both edges. What bounds it is the asymmetry (immediate exit,
-deliberate entry) and `max_charge_entries_per_hour`. Reaching that cap is
+the band crosses both edges. What bounds it is the asymmetry (an exit on two
+readings, an entry on five) and `max_charge_entries_per_hour`. Reaching that cap is
 logged as a warning rather than silently applied: it means the thresholds do not
 fit the installation.
 
@@ -1076,7 +1095,7 @@ device. The device in bypass is no actuator then:
   capped at what it delivers now: a device that follows its limit after all --
   no PV left, or a firmware whose battery adds to it -- must be told more again. A written 0 W can end a bypass, so a `min_output_limit` of 0 risks
   it. When the bypass ends it falls to what the house needs, and only the charge
-  it fed drops out; the charge exit is immediate. Outside a charge, the share
+  it fed drops out; the charge exit goes out as the exit count allows. Outside a charge, the share
   it was told is added back to the integrator's total, so it goes on feeding the
   house rather than dropping to the standby floor. Its writes are left out of
   the [write dead time](#dead-time-after-a-write): it follows none of them.

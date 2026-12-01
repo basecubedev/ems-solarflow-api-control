@@ -20,6 +20,7 @@ import pytest
 
 from ems import config as cfg
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
+from tests.test_ac_charge_regulator import IMMEDIATE_EXIT
 from ems.controller import EMSController
 from ems.grid_reading import GridReading
 from ems.health import CommHealth
@@ -80,7 +81,7 @@ class ClosedLoop:
             runtime_state=RuntimeStateStub(),
         )
         self.controller.set_output_limit = self.follow
-        self.feature = {**AC_CHARGE_CONTROL_DEFAULTS, "enabled": charge}
+        self.feature = {**AC_CHARGE_CONTROL_DEFAULTS, **IMMEDIATE_EXIT, "enabled": charge}
 
     def follow(self, dev, value, charge_exit=None):
         self.delivered = value

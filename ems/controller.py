@@ -13,7 +13,9 @@ from ems import device_settings
 from ems import surplus_export
 from ems.ac_charge_control import (
     CHARGE_SILENCE_CYCLES,
+    MIN_DEVICE_CHARGE_W,
     OWN_DRAIN_MARGIN_W,
+    REASON_EXIT_CONFIRMING,
     REFUSAL_MODEL_UNIDENTIFIED,
     ChargeDirectionSettings,
     ChargeDirectionState,
@@ -2188,6 +2190,16 @@ class EMSController:
             max_entries_per_hour=cfg.ac_charge_control_int(
                 "max_charge_entries_per_hour", 12, minimum=1
             ),
+            exit_confirm_cycles=cfg.ac_charge_control_int(
+                "exit_confirm_cycles",
+                cfg.AC_CHARGE_CONTROL_DEFAULTS["exit_confirm_cycles"],
+                minimum=1,
+            ),
+            exit_import_w=cfg.ac_charge_control_int(
+                "exit_import_w",
+                cfg.AC_CHARGE_CONTROL_DEFAULTS["exit_import_w"],
+                minimum=0,
+            ),
         )
 
     def commanded_total_floor_w(self):
@@ -2208,6 +2220,28 @@ class EMSController:
             return 0
 
         return -self.usable_charge_capacity_w()
+
+    def charge_targets_held(self, targets, chargeable):
+        """The charge targets while a charge's exit is being confirmed: every device charging keeps a charge.
+
+        A target of 0 W sends a device to ``acMode`` 2, the direction change
+        the exit count exists to spare. Each chargeable device the regulator
+        last sent into a charge keeps at least the share the allocator keeps a
+        charging device for (half of ``MIN_DEVICE_CHARGE_W``) until the exit is
+        confirmed. One it already sent out of the charge is left out, though
+        the transport counts it as charging until it reports the exit: held, it
+        went back into a charge it had just left.
+        """
+
+        held_w = MIN_DEVICE_CHARGE_W // 2
+        return [
+            min(target, -held_w)
+            if index < len(chargeable)
+            and chargeable[index]
+            and self.commanded_device_targets.get(dev.name, 0) < 0
+            else target
+            for index, (dev, target) in enumerate(zip(self.devices, targets))
+        ]
 
     def usable_charge_capacity_w(self):
         """What the chargeable devices can take, held to the installation cap.
@@ -3279,6 +3313,7 @@ class EMSController:
         filtered_load_w,
         chargeable,
         releasable_output_w,
+        reading_load_w=None,
     ):
         """Decide the charge direction for this cycle; the one writer of it.
 
@@ -3301,6 +3336,10 @@ class EMSController:
         is still there. A reading an earlier cycle already observed is not
         observed again: the window counts readings, not cycles. Nor is one
         that came before the last write could show in it.
+
+        Such a reading still shows an import, which the filter never took in:
+        ``reading_load_w``, the reading itself, ends a charge at
+        ``exit_import_w`` as a used one would.
         """
 
         observe = True
@@ -3308,6 +3347,8 @@ class EMSController:
             filtered_load_w = 0
         elif self.grid_reading_unused:
             observe = False
+            if reading_load_w is not None:
+                filtered_load_w = max(filtered_load_w, reading_load_w)
         if not meter_fresh and self.charge_direction.charging:
             log_event(
                 logging.WARNING,
@@ -3587,6 +3628,7 @@ class EMSController:
             "filtered_load_w": round(filtered_load_w or 0, 1),
             "chargeable_devices": sum(1 for flag in chargeable if flag),
             "entries_last_hour": len(decision.state.entries),
+            "exit_readings": sum(1 for item in decision.state.exit_window if item),
         }
 
         if decision.rate_limited:
@@ -6654,7 +6696,15 @@ class EMSController:
             filtered_load_w=self.filtered_load_w or 0,
             chargeable=chargeable,
             releasable_output_w=releasable_output_w,
+            reading_load_w=load,
         )
+
+        holding_charge = charge_decision.charging and (
+            charge_decision.reason == REASON_EXIT_CONFIRMING or stabilized_total >= 0
+        )
+        if holding_charge and stabilized_total > 0:
+            stabilized_total = 0
+            self.commanded_total_w = 0
 
         if not charge_decision.charging:
             leaving_target_w = self.read_grid_target_w()
@@ -6704,7 +6754,7 @@ class EMSController:
             {dev.name for dev, cap in zip(self.devices, assist_caps) if cap is not None},
         )
 
-        if charge_decision.charging and stabilized_total < 0:
+        if charge_decision.charging and (stabilized_total < 0 or holding_charge):
             targets = allocate_charge_targets(
                 -stabilized_total,
                 states,
@@ -6720,6 +6770,8 @@ class EMSController:
                     for dev in self.devices
                 ],
             )
+            if holding_charge:
+                targets = self.charge_targets_held(targets, chargeable)
             self.explain_charge_allocation(
                 control_explanation, targets, chargeable
             )

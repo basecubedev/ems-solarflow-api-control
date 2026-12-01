@@ -19,7 +19,9 @@ filter left as a release shipped it. v0.10.8 to v0.10.10 shipped the filter on
 with a window of 1 and an EMA of 1.0, which pass every reading unchanged, only
 so a rollback to a release that reads a filter switched off as no surplus
 charge kept charging; v0.11.0 cannot go back to v0.10 and ships it off, with a
-window of 2 and an EMA of 0.85 for whoever switches it on.
+window of 2 and an EMA of 0.85 for whoever switches it on. The AC charge's
+hysteresis moves from 50 to 115 W only beside the start threshold it shipped
+with, 150 W, so a charge then ends at 35 W of surplus left instead of 100 W.
 Each entry was the template's value in the releases it names. Two are the
 owner's call (2026-11-13): battery
 care's first points, which main carried that day only, its PV-only 0 among
@@ -38,7 +40,7 @@ Import-side-effect-free.
 import copy
 from dataclasses import dataclass
 
-DEFAULTS_REVISION = 5
+DEFAULTS_REVISION = 6
 CONFIG_REVISION_KEY = "config_defaults_revision"
 RUNTIME_REVISION_KEY = "defaults_revision"
 
@@ -141,6 +143,10 @@ RETIRED_DEFAULTS = (
             ("system.output_control.filter_enabled", (True,)),
             ("system.output_control.median_window", (1,)),
         ),
+    ),
+    RetiredDefault(
+        "ac_charge_control.charge_hysteresis_w", (50,), "v0.8.13-v0.11.0", revision=6,
+        shipped_with=(("ac_charge_control.charge_start_w", (150,)),),
     ),
 )
 

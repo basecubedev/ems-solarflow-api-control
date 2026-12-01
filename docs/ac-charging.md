@@ -25,10 +25,12 @@ changes them and the EMS takes a change in its next cycle
   "ac_charge_control": {
     "enabled": true,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
     "max_total_charge_power_w": 0,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,
@@ -181,14 +183,18 @@ repeat its last reading do not count, so five observations take five readings
 and neither does a reading a set write dead time holds
 ([Dead time after a write](technical/control-logic.md#dead-time-after-a-write)).
 
-Charging stops **immediately** when the house needs the power back. The exit is
-never delayed by a threshold, a confirmation count or the rate limit. Behind a
-meter slower than the loop it waits only for the reading that shows the house
-needs the power: a cycle that repeats that reading judges the exit on the total
-the reading asks for, unfiltered. A short load spike that such a reading
-catches can end the charge. With the load filter smoothing (a window of 2, an
-EMA of 0.85), a meter read every cycle rides out a one-reading spike; with the
-filter off, as it ships, a spike counts on every meter.
+Charging ends once **`exit_confirm_cycles`** of the readings since it began
+showed no surplus left -- two by default, counted within the same
+`entry_window_cycles` window -- so a short load spike such as a fridge
+compressor starting no longer ends the charge and moves the relay twice. Until
+then the device stays in charge mode: the charge winds down, but every device
+charging keeps at least 25 W, since 0 W would switch it to output. Only readings
+the regulator uses count; a repeated reading, or one held after a write or a
+direction change, holds the charge without counting. The way back stays
+bounded: an import of at least **`exit_import_w`** (1000 W by default, 0 off)
+ends a charge at once, and so does switching the feature or the device off, a
+stale meter or no device left to charge. `exit_confirm_cycles` 1 ends a charge
+on the first reading without surplus.
 
 The first discharge after a charge is what the house draws. Until the device
 has switched — on an 800 Pro 2 about three seconds for the direction and five

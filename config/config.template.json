@@ -10,7 +10,7 @@
     "emsctl settings lists them. Everything else stays here, read at each start."
   ],
   "config_schema_version": 3,
-  "config_defaults_revision": 5,
+  "config_defaults_revision": 6,
 
   "config_upgrade": {
     "_comment": [
@@ -284,10 +284,12 @@
     ],
     "enabled": true,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
     "max_total_charge_power_w": 0,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,

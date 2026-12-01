@@ -24,7 +24,7 @@ from ems.health import CommHealth
 from ems.mqtt_control.dispatch import published
 from ems.power_direction import drawing_a_charge
 from ems.write_dead_time import MAX_HELD_IN_A_ROW, WriteDeadTime
-from tests.test_ac_charge_regulator import charging_device
+from tests.test_ac_charge_regulator import IMMEDIATE_EXIT, charging_device
 from tests.test_write_gates import RuntimeStateStub, state
 
 pytestmark = [
@@ -132,8 +132,10 @@ class ChargeLoop:
         min_output_limit=0,
         charge_ceiling=None,
         output_control=None,
+        exit_count=False,
     ):
         self.clock = Clock()
+        self.exit_count = exit_count
         self.min_output_limit = min_output_limit
         self.charge_ceiling = charge_ceiling or (lambda _moment: 1000)
         self.interval = interval
@@ -192,7 +194,7 @@ class ChargeLoop:
         return [replace(report, grid_input=measured)]
 
     def run(self, seconds):
-        feature = {**AC_CHARGE_CONTROL_DEFAULTS, "enabled": True}
+        feature = {**AC_CHARGE_CONTROL_DEFAULTS, **({} if self.exit_count else IMMEDIATE_EXIT), "enabled": True}
         with patch("time.monotonic", self.clock), patch(
             "ems.controller.dispatch_device_write", side_effect=self.dispatch
         ), patch("ems.controller.fetch_all_devices", side_effect=self.states), patch(
@@ -452,7 +454,7 @@ def test_the_dead_time_that_held_a_reading_is_the_longer_of_the_two():
 def test_a_deficit_while_a_switch_into_a_charge_is_held_ends_the_charge_and_feeds_the_house(
     house_w, exit_w
 ):
-    """Holding the reading delays neither the exit nor the power the house needs.
+    """With an exit on one reading, holding the reading delays neither the exit nor the power the house needs.
 
     The charge went out at 30.5 s and the house turns to drawing at 33 s,
     before the device has started. The reading at 35 s is held, ends the
@@ -468,6 +470,24 @@ def test_a_deficit_while_a_switch_into_a_charge_is_held_ends_the_charge_and_feed
     assert loop.held[7] is True, loop.held
     assert loop.targets[7] == exit_w, loop.targets
     assert min(loop.grid[350:]) > -50, (loop.targets, min(loop.grid[350:]))
+
+
+def test_at_the_shipped_exit_count_a_held_reading_of_1000_w_import_ends_the_charge_at_once():
+    """The held reading at 35 s shows 2230 W import; the filter never took it in, the reading itself ends the charge."""
+
+    loop = ChargeLoop(step(-230, 2000, 33.0), exit_count=True).run(60)
+
+    assert loop.targets[6] == -230, loop.targets
+    assert loop.held[7] is True, loop.held
+    assert loop.targets[7] == 800, loop.targets
+
+
+def test_at_the_shipped_exit_count_a_smaller_deficit_on_a_held_reading_keeps_the_charge_mode_until_counted():
+    loop = ChargeLoop(step(-230, 400, 33.0), exit_count=True).run(60)
+
+    assert loop.held[7] is True, loop.held
+    assert loop.targets[7] < 0, loop.targets
+    assert loop.targets[9] > 0, loop.targets
 
 
 @pytest.mark.parametrize(

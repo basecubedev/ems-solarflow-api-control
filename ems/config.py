@@ -189,13 +189,13 @@ BATTERY_FULL_CHARGE_ASSIST_DEFAULTS = {
 AC_CHARGE_CONTROL_DEFAULTS = {
     # On by default like the other features. What keeps it from acting is the
     # surplus itself: entry needs a sustained export, so an installation that
-    # never exports never charges. Entry is deliberate and exit is immediate, so
+    # never exports never charges. Entry is deliberate and exit is confirmed, so
     # the two thresholds are never equal — the lower edge is derived from the
     # hysteresis rather than configured, which makes an inverted pair impossible
     # to express.
     "enabled": True,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     # k of the last n observations, not k in a row and not a mean: each sample
     # is judged against the threshold on its own, so a single deep spike can
     # never stand in for a sustained surplus, while one brief dip no longer
@@ -203,6 +203,8 @@ AC_CHARGE_CONTROL_DEFAULTS = {
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
     # No charge-specific ramp: the existing output-control ramp already acts on
     # the signed total, and a second one would be a second mechanism deciding
     # the same thing. Keys for it were drafted and deliberately not built, so
@@ -3132,6 +3134,8 @@ _TUNING_AC_CHARGE_KEYS = (
     "entry_confirm_cycles",
     "entry_window_cycles",
     "max_charge_entries_per_hour",
+    "exit_confirm_cycles",
+    "exit_import_w",
     "surplus_export_devices",
     "surplus_export_min_headroom_percent",
     "surplus_export_hold_minutes",
@@ -4821,7 +4825,9 @@ def ac_charge_stop_w():
     """
 
     start = ac_charge_control_int("charge_start_w", 150, minimum=0)
-    hysteresis = ac_charge_control_int("charge_hysteresis_w", 50, minimum=0)
+    hysteresis = ac_charge_control_int(
+        "charge_hysteresis_w", AC_CHARGE_CONTROL_DEFAULTS["charge_hysteresis_w"], minimum=0
+    )
     return max(0, start - hysteresis)
 
 

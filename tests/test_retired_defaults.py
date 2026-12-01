@@ -338,6 +338,28 @@ def test_a_light_filter_switched_on_on_v0_10_stays_on():
     assert refresh_retired_defaults(data, TEMPLATE, 4) == (data, [])
 
 
+def test_the_ac_charge_hysteresis_left_as_shipped_ends_a_charge_at_35_w():
+    data = {"ac_charge_control": {"charge_start_w": 150, "charge_hysteresis_w": 50}}
+
+    refreshed, changes = refresh_retired_defaults(data, TEMPLATE, 5)
+
+    assert refreshed["ac_charge_control"] == {"charge_start_w": 150, "charge_hysteresis_w": 115}
+    assert changes == [{"path": "ac_charge_control.charge_hysteresis_w", "from": 50, "to": 115}]
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        {"charge_start_w": 200, "charge_hysteresis_w": 50},
+        {"charge_start_w": 150, "charge_hysteresis_w": 80},
+    ],
+)
+def test_an_ac_charge_band_tuned_by_hand_stays(section):
+    data = {"ac_charge_control": dict(section)}
+
+    assert refresh_retired_defaults(data, TEMPLATE, 5) == (data, [])
+
+
 def _ramp_config(revision, **output_control):
     return {
         "config_schema_version": 3,
@@ -680,6 +702,7 @@ def test_the_runtime_refresh_covers_the_runtime_state_the_ems_builds(monkeypatch
         "system.output_control.ramp_down_w_per_cycle",
         "system.output_control.ramp_up_w_per_cycle",
         "system.output_control.target_deadband_w",
+        "ac_charge_control.charge_hysteresis_w",
         "battery_care.summer_full_points",
         "battery_care.winter_full_points",
         "battery_care.pv_only_points",

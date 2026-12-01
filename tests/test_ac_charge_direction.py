@@ -37,6 +37,7 @@ SETTINGS = ChargeDirectionSettings(
     entry_confirm_cycles=5,
     entry_window_cycles=7,
     max_entries_per_hour=12,
+    exit_confirm_cycles=1,
 )
 
 
