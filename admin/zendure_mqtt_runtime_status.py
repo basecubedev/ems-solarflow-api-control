@@ -51,7 +51,11 @@ def _read_live_status(context, *, now=None):
 
     now = time.time() if now is None else now
     try:
-        path = context.data_dir / paths.ZENDURE_MQTT_STATUS_FILENAME
+        path = paths.readable_live_file(
+            paths.configured_live_dir(_read_config(context) or {}, context.install_root),
+            context.data_dir,
+            paths.ZENDURE_MQTT_STATUS_FILENAME,
+        )
     except Exception:
         return None, "EMS data directory could not be resolved."
     try:

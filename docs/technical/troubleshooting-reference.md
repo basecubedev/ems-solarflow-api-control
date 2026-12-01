@@ -551,7 +551,8 @@ likely root causes. Common findings:
 
 Review `Control Snapshot`, `Decision Explanation`, `Write Path`, and `Likely
 Causes`. The cycle values come from the live control snapshot the running EMS
-writes after every cycle (`data/control-status.json`, see
+writes after every cycle (`data/live/control-status.json`, see
+[storage.md](storage.md) and
 [runtime-state.md](runtime-state.md#live-control-snapshot)); runtime-state holds
 operator settings only. `Live Snapshot:` at the top says whether that snapshot
 is fresh. When it is missing (`No live control snapshot`: the EMS is not

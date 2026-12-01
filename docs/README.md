@@ -143,6 +143,7 @@ Architecture, internals and reference. You do not need this for a normal setup.
 | Control logic | [technical/control-logic.md](technical/control-logic.md) | Target calculation, filtering, allocation and write suppression. |
 | Control flow | [technical/control-flow.md](technical/control-flow.md) | Visual map of where config values affect one control cycle. |
 | Runtime state | [technical/runtime-state.md](technical/runtime-state.md) | Mutable operator state and fields changed by the CLI or the dashboard. |
+| Storage | [technical/storage.md](technical/storage.md) | Where the EMS writes: one path per write target, RAM for the live files, SD card and USB wear. |
 | Safety model | [technical/safety-model.md](technical/safety-model.md) | Write gates, runtime write types and the Zendure fields EMS writes. |
 | Troubleshooting reference | [technical/troubleshooting-reference.md](technical/troubleshooting-reference.md) | Command-level diagnostics, log events and deeper failure analysis. |
 | Backup/restore internals | [technical/backup-restore.md](technical/backup-restore.md) | CLI backup, dry-run restore checks, encrypted backups and full restore. |

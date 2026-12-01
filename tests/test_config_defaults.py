@@ -84,17 +84,19 @@ def test_config_template_system_matches_code_defaults():
 def test_a_live_config_without_a_key_runs_the_template_value():
     """Only the fail-closed switches keep a value of their own, and the runtime-state path, which a config without it leaves open."""
 
-    system = cfg.apply_runtime_config_defaults({})["system"]
-    template = template_system()
+    loaded = cfg.apply_runtime_config_defaults({})
+    template = json.loads(Path("config/config.template.json").read_text())
 
-    differing = {key: system[key] for key in template if system[key] != template[key]}
+    differing = {key: loaded["system"][key] for key in template_system() if loaded["system"][key] != template_system()[key]}
+    storage = {
+        key: loaded["storage"][key]
+        for key in template["storage"]
+        if not key.startswith("_") and loaded["storage"][key] != template["storage"][key]
+    }
 
     assert differing == MISSING_KEY_SYSTEM_DEFAULTS
-    assert differing == {
-        "dry_run": True,
-        "allow_state_reconciliation_writes": False,
-        "runtime_state_path": None,
-    }
+    assert differing == {"dry_run": True, "allow_state_reconciliation_writes": False}
+    assert storage == cfg.MISSING_KEY_STORAGE_DEFAULTS == {"runtime_state_path": None}
 
 
 def test_a_simulation_switches_every_write_off_and_keeps_the_other_defaults():
@@ -177,9 +179,9 @@ def test_backup_and_statistics_defaults_are_the_template_values():
     assert backup.DEFAULT_DASHBOARD_AUTH_PATH == template["dashboard"]["auth_file"]
     assert backup.DEFAULT_DASHBOARD_CERT_PATH == template["dashboard"]["ssl_cert_file"]
     assert backup.DEFAULT_DASHBOARD_KEY_PATH == template["dashboard"]["ssl_key_file"]
-    assert backup.DEFAULT_DASHBOARD_DB_PATH == template["dashboard"]["database_path"]
+    assert backup.DEFAULT_DASHBOARD_DB_PATH == template["storage"]["history_database_path"]
     assert backup.DEFAULT_INFLUX_SECRET_PATH == template["influxdb"]["secret_file"]
-    assert backup.DEFAULT_STATE_DB_PATH == template["battery_full_charge_assist"]["state_database_path"]
+    assert backup.DEFAULT_STATE_DB_PATH == template["storage"]["state_database_path"]
     assert sqlite_store.DEFAULT_ENERGY_SAVINGS == without_comment_keys(template["energy_savings"])
 
 
@@ -246,8 +248,13 @@ def test_config_template_uses_persisted_data_paths():
 
     docker_only_flag = "_config" + "_initialized"
     assert docker_only_flag not in json.dumps(template)
-    assert template["system"]["runtime_state_path"] == "data/runtime-state.json"
-    assert template["dashboard"]["database_path"] == "data/ems_dashboard.sqlite"
+    assert template["storage"]["runtime_state_path"] == "data/runtime-state.json"
+    assert template["storage"]["history_database_path"] == "data/ems_dashboard.sqlite"
+    assert template["storage"]["state_database_path"] == "data/ems_state.sqlite"
+    assert "live_dir" not in template["storage"]
+    assert "runtime_state_path" not in template["system"]
+    assert "database_path" not in template["dashboard"]
+    assert "state_database_path" not in template["battery_full_charge_assist"]
 
 
 def test_config_template_contains_startup_upgrade_defaults():
@@ -603,7 +610,8 @@ def test_config_template_upgrade_adds_missing_template_keys():
 
     assert result["dashboard"]["animation_mode"] == "normal"
     assert result["influxdb"]["raw_write_interval_seconds"] == 0
-    assert result["battery_full_charge_assist"]["state_database_path"] == "data/ems_state.sqlite"
+    assert result["storage"]["state_database_path"] == "data/ems_state.sqlite"
+    assert "runtime_state_path" not in result["storage"]
     assert "ac_charge_power" not in result["battery_full_charge_assist"]
 
 

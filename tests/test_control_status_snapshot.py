@@ -231,13 +231,14 @@ def test_control_soc_analysis_leaves_out_an_inverter_without_packs():
     assert (soc["min_soc_protected_devices"], soc["warnings"]) == ([], [])
 
 
-def test_the_snapshot_is_beside_runtime_state_and_never_inside_it(tmp_path):
+def test_the_snapshot_is_in_the_live_directory_beside_runtime_state_and_never_inside_it(tmp_path):
     controller, runtime_path = run_cycle(tmp_path)
     operator_state = runtime_path.read_bytes()
 
     publish(controller, runtime_path)
 
-    assert resolve_control_status_path(runtime_path) == tmp_path / "control-status.json"
+    assert resolve_control_status_path(runtime_path) == tmp_path / "live" / "control-status.json"
+    assert resolve_control_status_path(runtime_path, tmp_path / "ram") == tmp_path / "ram" / "control-status.json"
     assert runtime_path.read_bytes() == operator_state
 
 
@@ -329,11 +330,12 @@ def test_a_snapshot_that_cannot_be_built_leaves_the_last_one_intact(tmp_path):
 
     assert json.loads(writer.path.read_text()) == previous
     assert sorted(path.name for path in tmp_path.iterdir()) == [
-        "control-status.json",
+        "live",
         "runtime-state.json",
         "runtime-state.json.last-good",
         "runtime-state.json.lock",
     ]
+    assert [path.name for path in (tmp_path / "live").iterdir()] == ["control-status.json"]
 
 
 def test_diagnose_control_reports_the_cycle_the_ems_just_ran(tmp_path):
@@ -387,7 +389,7 @@ def test_runtime_state_is_no_longer_read_for_cycle_values(tmp_path):
             "live_control_snapshot_unreadable",
         ),
         (
-            lambda path: write_live_control_status(path.parent, age_seconds=600),
+            lambda path: write_live_control_status(path.parent.parent, age_seconds=600),
             "stale",
             "live_control_snapshot_stale",
         ),
@@ -397,7 +399,9 @@ def test_runtime_state_is_no_longer_read_for_cycle_values(tmp_path):
 def test_a_snapshot_that_is_not_fresh_is_never_reported_as_healthy(tmp_path, prepare, status, code):
     runtime_path = tmp_path / "runtime-state.json"
     runtime_path.write_text(json.dumps({"system": {"enabled": True}}))
-    prepare(resolve_control_status_path(runtime_path))
+    snapshot_path = resolve_control_status_path(runtime_path)
+    snapshot_path.parent.mkdir()
+    prepare(snapshot_path)
 
     report = diagnostics.diagnose_control_report(CONFIG, str(runtime_path))
     quality = diagnostics.diagnose_control_quality_report(CONFIG, str(runtime_path))

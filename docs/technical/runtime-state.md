@@ -15,9 +15,9 @@ data/runtime-state.json
 data/ems_state.sqlite
 = durable core EMS lifecycle state such as battery full-charge assist tracking
 
-data/control-status.json
+data/live/control-status.json
 = live control snapshot the running EMS rewrites after every cycle; read by
-  diagnose, never by the EMS
+  diagnose, never by the EMS (storage.live_dir, may be RAM: storage.md)
 
 data/schedules.json
 = schedule rules and the switch point last applied to each runtime value;
@@ -42,7 +42,8 @@ deleting it does not reset the values.
 
 ### Runtime state in data/
 
-A config without `system.runtime_state_path` keeps its runtime state in
+A config without `storage.runtime_state_path` (before the storage section
+`system.runtime_state_path`, [storage.md](storage.md)) keeps its runtime state in
 `data/runtime-state.json`. A release before v0.11.0 kept it beside the
 installation, as `runtime-state.json`. Until it has moved, the EMS, the
 dashboard, the Admin console, `emsctl` and a backup all take that file (or its
@@ -67,7 +68,7 @@ moved.
 
 Battery full-charge assist does not store lifecycle state in
 `runtime-state.json`. It uses the core SQLite database configured by
-`battery_full_charge_assist.state_database_path`, so it can recover active
+`storage.state_database_path`, so it can recover active
 assist and restore state after restart without overwriting operator runtime
 intent.
 
@@ -579,8 +580,12 @@ dry run; emsctl, the dashboard and the Admin keep the key as they find it.
 
 ## Live control snapshot
 
-`control-status.json` sits beside the runtime-state file
-(`data/control-status.json` in new generated configs) and is not runtime state.
+`control-status.json` sits in the live directory, by default `live/` beside
+the runtime-state file (`data/live/control-status.json` in new generated
+configs, `storage.live_dir`, [storage.md](storage.md)), and is not runtime
+state. A snapshot an EMS before the storage section wrote beside the
+runtime-state file is read while it is the only one, and the first live start
+of a newer EMS removes it.
 The running EMS rewrites it atomically after every control cycle, from what the
 controller holds after the cycle, and never reads it back; deleting it changes
 nothing but what diagnose can report until the next cycle. A failure to write it
@@ -688,7 +693,7 @@ next one, without a restart. A changed interval moves the next due date at the
 next full charge or start of tracking, and an assist that already charges from
 AC keeps doing so when `force_time` moves later. Like every operating value
 they live here alone; the first start moves them out of `config.json`, whose
-`state_database_path` stays there. The Admin console
+`storage.state_database_path` names the state database. The Admin console
 changes them, `emsctl.py full-charge-assist enable|disable` switches the
 assist, and the scheduler offers none of them.
 

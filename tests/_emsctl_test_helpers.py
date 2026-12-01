@@ -269,7 +269,7 @@ def write_live_control_status(
     directory, *, grid=(142,), age_seconds=0, loop_interval=5, repeated=(), in_dead_time=(),
     **options
 ):
-    """Write control-status.json beside runtime-state.json as a running EMS does.
+    """Write control-status.json into the live directory beside runtime-state.json as a running EMS does.
 
     Each entry of ``grid`` is one control cycle, ``loop_interval`` apart, the
     last one ``age_seconds`` ago; ``repeated`` names the cycles, by index, that

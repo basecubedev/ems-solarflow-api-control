@@ -28,8 +28,8 @@ from ems import backup_crypto
 from ems import backup_staging
 from ems import influx_setup
 from ems.build_info import collect_build_info
+from ems import storage as storage_mod
 from ems.config import (
-    BATTERY_FULL_CHARGE_ASSIST_DEFAULTS,
     DASHBOARD_DEFAULTS,
     INFLUXDB_DEFAULTS,
     resolve_influxdb_config,
@@ -50,6 +50,7 @@ from ems.paths import (
     SCHEDULES_FILENAME,
     resolve_data_dir,
     resolve_schedules_path,
+    configured_runtime_state_setting,
     root_config_waiting,
     runtime_state_setting,
 )
@@ -88,8 +89,8 @@ DEFAULT_DASHBOARD_AUTH_PATH = DASHBOARD_DEFAULTS["auth_file"]
 DEFAULT_DASHBOARD_CERT_PATH = DASHBOARD_DEFAULTS["ssl_cert_file"]
 DEFAULT_DASHBOARD_KEY_PATH = DASHBOARD_DEFAULTS["ssl_key_file"]
 DEFAULT_INFLUX_SECRET_PATH = INFLUXDB_DEFAULTS["secret_file"]
-DEFAULT_DASHBOARD_DB_PATH = DASHBOARD_DEFAULTS["database_path"]
-DEFAULT_STATE_DB_PATH = BATTERY_FULL_CHARGE_ASSIST_DEFAULTS["state_database_path"]
+DEFAULT_DASHBOARD_DB_PATH = storage_mod.TARGET["history_database_path"].default
+DEFAULT_STATE_DB_PATH = storage_mod.TARGET["state_database_path"].default
 
 # Config backups do not include SQLite databases; use the dedicated type.
 SKIP_DATABASE_REASON = "use_databases_backup_type"
@@ -254,7 +255,6 @@ def collect_config_backup_files(
 
     base_dir = base_dir or BASE_DIR
     config = config if isinstance(config, dict) else {}
-    system = config.get("system", {}) if isinstance(config.get("system"), dict) else {}
     dashboard = (
         config.get("dashboard", {})
         if isinstance(config.get("dashboard"), dict)
@@ -280,7 +280,7 @@ def collect_config_backup_files(
     if runtime_state_path:
         rt_path = runtime_state_path
     else:
-        rt_path = _resolve(runtime_state_setting(system, base_dir), base_dir)
+        rt_path = _resolve(configured_runtime_state_setting(config, base_dir), base_dir)
     candidates.append((rt_path, "runtime_state", False))
     candidates.append((str(resolve_schedules_path(rt_path)), "schedules", False))
 
@@ -337,13 +337,8 @@ def collect_config_backup_files(
             })
 
     # Record databases as skipped here; they have their own backup type.
-    for db_default, cfg_key, section in (
-        (DEFAULT_DASHBOARD_DB_PATH, "database_path", dashboard),
-        (DEFAULT_STATE_DB_PATH, "state_database_path",
-         config.get("battery_full_charge_assist", {})),
-    ):
-        section = section if isinstance(section, dict) else {}
-        db_path = _resolve(section.get(cfg_key, db_default), base_dir)
+    for target in ("history_database_path", "state_database_path"):
+        db_path = _resolve(storage_mod.path_setting(config, target), base_dir)
         if db_path and os.path.isfile(db_path):
             skipped.append({
                 "path": archive_rel(db_path, base_dir),
@@ -369,29 +364,15 @@ def collect_database_backup_files(
 
     base_dir = base_dir or BASE_DIR
     config = config if isinstance(config, dict) else {}
-    dashboard = (
-        config.get("dashboard", {})
-        if isinstance(config.get("dashboard"), dict)
-        else {}
-    )
-    assist = (
-        config.get("battery_full_charge_assist", {})
-        if isinstance(config.get("battery_full_charge_assist"), dict)
-        else {}
-    )
 
     if dashboard_db_path:
         dash_path = dashboard_db_path
     else:
-        dash_path = _resolve(
-            dashboard.get("database_path", DEFAULT_DASHBOARD_DB_PATH), base_dir
-        )
+        dash_path = _resolve(storage_mod.path_setting(config, "history_database_path"), base_dir)
     if state_db_path:
         st_path = state_db_path
     else:
-        st_path = _resolve(
-            assist.get("state_database_path", DEFAULT_STATE_DB_PATH), base_dir
-        )
+        st_path = _resolve(storage_mod.path_setting(config, "state_database_path"), base_dir)
 
     candidates = (
         (dash_path, "dashboard_history"),
@@ -1717,7 +1698,8 @@ ROOT_CONFIG_NAME_BEFORE_V0_11 = "config.json"
 def _runtime_state_targets(tar, manifest, base_dir):
     """Where a backup's runtime state and schedules, at the names a release before v0.11.0 gave them, go now.
 
-    A config without ``system.runtime_state_path`` kept them beside the
+    A config without a runtime-state path (``storage.runtime_state_path``,
+    before that ``system.runtime_state_path``) kept them beside the
     installation, as ``runtime-state.json`` and ``schedules.json``. They go
     where that config's runtime state is now (``ems.paths.
     runtime_state_setting``): beside the installation until the EMS moved it,
@@ -1732,8 +1714,7 @@ def _runtime_state_targets(tar, manifest, base_dir):
         config = json.loads(_read_member_bytes(tar, config_entry["path"]))
     except (BackupError, ValueError, UnicodeDecodeError):
         return {}
-    system = config.get("system") if isinstance(config, dict) else None
-    if isinstance(system, dict) and system.get("runtime_state_path"):
+    if storage_mod.configured(config, "runtime_state_path"):
         return {}
     runtime = os.path.join(base_dir, runtime_state_setting({}, base_dir))
     return {

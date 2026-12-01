@@ -14,7 +14,7 @@ import time
 from collections.abc import Mapping
 
 from ems.config import grid_meter_mqtt_settings
-from ems.paths import ZENDURE_MQTT_STATUS_FILENAME
+from ems.paths import ZENDURE_MQTT_STATUS_FILENAME, configured_live_dir, readable_live_file
 from ems.zendure_mqtt.config_entries import config_entry_enabled, zendure_mqtt_broker_ref
 
 BUILTIN_PROFILE_REF = "ems-mqtt"
@@ -110,14 +110,33 @@ def builtin_profile_users(config) -> list[str]:
     return users
 
 
-def _ems_connected(config, data_dir, now):
+def ems_status_path(config, data_dir, install_root=None):
+    """The MQTT status file the running EMS writes, for the installation at ``install_root``.
+
+    In its live directory (ems.paths.configured_live_dir); one an older
+    release wrote into ``data_dir`` while that is the newer one. Without
+    ``install_root`` the installation is the data directory's parent.
+    """
+
+    install_root = install_root or os.path.dirname(os.path.abspath(str(data_dir)))
+    config = config if isinstance(config, Mapping) else {}
+    return readable_live_file(configured_live_dir(config, install_root), data_dir, ZENDURE_MQTT_STATUS_FILENAME)
+
+
+def _install_root(config_dir):
+    """The installation a config directory belongs to: its parent (``config/`` beside ``data/``)."""
+
+    return os.path.dirname(os.path.abspath(str(config_dir))) if config_dir else None
+
+
+def _ems_connected(config, data_dir, now, install_root=None):
     """Whether the EMS reports a live connection to the broker, or ``None`` when it reports none.
 
     The EMS writes each profile's connection into its MQTT status file every
     cycle; a file older than two minutes says nothing about now.
     """
 
-    payload = _read_json(os.path.join(str(data_dir), ZENDURE_MQTT_STATUS_FILENAME))
+    payload = _read_json(ems_status_path(config, data_dir, install_root))
     if not isinstance(payload, Mapping):
         return None
     written = payload.get("written_at")
@@ -146,7 +165,7 @@ def builtin_broker_view(config, config_dir, data_dir, *, now=None) -> dict:
     now = time.time() if now is None else now
     enabled = broker_enabled(config_dir)
     users = builtin_profile_users(config)
-    connected = _ems_connected(config, data_dir, now) if enabled else None
+    connected = _ems_connected(config, data_dir, now, _install_root(config_dir)) if enabled else None
     if enabled is None:
         state = "unknown"
     elif not enabled:
@@ -177,11 +196,11 @@ def _cause(code, title, message, suggested):
     }
 
 
-def second_source_causes(data_dir, *, now=None) -> list[dict]:
+def second_source_causes(data_dir, *, now=None, config=None, install_root=None) -> list[dict]:
     """A finding for each external device the EMS sees on a second broker, from the EMS's own MQTT status."""
 
     now = time.time() if now is None else now
-    payload = _read_json(os.path.join(str(data_dir), ZENDURE_MQTT_STATUS_FILENAME))
+    payload = _read_json(ems_status_path(config, data_dir, install_root))
     if not isinstance(payload, Mapping):
         return []
     written = payload.get("written_at")
@@ -208,7 +227,7 @@ def builtin_broker_root_causes(config, config_dir, data_dir, *, now=None) -> lis
     """The diagnosis findings about the built-in broker, the MQTT mapping and external devices seen twice."""
 
     now = time.time() if now is None else now
-    causes = second_source_causes(data_dir, now=now)
+    causes = second_source_causes(data_dir, now=now, config=config, install_root=_install_root(config_dir))
     enabled = broker_enabled(config_dir)
     users = builtin_profile_users(config)
     if users and enabled is False:

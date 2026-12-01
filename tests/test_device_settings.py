@@ -571,6 +571,7 @@ def test_a_scheduled_fan_speed_reads_as_a_speed():
 
 
 def test_emsctl_status_shows_the_settings_the_running_ems_saw(install, capsys):
+    from ems.paths import resolve_control_status_path
     from tests._emsctl_test_helpers import write_live_control_status
 
     argv = ["--config", str(install.path.parent / "config.json"), "--runtime-state", str(install.path)]
@@ -578,7 +579,7 @@ def test_emsctl_status_shows_the_settings_the_running_ems_saw(install, capsys):
     assert "device_settings" not in json.loads(capsys.readouterr().out)
 
     write_live_control_status(install.path.parent)
-    status_path = install.path.parent / "control-status.json"
+    status_path = resolve_control_status_path(install.path)
     snapshot = json.loads(status_path.read_text())
     settings = {"light": {"offered": True, "reported": "on", "desired": "off"}}
     snapshot["devices"]["WR1"]["settings"] = settings

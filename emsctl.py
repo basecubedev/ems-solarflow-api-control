@@ -28,6 +28,8 @@ from ems.runtime_state import (
 from ems.zendure_mqtt.builtin_broker import builtin_broker_view
 from ems.paths import (
     BASE_DIR,
+    CONTROL_STATUS_FILENAME,
+    readable_live_file,
     root_config_waiting,
     resolve_config_path as resolve_ems_config_path,
     resolve_control_status_path,
@@ -44,6 +46,7 @@ from ems.scheduler import local_zone
 
 from ems.diagnostics import (
     diagnose_json_file,
+    diagnose_live_dir,
     diagnose_live_snapshot,
     diagnose_text,
     diagnose_write_support_bundle,
@@ -1867,13 +1870,9 @@ def runtime_defaults(config, existing=None):
         "battery_care": config_mod.normalize_battery_care_config(
             config.get("battery_care")
         ),
-        "battery_full_charge_assist": {
-            key: value
-            for key, value in config_mod.readable_full_charge_assist_config(
-                config.get("battery_full_charge_assist")
-            ).items()
-            if key != "state_database_path"
-        },
+        "battery_full_charge_assist": config_mod.readable_full_charge_assist_config(
+            config.get("battery_full_charge_assist")
+        ),
         "devices": devices
     }
 
@@ -1990,12 +1989,17 @@ def handle_schedule_command(args, config):
     runtime_path = resolve_runtime_path(args, config)
     devices = config_mod.device_identities(config_device_defaults(config), config.get("devices", []))
     reported = None
-    status_path = resolve_control_status_path(runtime_path)
+    live_dir = diagnose_live_dir(config, runtime_path)
+    status_path = readable_live_file(
+        resolve_control_status_path(runtime_path, live_dir).parent,
+        os.path.dirname(os.path.abspath(runtime_path)),
+        CONTROL_STATUS_FILENAME,
+    )
     if status_path.exists():
         with contextlib.suppress(OSError, ValueError):
             reported = json.loads(status_path.read_text(encoding="utf-8"))
     known, zone = schedule_cli.zone_of_running_ems(reported)
-    control_status = diagnose_live_snapshot(runtime_path)["data"] or None
+    control_status = diagnose_live_snapshot(runtime_path, live_dir=live_dir)["data"] or None
     try:
         return schedule_cli.handle_schedule_command(
             args,
@@ -2124,10 +2128,11 @@ def print_status(path, state, device_settings=None, builtin_broker=None):
     print(json.dumps(payload, indent=2, sort_keys=True))
 
 
-def live_device_settings(runtime_path):
+def live_device_settings(runtime_path, config=None):
     """Each device's settings as the running EMS last saw them, from its live snapshot."""
 
-    devices = (diagnose_live_snapshot(runtime_path)["data"] or {}).get("devices")
+    live_dir = diagnose_live_dir(config, runtime_path)
+    devices = (diagnose_live_snapshot(runtime_path, live_dir=live_dir)["data"] or {}).get("devices")
     if not isinstance(devices, dict):
         return {}
     return {
@@ -4244,6 +4249,13 @@ def print_config_upgrade_plan(plan):
             print(f"  {line}")
         print()
 
+    storage_moves = [change for change in plan.get("migrate", []) if change.get("path") == "storage"]
+    if storage_moves:
+        print("Move into the storage section (docs/technical/storage.md):")
+        for change in storage_moves:
+            print(f"  {change['value']}")
+        print()
+
     if plan["add"]:
         print("Add:")
         for item in plan["add"]:
@@ -4854,7 +4866,7 @@ def main(argv=None):
             print_status(
                 runtime_path,
                 state,
-                live_device_settings(runtime_path),
+                live_device_settings(runtime_path, config),
                 builtin_broker=builtin_broker_view(
                     config,
                     os.path.dirname(os.path.abspath(args.config)),

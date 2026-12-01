@@ -26,6 +26,7 @@ page tells one EMS from the next.
 """
 
 import json
+import os
 from datetime import datetime, timezone
 
 from admin.config_runtime_overlap import read_runtime_state, resolve_runtime_state_path
@@ -34,7 +35,12 @@ from ems.device_fingerprints import FINGERPRINT_VERSION, device_fingerprints
 from ems.control_status import CONFIG_FILE_VERSION
 from ems.diagnostics import diagnose_live_snapshot, diagnose_loop_interval
 from ems.file_io import file_sha256
-from ems.paths import resolve_control_status_path
+from ems.paths import (
+    CONTROL_STATUS_FILENAME,
+    configured_live_dir,
+    readable_live_file,
+    resolve_control_status_path,
+)
 from ems.pv_inputs import is_pv_input_number, unused_pv_inputs
 
 EMS_DEVICE_STATES = ("running", "off", "waiting", "leaving")
@@ -96,9 +102,19 @@ def saved_config(context):
 
 
 def control_status_path(context, config):
-    """Where an EMS of this install writes its control snapshot, beside the runtime-state file it reads."""
+    """Where an EMS of this install writes its control snapshot: its live directory (ems.paths.configured_live_dir), by default ``live/`` beside the runtime-state file it reads."""
 
-    return resolve_control_status_path(resolve_runtime_state_path(context, config))
+    return resolve_control_status_path(
+        resolve_runtime_state_path(context, config), configured_live_dir(config, context.install_root)
+    )
+
+
+def readable_control_status_path(context, config):
+    """control_status_path, or the snapshot an older EMS wrote beside the runtime state while that is the only one (ems.paths.readable_live_file)."""
+
+    current = control_status_path(context, config)
+    runtime_dir = os.path.dirname(os.path.abspath(resolve_runtime_state_path(context, config)))
+    return readable_live_file(current.parent, runtime_dir, CONTROL_STATUS_FILENAME)
 
 
 def _fresh_snapshot(context, config):
@@ -108,7 +124,11 @@ def _fresh_snapshot(context, config):
         runtime_path = resolve_runtime_state_path(context, config)
     except (OSError, TypeError, ValueError):
         return None
-    live = diagnose_live_snapshot(str(runtime_path), diagnose_loop_interval(config, read_runtime_state(runtime_path)))
+    live = diagnose_live_snapshot(
+        str(runtime_path),
+        diagnose_loop_interval(config, read_runtime_state(runtime_path)),
+        configured_live_dir(config, context.install_root),
+    )
     return live["data"] if live["status"] == "fresh" and isinstance(live["data"], dict) else None
 
 

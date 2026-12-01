@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from ems import config as cfg
 from ems import paths
+from ems import storage as storage_mod
 from ems.clients import (
     GRID_METER_READY_SECONDS,
     ZendureClient,
@@ -145,6 +146,43 @@ def install_stop_signal_handlers():
             log_event(logging.DEBUG, "ems_stop_signal_unavailable", signal=name)
 
     return stopped_by
+
+
+def report_storage(*, live_start):
+    """Log where every write target goes and what the memory holds; warn for a target that must survive a reboot but is written to RAM, a RAM disk that may take too much of the memory or is nearly full, and a memory nearly used up; at a live start remove the live files an older release wrote elsewhere (docs/technical/storage.md)."""
+
+    try:
+        _report_storage(live_start)
+    except Exception as exc:
+        log_event(logging.WARNING, "storage_report_failed", error=exc)
+
+
+def _report_storage(live_start):
+    targets = cfg.storage_paths()
+    log_event(logging.INFO, "storage_paths", **targets)
+    written = {key: path for key, path in targets.items() if key in storage_mod.written_targets(cfg.CONFIG)}
+    for target, path, filesystem in storage_mod.volatile_targets(written):
+        log_event(
+            logging.WARNING,
+            "storage_volatile",
+            target=target.key,
+            path=path,
+            filesystem=filesystem,
+            lost_at_reboot=target.loss,
+        )
+    for level, code, message, details in storage_mod.ram_findings(written):
+        log_event(
+            logging.WARNING if level == "warning" else logging.INFO,
+            "memory_status" if code == "memory" else code,
+            message=message,
+            **details,
+        )
+    if live_start:
+        removed = paths.retire_legacy_live_files(
+            cfg.runtime_state_path(), paths.resolve_data_dir(base_dir=cfg.BASE_DIR), targets["live_dir"]
+        )
+        if removed:
+            log_event(logging.INFO, "legacy_live_files_removed", paths=",".join(removed))
 
 
 def main():
@@ -383,6 +421,7 @@ def main():
     cfg.move_startup_operating_values(
         runtime_state.data, runtime_state.save_unless_changed, loaded=not runtime_state.load_failed
     )
+    report_storage(live_start=cfg.START_MAY_MOVE_RUNTIME_STATE)
     runtime_validation = LiveValidationContext(cfg.config_path(), cfg.CONFIG, runtime_state)
     schedule_zone = local_zone()
     schedule_store = ScheduleStore(paths.resolve_schedules_path(cfg.runtime_state_path()))
@@ -565,7 +604,7 @@ def main():
         # Persist a live status snapshot Admin can prefer over its config-derived
         # fallback. Read-only: no broker publish is involved. Control devices are
         # merged in so they appear in runtime status too.
-        zendure_mqtt_status_path = paths.resolve_zendure_mqtt_status_path()
+        zendure_mqtt_status_path = os.path.join(cfg.live_dir(), paths.ZENDURE_MQTT_STATUS_FILENAME)
         zendure_mqtt_runtime.write_status_file(
             zendure_mqtt_status_path, control_status=_mqtt_control_status()
         )
@@ -595,7 +634,7 @@ def main():
         except Exception as e:
             log_event(logging.WARNING, "pv_input_watch_failed", error=e)
     control_status = ControlStatusWriter(
-        paths.resolve_control_status_path(cfg.runtime_state_path()),
+        paths.resolve_control_status_path(cfg.runtime_state_path(), cfg.live_dir()),
         loaded_devices=cfg.LOADED_DEVICES,
         pv_input_watch=pv_input_watch,
         config_sha256=cfg.RUNNING_CONFIG_SHA256,

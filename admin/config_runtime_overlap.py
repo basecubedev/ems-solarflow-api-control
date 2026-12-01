@@ -300,7 +300,8 @@ def _device_at_path(config, path):
 def resolve_runtime_state_path(context, config):
     """Resolve the runtime-state file the live EMS reads for this install.
 
-    Mirrors the EMS resolver: ``system.runtime_state_path`` joined to the real
+    Mirrors the EMS resolver: ``storage.runtime_state_path`` (before that
+    ``system.runtime_state_path``, ems.storage.configured) joined to the real
     install root. Deliberately avoids ``ems.paths`` BASE_DIR, which resolves to
     the Admin container root rather than the mounted install.
     """

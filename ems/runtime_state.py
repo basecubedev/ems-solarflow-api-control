@@ -20,7 +20,7 @@ from ems.paths import (
     RUNTIME_STATE_PATH_WITHOUT_SETTING,
     SCHEDULES_FILENAME,
     moved_into_data,
-    runtime_state_setting,
+    configured_runtime_state_setting,
 )
 from ems.file_io import (
     LOCK_TIMEOUT_SECONDS,
@@ -336,8 +336,7 @@ def rebind_runtime_reset(path, from_sha256, to_sha256):
 def runtime_state_path_under(install_root, config):
     """The runtime-state file the EMS reads for ``config`` under ``install_root``."""
 
-    system = config.get("system") if isinstance(config, dict) else None
-    relative = runtime_state_setting(system, install_root)
+    relative = configured_runtime_state_setting(config, install_root)
     if os.path.isabs(relative):
         return relative
     return os.path.join(str(install_root), relative)
@@ -355,7 +354,8 @@ MOVING_INTO_DATA_SUFFIX = ".moving"
 def move_runtime_state_into_data(install_root, *, timeout=STARTUP_LOCK_TIMEOUT_SECONDS):
     """Move the runtime state a release before v0.11.0 kept beside the installation into ``data/``, once.
 
-    For a config without ``system.runtime_state_path``. The files that live
+    For a config without a runtime-state path (``storage.runtime_state_path``,
+    before that ``system.runtime_state_path``). The files that live
     beside it and follow it move with it: its last good copy, a pending setup
     reset, the schedules and the PV input watch. Under the runtime state's and
     the schedules' locks, each is first copied into ``data/`` under a staging
@@ -1390,10 +1390,6 @@ def build_runtime_defaults(devices, config_devices=None):
             **tuning_ac_charge_control,
         },
         "battery_care": dict(cfg.BATTERY_CARE_CONFIG),
-        "battery_full_charge_assist": {
-            key: value
-            for key, value in cfg.full_charge_assist_settings().items()
-            if key != "state_database_path"
-        },
+        "battery_full_charge_assist": dict(cfg.full_charge_assist_settings()),
         "devices": device_defaults
     }

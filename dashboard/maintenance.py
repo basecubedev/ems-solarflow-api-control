@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from ems import backup as backup_mod
 from ems import config as config_mod
 from ems import paths
+from ems import storage as storage_mod
 from ems.diagnostics import diagnose_redact_key, diagnose_redact_text
 from ems.zendure_mqtt.builtin_broker import builtin_broker_view
 
@@ -457,8 +458,7 @@ def _config_restore_paths(
             )
         )
     )
-    system = config.get("system") if isinstance(config.get("system"), dict) else {}
-    if not system.get("runtime_state_path"):
+    if not storage_mod.configured(config, "runtime_state_path"):
         names.update({paths.RUNTIME_STATE_PATH_BEFORE_V0_11, paths.SCHEDULES_FILENAME})
     names.add(backup_mod.ROOT_CONFIG_NAME_BEFORE_V0_11)
     return names
@@ -467,12 +467,11 @@ def _config_restore_paths(
 def _config_restore_sources(
     config, *, base_dir=None, config_path=None, runtime_state_path=None, dashboard_auth_path=None
 ):
-    system = config.get("system") if isinstance(config.get("system"), dict) else {}
     dashboard = (
         config.get("dashboard") if isinstance(config.get("dashboard"), dict) else {}
     )
     influx = config_mod.resolve_influxdb_config(config)
-    runtime_state = runtime_state_path or paths.runtime_state_setting(system, base_dir or backup_mod.BASE_DIR)
+    runtime_state = runtime_state_path or paths.configured_runtime_state_setting(config, base_dir or backup_mod.BASE_DIR)
     sources = [
         config_path or "config.json",
         runtime_state,
@@ -494,17 +493,9 @@ def _database_restore_paths(config, base_dir):
 
 
 def _database_restore_sources(config):
-    dashboard = (
-        config.get("dashboard") if isinstance(config.get("dashboard"), dict) else {}
-    )
-    assist = (
-        config.get("battery_full_charge_assist")
-        if isinstance(config.get("battery_full_charge_assist"), dict)
-        else {}
-    )
     return [
-        dashboard.get("database_path", backup_mod.DEFAULT_DASHBOARD_DB_PATH),
-        assist.get("state_database_path", backup_mod.DEFAULT_STATE_DB_PATH),
+        storage_mod.path_setting(config, "history_database_path"),
+        storage_mod.path_setting(config, "state_database_path"),
     ]
 
 

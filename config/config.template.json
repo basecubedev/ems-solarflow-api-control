@@ -41,7 +41,6 @@
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "runtime_state_path": "data/runtime-state.json",
     "min_output_limit": 35,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
@@ -271,8 +270,7 @@
     "assist_start_soc": 80,
     "force_time": "14:00",
     "ac_charge_power": 600,
-    "enable_ac_charge_mode": true,
-    "state_database_path": "data/ems_state.sqlite"
+    "enable_ac_charge_mode": true
   },
 
   "ac_charge_control": {
@@ -319,7 +317,6 @@
     "enabled": true,
     "host": "0.0.0.0",
     "port": 8080,
-    "database_path": "data/ems_dashboard.sqlite",
     "history_hours": 48,
     "write_interval_seconds": 5,
     "auth_file": "config/dashboard-auth.json",
@@ -424,5 +421,22 @@
       { "max_range": "30d", "bucket": "5m", "window": "5m" },
       { "max_range": "365d", "bucket": "1h", "window": "1h" }
     ]
+  },
+
+  "storage": {
+    "_comment": [
+      "Where the EMS writes; a relative path is resolved against the installation.",
+      "live_dir (empty: live/ beside the runtime state) takes the files rewritten",
+      "every cycle; it may be RAM (tmpfs), where a reboot loses nothing. RAM is",
+      "the memory the EMS runs in: give a RAM disk a size (size=16m), and on a",
+      "board with 1 or 2 GB keep the databases off it, or the system may swap",
+      "and stop.",
+      "runtime_state_path and state_database_path keep settings and progress,",
+      "history_database_path the dashboard history and energy statistics: keep",
+      "them on storage that survives a reboot. See docs/technical/storage.md."
+    ],
+    "runtime_state_path": "data/runtime-state.json",
+    "history_database_path": "data/ems_dashboard.sqlite",
+    "state_database_path": "data/ems_state.sqlite"
   }
 }

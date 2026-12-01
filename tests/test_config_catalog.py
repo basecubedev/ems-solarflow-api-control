@@ -257,6 +257,7 @@ def test_default_template_order_and_legacy_ha_defaults():
         "energy_savings",
         "dashboard",
         "influxdb",
+        "storage",
     ]
     assert not (ROOT / "config.template.json").exists()
 

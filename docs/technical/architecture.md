@@ -113,7 +113,7 @@ it does not drive charging until the role becomes `ac_input`.
 
 Battery full-charge assist is an optional controller lifecycle feature. It uses
 `ems/state_store.py` and the core SQLite database configured by
-`battery_full_charge_assist.state_database_path`; it does not depend on the
+`storage.state_database_path` ([storage.md](storage.md)); it does not depend on the
 dashboard database.
 
 The controller processes fresh device telemetry before capability filtering and
