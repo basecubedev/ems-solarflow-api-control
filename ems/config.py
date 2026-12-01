@@ -3391,6 +3391,30 @@ def initialize(args, base_dir):
     return CONFIG
 
 
+def device_client_settings(entry):
+    """What a controlled device entry hands the client that controls it, HTTP or MQTT alike.
+
+    A missing key reads as the EMS has always read it: SoC limits 0 (left
+    unmanaged), smart mode 1, the device's power the fallback
+    ``system.max_device_power``, PV and battery size 1.0, both AC directions
+    on, no charge power limit of its own.
+    """
+
+    return {
+        "min_soc": entry.get("min_soc", 0),
+        "max_soc": entry.get("max_soc", 0),
+        "smart_mode": entry.get("smart_mode", 1),
+        "grid_off_mode": entry.get("grid_off_mode"),
+        "max_power": entry.get("max_power", MAX_DEVICE_POWER),
+        "pv_kwp": entry.get("pv_kwp", 1.0),
+        "battery_kwh": entry.get("battery_kwh", 1.0),
+        "pv_priority_factor": entry.get("pv_priority_factor", 1.0),
+        "ac_discharge_enabled": entry.get("ac_discharge_enabled", True),
+        "ac_charge_enabled": entry.get("ac_charge_enabled", True),
+        "max_charge_power_w": entry.get("max_charge_power_w", 0),
+    }
+
+
 def http_control_device_configs(devices=None):
     """Return devices[] entries that build an HTTP-controllable ZendureClient.
 

@@ -274,18 +274,8 @@ def main():
             d["ip"],
             d["sn"],
             session,
-            d.get("min_soc", 0),
-            d.get("max_soc", 0),
-            d.get("smart_mode", 1),
-            d.get("grid_off_mode"),
-            d.get("max_power", cfg.MAX_DEVICE_POWER),
-            d.get("pv_kwp", 1.0),
-            d.get("battery_kwh", 1.0),
-            d.get("pv_priority_factor", 1.0),
             hardware_profile=d.get("hardware_profile"),
-            ac_discharge_enabled=d.get("ac_discharge_enabled", True),
-            ac_charge_enabled=d.get("ac_charge_enabled", True),
-            max_charge_power_w=d.get("max_charge_power_w", 0),
+            **cfg.device_client_settings(d),
         )
         for d in cfg.http_control_device_configs()
     ]
