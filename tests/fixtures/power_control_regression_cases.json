@@ -29,7 +29,7 @@
     ]
   },
   {
-    "name": "export_step_ramps_down_without_overshoot",
+    "name": "export_step_drops_at_once_and_never_below_zero",
     "config": {
       "filter_enabled": false,
       "load_deadband_w": 5,
@@ -47,13 +47,13 @@
     "steps": [
       {
         "shelly_power_w": -600,
-        "expected_target_min_w": 550,
-        "expected_target_max_w": 550
+        "expected_target_min_w": 200,
+        "expected_target_max_w": 200
       },
       {
         "shelly_power_w": -600,
-        "expected_target_min_w": 300,
-        "expected_target_max_w": 300
+        "expected_target_min_w": 0,
+        "expected_target_max_w": 0
       }
     ]
   },

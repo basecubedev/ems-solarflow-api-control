@@ -121,7 +121,7 @@ flowchart TD
 | `system.output_control.sign_change_filter_reset_factor` | Sign-change fast response | Sets how strongly the filtered load is pulled toward raw load during a sign-change mismatch. | [configuration.md](configuration.md) |
 | `system.output_control.ramp_enabled` | Total ramp / bypass / stale telemetry | Enables per-cycle ramp limits for the combined target. | [configuration.md](configuration.md), [control-logic.md](control-logic.md) |
 | `system.output_control.ramp_up_w_per_cycle` | Total ramp / bypass / stale telemetry | Limits how quickly the combined target can rise per EMS cycle. | [configuration.md](configuration.md) |
-| `system.output_control.ramp_down_w_per_cycle` | Total ramp / bypass / stale telemetry | Limits how quickly the combined target can fall per EMS cycle. | [configuration.md](configuration.md) |
+| `system.output_control.ramp_down_w_per_cycle` | Total ramp / bypass / stale telemetry | Limits how quickly a charge grows per EMS cycle; a falling output follows at once down to zero. | [configuration.md](configuration.md) |
 | `system.output_control.device_ramp_enabled` | Device ramp | Enables per-device target ramping after allocation; off by default. | [configuration.md](configuration.md), [control-logic.md](control-logic.md) |
 | `system.output_control.device_ramp_up_w_per_cycle` | Device ramp | Limits how quickly each device target can rise per EMS cycle while the device ramp is on. | [configuration.md](configuration.md) |
 | `system.output_control.device_ramp_down_w_per_cycle` | Device ramp | Limits how quickly each device target can fall per EMS cycle while the device ramp is on. | [configuration.md](configuration.md) |

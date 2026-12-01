@@ -884,8 +884,8 @@ _SECTIONS = [
             _field(
                 "system.output_control.ramp_down_w_per_cycle",
                 "System ramp down",
-                "Maximum reduction of the total system target during one control "
-                "cycle.",
+                "Maximum growth of a charge during one control cycle. A falling "
+                "output follows the reading at once, down to zero.",
                 "number",
                 unit="W/cycle",
                 minimum=0,

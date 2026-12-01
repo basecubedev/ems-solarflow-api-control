@@ -743,13 +743,17 @@ the house imports `large_import_bypass_w` or more. With the filter off, as it
 ships, it limits how far one wrong reading, or a load of a few seconds, moves the output
 in a cycle.
 
-`ramp_down_w_per_cycle` limits how fast the total target can fall (Admin label:
-**System ramp down**). New configurations default to 300 W per cycle. While a
-device charges, a falling total is a growing charge, and a SolarFlow 800 Pro 2
-raises its AC charge by only some 100 W per second after a 2 s dead time
-(70–170 W/s measured): without the limit, a surplus that grew, or one reading of
-a surplus, is answered with a charge several hundred watts beyond what the
-device reaches before the next reading, and the total overshoots.
+`ramp_down_w_per_cycle` limits how fast a charge grows (Admin label: **System
+ramp down**). New configurations default to 300 W per cycle. A falling output
+follows the reading at once, down to zero: there the limit only cost export,
+17 s of it after a 1000 W load switched off instead of 8 s in the control-loop
+bench (found-issues 40). Below zero a falling total is a growing charge, and a
+SolarFlow 800 Pro 2 raises its AC charge by only some 100 W per second after a
+2 s dead time (70–170 W/s measured): without the limit, a surplus that grew, or
+one reading of a surplus, is answered with a charge several hundred watts beyond
+what the device reaches before the next reading, and the total overshoots. The
+limit counts from zero, so leaving an output for a charge takes at most this
+much charge in the first cycle.
 
 `device_ramp_enabled` limits per-device target changes. It is off by default:
 the total ramp already limits what the devices do together, and a per-device

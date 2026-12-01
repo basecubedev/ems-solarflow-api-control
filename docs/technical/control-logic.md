@@ -117,7 +117,9 @@ Then it applies:
   method and `median_window` is above 1 or `ema_alpha` below 1 (by default the
   filter is off)
 - optional sign-change fast response for large import/export direction flips
-- total ramp limit
+- total ramp limit: a rising total by `ramp_up_w_per_cycle`, a growing charge by
+  `ramp_down_w_per_cycle` counted from zero; a falling output follows the reading
+  at once, down to zero
 - per-device ramp limit, when `device_ramp_enabled` switches it on (off by
   default)
 - stale telemetry ramp reduction

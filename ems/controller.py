@@ -1192,12 +1192,11 @@ class EMSController:
                     )
                 ramp_limit = stale_limit
 
-            if limited and abs(delta) > ramp_limit:
-                ramped = (
-                    self.commanded_total_w + ramp_limit
-                    if delta > 0
-                    else self.commanded_total_w - ramp_limit
-                )
+            if limited and delta < 0:
+                ramped = max(desired, min(self.commanded_total_w, 0) - ramp_limit)
+            elif limited and abs(delta) > ramp_limit:
+                ramped = self.commanded_total_w + ramp_limit
+            if ramped != desired:
                 log_event(
                     logging.DEBUG,
                     "output_control_ramp_limited",

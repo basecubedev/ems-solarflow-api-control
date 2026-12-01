@@ -665,7 +665,7 @@ Tuning hints:
 | Control loop reacts too late | `loop_interval` | lower carefully, not below the time a device needs to follow a write (about 2 s on a SolarFlow 800 Pro 2, plus its ramp); shorter needs `write_dead_time_seconds` |
 | The load filter smooths and reacts late | `filter_enabled`, `median_window`, `ema_alpha` | switch it off, the default; or lower the window, raise `ema_alpha` |
 | Total target rises too slowly | `ramp_up_w_per_cycle` | increase |
-| Total target falls too slowly | `ramp_down_w_per_cycle` | increase |
+| A charge grows too slowly | `ramp_down_w_per_cycle` | increase; it limits only a growing charge, a falling output follows the reading at once |
 | Per-device target changes too slowly | `device_ramp_enabled` | switch off, the default; or increase `device_ramp_*_w_per_cycle` |
 | Stale telemetry slows response | `telemetry_max_age_seconds` / `stale_telemetry_ramp_factor` | check telemetry freshness first |
 

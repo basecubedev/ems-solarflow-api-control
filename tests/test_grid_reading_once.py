@@ -859,7 +859,7 @@ def test_the_charge_floor_of_a_reading_s_cycle_is_never_carried(monkeypatch):
     ems = controller_for_totals(monkeypatch)
     states = total_states()
     ems.stabilized_total_target(-900, states, 1200)
-    assert ems.commanded_total_w == 200
+    assert ems.commanded_total_w == 0
 
     monkeypatch.setattr(ems, "commanded_total_floor_w", lambda: -800)
 
