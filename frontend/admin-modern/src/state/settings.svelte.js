@@ -8,11 +8,14 @@ import { t, fmt } from "../i18n/i18n.svelte.js";
 
 const EDITS_KEY = "ems-admin.settings-edits";
 const HARDWARE_KEY = "ems-admin.settings-hardware";
+/** The installed hardware a held edit is checked against (hardwareOf): the devices, the active grid meter and the ones kept switched off, the broker. */
+const INSTALLED = Object.freeze(["devices", "grid_meter", "grid_meter_alternatives", "zendure_mqtt"]);
 /**
- * The draft's whole-value parts: the device list, the grid meter, the top-level
- * broker, the external entries removed, and the answers about consumers' values.
+ * The draft's whole-value parts: the device list, the grid meter and the ones
+ * kept switched off, the top-level broker, the external entries removed, and
+ * the answers about consumers' values.
  */
-const HARDWARE = Object.freeze(["devices", "grid_meter", "zendure_mqtt", "removed_external", "consumer_history"]);
+const HARDWARE = Object.freeze([...INSTALLED, "removed_external", "consumer_history"]);
 
 const PATHS = {
   preview: "/api/admin/maintenance/config/preview",
@@ -55,7 +58,7 @@ function freshDevices(values, editable) {
 }
 
 function hardwareOf(draft) {
-  return JSON.stringify(HARDWARE.slice(0, 3).map((key) => (key === "devices" ? installedDevices(draft?.devices) : draft?.[key] ?? null)));
+  return JSON.stringify(INSTALLED.map((key) => (key === "devices" ? installedDevices(draft?.devices) : draft?.[key] ?? null)));
 }
 
 function storeEdits(edits) {

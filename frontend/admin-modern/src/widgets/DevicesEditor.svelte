@@ -13,8 +13,14 @@
   import BridgePasswordField from "./BridgePasswordField.svelte";
   import PvInputsField from "./PvInputsField.svelte";
   import PvInputHints from "./PvInputHints.svelte";
+  import { activateConnection, KEEP_PREVIOUS, samePaths } from "../lib/discovery.js";
   import {
     NO_GRID_METER,
+    activateGridMeter,
+    gridAlternatives,
+    meterSetUp,
+    parkGridMeter,
+    removeGridAlternative,
     commonDefaults,
     connectionSource,
     d0Serial,
@@ -70,6 +76,7 @@
   const draft = $derived(settings.draft);
   const devices = $derived(Array.isArray(draft?.devices) ? draft.devices : []);
   const meter = $derived(draft?.grid_meter || {});
+  const alternatives = $derived(gridAlternatives(draft));
   const meterTls = $derived(mqttUsesTls(meter.mqtt));
   const broker = $derived(draft?.zendure_mqtt || {});
   const fields = $derived(deviceFields(catalog));
@@ -201,15 +208,36 @@
     return device.catalog_retired ? "notRead" : "read";
   }
 
-  function meterMeta() {
-    if (meterIsMqtt) {
-      const mqtt = meter.mqtt || {};
+  function meterMeta(item = meter) {
+    const type = String(item.type || "");
+    if (gridIsMqtt(catalog, type)) {
+      const mqtt = item.mqtt || {};
       if (mqtt.broker_ref) return t("devices.grid.brokerProfile", { ref: mqtt.broker_ref });
       if (mqtt.host) return String(mqtt.host) + (mqtt.port ? `:${mqtt.port}` : "");
-      return meterType ? t("devices.grid.brokerMissing") : t("devices.notConfigured");
+      return type ? t("devices.grid.brokerMissing") : t("devices.notConfigured");
     }
-    if (!meter.ip) return meterType ? t("devices.addressMissing") : t("devices.notConfigured");
-    return endpoint(meter);
+    if (!item.ip) return type ? t("devices.addressMissing") : t("devices.notConfigured");
+    return endpoint(item);
+  }
+
+  function meterWords(item) {
+    const variant = gridVariant(catalog, String(item.type || ""));
+    return variant?.label ? catalogText(variant.label) : { text: t("devices.grid.none") };
+  }
+
+  /** A path switched on: only one path to an inverter is active, so the one in use goes off (#430). */
+  function switchDevice(index, device, value) {
+    if (!value) return update(index, { ...device, enabled: false });
+    const result = activateConnection(devices, index, catalog);
+    if (result) setHardwareValues({ devices: result.devices });
+  }
+
+  /** For a switched-off path to an inverter: the entry that is its path in use, named. */
+  function keptFor(index) {
+    const device = devices[index];
+    if (!device || device.enabled !== false) return "";
+    const active = samePaths(devices, index).find((position) => position !== index && devices[position]?.enabled !== false);
+    return active === undefined ? "" : t("devices.keptPath", { name: devices[active].name || t("settings.unnamed") });
   }
 
   function chooseMeterType(type) {
@@ -303,6 +331,15 @@
     {@render levelled(meterFields, { grid: true })}
   </DeviceCard>
 
+  {#if meterSetUp(meter)}
+    <div class="row-actions"><button class="btn secondary small" type="button" onclick={() => setHardwareValues(parkGridMeter(draft))} data-testid="grid-meter-add"><Icon name="plus" size="sm" />{t("devices.grid.addAnother")}</button></div>
+  {/if}
+  {#each alternatives as alternative, position (alternative.source || `new-${position}`)}
+    {@const words = meterWords(alternative)}
+    <DeviceCard id={`grid-meter-off-${position}`} icon="gauge" tone="c-grid" title={t("devices.grid.kept")} model={words.text} modelLang={words.lang} meta={meterMeta(alternative)} enabled={false} onenable={(value) => value && setHardwareValues(activateGridMeter(draft, position))} onremove={() => setHardwareValues(removeGridAlternative(draft, position))}>
+      <p class="muted small">{t("devices.grid.keptHint")}</p>
+    </DeviceCard>
+  {/each}
   <DeviceCard id="zendure-broker" icon="radio-tower" tone="c-soc" title={t("devices.broker.title")} model={named ? t("devices.broker.named") : broker.present ? t("devices.broker.local") : t("devices.notConfigured")} meta={broker.host ? String(broker.host) + (broker.port == null ? "" : `:${broker.port}`) : ""} enabled={named || broker.enabled !== false} status={named ? t("devices.readOnly") : ""}>
       <p class="note"><Icon name="info" />{#if named}{t("devices.broker.namedHelp")}{:else}<CatalogText text={catalog?.zendure_mqtt_broker?.help || ""} />{/if}</p>
       {#if broker.tls_stored_invalid && !named}<p class="note warn"><Icon name="triangle-alert" />{t("devices.broker.tlsInvalid")}</p>{/if}
@@ -327,7 +364,7 @@
   {#each devices as device, index (keys[index] ?? `extra-${index}`)}
     {@const kind = deviceKind(device)}
     {#if kind === "local_api"}
-      <DeviceCard id={`inverter-${index}`} icon="zap" tone="c-inv" title={t("devices.inverter", { n: index + 1 })} model={t("devices.model.local")} meta={localSummary(device)} enabled={device.enabled !== false} onenable={(value) => update(index, { ...device, enabled: value })} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index || focus?.device === index} onremove={() => remove(index)}>
+      <DeviceCard id={`inverter-${index}`} note={keptFor(index) || (device[KEEP_PREVIOUS] ? t("devices.keepsPrevious") : "")} icon="zap" tone="c-inv" title={t("devices.inverter", { n: index + 1 })} model={t("devices.model.local")} meta={localSummary(device)} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index || focus?.device === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
         <div class="fields">{@render enabledField(device, index, "local")}</div>
         {@render levelled(fields.identity, { device, index })}
@@ -337,7 +374,7 @@
       {@const control = mqttControl(device, catalog)}
       {@const model = hardwareModel(catalog, device.hardware_model)}
       {@const modelWords = model?.label ? catalogText(model.label) : { text: t("devices.mqtt.unknownModel") }}
-      <DeviceCard id={`mqtt-${index}`} icon="zap" tone="c-inv" title={t("devices.inverter", { n: index + 1 })} model={modelWords.text + (device.alternative_layout ? ` · ${t("devices.mqtt.alternativeLayout")}` : "")} modelLang={modelWords.lang} meta={mqttSummary(device)} enabled={device.enabled !== false} onenable={(value) => update(index, { ...device, enabled: value })} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index || focus?.device === index} onremove={() => remove(index)}>
+      <DeviceCard id={`mqtt-${index}`} note={keptFor(index) || (device[KEEP_PREVIOUS] ? t("devices.keepsPrevious") : "")} icon="zap" tone="c-inv" title={t("devices.inverter", { n: index + 1 })} model={modelWords.text + (device.alternative_layout ? ` · ${t("devices.mqtt.alternativeLayout")}` : "")} modelLang={modelWords.lang} meta={mqttSummary(device)} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index || focus?.device === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
         <div class="fields">
           <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
@@ -377,7 +414,7 @@
       {@const mqtt = device.mqtt || device.entry?.mqtt || {}}
       {@const state = externalState(device)}
       {@const consumer = mqtt.topic_family === CONSUMER_FAMILY}
-      <DeviceCard id={`external-${index}`} icon={consumer ? "plug-zap" : "zap"} tone={consumer ? "c-out" : "c-inv"} title={t(consumer ? "devices.consumer" : "devices.inverter", { n: index + 1 })} model={`${device.catalog_label || device.display_name || t("devices.external.label")} · ${t(`devices.external.model.${device.catalog_retired ? (device.proposal_id ? "readOnApply" : "notRead") : "read"}`)}`} meta={[device.name || t("settings.unnamed"), mqtt.device_id ? `ID ${mqtt.device_id}` : t("devices.idMissing"), t("devices.external.broker", { ref: mqtt.broker_ref || "default" }), t(`devices.external.state.${state}`)].join(" · ")} enabled={device.enabled !== false} onenable={(value) => update(index, { ...device, enabled: value })} flag={consumer ? "" : hintFlag(device)} onremove={() => remove(index)}>
+      <DeviceCard id={`external-${index}`} icon={consumer ? "plug-zap" : "zap"} tone={consumer ? "c-out" : "c-inv"} title={t(consumer ? "devices.consumer" : "devices.inverter", { n: index + 1 })} model={`${device.catalog_label || device.display_name || t("devices.external.label")} · ${t(`devices.external.model.${device.catalog_retired ? (device.proposal_id ? "readOnApply" : "notRead") : "read"}`)}`} meta={[device.name || t("settings.unnamed"), mqtt.device_id ? `ID ${mqtt.device_id}` : t("devices.idMissing"), t("devices.external.broker", { ref: mqtt.broker_ref || "default" }), t(`devices.external.state.${state}`)].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} flag={consumer ? "" : hintFlag(device)} onremove={() => remove(index)}>
         {#if !consumer}{@render inputHints(device, index)}{/if}
         <p class="note"><Icon name="info" />{t(`devices.external.note.${device.catalog_retired ? (device.proposal_id ? "moving" : "retired") : device.entry ? "installed" : "added"}`)}</p>
         <div class="fields">
@@ -391,7 +428,7 @@
         </div>
       </DeviceCard>
     {:else if kind === "opendtu_http"}
-      <DeviceCard id={`opendtu-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.opendtu")} meta={[device.name || t("settings.unnamed"), endpoint(device), device.serial ? `SN ${device.serial}` : "", t("devices.readOnly")].filter(Boolean).join(" · ")} enabled={device.enabled !== false} onenable={(value) => update(index, { ...device, enabled: value })} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+      <DeviceCard id={`opendtu-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.opendtu")} meta={[device.name || t("settings.unnamed"), endpoint(device), device.serial ? `SN ${device.serial}` : "", t("devices.readOnly")].filter(Boolean).join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
         <div class="fields">
           {@render enabledField(device, index, "opendtu")}
@@ -404,7 +441,7 @@
         </div>
       </DeviceCard>
     {:else if kind === "e3dc_modbus"}
-      <DeviceCard id={`e3dc-${index}`} icon="battery" tone="c-bat" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.e3dc")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => update(index, { ...device, enabled: value })} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+      <DeviceCard id={`e3dc-${index}`} icon="battery" tone="c-bat" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.e3dc")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
         <div class="fields">
           {@render enabledField(device, index, "e3dc")}

@@ -541,7 +541,8 @@ after its button was pressed. `POST /api/grid-meter/homewizard-p1/pair` with
 `{"ip": "<address>", "port": <optional, 443>, "pairing_name": <optional>}`
 makes one attempt, behind the signed-in session and its CSRF token like every
 other write. The name comes from the installation's `config.json`
-(`grid_meter.pairing_name`), not from the browser, so pairing again replaces
+(`grid_meter.pairing_name`, else the first a meter kept switched off in
+`grid_meter_alternatives` holds), not from the browser, so pairing again replaces
 only this installation's own pairing. Before the config holds one, a name of
 this project's own form (`local/ems_solarflow#` and six hex digits) that the
 console made up earlier in the same draft is reused; anything else gets a new

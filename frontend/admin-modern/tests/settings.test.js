@@ -624,3 +624,11 @@ test("a wide bar is stepped in round hundredths of it", () => {
   assert.equal(stepFor({ type: "number", unit: "days", min: 0, scale: [0, 3650] }), 50);
   assert.equal(stepFor({ type: "number", min: 0, scale: [0, 1], default: 0.5 }), 0.1);
 });
+
+
+test("a grid meter kept switched off, removed or switched on, counts as a change", () => {
+  const saved = { features: {}, devices: [], grid_meter: { type: "shelly" }, grid_meter_alternatives: [{ type: "mqtt" }] };
+  assert.equal(changeCount({ ...saved, grid_meter_alternatives: [] }, saved), 1);
+  assert.equal(changeCount(saved, saved), 0);
+  assert.equal(changeCount({ ...saved, grid_meter_alternatives: undefined }, { ...saved, grid_meter_alternatives: undefined }), 0);
+});

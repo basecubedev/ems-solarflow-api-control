@@ -79,6 +79,17 @@ def test_the_stored_name_is_read_from_config_json(tmp_path):
     assert stored_pairing_name(base_dir=str(tmp_path)) is None
 
 
+def test_a_meter_kept_switched_off_lends_its_name_unless_the_active_one_has_one(tmp_path):
+    from admin.homewizard_pairing import stored_pairing_name
+
+    other = "local/ems_solarflow#aaaaaa"
+    shelly = {"type": "shelly", "ip": "192.168.1.50"}
+    _write_config(tmp_path, shelly, grid_meter_alternatives=["by hand", {**PAIRED, "pairing_name": "no-prefix"}, dict(PAIRED)])
+    assert stored_pairing_name(base_dir=str(tmp_path)) == NAME
+    _write_config(tmp_path, {**PAIRED, "pairing_name": other}, grid_meter_alternatives=[dict(PAIRED)])
+    assert stored_pairing_name(base_dir=str(tmp_path)) == other
+
+
 @pytest.mark.parametrize(
     "body, message",
     [
@@ -203,7 +214,7 @@ def test_the_route_needs_a_signed_in_session_with_its_csrf_token(server):
 # --- Maintenance -------------------------------------------------------------------
 
 
-def _write_config(base_dir, grid_meter):
+def _write_config(base_dir, grid_meter, **extra):
     config_dir = base_dir / "config"
     config_dir.mkdir(exist_ok=True)
     (config_dir / "config.json").write_text(
@@ -212,6 +223,7 @@ def _write_config(base_dir, grid_meter):
                 "system": {"max_total_power": 800},
                 "devices": [{"name": "WR1", "ip": "192.168.1.100", "sn": "AAA", "max_power": 800}],
                 "grid_meter": grid_meter,
+                **extra,
             }
         ),
         encoding="utf-8",

@@ -94,6 +94,8 @@ from admin.zendure_mqtt_config_draft import (
 )
 from ems.config import (
     DASHBOARD_DEFAULTS,
+    GRID_METER_ALTERNATIVES,
+    stored_grid_meter_alternatives,
     rewrite_retired_config_shapes,
     E3DC_MODBUS_GRID_METER_TYPE,
     GRID_METER_READER_SETTINGS,
@@ -214,6 +216,8 @@ _MQTT_GRID_METER_TYPES = tuple(MQTT_GRID_METER_TYPES)
 # variant. The password is handled separately (keep/clear/set) and never
 # round-trips through the draft.
 _MQTT_GRID_METER_EDIT_KEYS = editable_grid_meter_mqtt_keys(None)
+GRID_METER_ACTIVE = "active"
+GRID_METER_ALTERNATIVE = "alternative:"
 
 _SERIAL_PLACEHOLDER = "YOUR_SN"
 _MAX_STRING_LEN = 160
@@ -628,7 +632,11 @@ def build_maintenance_draft(config, *, identity_token_key=None):
             )
             for device in devices
         ],
-        "grid_meter": _grid_meter_draft(config.get("grid_meter")),
+        "grid_meter": _grid_meter_draft(config.get("grid_meter"), source=GRID_METER_ACTIVE),
+        GRID_METER_ALTERNATIVES: [
+            _grid_meter_draft(meter, source=f"{GRID_METER_ALTERNATIVE}{index}")
+            for index, meter in enumerate(stored_grid_meter_alternatives(config))
+        ],
         "zendure_mqtt": _zendure_mqtt_broker_draft(config.get("zendure_mqtt")),
         "features": _feature_draft(config),
     }
@@ -970,7 +978,9 @@ def _zendure_mqtt_broker_draft(broker):
     }
 
 
-def _grid_meter_draft(grid_meter):
+def _grid_meter_draft(grid_meter, *, source=None):
+    """A grid meter's editable view; ``source`` names the stored meter it shows (``active`` or ``alternative:<n>``)."""
+
     if not isinstance(grid_meter, dict):
         return {"type": "", "ip": "", "present": False}
     draft = {
@@ -978,6 +988,8 @@ def _grid_meter_draft(grid_meter):
         "type": str(grid_meter.get("type") or "").strip(),
         "ip": str(grid_meter.get("ip") or "").strip(),
     }
+    if source is not None:
+        draft["source"] = source
     if grid_meter.get("port") is not None:
         draft["port"] = grid_meter.get("port")
     if grid_meter.get("url"):
@@ -1477,7 +1489,7 @@ def _merge_draft(
         held_in_config=held_in_config,
         resolved=resolved,
     )
-    _merge_grid_meter(merged, draft.get("grid_meter"), issues)
+    _merge_grid_meters(merged, draft, issues)
     _merge_zendure_mqtt_broker(merged, draft.get("zendure_mqtt"))
     _merge_features(merged, draft.get("features"), issues)
     if operating_in_config:
@@ -1766,6 +1778,7 @@ def _resolve_original_device(
     item,
     by_name,
     identity_index,
+    alias_owners,
     token_index,
     evidence_by_id,
     claimed_ids,
@@ -1782,7 +1795,9 @@ def _resolve_original_device(
     serial-bearing observation of the same route (enrichment), while a shared
     route that claims a different physical serial is a contradiction and refuses
     to guess. When name and identity resolve to different originals, or one alias
-    is ambiguous across entries, the merge fails closed.
+    is ambiguous across entries, the merge fails closed — unless the draft names
+    one of the entries that share it: the paths kept to one inverter (#430) share
+    its serial, and the name says which of them the item edits.
     """
 
     named = by_name.get(str(item.get("original_name") or ""))
@@ -1801,6 +1816,8 @@ def _resolve_original_device(
         for key in evidence.comparison_keys:
             if key in identity_index:
                 found = identity_index[key]
+                if found is None and named is not None and any(owner is named for owner in alias_owners.get(key, ())):
+                    found = named
                 if found is None:
                     # A trusted alias shared by two configured entries is
                     # ambiguous; refuse to guess which one is edited.
@@ -2154,6 +2171,7 @@ def _merge_devices(
             by_name[key] = device
     broker_sources = broker_sources_from_config(merged)
     identity_index = {}
+    alias_owners = {}
     token_index = {}
     evidence_by_id = {}
     for device in originals:
@@ -2171,6 +2189,7 @@ def _merge_devices(
         # entries maps to None (ambiguous) and fails closed on match.
         for key in evidence.comparison_keys:
             identity_index[key] = None if key in identity_index else device
+            alias_owners.setdefault(key, []).append(device)
         for token in evidence.opaque_tokens:
             token_index[token] = None if token in token_index else device
     claimed_ids = {
@@ -2184,6 +2203,8 @@ def _merge_devices(
         if installed is not None:
             claimed_ids.add(id(installed))
     kept_external_ids = set()
+    stored_entries = {id(device): copy.deepcopy(device) for device in originals}
+    kept_paths = []
     allocation_names = [str(device.get("name") or "").strip() for device in originals]
     allocation_count = len(originals)
     defaults = device_common_defaults()
@@ -2212,6 +2233,7 @@ def _merge_devices(
             item,
             by_name,
             identity_index,
+            alias_owners,
             token_index,
             evidence_by_id,
             claimed_ids,
@@ -2330,6 +2352,10 @@ def _merge_devices(
         result.append(device)
         if resolved is not None:
             resolved["placed"][position] = len(result) - 1
+        left = _connection_left(stored_entries.get(id(original)) if original is not None else None, item, device)
+        if left is not None:
+            result.append(left)
+            kept_paths.append((left, str(device.get("name") or "").strip(), _connection_label(left, broker_sources)))
     removed_ids = _removed_external_devices(removed_external, external_by_ref, issues)
     if removed_ids & kept_external_ids:
         issues.append(
@@ -2343,7 +2369,59 @@ def _merge_devices(
     result.extend(
         _external_devices_not_kept(originals, kept_external_ids | removed_ids, issues)
     )
+    _name_kept_paths(kept_paths, result)
     merged["devices"] = result
+
+
+KEEP_PREVIOUS_CONNECTION = "keep_previous"
+
+
+def _connection(entry):
+    """Where an inverter entry is reached: its transport and the address or broker route that tells two of them apart."""
+
+    if is_zendure_mqtt_device_config(entry):
+        mqtt = entry.get("mqtt") if isinstance(entry.get("mqtt"), dict) else {}
+        return ("mqtt", zendure_mqtt_broker_ref(entry), str(mqtt.get("host") or ""), str(mqtt.get("device_id") or entry.get("device_id") or ""))
+    return ("local_api", str(entry.get("ip") or "").strip())
+
+
+def _connection_left(stored, item, device):
+    """The connection a switch moved an inverter away from, kept as a switched-off entry when the draft asks (``keep_previous``, #430).
+
+    The stored entry as it was, ``enabled`` false: one device, two paths, one
+    of them active; ``_name_kept_paths`` names it. Nothing is kept where the
+    connection did not change.
+    """
+
+    if item.get(KEEP_PREVIOUS_CONNECTION) is not True or not isinstance(stored, dict) or _connection(stored) == _connection(device):
+        return None
+    kept = copy.deepcopy(stored)
+    kept["enabled"] = False
+    return kept
+
+
+def _connection_label(entry, broker_sources):
+    """How a kept path is told apart in its name: ``Local API``, ``MQTT`` or ``Cloud MQTT``."""
+
+    if not is_zendure_mqtt_device_config(entry):
+        return "Local API"
+    source = broker_sources.get(zendure_mqtt_broker_ref(entry))
+    return "Cloud MQTT" if source == "zendure_cloud_mqtt" else "MQTT"
+
+
+def _name_kept_paths(kept_paths, result):
+    """Name each kept path after the inverter and the connection it keeps (``WR1 (Local API)``), free among the names the save writes."""
+
+    taken = {str(device.get("name") or "").strip() for device in result if all(device is not kept for kept, _, _ in kept_paths)}
+    for kept, inverter, label in kept_paths:
+        base = f"{inverter or 'Inverter'} ({label})"
+        name = base
+        number = 2
+        while name in taken:
+            name = f"{base} {number}"
+            number += 1
+        kept["name"] = name
+        taken.add(name)
 
 
 def _resolve_draft_broker_ref(merged, broker, mqtt, label, issues, *, local_only=False):
@@ -2515,24 +2593,87 @@ def _grid_meter_changes(grid_meter):
     return changes
 
 
-def _merge_grid_meter(merged, grid_meter, issues):
+def _merge_grid_meters(merged, draft, issues):
+    """The active grid meter and the switched-off ones (``grid_meter_alternatives``) from the draft.
+
+    Each draft meter names the stored meter it shows (``source``): switching
+    one on or off moves the stored block with its secrets, and the draft's
+    fields apply on top as for any edit; a meter without a source is new. A
+    stored meter no draft meter names is removed. An active meter without a
+    source edits the stored active one, as before this list existed, unless a
+    switched-off meter took that one. A draft without the alternatives list
+    edits the active meter alone and keeps the stored switched-off ones. What
+    no draft can show stays as written: an entry of the list that is no meter
+    block keeps its place, and a list without meters, or a value that is no
+    list, is left alone unless a meter is kept in it.
+    """
+
+    alternatives = draft.get(GRID_METER_ALTERNATIVES)
+    if not isinstance(alternatives, list):
+        _merge_grid_meter(merged, draft.get("grid_meter"), issues)
+        return
+    stored = {GRID_METER_ACTIVE: merged.get("grid_meter")}
+    stored.update(
+        (f"{GRID_METER_ALTERNATIVE}{index}", meter)
+        for index, meter in enumerate(stored_grid_meter_alternatives(merged))
+    )
+
+    claimed = {str(meter.get("source") or "") for meter in alternatives if isinstance(meter, dict)}
+
+    def start(meter, default=""):
+        block = stored.get(str(meter.get("source") or "") or default)
+        return copy.deepcopy(block) if isinstance(block, dict) else None
+
+    active = draft.get("grid_meter")
+    if isinstance(active, dict) and active.get("present") is not False:
+        stored_block = start(active, "" if GRID_METER_ACTIVE in claimed else GRID_METER_ACTIVE)
+        merged["grid_meter"] = stored_block if stored_block is not None else {}
+        _merge_grid_meter(merged, active, issues)
+        if stored_block is None and not str(merged["grid_meter"].get("type") or "").strip():
+            issues.append(_issue("grid_meter_type_missing", "Choose the type of the grid meter you set up."))
+    else:
+        _merge_grid_meter(merged, active, issues)
+    kept = []
+    for position, meter in enumerate(alternatives):
+        if not isinstance(meter, dict) or meter.get("present") is False:
+            continue
+        stored_block = start(meter)
+        target = stored_block if stored_block is not None else {}
+        _merge_grid_meter(merged, meter, issues, target=target, label=f"Switched-off grid meter {position + 1}")
+        if stored_block is None and not str(target.get("type") or "").strip():
+            issues.append(_issue("grid_meter_alternative_invalid", f"Switched-off grid meter {position + 1} has no meter type."))
+            continue
+        kept.append(target)
+    written = merged.get(GRID_METER_ALTERNATIVES)
+    for index, item in enumerate(written if isinstance(written, list) else []):
+        if not isinstance(item, dict):
+            kept.insert(min(index, len(kept)), item)
+    if kept:
+        merged[GRID_METER_ALTERNATIVES] = kept
+    elif stored_grid_meter_alternatives(merged):
+        merged.pop(GRID_METER_ALTERNATIVES, None)
+
+
+def _merge_grid_meter(merged, grid_meter, issues, *, target=None, label="Grid meter"):
     """Apply the grid-meter draft, then resolve any broker the draft names.
 
     Field interpretation, the variant switch and the nested/legacy-flat decision
     all belong to the canonical mutation; what stays here is the Maintenance
     policy around it — an absent meter may be removed, and a draft broker is
-    resolved against this config's own profiles.
+    resolved against this config's own profiles. ``target`` is a switched-off
+    meter's block, edited the same way; without it, the active meter's.
     """
 
     if not isinstance(grid_meter, dict):
         return
-    if grid_meter.get("present") is False:
-        merged.pop("grid_meter", None)
-        return
-    target = merged.get("grid_meter")
-    if not isinstance(target, dict):
-        target = {}
-        merged["grid_meter"] = target
+    if target is None:
+        if grid_meter.get("present") is False:
+            merged.pop("grid_meter", None)
+            return
+        target = merged.get("grid_meter")
+        if not isinstance(target, dict):
+            target = {}
+            merged["grid_meter"] = target
 
     result = apply_grid_meter_changes(
         target,
@@ -2540,7 +2681,7 @@ def _merge_grid_meter(merged, grid_meter, issues):
         MAINTENANCE_POLICY,
         credential=CredentialIntent.from_draft(grid_meter.get("mqtt")),
     )
-    _refused_values(issues, result.errors, "Grid meter")
+    _refused_values(issues, result.errors, label)
 
     new_type = str(target.get("type") or "").strip().lower()
     if new_type in _MQTT_GRID_METER_TYPES:
@@ -2550,7 +2691,7 @@ def _merge_grid_meter(merged, grid_meter, issues):
                 merged,
                 broker,
                 _grid_meter_mqtt_container(target),
-                "Grid meter",
+                label,
                 issues,
                 local_only=True,
             )

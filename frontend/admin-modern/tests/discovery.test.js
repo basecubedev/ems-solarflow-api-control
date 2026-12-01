@@ -3,6 +3,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  REVIEW_STATES,
+  REVIEW_STATUS,
+  switchOnKept,
+  activateConnection,
+  keptIndex,
+  transportTarget,
+  keptConnectionName,
+  samePaths,
   addFound,
   bridgeValues,
   unitValues,
@@ -107,7 +115,7 @@ test("a switch keeps the device's name, tuning and original entry, and refuses a
     (({ kind, name, original_name, ip, sn, max_power, enabled, transport_switched, connection_id }) => ({ kind, name, original_name, ip, sn, max_power, enabled, transport_switched, connection_id }))(result.devices[0]),
     { kind: "local_api", name: "Garage", original_name: "Garage", ip: "192.168.1.50", sn: "SN1", max_power: 600, enabled: false, transport_switched: true, connection_id: CONN_A },
   );
-  assert.equal(switchTransport([...devices, { physical_identity_alias_tokens: [ID_A] }], ID_A, "local_api", { discovered: {} }, catalog), null);
+  assert.equal(switchTransport([{ ...devices[0], enabled: true }, { physical_identity_alias_tokens: [ID_A] }], ID_A, "local_api", { discovered: {} }, catalog), null);
   assert.equal(switchTransport(devices, "", "local_api", {}, catalog), null);
 });
 
@@ -370,4 +378,98 @@ test("a read-only item of no kind the search knows adds nothing", () => {
 test("every kind the search finds read only is a read-only kind the devices page edits", () => {
   assert.deepEqual(READ_ONLY_FIND_KINDS.filter((kind) => !READ_ONLY_KINDS.includes(kind)), []);
   assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["e3dc_modbus", "opendtu_http"]);
+});
+
+
+const PATHS = [
+  { name: "WR1", original_name: "WR1", kind: "zendure_mqtt", physical_device_id: ID_A, max_power: 640, min_soc: 20, enabled: true, mqtt: { source: "local_mqtt" } },
+  { name: "WR1 (Local API)", original_name: "WR1 (Local API)", kind: "local_api", physical_device_id: ID_A, ip: "192.168.1.50", max_power: 800, min_soc: 10, enabled: false },
+  { name: "WR2", original_name: "WR2", kind: "local_api", physical_device_id: ID_B, enabled: true },
+];
+
+test("a switch with keep asks the server to keep the connection it leaves, for an entry the settings hold", () => {
+  const found = { discovered: { ip: "192.168.1.99", physical_device_id: ID_B } };
+  assert.equal(switchTransport([PATHS[2]], ID_B, "local_api", found, catalog, { keep: true }).devices[0].keep_previous, true);
+  assert.equal(switchTransport([PATHS[2]], ID_B, "local_api", found, catalog).devices[0].keep_previous, undefined);
+  assert.equal(switchTransport([{ ...PATHS[2], original_name: null }], ID_B, "local_api", found, catalog, { keep: true }).devices[0].keep_previous, undefined);
+  assert.equal(keptConnectionName(PATHS[0], [...PATHS, { name: "WR1 (MQTT)" }]), "WR1 (MQTT) 2");
+});
+
+test("the entry a switch moves: the one match, the one in use, the first of several switched off, none of two in use", () => {
+  const devices = [{ enabled: false }, { enabled: true }, { enabled: false }];
+  assert.equal(transportTarget(devices, [2]), 2);
+  assert.equal(transportTarget(devices, [0, 1, 2]), 1);
+  assert.equal(transportTarget(devices, [0, 2]), 0);
+  assert.equal(transportTarget([{}, {}], [0, 1]), -1);
+});
+
+test("a switch moves the path in use, never the kept one", () => {
+  const result = switchTransport(PATHS, ID_A, "local_api", { discovered: { ip: "192.168.1.77", physical_device_id: ID_A } }, catalog);
+  assert.equal(result.index, 0);
+  assert.equal(result.devices[1].name, "WR1 (Local API)");
+});
+
+test("the kept path switched on takes the name and values, the one in use goes off under the kept name", () => {
+  assert.deepEqual(samePaths(PATHS, 1), [0, 1]);
+  const { devices } = activateConnection(PATHS, 1, catalog);
+  const [was, now, other] = devices;
+  assert.deepEqual([now.name, now.kind, now.enabled, now.max_power, now.min_soc, now.original_name, now.ip], ["WR1", "local_api", true, 640, 20, "WR1 (Local API)", "192.168.1.50"]);
+  assert.deepEqual([was.name, was.kind, was.enabled, was.original_name], ["WR1 (MQTT)", "zendure_mqtt", false, "WR1"]);
+  assert.equal(other, PATHS[2]);
+  assert.deepEqual(activateConnection([{ ...PATHS[2], enabled: false }], 0, catalog).devices[0].enabled, true);
+});
+
+
+test("the search offers a kept path's own connection to be switched on, and never a duplicate", () => {
+  const draft = { devices: PATHS.map((device) => (device.kind === "local_api" && device.name === "WR1 (Local API)" ? { ...device, connection_id: CONN_A } : device)) };
+  const found = [observation({ observation_id: "obs:v1:k", ip: "192.168.1.50", physical_device_id: ID_A, connection_id: CONN_A })];
+  const review = buildReview(found, [], draft, draft);
+  const kept = review.find((item) => item.state === "kept");
+  assert.equal(kept.index, 1);
+  assert.deepEqual(review.filter((item) => item.configured?.name?.startsWith("WR1")).map((item) => item.state), ["kept"]);
+  assert.deepEqual(itemAction(kept, draft), { label: "switchOnKept", kind: "kept", disabled: false });
+  assert.equal(keptIndex(kept, draft), 1);
+
+  const proposal = { id: "p9", physical_identity_token: ID_A, connection_id: "conn:v1:mqtt", config_fragment: {} };
+  const swapped = { devices: [{ name: "WR1", original_name: "WR1 (Local API)", kind: "local_api", physical_device_id: ID_A, enabled: true }, { name: "WR1 (MQTT)", original_name: "WR1", kind: "zendure_mqtt", physical_device_id: ID_A, connection_id: "conn:v1:mqtt", enabled: false }] };
+  assert.equal(proposalState(proposal, swapped, swapped), "kept");
+  assert.equal(keptIndex({ proposal, state: "kept" }, swapped), 1);
+  assert.equal(proposalState({ ...proposal, connection_id: "conn:v1:other" }, swapped, swapped), "transport");
+});
+
+
+test("a kept path the search does not find is no device gone missing", () => {
+  const draft = { devices: PATHS };
+  const review = buildReview([], [], draft, draft);
+  assert.deepEqual(review.filter((item) => item.configured?.name?.startsWith("WR1")).map((item) => item.state), []);
+});
+
+test("a kept Local API path found at another address is switched on there", () => {
+  const draft = { devices: PATHS };
+  const found = [observation({ observation_id: "obs:v1:moved", ip: "192.168.1.77", physical_device_id: ID_A })];
+  const kept = buildReview(found, [], draft, draft).find((item) => item.state === "kept");
+  const { devices, index } = switchOnKept(draft.devices, kept, draft, catalog);
+  assert.deepEqual([index, devices[index].name, devices[index].ip, devices[index].enabled], [1, "WR1", "192.168.1.77", true]);
+  assert.equal(switchOnKept(draft.devices, { ...kept, discovered: { ...kept.discovered, ip: "192.168.1.50" } }, draft, catalog).devices[1].ip, "192.168.1.50");
+});
+
+test("an inverter whose paths are all switched off offers each path's own connection to be switched on", () => {
+  const off = PATHS.map((device) => ({ ...device, enabled: false }));
+  const draft = { devices: off };
+  const found = [observation({ observation_id: "obs:v1:k", ip: "192.168.1.50", physical_device_id: ID_A })];
+  assert.deepEqual(buildReview(found, [], draft, draft).filter((item) => item.configured?.name?.startsWith("WR1")).map((item) => [item.state, item.index]), [["kept", 1]]);
+  const mqtt = { ...off[0], connection_id: "conn:v1:mqtt" };
+  const proposal = { id: "p9", physical_identity_token: ID_A, connection_id: "conn:v1:mqtt", config_fragment: {} };
+  assert.equal(proposalState(proposal, { devices: [mqtt, off[1]] }, {}), "kept");
+  assert.equal(proposalState({ ...proposal, connection_id: "conn:v1:other" }, { devices: [mqtt, off[1]] }, {}), "transport");
+  assert.ok(REVIEW_STATES.includes("kept"));
+});
+
+
+test("every review state has its badge, and the search makes no state it lacks", () => {
+  assert.deepEqual(Object.keys(REVIEW_STATUS).sort(), [...REVIEW_STATES].sort());
+  const draft = { devices: PATHS };
+  const found = [observation({ observation_id: "obs:v1:k", ip: "192.168.1.50", physical_device_id: ID_A }), observation({ observation_id: "obs:v1:n", ip: "192.168.1.90" })];
+  const proposals = [{ id: "p9", physical_identity_token: ID_A, connection_id: "conn:v1:mqtt", config_fragment: {} }];
+  for (const item of buildReview(found, proposals, draft, draft)) assert.ok(REVIEW_STATES.includes(item.state), item.state);
 });

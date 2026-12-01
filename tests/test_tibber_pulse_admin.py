@@ -187,6 +187,13 @@ def test_a_password_the_saved_meter_uses_cannot_be_removed(server):
     status, _, payload = request(f"{server}{PASSWORDS}/basement", method="DELETE")
     assert status == 409 and payload["error"] == "bridge_password_in_use"
 
+    config_path.write_text(json.dumps({
+        "grid_meter": {"type": "shelly", "ip": "192.0.2.8"},
+        "grid_meter_alternatives": [{"type": TYPE, "ip": "192.0.2.7", "credentials_ref": "basement"}],
+    }))
+    status, _, payload = request(f"{server}{PASSWORDS}/basement", method="DELETE")
+    assert status == 409 and payload["error"] == "bridge_password_in_use"
+
     config_path.write_text(json.dumps({"grid_meter": {"type": "shelly", "ip": "192.0.2.8", "credentials_ref": "basement"}}))
     status, _, payload = request(f"{server}{PASSWORDS}/basement", method="DELETE")
     assert status == 200 and payload["removed"] is True

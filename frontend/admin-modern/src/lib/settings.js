@@ -303,7 +303,7 @@ export function changeCount(draft, saved) {
   const devices = Array.isArray(draft.devices) ? draft.devices : [];
   const savedDevices = Array.isArray(saved.devices) ? saved.devices : [];
   for (let index = 0; index < Math.max(devices.length, savedDevices.length); index += 1) if (!same(devices[index], savedDevices[index])) count += 1;
-  for (const key of ["grid_meter", "zendure_mqtt"]) if (!same(draft[key], saved[key])) count += 1;
+  for (const key of ["grid_meter", "grid_meter_alternatives", "zendure_mqtt"]) if (!same(draft[key] ?? null, saved[key] ?? null)) count += 1;
   return count;
 }
 
