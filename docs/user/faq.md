@@ -467,7 +467,11 @@ by definition.
 ### Is native Python still supported?
 
 Yes. It is documented as an advanced/manual setup in
-[native-python.md](../native-python.md).
+[native-python.md](../native-python.md). The EMS, `emsctl` and the dashboard
+run without Docker; only the Admin Console needs it. `emsctl config init` sets
+up the basics. `emsctl get` shows any setting by name, from whichever file
+holds it, `emsctl settings` lists the operating values and `emsctl set` changes
+one ([Settings by name](../cli.md#settings-by-name)).
 
 ### Do I need InfluxDB?
 

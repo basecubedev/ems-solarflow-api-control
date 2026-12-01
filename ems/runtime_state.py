@@ -508,6 +508,30 @@ def runtime_reset_pending(path, config_path):
     return wanted is not None and wanted == _config_file_digest(config_path)
 
 
+def kept_runtime_state(path, config_path):
+    """The runtime state the next EMS start keeps at ``path``, or None where it builds one from the config.
+
+    The file, else its last good copy, which that start puts back. None where
+    there is neither, where a fresh setup's reset request names the config at
+    ``config_path`` (runtime_reset_pending), or where the state was first
+    written by a start whose config still held template placeholders
+    (_settle_placeholder_seed): that start sets aside or rebuilds what the
+    file holds.
+    """
+
+    if runtime_reset_pending(path, str(config_path)):
+        return None
+    try:
+        data, _signature = RuntimeState.read_file(path)
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        data = read_last_good_runtime_state(path, log=False)
+    if not isinstance(data, dict) or data.get(PLACEHOLDER_SEEDED_KEY):
+        return None
+    return data
+
+
 def _config_file_digest(path):
     try:
         with open(path, "rb") as handle:

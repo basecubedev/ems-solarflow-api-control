@@ -38,7 +38,10 @@ Owner decisions (2026-11-25):
   later, one by one, each with live reading in the EMS. Owner decision
   (2026-11-27): each such move makes the values editable in the Admin console
   first; the dashboard and `emsctl` get their fields later. Winter, the
-  full-charge assist and the control tuning have moved.
+  full-charge assist and the control tuning have moved. `emsctl set`
+  reaches every operating value by name from the writer's whitelist, so the
+  CLI needs no field of its own for a moved setting
+  ([cli.md](../cli.md#settings-by-name)).
 - Hard caps stay in `config.json` and change only in the Admin's Safety tab:
   the total (`system.max_total_power`, or `system.max_total_power_limit`
   where a config sets it) and each device's own

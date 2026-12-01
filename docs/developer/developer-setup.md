@@ -18,30 +18,59 @@ checkouts may still have a root `config.json`: the next EMS start moves it to
 
 ## Steps
 
+Everything in this section runs without Docker: the EMS, emsctl and the
+dashboard. Only the Admin Console needs Docker.
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-dev.txt
 
 mkdir -p config data
-cp config/config.template.json config/config.json
-nano config/config.json
-```
-
-Or run the guided assistant, which writes `config/config.json`:
-
-```bash
 python3 emsctl.py config init
 ```
 
-Then validate:
+`config init` writes `config/config.json` from the template with your answers;
+at a terminal it reads each device's serial number and model from the device,
+offers a read-only connection test and sets the dashboard password. To edit
+by hand instead, `cp config/config.template.json config/config.json`.
+
+Then validate, run once for real and start:
 
 ```bash
 python3 emsctl.py diagnose
 python3 -B ems-solarflow-api-control.py --dry-run --once
+python3 -B ems-solarflow-api-control.py --duration 120
+python3 -B ems-solarflow-api-control.py
 ```
 
-Full detail: [../native-python.md](../native-python.md) and
-[../development.md](development.md). Layout and legacy migration:
+The dashboard runs inside the EMS process on port 8080
+(`dashboard.enabled`, on in the template); it accepts changes after
+`python3 emsctl.py dashboard set-password`.
+
+## Two Files
+
+`config/config.json` is the installation: meter, devices, connections, write
+gates, power limits, ports. Edit it, or run `config init` again; it is read at
+the next EMS start. `data/runtime-state.json` is the operation: every value
+changed while the EMS runs, taken at its next cycle. There is no template for
+it: the first EMS start creates it from the starting values in `config.json`,
+and the first live start removes those from `config.json`. From then on an
+operating value edited into `config.json` is not taken.
+
+You need not know which file holds a setting. `settings` lists every operating
+value with its range and default, `get` shows any setting and the file that
+holds it, and `set` changes an operating value through the same checks as the
+dashboard, refusing an installation value with its place in `config.json`:
+
+```bash
+python3 emsctl.py settings
+python3 emsctl.py get grid_meter.ip
+python3 emsctl.py set winter.months 11,12,1,2
+```
+
+Full detail: [../native-python.md](../native-python.md),
+[Settings by name](../cli.md#settings-by-name) and
+[development.md](development.md). Layout and legacy migration:
 [config-layout.md](../user/config-layout.md).
 
 ## Build the Admin Console from source

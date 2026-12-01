@@ -470,12 +470,28 @@ def validate_device_values(device_name, payload, validation_context=None):
                 f"{refused[0]} is not available for {device_name}: it is "
                 "connected over MQTT, where the EMS writes no device settings"
             )
-    fields = {
-        **_device_fields(device_name, validation_context),
-        **DEVICE_AC_FIELDS,
-        **DEVICE_SETTING_FIELDS,
-    }
-    return _validate_payload(payload, fields)
+    return _validate_payload(payload, writable_fields("devices", device=device_name, validation_context=validation_context))
+
+
+def writable_fields(scope, *, device=None, validation_context=None):
+    """The kind and rule of each value a scope holds, as the writer checks it.
+
+    ``system``, a section of ``SECTION_FIELDS``, or ``devices`` for one
+    ``device``; the limits a config sets (the total, a device's power) are
+    taken from ``validation_context``.
+    """
+
+    if scope == "system":
+        return _system_fields(validation_context)
+    if scope == "devices":
+        return {
+            **_device_fields(device, validation_context),
+            **DEVICE_AC_FIELDS,
+            **DEVICE_SETTING_FIELDS,
+        }
+    if scope not in SECTION_FIELDS:
+        raise RuntimeWriteError(f"unsupported runtime section {scope}")
+    return dict(SECTION_FIELDS[scope])
 
 
 def _unmanaged(value):
