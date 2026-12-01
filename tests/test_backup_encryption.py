@@ -110,18 +110,18 @@ def test_file_path_validation_confines_to_allowed_root(tmp_path):
     outside = tmp_path / "outside.enc"
     outside.write_bytes(b"data")
 
-    assert backup_crypto._validated_existing_file_path(
+    assert backup_crypto.validated_existing_file_path(
         inside, allowed_root=allowed
     ) == str(inside)
     with pytest.raises(backup_crypto.BackupFormatError, match="outside allowed"):
-        backup_crypto._validated_existing_file_path(
+        backup_crypto.validated_existing_file_path(
             outside, allowed_root=allowed
         )
 
     link = allowed / "linked.enc"
     link.symlink_to(inside)
     with pytest.raises(backup_crypto.BackupFormatError, match="symlink"):
-        backup_crypto._validated_existing_file_path(link, allowed_root=allowed)
+        backup_crypto.validated_existing_file_path(link, allowed_root=allowed)
 
 
 def test_encrypted_detection_honors_allowed_root(tmp_path):
@@ -454,3 +454,23 @@ def _legacy_envelope(iterations, salt):
         + salt
         + b"token"
     )
+
+
+def test_every_backup_reader_checks_a_path_by_the_one_rule(tmp_path):
+    from ems import backup
+
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    outside = tmp_path / "outside.tar.gz"
+    outside.write_bytes(b"x")
+    pipe = allowed / "pipe.tar.gz"
+    os.mkfifo(pipe)
+
+    for check, error in (
+        (backup._validated_existing_archive_path, backup.BackupError),
+        (backup_crypto.validated_existing_file_path, backup_crypto.BackupFormatError),
+    ):
+        with pytest.raises(error, match="outside allowed directory"):
+            check(outside, allowed_root=allowed)
+        with pytest.raises(error, match="backup not found"):
+            check(pipe, allowed_root=allowed)

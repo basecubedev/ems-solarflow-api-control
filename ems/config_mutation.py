@@ -41,7 +41,7 @@ import copy
 import math
 from dataclasses import dataclass, field as dataclass_field
 
-from ems.config import MQTT_GRID_METER_TYPES, grid_meter_mqtt_settings
+from ems.config import FALSE_WORDS, MQTT_GRID_METER_TYPES, TRUE_WORDS, grid_meter_mqtt_settings, safe_bool
 from ems.config_catalog import (
     GRID_METER_KNOWN_MQTT_KEYS,
     GRID_METER_KNOWN_TOP_KEYS,
@@ -61,8 +61,6 @@ CLEAR = "clear"
 KEEP = "keep"
 INVALID = "invalid"
 
-_TRUE_WORDS = frozenset({"1", "true", "yes", "on"})
-_FALSE_WORDS = frozenset({"0", "false", "no", "off"})
 
 SEVERITY_INFO = "info"
 SEVERITY_WARNING = "warning"
@@ -192,7 +190,7 @@ def coerce_catalog_value(field, value):
         if isinstance(value, bool):
             return value
         if isinstance(value, str):
-            return value.strip().lower() in ("1", "true", "yes", "on")
+            return safe_bool(value, False)
         return bool(value)
     if field_type == "integer":
         try:
@@ -297,7 +295,7 @@ def _value_problem(field, raw, coerced):
     if field_type == "boolean":
         if isinstance(raw, bool):
             return None
-        if isinstance(raw, str) and raw.strip().lower() in _TRUE_WORDS | _FALSE_WORDS:
+        if isinstance(raw, str) and raw.strip().lower() in TRUE_WORDS | FALSE_WORDS:
             return None
         if _is_number(raw) and raw in (0, 1):
             return None

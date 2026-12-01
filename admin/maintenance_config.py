@@ -19,7 +19,6 @@ from admin import consumer_history
 from admin.config_preview import (
     _GRID_TYPE_CHOICES,
     _normalize_bundled_influx_secret,
-    _valid_host,
     tibber_grid_meter_issues,
 )
 from admin.config_runtime_overlap import (
@@ -93,6 +92,7 @@ from admin.zendure_mqtt_config_draft import (
     zendure_mqtt_untrusted_connection_block,
 )
 from ems.config import (
+    plain_host,
     DASHBOARD_DEFAULTS,
     GRID_METER_ALTERNATIVES,
     stored_grid_meter_alternatives,
@@ -2916,7 +2916,7 @@ def _validate(config, merge_issues=()):
                     )
                 continue
             if is_read_only_device_config(device):
-                if not _valid_host(device.get("ip")):
+                if not plain_host(device.get("ip")):
                     validation["errors"].append(
                         _issue("device_host_invalid", f"{label} has an invalid IP address or hostname.")
                     )
@@ -2926,7 +2926,7 @@ def _validate(config, merge_issues=()):
                 except ValueError as exc:
                     validation["errors"].append(_issue(spec.invalid_code, f"{label}: {exc}"))
                 continue
-            if not _valid_host(device.get("ip")):
+            if not plain_host(device.get("ip")):
                 validation["errors"].append(
                     _issue("device_host_invalid", f"{label} has an invalid IP address or hostname.")
                 )
@@ -2963,7 +2963,7 @@ def _validate(config, merge_issues=()):
             validation["errors"].append(
                 _issue("grid_meter_type_invalid", f"Unknown grid meter type: {meter_type}.")
             )
-        if meter_type in _HOST_GRID_METER_TYPES and not _valid_host(grid_meter.get("ip")):
+        if meter_type in _HOST_GRID_METER_TYPES and not plain_host(grid_meter.get("ip")):
             if not (meter_type == "tasmota_http" and grid_meter.get("url")):
                 validation["errors"].append(
                     _issue("grid_meter_host_invalid", "The grid meter has an invalid IP or hostname.")

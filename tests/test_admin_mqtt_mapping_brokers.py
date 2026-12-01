@@ -627,3 +627,12 @@ def test_a_saved_mapping_whose_id_turns_up_elsewhere_is_named_but_still_saves(in
 
     assert view_codes == ["mqtt_mapping_device_id_taken"]
     assert kept["ok"] and added["ok"]
+
+
+def test_a_broker_added_by_hand_may_be_an_ipv6_literal_and_is_kept_without_brackets(install):
+    chooser, *_ = _brokers(install, answers={("fd00::7", None): "accepted"})
+
+    result = chooser.add_manual("[fd00::7]", 1883)
+
+    assert result["ok"] is True
+    assert chooser.endpoint(result["ref"])["host"] == "fd00::7"

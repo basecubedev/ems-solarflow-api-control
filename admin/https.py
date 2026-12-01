@@ -13,10 +13,10 @@ import os
 
 from admin.auth import install_dir_available
 from admin.install_context import detect_install_context
+from ems.config import safe_bool
 from dashboard.https import (  # noqa: F401 - re-exported for admin.__main__
     HANDSHAKE_TIMEOUT_SECONDS,
     _resolve_path,
-    coerce_bool,
     ensure_ssl_context,
     wrap_listening_socket,
 )
@@ -47,7 +47,7 @@ def ensure_admin_ssl_context(config, base_dir=None):
     )
 
     have_pair = os.path.exists(cert_file) and os.path.exists(key_file)
-    auto_generate = coerce_bool(config.get("ssl_auto_generate"), default=True)
+    auto_generate = safe_bool(config.get("ssl_auto_generate"), True)
     if not have_pair and auto_generate and not install_dir_available(base_dir=base_dir):
         # Missing cert/key and generation is on: without a mounted install root
         # the only writable target is the container image dir. Refuse rather than

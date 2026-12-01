@@ -518,10 +518,15 @@ OPENDTU_INVERTER_SERIAL_PATTERN = re.compile(r"[0-9A-Za-z]{4,20}")
 _HOST_NAME_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
 
-def _plain_host(value):
-    """An IPv4 address or a DNS host name, as the Admin's device host check takes them."""
+def plain_host(value):
+    """Whether ``value`` is an IPv4 address or a DNS host name, the host a device or meter entry names.
 
-    if len(value) > 253:
+    The one check the EMS and the Admin console apply to a device's ``ip``;
+    surrounding whitespace is not part of it.
+    """
+
+    value = str(value or "").strip()
+    if not value or len(value) > 253:
         return False
     try:
         return ipaddress.ip_address(value).version == 4
@@ -547,7 +552,7 @@ def opendtu_http_device_settings(device):
     host = str(device.get("ip") or "").strip()
     if not host:
         raise ValueError(f"{owner} requires ip")
-    if not _plain_host(host):
+    if not plain_host(host):
         raise ValueError(f"{owner}: ip must be an IPv4 address or a host name, without a scheme, port or path")
     serial = device.get("serial")
     serial = None if serial is None else str(serial).strip()
@@ -3391,6 +3396,24 @@ def initialize(args, base_dir):
     return CONFIG
 
 
+def dashboard_endpoint(dashboard):
+    """``(port, tls)`` the EMS serves its dashboard on, read from a ``dashboard`` section as the EMS reads it."""
+
+    dashboard = dashboard if isinstance(dashboard, dict) else {}
+    return (
+        safe_int(dashboard.get("port", 8080), 8080, minimum=1),
+        safe_bool(dashboard.get("ssl_enabled", False), False),
+    )
+
+
+def dashboard_local_url(config):
+    """The address of ``config``'s dashboard on this host, as the EMS serves it."""
+
+    dashboard = config.get("dashboard") if isinstance(config, dict) else None
+    port, tls = dashboard_endpoint(dashboard)
+    return f"{'https' if tls else 'http'}://localhost:{port}"
+
+
 def device_client_settings(entry):
     """What a controlled device entry hands the client that controls it, HTTP or MQTT alike.
 
@@ -3473,32 +3496,19 @@ def mqtt_control_device_configs(devices=None):
     ]
 
 
-def config_device_identity(item):
-    """The serial a device's config entry names: ``sn``, else
-    ``serial_number``, else its MQTT device id; None without one."""
-
-    for key in ("sn", "serial_number"):
-        value = item.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    mqtt = item.get("mqtt")
-    if isinstance(mqtt, dict):
-        value = mqtt.get("device_id")
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
-
-
 def device_identities(names, devices=None):
-    """``{name: config_device_identity}`` for the controlled devices ``names``.
+    """``{name: serial}`` for the controlled devices ``names``, the serial ``ems.runtime_devices.device_serial`` follows each by.
 
     emsctl, the dashboard and the control loop name devices to the scheduler
     through this, so a rule saved by one follows its device through a rename
-    by the same serial in the others.
+    by the same serial in the others, and by the serial its runtime entry is
+    owned by.
     """
 
+    from ems.runtime_devices import device_serial
+
     by_name = {
-        item.get("name"): config_device_identity(item)
+        item.get("name"): device_serial(item)
         for item in http_control_device_configs(devices) + mqtt_control_device_configs(devices)
     }
     return {name: by_name.get(name) for name in names}
@@ -4331,7 +4341,13 @@ def safe_float(value, default=0.0, minimum=None):
     return parsed
 
 
+TRUE_WORDS = frozenset({"on", "true", "1", "yes", "enabled"})
+FALSE_WORDS = frozenset({"off", "false", "0", "no", "disabled"})
+
+
 def safe_bool(value, default=False):
+    """A switch as the EMS reads it: a bool, one of ``TRUE_WORDS`` or ``FALSE_WORDS`` in any case, else ``default``."""
+
     if isinstance(value, bool):
         return value
 
@@ -4340,10 +4356,10 @@ def safe_bool(value, default=False):
 
     normalized = str(value).strip().lower()
 
-    if normalized in ("on", "true", "1", "yes", "enabled"):
+    if normalized in TRUE_WORDS:
         return True
 
-    if normalized in ("off", "false", "0", "no", "disabled"):
+    if normalized in FALSE_WORDS:
         return False
 
     return default

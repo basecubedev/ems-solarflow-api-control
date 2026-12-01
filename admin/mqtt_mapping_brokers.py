@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 
 from admin.mqtt_broker import BROKER_SERVICE, DEFAULT_PORT, local_profile_endpoints, this_broker_endpoints
-from admin.zendure_mqtt_broker_profiles import valid_host
+from ems.zendure_mqtt.config_entries import bare_mqtt_broker_host, is_valid_mqtt_broker_host
 from ems.file_io import atomic_write_bytes
 from ems.zendure_mqtt.builtin_broker import BUILTIN_PROFILE_REF, builtin_profile_refs, mappings_path
 from ems.zendure_mqtt.config_entries import (
@@ -510,8 +510,9 @@ class MappingBrokers:
 
         host = host.strip() if isinstance(host, str) else ""
         valid_port = isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535
-        if not valid_host(host) or not valid_port or not isinstance(tls, bool) or not isinstance(tls_insecure, bool):
+        if not is_valid_mqtt_broker_host(host) or not valid_port or not isinstance(tls, bool) or not isinstance(tls_insecure, bool):
             return {"ok": False, "error": "mqtt_mapping_broker_endpoint_invalid"}
+        host = bare_mqtt_broker_host(host)
         ref = found_ref(host, port)
         item = FoundBroker(ref, host, port, tls=tls, tls_insecure=tls and tls_insecure, origin="manual")
         with self._lock:

@@ -1744,6 +1744,19 @@ _HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _HOST_DISALLOWED_CHARS = frozenset("@/\\?#")
 
 
+def bare_mqtt_broker_host(value: Any) -> Any:
+    """``value`` without the brackets around an IPv6 literal, the host the MQTT client connects to.
+
+    ``[fd00::1]`` passes :func:`is_valid_mqtt_broker_host`, but the client
+    resolves the host as written; a host stored without brackets is one it can
+    reach and one broker identity rather than two.
+    """
+
+    if isinstance(value, str) and value.startswith("[") and value.endswith("]"):
+        return value[1:-1]
+    return value
+
+
 def is_valid_mqtt_broker_host(value: Any) -> bool:
     """True only for a bare hostname or IP literal (v4/v6, optionally bracketed).
 

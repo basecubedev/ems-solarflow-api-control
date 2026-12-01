@@ -79,7 +79,9 @@ the start and the value it sets when the window ends).
   reason until the rule is changed or a later switch point of it is written;
   `schedule_switch_refused` is logged.
 - **A device removed from config** leaves its rules inactive. A device renamed
-  in config is followed by its serial, which the EMS stores with the rule.
+  in config is followed by its serial, which the EMS stores with the rule: the
+  serial its runtime entry is owned by, so a device whose `sn` and
+  `serial_number` differ is followed by its name.
 - **A rule switched off is only checked for its shape**, so a rule whose device
   is gone or whose value is now refused can still be switched off. Switching it
   on runs the full check again.

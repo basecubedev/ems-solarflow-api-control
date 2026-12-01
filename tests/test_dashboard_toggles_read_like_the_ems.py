@@ -9,11 +9,8 @@ switched on that the EMS kept off. The editor now keeps its own copy of the word
 and this test is what makes the two lists one.
 """
 
-import ast
-import inspect
 import json
 import re
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -37,16 +34,7 @@ def dashboard_words():
 def safe_bool_words():
     """Every word ``safe_bool`` compares a stored value against."""
 
-    tree = ast.parse(textwrap.dedent(inspect.getsource(cfg.safe_bool)))
-    return {
-        item.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Compare) and any(isinstance(op, ast.In) for op in node.ops)
-        for comparator in node.comparators
-        if isinstance(comparator, ast.Tuple)
-        for item in comparator.elts
-        if isinstance(item, ast.Constant) and isinstance(item.value, str)
-    }
+    return set(cfg.TRUE_WORDS) | set(cfg.FALSE_WORDS)
 
 
 def test_the_dashboard_knows_exactly_the_words_safe_bool_knows():

@@ -209,7 +209,9 @@ MIXED_DEVICES = [
 def test_emsctl_and_the_ems_name_devices_to_the_scheduler_alike(tmp_path):
     """A rule follows its device through a rename by the serial it was saved
     with. The EMS builds one map for its scheduler and its dashboard with
-    ems.config.device_identities; emsctl must read the same serials."""
+    ems.config.device_identities; emsctl must read the same serials. A device
+    whose sn and serial_number differ is followed by neither, as its runtime
+    entry is not (ems.runtime_devices.device_key): by its name."""
 
     config = {"system": {"max_total_power": 800}, "devices": MIXED_DEVICES}
     (tmp_path / "config.json").write_text(json.dumps(config))
@@ -219,7 +221,7 @@ def test_emsctl_and_the_ems_name_devices_to_the_scheduler_alike(tmp_path):
         emsctl.handle_schedule_command(args, config)
 
     ems_map = device_identities([item["name"] for item in MIXED_DEVICES], MIXED_DEVICES)
-    expected = {"WR1": "SN-TEST-0001", "WR2": "SN-TEST-0002", "WR3": "SN-TEST-0003", "WR4": "DEV4"}
+    expected = {"WR1": "SN-TEST-0001", "WR2": "SN-TEST-0002", "WR3": None, "WR4": "DEV4"}
     assert handled.call_args.kwargs["devices"] == ems_map == expected
 
 
@@ -272,3 +274,11 @@ def test_emsctl_schedule_status_does_not_pass_off_a_stale_snapshot_as_the_runnin
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "no running EMS has reported its schedule recently"
+
+
+def test_the_scheduler_follows_a_device_by_the_serial_its_runtime_entry_is_owned_by():
+    from ems.runtime_devices import device_serial
+
+    for entry in MIXED_DEVICES + [{"name": "WR5", "ip": "192.0.2.25", "sn": 4711}]:
+        assert device_identities([entry["name"]], [entry])[entry["name"]] == device_serial(entry), entry["name"]
+    assert device_identities(["WR5"], [{"name": "WR5", "ip": "192.0.2.25", "sn": 4711}]) == {"WR5": "4711"}

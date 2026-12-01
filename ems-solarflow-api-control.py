@@ -448,23 +448,17 @@ def main():
                 ),
                 energy_savings=cfg.ENERGY_SAVINGS_CONFIG
             )
+            dashboard_port, dashboard_tls = cfg.dashboard_endpoint(cfg.DASHBOARD_CONFIG)
             start_dashboard_server(
                 dashboard_store,
                 host=str(cfg.DASHBOARD_CONFIG.get("host", "0.0.0.0")),
-                port=cfg.safe_int(
-                    cfg.DASHBOARD_CONFIG.get("port", 8080),
-                    8080,
-                    minimum=1
-                ),
+                port=dashboard_port,
                 runtime_state=runtime_state,
                 auth_file=cfg.dashboard_file_path(
                     "auth_file",
                     "config/dashboard-auth.json"
                 ),
-                ssl_enabled=cfg.safe_bool(
-                    cfg.DASHBOARD_CONFIG.get("ssl_enabled", False),
-                    False
-                ),
+                ssl_enabled=dashboard_tls,
                 ssl_cert_file=cfg.dashboard_file_path(
                     "ssl_cert_file",
                     "config/dashboard.crt"

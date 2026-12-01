@@ -29,7 +29,7 @@ from admin.install_state import (
     detect_install_state,
 )
 from admin.maintenance_config import cloud_route_masker
-from ems.config import stored_config_placeholder_fields
+from ems.config import dashboard_local_url, stored_config_placeholder_fields
 from admin.maintenance_health import (
     EMS_RUNNING_IDENTITY_UNKNOWN_WARNING,
     PARTIAL_INSTALL_WARNING,
@@ -446,19 +446,7 @@ def _dashboard_url(context):
         parsed = json.loads(context.config_path.read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
         return None
-    port, scheme = 8080, "http"
-    dashboard = parsed.get("dashboard") if isinstance(parsed, dict) else None
-    if isinstance(dashboard, dict):
-        candidate = dashboard.get("port")
-        if (
-            isinstance(candidate, int)
-            and not isinstance(candidate, bool)
-            and 1 <= candidate <= 65535
-        ):
-            port = candidate
-        if dashboard.get("ssl_enabled") is True:
-            scheme = "https"
-    return f"{scheme}://localhost:{port}"
+    return dashboard_local_url(parsed)
 
 
 def _default_docker():

@@ -475,3 +475,18 @@ def test_a_grid_meter_mqtt_value_its_type_cannot_hold_is_reported_and_not_writte
         ("config_value_invalid", "grid_meter.mqtt.port")
     ]
     assert grid["mqtt"]["port"] == 1883
+
+
+@pytest.mark.parametrize("word, value", [("enabled", True), ("Disabled", False), ("on", True), ("0", False)])
+def test_the_editor_reads_a_switch_as_the_ems_reads_it(word, value):
+    from ems.config import safe_bool
+    from ems.config_mutation import coerce_catalog_value
+
+    assert coerce_catalog_value({"type": "boolean"}, word) is value is safe_bool(word, not value)
+
+
+@pytest.mark.parametrize("word", ["enabled", "disabled", "TRUE", " off "])
+def test_the_editor_takes_every_switch_word_the_ems_reads(word):
+    from ems.config_mutation import _value_problem
+
+    assert _value_problem({"type": "boolean"}, word, None) is None
