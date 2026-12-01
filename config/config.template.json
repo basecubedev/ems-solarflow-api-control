@@ -404,7 +404,9 @@
       "raw_days": 14,
       "one_minute_days": 90,
       "five_minute_days": 365,
-      "one_hour_days": 1825
+      "one_hour_days": 1825,
+      "thirty_minute_days": 3650,
+      "forecast_days": 3650
     },
     "_comment_downsampling": [
       "Rules for creating lower-resolution history buckets.",
@@ -443,5 +445,25 @@
     "runtime_state_path": "data/runtime-state.json",
     "history_database_path": "data/ems_dashboard.sqlite",
     "state_database_path": "data/ems_state.sqlite"
+  },
+
+  "forecast": {
+    "enabled": false,
+    "latitude": null,
+    "longitude": null,
+    "place_name": null,
+    "history_days": 365,
+    "apikey": "",
+    "nominatim_enabled": true,
+    "nominatim_url": "https://nominatim.openstreetmap.org/search",
+    "level_full_probability": 0.6,
+    "level_unlikely_probability": 0.2,
+    "level_surplus_kwh": 2.0,
+    "surplus_window_w": 500,
+    "publish": {
+      "enabled": false,
+      "broker": null,
+      "interval_seconds": 300
+    }
   }
 }

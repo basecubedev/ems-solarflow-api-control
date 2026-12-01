@@ -102,7 +102,7 @@ DIAGNOSE_REDACT_KEYWORDS = (
     "cookie",
     "session",
 )
-DIAGNOSE_REDACT_TOKEN_PAIRS = (("device", "id"),)
+DIAGNOSE_REDACT_TOKEN_PAIRS = (("device", "id"), ("place", "name"))
 
 DIAGNOSE_SCHEMA_VERSION = 1
 SUPPORT_BUNDLE_VERSION = 1

@@ -12,13 +12,13 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
 export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "e3dc_modbus", "opendtu_http", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
-export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "influxdb"]);
+export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "influxdb", "forecast"]);
 
 /**
  * Each feature's mark, in the tone the dashboard gives the same thing: the
  * broker violet, winter cyan as on the Control page, battery care as its
  * runtime card, the battery green, AC charging the grid's, savings the money
- * tone, analytics violet. A section of the catalogue that is not a feature
+ * tone, analytics violet, the forecast the sun's. A section of the catalogue that is not a feature
  * wears the settings mark.
  */
 export const FEATURE_LOOKS = Object.freeze({
@@ -30,6 +30,7 @@ export const FEATURE_LOOKS = Object.freeze({
   energy_savings: { icon: "piggy-bank", tone: "c-money" },
   dashboard: { icon: "layout-dashboard", tone: "c-out" },
   influxdb: { icon: "chart-spline", tone: "c-soc" },
+  forecast: { icon: "cloud-sun", tone: "c-pv" },
 });
 export const SECTION_LOOK = Object.freeze({ icon: "settings-2", tone: "c-pv" });
 

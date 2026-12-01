@@ -3287,7 +3287,7 @@ def test_the_zone_in_effect_is_named_with_its_offset(tmp_path):
 
 @pytest.mark.parametrize(
     "key",
-    ["control_snapshot", "authority", "api_family", "snapshot_status", "monkey_patch", "keepalive_seconds"],
+    ["control_snapshot", "authority", "api_family", "snapshot_status", "monkey_patch", "keepalive_seconds", "placed", "place", "device_name"],
 )
 def test_a_key_that_only_contains_a_redaction_word_is_not_redacted(key):
     assert diagnostics.diagnose_redact_key(key) is False
@@ -3298,7 +3298,7 @@ def test_a_key_that_only_contains_a_redaction_word_is_not_redacted(key):
     [
         "password", "password_hash", "token", "api_key", "apiKey", "app_key", "sn",
         "serial", "serialNumber", "device_id", "deviceId", "auth_file", "session_cookie",
-        "credentials_ref", "Authorization", "bearer",
+        "credentials_ref", "Authorization", "bearer", "place_name", "placeName",
     ],
 )
 def test_a_key_that_names_a_secret_or_identity_is_redacted(key):

@@ -1996,6 +1996,8 @@ export const STRINGS = {
   "feature.dashboard.sub": s("The EMS dashboard in the browser", "Das EMS-Dashboard im Browser", "Het EMS-dashboard in de browser", "Le tableau de bord EMS dans le navigateur"),
   "feature.influxdb": s("Analytics", "Analysen", "Analyse", "Analyses"),
   "feature.influxdb.sub": s("Long-term history in InfluxDB", "Langzeitverlauf in InfluxDB", "Langetermijnhistoriek in InfluxDB", "Historique à long terme dans InfluxDB"),
+  "feature.forecast": s("Forecast", "Prognose", "Prognose", "Prévision"),
+  "feature.forecast.sub": s("PV, consumption and battery ahead", "PV, Verbrauch und Akku im Voraus", "PV, verbruik en batterij vooruit", "PV, consommation et batterie à l’avance"),
 
   "updates.versions": s("Versions and updates", "Versionen und Updates", "Versies en updates", "Versions et mises à jour"),
   "updates.versionsSub": s("In order, top to bottom.", "Der Reihe nach, von oben nach unten.", "Op volgorde, van boven naar beneden.", "Dans l’ordre, de haut en bas."),
