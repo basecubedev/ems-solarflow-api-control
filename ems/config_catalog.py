@@ -137,6 +137,8 @@ STEPPER_BAR_RANGES = {
     "influxdb.retention.one_minute_days": (0, 365),
     "influxdb.retention.five_minute_days": (0, 1095),
     "influxdb.retention.one_hour_days": (0, 3650),
+    "influxdb.retention.thirty_minute_days": (0, 3650),
+    "influxdb.retention.forecast_days": (0, 3650),
 }
 
 STEPPER_WITHOUT_BAR = frozenset(
@@ -2469,6 +2471,28 @@ _SECTIONS = [
                 "influxdb.retention.one_hour_days",
                 "1-hour retention",
                 "How long hourly analytics data is kept.",
+                "number",
+                level="advanced",
+                unit="days",
+                minimum=0,
+                risk="storage",
+                group="retention",
+            ),
+            _field(
+                "influxdb.retention.thirty_minute_days",
+                "Half-hour retention",
+                "How long the half-hour means the forecast learns from are kept.",
+                "number",
+                level="advanced",
+                unit="days",
+                minimum=0,
+                risk="storage",
+                group="retention",
+            ),
+            _field(
+                "influxdb.retention.forecast_days",
+                "Forecast retention",
+                "How long weather data, the learned model, issued forecasts and their accuracy are kept.",
                 "number",
                 level="advanced",
                 unit="days",

@@ -777,7 +777,7 @@ def _provider(client):
 
 
 def test_the_provider_lists_the_buckets_its_config_expects():
-    assert _provider(_Client()).missing_buckets() == ["ems_1m", "ems_5m", "ems_1h"]
+    assert _provider(_Client()).missing_buckets() == ["ems_1m", "ems_5m", "ems_1h", "ems_30m", "ems_forecast"]
 
 
 def test_the_answer_is_held_so_a_poll_cannot_multiply_the_lookups():
@@ -791,12 +791,12 @@ def test_the_answer_is_held_so_a_poll_cannot_multiply_the_lookups():
     after_first = client.lookups
     provider.missing_buckets()
 
-    assert after_first == 4
+    assert after_first == 6
     assert client.lookups == after_first
 
 
 def test_a_complete_schema_lists_nothing():
-    client = _Client(present=("ems_raw", "ems_1m", "ems_5m", "ems_1h"))
+    client = _Client(present=("ems_raw", "ems_1m", "ems_5m", "ems_1h", "ems_30m", "ems_forecast"))
 
     assert _provider(client).missing_buckets() == []
 
@@ -843,6 +843,8 @@ def test_a_bucket_outside_the_downsampling_plan_is_still_diagnosed():
         "ems_1m",
         "ems_5m",
         "ems_1h",
+        "ems_30m",
+        "ems_forecast",
     ]
     assert client.probed[0] == "ems_10m"
 
@@ -1011,8 +1013,8 @@ def test_two_requests_arriving_together_cost_one_probe():
         release.set()
         first.join(timeout=5)
 
-    assert answer["value"] == ["ems_1m", "ems_5m", "ems_1h"]
-    assert client.lookups == 4
+    assert answer["value"] == ["ems_1m", "ems_5m", "ems_1h", "ems_30m", "ems_forecast"]
+    assert client.lookups == 6
 
 
 def test_a_probe_gives_up_before_it_holds_the_request_thread():

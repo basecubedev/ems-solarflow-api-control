@@ -102,12 +102,13 @@ def test_a_fresh_install_gets_its_downsampled_buckets_and_tasks_without_anyone_a
 
     delay = keeper_for(client).reconcile()
 
-    assert sorted(client.buckets) == ["ems_1h", "ems_1m", "ems_5m", "ems_raw"]
+    assert sorted(client.buckets) == ["ems_1h", "ems_1m", "ems_30m", "ems_5m", "ems_forecast", "ems_raw"]
     assert sorted(task["name"] for task in client.tasks.values()) == [
         "ems-downsample-1h",
         "ems-downsample-1h:battery", "ems-downsample-1h:cells",
         "ems-downsample-1m",
         "ems-downsample-1m:battery", "ems-downsample-1m:cells",
+        "ems-downsample-30m",
         "ems-downsample-5m",
         "ems-downsample-5m:battery", "ems-downsample-5m:cells",
     ]
@@ -155,7 +156,7 @@ def test_a_bucket_that_goes_missing_later_comes_back_on_the_next_round():
     keeper.reconcile()
 
     assert "ems_5m" in client.buckets
-    assert len(client.tasks) == 9
+    assert len(client.tasks) == 10
 
 
 def test_a_schema_in_place_is_left_alone_and_nothing_is_logged(caplog):
@@ -290,7 +291,7 @@ def test_a_task_switched_off_by_hand_stays_off_and_is_named_once(caplog):
         keeper.reconcile()
 
     assert task["status"] == "inactive"
-    assert len(client.tasks) == 9
+    assert len(client.tasks) == 10
     assert caplog.text.count("event=influx_schema_task_kept") == 1
     assert f"tasks={task['name']}" in caplog.text
 

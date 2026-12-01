@@ -286,6 +286,8 @@ INFLUXDB_DEFAULTS = {
         "one_minute_days": 90,
         "five_minute_days": 365,
         "one_hour_days": 1825,
+        "thirty_minute_days": 3650,
+        "forecast_days": 3650,
     },
     "downsampling": [
         {"source": "raw", "target": "1m", "window": "1m"},
@@ -307,6 +309,8 @@ INFLUXDB_RETENTION_KEY_BY_BUCKET = {
     "1m": "one_minute_days",
     "5m": "five_minute_days",
     "1h": "one_hour_days",
+    "30m": "thirty_minute_days",
+    "forecast": "forecast_days",
 }
 
 ZENDURE_SMARTMETER_D0_GRID_METER_TYPE = "zendure_smartmeter_d0"

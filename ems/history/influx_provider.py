@@ -36,7 +36,7 @@ from ems.history.provider import (
     normalize_series,
     pack_cells_of_series,
 )
-from ems.history.schema import bucket_name, planned_bucket_names, retention_seconds_for_bucket
+from ems.history.schema import bucket_name, planned_bucket_names, retention_seconds_for_bucket, telemetry_bucket_names
 
 # Maps catalog series ids to their InfluxDB source. ``collapse`` is how values
 # from multiple devices/sources combine within a window: power sums, SoC
@@ -582,7 +582,7 @@ class InfluxHistoryProvider(HistoryProvider):
     def _look_for_earliest(self):
         oldest = None
         failed = None
-        for name in planned_bucket_names(self.config):
+        for name in telemetry_bucket_names(self.config):
             try:
                 found = self.client().oldest_point_time(name, EARLIEST_LOOKBACK_SECONDS, timeout=EARLIEST_TIMEOUT_SECONDS)
             except Exception as exc:

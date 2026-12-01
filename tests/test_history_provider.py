@@ -489,7 +489,7 @@ class EarliestTest(unittest.TestCase):
         provider = InfluxHistoryProvider(self.cfg, client=client)
         result = provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
         self.assertEqual(result.meta["earliest"], 1_750_000_000)
-        self.assertEqual(sorted(client.asked), ["ems_1h", "ems_1m", "ems_5m", "ems_raw"])
+        self.assertEqual(sorted(client.asked), ["ems_1h", "ems_1m", "ems_30m", "ems_5m", "ems_raw"])
 
     def test_the_oldest_point_is_asked_again_only_after_ten_minutes(self):
         client = self.Oldest({"ems_raw": 1_760_000_000})
@@ -500,10 +500,10 @@ class EarliestTest(unittest.TestCase):
         try:
             provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
             provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
-            self.assertEqual(len(client.asked), 4)
+            self.assertEqual(len(client.asked), 5)
             clock[0] += 601
             provider.query(self.start, self.start + timedelta(hours=1), series=["pv"])
-            self.assertEqual(len(client.asked), 8)
+            self.assertEqual(len(client.asked), 10)
         finally:
             influx_provider._now = original
 

@@ -57,11 +57,12 @@ class FakeClient:
 
     def __init__(
         self,
-        present=("ems_raw", "ems_1m", "ems_5m", "ems_1h"),
+        present=("ems_raw", "ems_1m", "ems_5m", "ems_1h", "ems_30m", "ems_forecast"),
         tasks=(
             "ems-downsample-1m", "ems-downsample-1m:cells", "ems-downsample-1m:battery",
             "ems-downsample-5m", "ems-downsample-5m:cells", "ems-downsample-5m:battery",
             "ems-downsample-1h", "ems-downsample-1h:cells", "ems-downsample-1h:battery",
+            "ems-downsample-30m",
         ),
     ):
         self.writes = []
@@ -336,7 +337,7 @@ def test_buckets_without_their_tasks_are_named_too(caplog):
     assert "event=influx_schema_incomplete" in caplog.text
     assert (
         "missing_tasks=ems-downsample-5m,ems-downsample-5m:cells,ems-downsample-5m:battery,"
-        "ems-downsample-1h,ems-downsample-1h:cells,ems-downsample-1h:battery"
+        "ems-downsample-1h,ems-downsample-1h:cells,ems-downsample-1h:battery,ems-downsample-30m"
     ) in caplog.text
     assert "missing_buckets" not in caplog.text
 
@@ -398,7 +399,7 @@ def test_the_gap_is_not_named_on_every_batch(caplog):
         writer._report_schema_gap_once(client)
 
     assert caplog.text == ""
-    assert client.looked_up == ["ems_raw", "ems_1m", "ems_5m", "ems_1h"]
+    assert client.looked_up == ["ems_raw", "ems_1m", "ems_5m", "ems_1h", "ems_30m", "ems_forecast"]
 
 
 def test_a_gap_seen_mid_sync_is_not_latched(caplog):
@@ -420,7 +421,7 @@ def test_a_gap_seen_mid_sync_is_not_latched(caplog):
             writer._report_schema_gap_once(client)
         assert "event=influx_schema_incomplete" in caplog.text
 
-        client.present = {"ems_raw", "ems_1m", "ems_5m", "ems_1h"}
+        client.present = {"ems_raw", "ems_1m", "ems_5m", "ems_1h", "ems_30m", "ems_forecast"}
         client.tasks = list(FakeClient().tasks)
         clock["now"] += writer_module.SCHEMA_CHECK_RETRY_SECONDS
         caplog.clear()
@@ -822,7 +823,7 @@ def test_the_budget_allows_every_request_the_check_makes():
     short = dict(CONFIG, downsampling=[{"source": "raw", "target": "1m", "window": "1m"}])
     per_request = 2 * writer_module.SCHEMA_CHECK_REQUEST_TIMEOUT_SECONDS
 
-    for config, requests in ((short, 3), (DOWNSAMPLED_CONFIG, 5)):
+    for config, requests in ((short, 4), (DOWNSAMPLED_CONFIG, 7)):
         assert writer_module.schema_check_budget_seconds(config) == (
             requests * per_request
         )

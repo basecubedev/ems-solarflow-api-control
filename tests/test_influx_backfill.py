@@ -45,7 +45,7 @@ class Recording(FakeInfluxClient):
         self.queries = []
 
     def oldest_point_time(self, bucket_name, seconds_back, timeout=None):
-        assert bucket_name == "ems_raw"
+        assert bucket_name in ("ems_raw", "ems_5m")
         assert timeout == backfill.QUERY_TIMEOUT_SECONDS
         return self.oldest
 
@@ -89,19 +89,20 @@ def test_an_installation_never_recomputed_gets_each_step_once_in_order_over_what
     client = Recording(oldest=NOW - 3 * HOUR)
     path = tmp_path / "influx-backfill.json"
 
-    assert run(client, CONFIG, path, now=lambda: NOW, pause=0) == ["1m", "5m", "1h"]
+    assert run(client, CONFIG, path, now=lambda: NOW, pause=0) == ["1m", "5m", "1h", "30m"]
 
     order = [bucket for bucket, _start, _stop in client.queries]
-    assert order == sorted(order, key=["ems_1m", "ems_5m", "ems_1h"].index)
+    assert order == sorted(order, key=["ems_1m", "ems_5m", "ems_1h", "ems_30m"].index)
     first = -(-(NOW - 3 * HOUR) // 60) * 60
     last = -(-NOW // 60) * 60
     assert pieces(client, "ems_1m") == [(first, first + HOUR), (first + HOUR, first + 2 * HOUR), (first + 2 * HOUR, last)]
     assert pieces(client, "ems_5m") == [(-(-(NOW - 3 * HOUR) // 300) * 300, -(-NOW // 300) * 300)]
     assert pieces(client, "ems_1h") == [(-(-(NOW - 3 * HOUR) // HOUR) * HOUR, -(-NOW // HOUR) * HOUR)]
+    assert pieces(client, "ems_30m") == [(-(-(NOW - 3 * HOUR) // 1800) * 1800, -(-NOW // 1800) * 1800)]
     for bucket, start, stop in client.queries:
-        window = {"ems_1m": 60, "ems_5m": 300, "ems_1h": HOUR}[bucket]
+        window = {"ems_1m": 60, "ems_5m": 300, "ems_1h": HOUR, "ems_30m": 1800}[bucket]
         assert start % window == 0 and stop % window == 0
-    assert len(client.queries) == 3 * (3 + 1 + 1)
+    assert len(client.queries) == 3 * (3 + 1 + 1) + 1
 
     client.queries.clear()
     assert run(client, CONFIG, path, now=lambda: NOW + HOUR, pause=0) == []
@@ -109,11 +110,23 @@ def test_an_installation_never_recomputed_gets_each_step_once_in_order_over_what
 
 
 def test_raw_data_older_than_the_raw_retention_is_not_read(tmp_path):
+    """The chain's steps stop at the raw retention; the forecast's half-hour step reads its own source."""
+
     client = Recording(oldest=NOW - 60 * 86400)
 
     run(client, CONFIG, tmp_path / "influx-backfill.json", now=lambda: NOW, pause=0)
 
-    assert min(start for _bucket, start, _stop in client.queries) >= NOW - 14 * 86400
+    assert min(start for bucket, start, _stop in client.queries if bucket != "ems_30m") >= NOW - 14 * 86400
+
+
+def test_buckets_that_keep_everything_still_give_the_half_hour_step_a_bounded_span(tmp_path):
+    client = Recording(oldest=NOW - 400 * 86400)
+    config = normalize_influxdb_config(
+        {"enabled": True, "bucket_prefix": "ems", "retention": {"five_minute_days": 0, "thirty_minute_days": 0}}
+    )
+
+    assert run(client, config, tmp_path / "influx-backfill.json", now=lambda: NOW, pause=0) == ["1m", "5m", "1h", "30m"]
+    assert min(start for bucket, start, _stop in client.queries if bucket == "ems_30m") == -(-(NOW - 400 * 86400) // 1800) * 1800
 
 
 def test_three_months_of_raw_data_are_recomputed_when_the_raw_bucket_keeps_them(tmp_path):
@@ -152,7 +165,7 @@ def test_a_stop_between_pieces_keeps_what_is_done_and_the_next_run_goes_on_from_
     assert len(client.queries) == 3
     done_first = list(client.queries)
 
-    assert run(client, CONFIG, path, now=lambda: NOW + HOUR, pause=0) == ["1m", "5m", "1h"]
+    assert run(client, CONFIG, path, now=lambda: NOW + HOUR, pause=0) == ["1m", "5m", "1h", "30m"]
     again = client.queries[3:]
     assert not set(done_first) & set(again)
     assert pieces(client, "ems_1m")[-1][1] == -(-NOW // 60) * 60
@@ -168,7 +181,7 @@ def test_a_failed_query_raises_and_the_next_run_repeats_only_that_piece(tmp_path
 
     run(client, CONFIG, path, now=lambda: NOW, pause=0)
     assert client.queries.count(client.queries[3]) == 1 + 3
-    assert len(client.queries) == 3 * 5 + 1
+    assert len(client.queries) == 3 * 5 + 1 + 1
 
 
 def test_a_step_whose_flux_changed_is_recomputed_with_the_steps_that_read_it_and_not_before_it(tmp_path):
@@ -179,8 +192,8 @@ def test_a_step_whose_flux_changed_is_recomputed_with_the_steps_that_read_it_and
     backfill._save(path, record)
     client = Recording()
 
-    assert run(client, CONFIG, path, now=lambda: NOW, pause=0) == ["5m", "1h"]
-    assert {bucket for bucket, _start, _stop in client.queries} == {"ems_5m", "ems_1h"}
+    assert run(client, CONFIG, path, now=lambda: NOW, pause=0) == ["5m", "1h", "30m"]
+    assert {bucket for bucket, _start, _stop in client.queries} == {"ems_5m", "ems_1h", "ems_30m"}
 
 
 def test_a_step_whose_task_the_sync_brought_up_to_date_is_recomputed_although_its_flux_is_the_same(tmp_path):
@@ -188,7 +201,7 @@ def test_a_step_whose_task_the_sync_brought_up_to_date_is_recomputed_although_it
     run(Recording(), CONFIG, path, now=lambda: NOW, pause=0)
     client = Recording()
 
-    assert run(client, CONFIG, path, changed={"ems-downsample-5m:battery"}, now=lambda: NOW, pause=0) == ["5m", "1h"]
+    assert run(client, CONFIG, path, changed={"ems-downsample-5m:battery"}, now=lambda: NOW, pause=0) == ["5m", "1h", "30m"]
     assert run(client, CONFIG, path, changed={"ems-other-task"}, now=lambda: NOW, pause=0) == []
 
 
@@ -231,7 +244,7 @@ def test_a_record_of_the_wrong_shape_is_read_as_far_as_it_holds_and_recomputes_t
     record["target"] = backfill.target_of(CONFIG)
     path.write_text(__import__("json").dumps(record), encoding="utf-8")
 
-    assert run(Recording(), CONFIG, path, now=lambda: NOW, pause=0) == ["1m", "5m", "1h"]
+    assert run(Recording(), CONFIG, path, now=lambda: NOW, pause=0) == ["1m", "5m", "1h", "30m"]
 
 
 def test_a_step_with_a_task_switched_off_waits_with_the_steps_that_read_it(tmp_path):
@@ -241,7 +254,7 @@ def test_a_step_with_a_task_switched_off_waits_with_the_steps_that_read_it(tmp_p
     assert run(client, CONFIG, path, kept={"ems-downsample-5m:cells"}, now=lambda: NOW, pause=0) == ["1m"]
     assert set(backfill.load(path)["done"]) == {"1m"}
 
-    assert run(client, CONFIG, path, now=lambda: NOW, pause=0) == ["5m", "1h"]
+    assert run(client, CONFIG, path, now=lambda: NOW, pause=0) == ["5m", "1h", "30m"]
 
 
 def test_another_influxdb_is_recomputed_on_its_own(tmp_path):
@@ -250,7 +263,7 @@ def test_another_influxdb_is_recomputed_on_its_own(tmp_path):
     other = normalize_influxdb_config({"enabled": True, "bucket_prefix": "ems", "url": "http://influx.example:8086"})
     client = Recording()
 
-    assert run(client, other, path, now=lambda: NOW, pause=0) == ["1m", "5m", "1h"]
+    assert run(client, other, path, now=lambda: NOW, pause=0) == ["1m", "5m", "1h", "30m"]
 
 
 def test_the_real_client_asks_for_the_first_point_with_its_own_timeout_and_reads_its_time():
@@ -382,3 +395,21 @@ class _nothing:
 
     def __exit__(self, *exc):
         return False
+
+
+def test_the_half_hour_step_reaches_back_as_far_as_the_five_minute_bucket_keeps(tmp_path):
+    """The forecast's step is new; its source holds a year, the raw bucket only two weeks."""
+
+    class FromFiveMinutes(Recording):
+        def oldest_point_time(self, bucket_name, seconds_back, timeout=None):
+            self.asked = getattr(self, "asked", []) + [(bucket_name, seconds_back)]
+            return NOW - 300 * 86400 if bucket_name == "ems_5m" else NOW - 3 * HOUR
+
+    client = FromFiveMinutes()
+
+    assert "30m" in run(client, CONFIG, tmp_path / "influx-backfill.json", now=lambda: NOW, pause=0)
+
+    assert ("ems_5m", 365 * 86400) in client.asked
+    first = min(start for bucket, start, _stop in client.queries if bucket == "ems_30m")
+    assert first == -(-(NOW - 300 * 86400) // 1800) * 1800
+    assert min(start for bucket, start, _stop in client.queries if bucket == "ems_1m") >= NOW - 14 * 86400

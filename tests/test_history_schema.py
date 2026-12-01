@@ -118,10 +118,10 @@ class SyncTest(unittest.TestCase):
         client = FakeInfluxClient()
         report = schema.sync(client, self.config)
 
-        # raw + 1m + 5m + 1h
+        # raw + 1m + 5m + 1h, the forecast's 30m and its own bucket
         self.assertEqual(
             sorted(b["name"] for b in report["buckets"]),
-            ["ems_1h", "ems_1m", "ems_5m", "ems_raw"],
+            ["ems_1h", "ems_1m", "ems_30m", "ems_5m", "ems_forecast", "ems_raw"],
         )
         self.assertTrue(all(b["action"] == "created" for b in report["buckets"]))
 
@@ -130,6 +130,7 @@ class SyncTest(unittest.TestCase):
             [
                 "ems-downsample-1h", "ems-downsample-1h:battery", "ems-downsample-1h:cells",
                 "ems-downsample-1m", "ems-downsample-1m:battery", "ems-downsample-1m:cells",
+                "ems-downsample-30m",
                 "ems-downsample-5m", "ems-downsample-5m:battery", "ems-downsample-5m:cells",
             ],
         )
@@ -559,10 +560,10 @@ class SafeSyncTest(unittest.TestCase):
         client = self._fresh_install()
         report = schema.sync(client, self.config, safe=True)
 
-        self.assertEqual(sorted(client.buckets), ["ems_1h", "ems_1m", "ems_5m", "ems_raw"])
-        self.assertEqual(len(client.tasks), 9)
+        self.assertEqual(sorted(client.buckets), ["ems_1h", "ems_1m", "ems_30m", "ems_5m", "ems_forecast", "ems_raw"])
+        self.assertEqual(len(client.tasks), 10)
         self.assertEqual(
-            [b["action"] for b in report["buckets"]], ["updated", "created", "created", "created"]
+            [b["action"] for b in report["buckets"]], ["updated", "created", "created", "created", "created", "created"]
         )
 
     def test_a_raw_bucket_kept_forever_is_shortened_only_while_that_deletes_nothing(self):
@@ -656,8 +657,8 @@ class SafeSyncTest(unittest.TestCase):
         raw = report["buckets"][0]
         self.assertEqual((raw["action"], raw["reason"]), ("kept", "refused"))
         self.assertIn("422", raw["error"])
-        self.assertEqual(sorted(client.buckets), ["ems_1h", "ems_1m", "ems_5m", "ems_raw"])
-        self.assertEqual(len(client.tasks), 9)
+        self.assertEqual(sorted(client.buckets), ["ems_1h", "ems_1m", "ems_30m", "ems_5m", "ems_forecast", "ems_raw"])
+        self.assertEqual(len(client.tasks), 10)
 
     def test_a_confirmed_retention_that_fails_otherwise_fails_the_sync(self):
         client = self._fresh_install()
@@ -845,7 +846,7 @@ class StatusTest(unittest.TestCase):
         report = schema.status(client, config, confirmed={"ems_raw": 14 * 86400, "ems_1m": 7 * 86400})
 
         marks = {bucket["name"]: bucket["confirmed_retention"] for bucket in report["buckets"]}
-        self.assertEqual(marks, {"ems_raw": True, "ems_1m": False, "ems_5m": False, "ems_1h": False})
+        self.assertEqual(marks, {"ems_raw": True, "ems_1m": False, "ems_5m": False, "ems_1h": False, "ems_30m": False, "ems_forecast": False})
 
     def test_a_half_synced_schema_is_not_healthy(self):
         """Only the raw bucket and no task used to read as healthy."""
@@ -926,7 +927,7 @@ class PruneTest(unittest.TestCase):
 
         self.assertEqual(
             sorted(t["name"] for t in client.tasks.values()),
-            ["ems-downsample-1m", "ems-downsample-1m:battery", "ems-downsample-1m:cells", "ems-downsample-5m", "ems-downsample-5m:battery", "ems-downsample-5m:cells"],
+            ["ems-downsample-1m", "ems-downsample-1m:battery", "ems-downsample-1m:cells", "ems-downsample-30m", "ems-downsample-5m", "ems-downsample-5m:battery", "ems-downsample-5m:cells"],
         )
 
     def test_a_task_the_config_still_wants_survives_being_disabled_by_hand(self):
