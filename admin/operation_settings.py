@@ -28,17 +28,26 @@ from admin.config_runtime_overlap import (
 from admin.runtime_convergence import device_holder, write_targets
 from ems.read_only_devices import is_read_only_device_config
 from ems.config import (
+    FORECAST_DEFAULTS,
     apply_runtime_config_defaults,
+    forecast_publish_refusal,
+    forecast_publish_targets,
+    normalize_forecast_config,
     operation_setting_section,
+    section_at,
     template_placeholder_paths,
 )
 from ems.runtime_devices import clean_identity, device_name, device_serial, new_runtime_entry
+from ems.zendure_mqtt.builtin_broker import builtin_profile_refs
 from ems.runtime_state import PLACEHOLDER_SEEDED_KEY, owned_runtime_device, runtime_reset_pending
 from ems.runtime_commands import (
     OPERATION_DEVICE_KEYS,
+    FORECAST_LEVEL_PAIR,
     OPERATION_SETTING_PATHS,
+    SECTION_REQUIRES,
     RuntimeWriteError,
     build_validation_context,
+    refuse_crossed_levels,
     validate_device_values,
     validate_section_values,
     validate_system_values,
@@ -286,6 +295,7 @@ def operation_changes(context, current, draft, *, merged=None, resolved=None):
             continue
         changes.append({"path": path, "before": before, "after": value, "applies_live": True})
         targets.append(target)
+    _name_the_moved_place(targets, drafted)
     positions = _config_positions(current)
     names = resolved.get("names", {}) if isinstance(resolved, dict) else None
     placed = resolved.get("placed", {}) if isinstance(resolved, dict) else {}
@@ -321,7 +331,267 @@ def operation_changes(context, current, draft, *, merged=None, resolved=None):
             applies_live = _runs_after(merged, current, placed.get(position, positions[name])) and _ems_runs(running, runs_as)
             changes.append({"path": path, "before": before, "after": value, "applies_live": applies_live})
             targets.append((path, "device", holder, key, value))
-    return changes, targets, issues
+    issues.extend(required_issues(merged if isinstance(merged, dict) else current, current, features, targets, everything_in_config))
+    issues.extend(crossed_level_issues(features, targets, merged if isinstance(merged, dict) else current, current, everything_in_config))
+    issues.extend(publish_broker_issues(features, targets, merged if isinstance(merged, dict) else current, current, everything_in_config))
+    return changes, crossing_free(targets, features), issues
+
+
+def crossed_level_issues(features, targets, config=None, current=None, everything_in_config=False):
+    """The save refused where it leaves the forecast's day-level chances crossed (``refuse_crossed_levels``).
+
+    Only a save that changes either is checked: the operating values it
+    writes (``targets``) over the ones the EMS runs (``features``), or, while
+    the config holds every one of them, ``config`` against ``current``.
+    """
+
+    if everything_in_config:
+        after = section_at(config, "forecast") or {}
+        before = section_at(current, "forecast") or {}
+        if all(after.get(key) == before.get(key) for key in FORECAST_LEVEL_PAIR):
+            return []
+        values = {key: after.get(key) for key in FORECAST_LEVEL_PAIR}
+    else:
+        written = {path: value for path, kind, _holder, _key, value in targets if kind == "section"}
+        paths = {key: f"forecast.{key}" for key in FORECAST_LEVEL_PAIR}
+        if not set(paths.values()) & set(written):
+            return []
+        values = {key: written.get(path, features.get(path)) for key, path in paths.items()}
+    try:
+        refuse_crossed_levels("forecast", {key: value for key, value in values.items() if value is not None})
+    except RuntimeWriteError as exc:
+        return [{"code": "forecast_levels_crossed", "message": f"forecast: {exc}"}]
+    return []
+
+
+PUBLISH_ENABLED_PATH = "forecast.publish.enabled"
+PUBLISH_BROKER_PATH = "forecast.publish.broker"
+PUBLISH_REFUSALS = {
+    "forecast_publish_broker_missing": "publishing needs a broker",
+    "forecast_publish_broker_unknown": "no broker {broker!r} with an address is set up",
+    "forecast_publish_broker_invalid": "the connection settings of {broker!r} (TLS, port) are invalid",
+    "forecast_publish_broker_is_cloud": "{broker!r} is a Zendure cloud broker, which the forecast does not publish to",
+    "forecast_publish_broker_off": "the broker {broker!r} is switched off",
+    "forecast_publish_broker_unused": "the EMS keeps the account of {broker!r} only while a device or the grid meter reads from it",
+}
+
+
+def publish_broker_issues(features, targets, config=None, current=None, everything_in_config=False):
+    """The save refused where it leaves the forecast publishing to a broker it cannot use (``forecast_publish_refusal``).
+
+    Checked against ``config``, the config the apply writes, with the
+    publishing switch and broker as they hold after it: the ones it writes
+    (``targets``) over the ones the EMS runs (``features``), or, while the
+    config holds every one of them, the config's own. A save that changes
+    neither, and leaves a broker as unusable as it found it (written by
+    hand), is not refused for it; one that takes away the broker publishing
+    uses is.
+    """
+
+    if everything_in_config:
+        was = normalize_forecast_config(section_at(current, "forecast"))["publish"]
+        after = normalize_forecast_config(section_at(config, "forecast"))["publish"]
+        was_on, was_broker, on, broker = was["enabled"], was["broker"], after["enabled"], after["broker"]
+    else:
+        written = {path: value for path, kind, _holder, _key, value in targets if kind == "section"}
+        was_on, was_broker = features.get(PUBLISH_ENABLED_PATH) is True, features.get(PUBLISH_BROKER_PATH) or None
+        on = written.get(PUBLISH_ENABLED_PATH, was_on) is True
+        broker = written.get(PUBLISH_BROKER_PATH, was_broker) or None
+    if not on:
+        return []
+    if broker not in _profiles(config) and broker == builtin_forecast_ref(config):
+        return []
+    refusal = forecast_publish_refusal(config, broker)
+    if refusal is None:
+        return []
+    if (was_on, was_broker) == (on, broker) and forecast_publish_refusal(current, was_broker) is not None:
+        return []
+    reason = PUBLISH_REFUSALS.get(refusal, refusal).format(broker=broker)
+    return [{
+        "code": "forecast_publish_broker_unusable",
+        "message": f"{PUBLISH_BROKER_PATH}: {reason}; choose one of the brokers the EMS knows, or switch publishing off",
+    }]
+
+
+def builtin_broker_port(config_dir):
+    """The built-in broker's port while it is switched on (``broker.json``), else ``None``."""
+
+    from admin.mqtt_broker import parse_settings
+    from ems.zendure_mqtt.builtin_broker import broker_settings_path
+
+    try:
+        with open(broker_settings_path(config_dir), encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    settings, _issues = parse_settings(document)
+    return settings.port if settings is not None and settings.enabled else None
+
+
+def _profiles(config):
+    section = config.get("zendure_mqtt") if isinstance(config, dict) else None
+    brokers = section.get("brokers") if isinstance(section, dict) else None
+    return brokers if isinstance(brokers, dict) else {}
+
+
+def builtin_forecast_ref(config):
+    """The name a profile for the built-in broker gets when the forecast asks for one: ``ems-mqtt``, or the first free one after it."""
+
+    from ems.zendure_mqtt.builtin_broker import BUILTIN_PROFILE_REF
+
+    taken = set(_profiles(config))
+    ref, index = BUILTIN_PROFILE_REF, 1
+    while ref in taken:
+        index += 1
+        ref = f"{BUILTIN_PROFILE_REF}-{index}"
+    return ref
+
+
+def forecast_broker_choices(config, builtin_port=None):
+    """The brokers the forecast's publishing offers (``forecast_publish_targets``): ``[{ref, address, builtin}]``.
+
+    A profile that reaches the built-in broker (``builtin_profile_refs``) is
+    offered while the broker is switched on (``builtin_port``), never while it
+    is off; with none, the
+    built-in broker is offered under ``builtin_forecast_ref``, and choosing it
+    gives the config that profile (``provision_builtin_forecast_broker``).
+    """
+
+    builtin = builtin_profile_refs(config)
+    choices = []
+    for target in forecast_publish_targets(config):
+        own = target["ref"] in builtin
+        if own and builtin_port is None:
+            continue
+        choices.append({"ref": target["ref"], "address": f"{target['host']}:{target['port']}", "builtin": own})
+    if builtin_port is not None and not any(item["builtin"] for item in choices):
+        choices.insert(0, {"ref": builtin_forecast_ref(config), "address": f":{builtin_port}", "builtin": True})
+    return choices
+
+
+def forecast_builtin_broker(config, builtin_port):
+    """What the forecast's section knows of the built-in broker: switched on, and the profile names that reach it or would."""
+
+    return {"on": builtin_port is not None, "refs": sorted(builtin_profile_refs(config) | {builtin_forecast_ref(config)})}
+
+
+def _forecast_publish_after(context, current, draft, merged):
+    """``(on, broker, changed)`` of the forecast's publishing as the save leaves it, ``changed`` where it differs from before."""
+
+    if held_by_config(context, current):
+        was = normalize_forecast_config(section_at(current, "forecast"))["publish"]
+        after = normalize_forecast_config(section_at(merged, "forecast"))["publish"]
+        return after["enabled"], after["broker"], (after["enabled"], after["broker"]) != (was["enabled"], was["broker"])
+    drafted = draft.get("features") if isinstance(draft.get("features"), dict) else {}
+    features, _devices = operating_values(context, current)
+    was_on, was_broker = features.get(PUBLISH_ENABLED_PATH) is True, features.get(PUBLISH_BROKER_PATH) or None
+    on = (drafted[PUBLISH_ENABLED_PATH] if PUBLISH_ENABLED_PATH in drafted else was_on) is True
+    broker = (drafted[PUBLISH_BROKER_PATH] if PUBLISH_BROKER_PATH in drafted else was_broker) or None
+    return on, broker, (on, broker) != (was_on, was_broker)
+
+
+def provision_builtin_forecast_broker(context, current, draft, merged, issues, address=None):
+    """Gives the config the apply writes the built-in broker's profile where the save points the forecast's publishing at it.
+
+    A save that switches publishing on to the built-in broker, or turns it
+    there, gets the profile or is refused; one that leaves both as they
+    were only puts back a profile that is missing behind a publishing
+    already on, and refuses nothing. The profile is the one adding a device found on the built-in
+    broker gives (``admin.mqtt_broker.host_address``, its port, the EMS's
+    account), under ``builtin_forecast_ref``; the credential staging then
+    keeps that account. With the broker switched off, or without its address
+    on this network, the save is refused here in words that name the Add-ons
+    tab (``publish_broker_issues`` leaves an unprovisioned choice to this
+    check).
+    """
+
+    from admin.zendure_mqtt_broker_profiles import set_broker_profile
+    from ems.zendure_mqtt.builtin_broker import BUILTIN_CREDENTIALS_REF
+
+    on, broker, changed = _forecast_publish_after(context, current, draft, merged)
+    if not (on and broker):
+        return
+    existing = broker in builtin_profile_refs(merged)
+    if not existing and broker != builtin_forecast_ref(merged):
+        return
+    report = issues if changed else []
+    port = builtin_broker_port(context.config_path.parent)
+    if port is None:
+        report.append({
+            "code": "forecast_publish_builtin_off",
+            "message": f"{PUBLISH_BROKER_PATH}: the built-in MQTT broker is switched off; switch it on under Settings > Add-ons, or choose another broker",
+        })
+        return
+    if existing:
+        return
+    if address is None:
+        from admin.mqtt_broker import host_address
+
+        address = host_address()
+    if not address:
+        report.append({
+            "code": "forecast_publish_builtin_address_unknown",
+            "message": f"{PUBLISH_BROKER_PATH}: the built-in broker's address on this network is not known",
+        })
+        return
+    set_broker_profile(merged, broker, {
+        "enabled": True,
+        "source": "local_mqtt",
+        "host": address,
+        "port": port,
+        "tls": False,
+        "credentials_ref": BUILTIN_CREDENTIALS_REF,
+    })
+
+
+def crossing_free(targets, features):
+    """The writes in an order whose every step keeps the day-level chances apart.
+
+    Each is written on its own, checked against the other as it stands: the
+    poor day's chance goes first where it ends below the good day's chance
+    held now, else the good day's.
+    """
+
+    unlikely, full = (f"forecast.{key}" for key in FORECAST_LEVEL_PAIR)
+    pair = {target[0]: target for target in targets if target[0] in (unlikely, full)}
+    if len(pair) < 2:
+        return targets
+    held = features.get(full)
+    held = held if isinstance(held, (int, float)) and not isinstance(held, bool) else FORECAST_DEFAULTS[FORECAST_LEVEL_PAIR[1]]
+    order = (unlikely, full) if pair[unlikely][4] < held else (full, unlikely)
+    return [target for target in targets if target[0] not in pair] + [pair[path] for path in order]
+
+
+def required_issues(config, current, features, targets, everything_in_config=False):
+    """The save refused where it leaves a section on while the section it needs is off (``SECTION_REQUIRES``).
+
+    The forecast learns from InfluxDB: it is switched on only together with
+    InfluxDB, and InfluxDB is switched off only once the forecast is. Checked
+    against ``config``, the config the apply writes, with the operating values
+    as they hold after it: the ones it writes (``targets``) over the ones the
+    EMS runs (``features``), or, while the config holds every one of them, the
+    config's own. A save that changes neither switch of a pair already apart
+    (written by hand) is not refused for it.
+    """
+
+    written = {path: value for path, kind, _holder, _key, value in targets if kind == "section"}
+    on_now = build_validation_context(config, None)["sections_on"]
+    on_before = build_validation_context(current, None)["sections_on"]
+    issues = []
+    for section, needed in sorted(SECTION_REQUIRES.items()):
+        path = f"{section}.enabled"
+        if everything_in_config:
+            was = (section_at(current, section) or {}).get("enabled")
+            after = (section_at(config, section) or {}).get("enabled")
+        else:
+            was = features.get(path)
+            after = written.get(path, was)
+        if after is True and needed not in on_now and (was is not True or needed in on_before):
+            issues.append({
+                "code": "section_needs_section",
+                "message": f"{path}: {section} needs {needed}; switch {needed} on, or {section} off",
+            })
+    return issues
 
 
 def _running_devices(context, config):
@@ -519,6 +789,29 @@ def _runtime_data(context, config):
         return read_runtime_state(resolve_runtime_state_path(context, config))
     except (OSError, AttributeError, TypeError, ValueError):
         return {}
+
+
+PLACE_PATHS = ("forecast.latitude", "forecast.longitude")
+PLACE_NAME_PATH = "forecast.place_name"
+
+
+def _name_the_moved_place(targets, drafted):
+    """A write that moves the forecast's place names it after the coordinates, even a name that reads the same.
+
+    The runtime service clears the name of a place a coordinate write moves
+    (ems.runtime_commands.forget_moved_place_name); a pick of another place
+    of the same name changes no name, so the apply would lose it.
+    """
+
+    written = {target[0] for target in targets}
+    if PLACE_NAME_PATH in written or not written & set(PLACE_PATHS) or PLACE_NAME_PATH not in drafted:
+        return
+    try:
+        name = validate_section_values("forecast", {"place_name": drafted[PLACE_NAME_PATH]})["place_name"]
+    except RuntimeWriteError:
+        return
+    if name is not None:
+        targets.append((PLACE_NAME_PATH, "section", "forecast", "place_name", name))
 
 
 def write_operation_changes(context, config, targets):

@@ -27,6 +27,8 @@ from ems.zendure_mqtt.builtin_broker import (
     broker_enabled,
     builtin_broker_root_causes,
     builtin_broker_view,
+    builtin_broker_refs,
+    builtin_profile_refs,
     builtin_profile_users,
     mapping_status_path,
 )
@@ -85,6 +87,49 @@ def test_no_broker_file_is_off_and_an_unreadable_one_is_unknown(dirs):
 
 def test_the_users_of_the_built_in_profile_are_named():
     assert builtin_profile_users(USES_BROKER) == ["Balkon", "grid meter"]
+
+
+def test_a_profile_reaches_the_built_in_broker_by_its_account_or_by_its_name_alone():
+    config = {"zendure_mqtt": {"brokers": {
+        "ems-mqtt": {"host": "192.168.1.110", "port": 1883},
+        "bridge": {"host": "192.168.1.110", "port": 1883, "credentials_ref": "ems-mqtt"},
+        "home": {"host": "10.0.0.5", "port": 1883, "credentials_ref": "home"},
+    }}}
+    assert builtin_profile_refs(config) == {"ems-mqtt", "bridge"}
+
+    config["zendure_mqtt"]["brokers"]["ems-mqtt"]["credentials_ref"] = "someone"
+    assert builtin_profile_refs(config) == {"bridge"}
+
+    config["zendure_mqtt"]["brokers"]["ems-mqtt"] = {"host": "10.0.0.5", "port": 1883, "username": "me", "password": "pw"}
+    assert builtin_profile_refs(config) == {"bridge"}
+
+
+def test_the_forecast_publishing_to_the_built_in_broker_is_one_of_its_users(dirs):
+    config_dir, data_dir = dirs
+    config = {**USES_BROKER, "forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4}}
+    (data_dir / "runtime-state.json").write_text(json.dumps({"forecast": {"publish": {"enabled": True, "broker": BUILTIN_PROFILE_REF}}}), encoding="utf-8")
+    _broker(config_dir, enabled=False)
+
+    assert builtin_profile_users(config, config_dir) == ["Balkon", "grid meter", "forecast"]
+    (cause,) = builtin_broker_root_causes(config, config_dir, data_dir)
+    assert "forecast" in cause["message"]
+
+    (data_dir / "runtime-state.json").write_text(json.dumps({"forecast": {"publish": {"enabled": False, "broker": BUILTIN_PROFILE_REF}}}), encoding="utf-8")
+    assert builtin_profile_users(config, config_dir) == ["Balkon", "grid meter"]
+
+    (data_dir / "runtime-state.json").write_text(json.dumps({"forecast": {"enabled": False, "publish": {"enabled": True, "broker": BUILTIN_PROFILE_REF}}}), encoding="utf-8")
+    assert builtin_profile_users(config, config_dir) == ["Balkon", "grid meter"]
+
+
+def test_a_forecast_publishing_to_someone_s_own_broker_of_the_reserved_name_is_not_a_user(dirs):
+    config_dir, data_dir = dirs
+    own = {"zendure_mqtt": {"brokers": {BUILTIN_PROFILE_REF: {"host": "10.0.0.5", "port": 1883, "username": "me", "password": "pw"}}}}
+    config = {**own, "forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4}}
+    (data_dir / "runtime-state.json").write_text(json.dumps({"forecast": {"publish": {"enabled": True, "broker": BUILTIN_PROFILE_REF}}}), encoding="utf-8")
+
+    assert builtin_profile_users(config, config_dir) == []
+    assert builtin_broker_refs(config) == set()
+    assert builtin_broker_refs({}) == {BUILTIN_PROFILE_REF}
 
 
 def test_a_stopped_broker_that_devices_use_is_a_warning(dirs):

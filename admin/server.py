@@ -3447,9 +3447,11 @@ class AdminHandler(BaseHTTPRequestHandler):
         self._send_json(self._sanitize_external_mqtt_payload(result))
 
     def _handle_forecast_places(self):
-        """Places matching a name, for the forecast's place; sends only the typed text, to Open-Meteo or, a postal code alone, to the Nominatim server of the config (``forecast.nominatim_url``), and answers a search repeated within a day from ``_forecast_place_cache``."""
+        """Places matching a name, for the forecast's place; sends only the typed text, to Open-Meteo or, a postal code alone, to the Nominatim server the forecast's operating values name (``forecast.nominatim_enabled``, ``forecast.nominatim_url``), and answers a search repeated within a day from ``_forecast_place_cache``."""
 
-        from ems.config import normalize_forecast_config
+        from admin.install_context import detect_install_context
+        from admin.operation_settings import operating_values
+        from ems.config import FORECAST_DEFAULTS
         from ems.forecast.weather import SOURCE_OPENSTREETMAP, WeatherError, search_places
 
         body = self._read_json_body(FORECAST_PLACES_BODY_BYTES)
@@ -3460,13 +3462,15 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         try:
             config = self._installed_config()
-            forecast = normalize_forecast_config(config.get("forecast") if isinstance(config, dict) else None)
+            features, _devices = operating_values(detect_install_context(), config if isinstance(config, dict) else {})
+            enabled = features.get("forecast.nominatim_enabled", FORECAST_DEFAULTS["nominatim_enabled"]) is not False
+            nominatim = features.get("forecast.nominatim_url") or FORECAST_DEFAULTS["nominatim_url"]
             places = search_places(
                 body.get("name"),
                 count=5,
                 language=str(body.get("language") or "en"),
                 country=str(body.get("country") or ""),
-                nominatim_url=forecast["nominatim_url"] if forecast["nominatim_enabled"] else "",
+                nominatim_url=nominatim if enabled else "",
                 cache=_forecast_place_cache(),
                 gate=_forecast_place_gate(),
             )

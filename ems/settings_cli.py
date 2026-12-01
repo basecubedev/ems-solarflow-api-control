@@ -34,6 +34,8 @@ INSTALLATION = "installation"
 TRUE_WORDS = ("on", "true", "yes", "1")
 FALSE_WORDS = ("off", "false", "no", "0")
 REDACTED = "<redacted>"
+UNSET = "-"
+CLEARABLE_KINDS = ("coordinate", "name_or_none", "url_or_none")
 _MISSING = object()
 
 
@@ -118,7 +120,7 @@ def shown(kind, value):
             return device_settings.UNMANAGED
         if kind == "int_or_max":
             return rc.DEVICE_MAXIMUM
-        return "-"
+        return UNSET
     if kind == "month_list" and isinstance(value, list):
         return ",".join(str(month) for month in value)
     if isinstance(value, (dict, list)):
@@ -145,6 +147,12 @@ def allowed(kind, rule):
         return "HH:MM"
     if kind == "setting":
         return "|".join((*rule, device_settings.UNMANAGED))
+    if kind == "coordinate":
+        return f"-{_number(rule)}..{_number(rule)}|{UNSET}"
+    if kind == "name_or_none":
+        return f"name|{UNSET}"
+    if kind == "url_or_none":
+        return f"https://...|{UNSET}"
     return ""
 
 
@@ -301,8 +309,10 @@ def _installation_limit(setting, config, validation_context):
 
 
 def parsed(setting, text):
-    """The value ``set`` hands the writer: on/off words as a switch, any other text as typed."""
+    """The value ``set`` hands the writer: on/off words as a switch, ``-`` as no value where one may be unset, any other text as typed."""
 
+    if setting.kind in CLEARABLE_KINDS and str(text).strip() == UNSET:
+        return None
     if setting.kind != "bool":
         return text
     word = str(text).strip().lower()

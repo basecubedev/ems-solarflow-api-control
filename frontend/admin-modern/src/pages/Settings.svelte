@@ -31,7 +31,7 @@
   import { system, ensure, reload } from "../state/system.svelte.js";
   import { inEffectAfter } from "../lib/services.js";
   import { settings, setValue, setHardwareValues, discard, discardHardware, previewDraft, applyDraft, applyNow, operatingLine } from "../state/settings.svelte.js";
-  import { EDIT_TABS, arrivalFocus, changeGroups, departureMatches, departures, operatingSkipped, restartNeeded, fieldMatches, levelled, openHistory, previewValue, safetyBlocks, sharedRisk, tabSections } from "../lib/settings.js";
+  import { EDIT_TABS, arrivalFocus, changeGroups, sectionAddress, departureMatches, departures, operatingSkipped, restartNeeded, fieldMatches, levelled, openHistory, previewValue, safetyBlocks, sharedRisk, tabSections } from "../lib/settings.js";
   import { errorView } from "../lib/errors.js";
   import { href } from "../app/router.svelte.js";
 
@@ -323,7 +323,7 @@
     <Card icon={TAB_LOOKS[tab].icon} tone={TAB_LOOKS[tab].tone} title={t(`settings.tab.${tab}`)} subtitle={t(`settings.tab.${tab}.sub`)} span="span-12">
       {#if list.length}
         <div class="sections" data-testid={`settings-${tab}`}>
-          {#each list as section (section.id)}<SettingsSection {section} {query} startOpen={section.id === opened} />{/each}
+          {#each list as section (section.id)}<SettingsSection {section} {query} startOpen={section.id === opened} sectionHref={(id) => `${href("settings")}/${sectionAddress(config, id)}`} addonsHref={`${href("settings")}/addons`} />{/each}
         </div>
       {:else}
         <Empty text={t("settings.edit.noMatch")} icon="search" />

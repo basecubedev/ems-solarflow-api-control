@@ -117,6 +117,13 @@ EXCLUDED_KEYS = {
         for key in SECTION_FIELDS["ac_charge_control"]
         if key != "enabled"
     },
+    **{
+        f"{section}.{key}": (
+            "a setting of the forecast, which only reads and never controls a device; nothing to move by the hour"
+        )
+        for section in ("forecast", "forecast.publish")
+        for key in SECTION_FIELDS[section]
+    },
 }
 
 SWITCH = "switch"

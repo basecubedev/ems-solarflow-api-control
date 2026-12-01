@@ -122,7 +122,7 @@ def test_switching_on_needs_a_confirmation_and_then_starts_the_broker(server):
     assert view["accounts"] == [
         {"name": "devices", "topic_prefix": None, "bridge": False, "zendure": False, "password_saved": True}
     ]
-    assert view["stop_impact"] == {"external_devices": [], "zendure_devices": [], "grid_meter": False}
+    assert view["stop_impact"] == {"external_devices": [], "zendure_devices": [], "grid_meter": False, "forecast": False}
 
 
 def test_a_password_is_revealed_only_on_a_post_and_never_cached(server):

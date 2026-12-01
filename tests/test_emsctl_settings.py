@@ -82,6 +82,28 @@ def test_settings_shows_value_range_and_default(tmp_path, capsys):
     assert str(tmp_path / "config.json") in out
 
 
+def test_settings_names_what_set_accepts_for_every_value(tmp_path, capsys):
+    code, out, _err = _run(tmp_path, capsys, "settings", "--json")
+
+    rows = json.loads(out)["settings"]
+    assert code == 0
+    assert [row["name"] for row in rows if not row["allowed"]] == []
+
+
+def test_set_clears_a_place_with_the_word_settings_shows_for_no_value(tmp_path, capsys):
+    code, out, _err = _run(tmp_path, capsys, "set", "forecast.latitude", "48.1")
+    assert code == 0, out
+    assert _runtime(tmp_path)["forecast"]["latitude"] == 48.1
+
+    code, out, _err = _run(tmp_path, capsys, "set", "forecast.latitude", settings_cli.UNSET)
+    assert code == 0, out
+    assert _runtime(tmp_path)["forecast"]["latitude"] is None
+
+    code, out, _err = _run(tmp_path, capsys, "get", "forecast.latitude")
+    assert code == 0
+    assert out.splitlines()[0] == f"forecast.latitude = {settings_cli.UNSET}"
+
+
 def test_settings_refuses_a_prefix_that_names_nothing(tmp_path, capsys):
     code, _out, err = _run(tmp_path, capsys, "settings", "wintr")
 

@@ -2739,6 +2739,12 @@ def _readable(value, field):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if kind == "enum":
         return isinstance(value, str) and value in (field[1] or ())
+    if kind == "coordinate":
+        return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool))
+    if kind == "name_or_none":
+        return value is None or isinstance(value, str)
+    if kind == "url_or_none":
+        return value is None or isinstance(value, str)
     if kind == "time":
         if not isinstance(value, str) or not value.strip():
             return False
@@ -5120,6 +5126,74 @@ def full_charge_assist_over(settings, runtime_data):
     if not _readable(held.get("force_time"), ("time", None)):
         held.pop("force_time", None)
     return normalize_battery_full_charge_assist_config({**settings, **held})
+
+
+def forecast_settings(runtime_state=None):
+    """The forecast as it holds now: its runtime sections over the config's, as the forecast reads it.
+
+    Its operating values (``SECTION_FIELDS["forecast"]`` and
+    ``SECTION_FIELDS["forecast.publish"]`` in ``ems.runtime_commands``) are
+    read against whatever runtime state the caller holds; the API key stays
+    installation in the config.
+    """
+
+    return forecast_over(FORECAST_CONFIG, getattr(runtime_state, "data", None))
+
+
+FORECAST_SECTIONS = ("forecast", "forecast.publish")
+"""The forecast's operating sections, read by ``forecast_over`` value by value as the EMS reads them."""
+
+
+def forecast_over(settings, runtime_data):
+    """``settings``, a ``forecast`` section of the config, with ``runtime_data``'s operating values over it, normalized.
+
+    The one way the EMS, the dashboard and diagnose read the forecast: a value
+    held in a form the forecast cannot read gives way to the config's.
+    """
+
+    from ems.runtime_commands import SECTION_FIELDS
+
+    merged = normalize_forecast_config(settings)
+    for section in FORECAST_SECTIONS:
+        held = section_at(runtime_data, section) if isinstance(runtime_data, dict) else None
+        if not isinstance(held, dict):
+            continue
+        target = merged if section == "forecast" else merged["publish"]
+        for key, field in SECTION_FIELDS[section].items():
+            if key in held and _readable(held[key], field):
+                target[key] = copy.deepcopy(held[key])
+    return normalize_forecast_config(merged)
+
+
+def crossed_forecast_levels(settings, runtime_data):
+    """The day-level chances ``(unlikely, full)`` as configured and held, bounded, where the poor day's is not below the good day's; ``None`` where it is.
+
+    ``forecast_over`` runs both defaults then. ``settings`` is the config's
+    ``forecast`` section as written; a held chance the forecast cannot read
+    gives way to the config's, as there.
+    """
+
+    from ems.runtime_commands import SECTION_FIELDS
+
+    section = settings if isinstance(settings, dict) else {}
+    held = section_at(runtime_data, "forecast") if isinstance(runtime_data, dict) else None
+    held = held if isinstance(held, dict) else {}
+    chances = []
+    for key in ("level_unlikely_probability", "level_full_probability"):
+        raw = held[key] if key in held and _readable(held[key], SECTION_FIELDS["forecast"][key]) else section.get(key)
+        chances.append(_bounded_number(raw, FORECAST_DEFAULTS[key], FORECAST_BOUNDS[key]))
+    return tuple(chances) if chances[0] >= chances[1] else None
+
+
+def forecast_operating_values(settings):
+    """The operating values of a normalized ``forecast`` section, nested as the runtime state holds them."""
+
+    from ems.runtime_commands import SECTION_FIELDS
+
+    publish = settings.get("publish") if isinstance(settings.get("publish"), dict) else {}
+    values = {key: copy.deepcopy(settings.get(key)) for key in SECTION_FIELDS["forecast"]}
+    values["publish"] = {key: copy.deepcopy(publish.get(key)) for key in SECTION_FIELDS["forecast.publish"]}
+    return values
 
 
 def readable_time_of_day(value):

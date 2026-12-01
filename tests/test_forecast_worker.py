@@ -13,6 +13,7 @@ import json
 import logging
 import threading
 from datetime import timedelta, timezone
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -420,6 +421,27 @@ def test_an_error_inside_a_tick_never_leaves_the_thread(tmp_path, caplog):
     assert "event=forecast_fit_error" in caplog.text and "reason=RuntimeError" in caplog.text
 
 
+def test_a_refused_query_logs_what_influxdb_said_about_it(tmp_path, caplog):
+    import requests
+
+    now = _utc(2026, 6, 15, 8, 0)
+    instance, _clock, store, _weather = _worker(tmp_path, now)
+    refusal = requests.Response()
+    refusal.status_code = 400
+    refusal._content = b'{"code":"invalid","message":"pivot: schema collision detected"}'
+
+    def refused(start, stop):
+        raise requests.HTTPError("400 Client Error: Bad Request", response=refusal)
+
+    store.device_slots = refused
+
+    with caplog.at_level(logging.WARNING):
+        instance.tick()
+
+    assert "event=forecast_fit_error" in caplog.text
+    assert "schema collision detected" in caplog.text
+
+
 def test_the_status_file_is_not_rewritten_on_ticks_that_changed_nothing(tmp_path):
     now = _utc(2026, 6, 15, 8, 0)
     instance, clock, _store, _weather = _worker(tmp_path, now)
@@ -787,6 +809,53 @@ def test_the_weather_of_another_place_is_neither_counted_as_history_nor_learned_
     assert {dict(tags).get("place") for name, tags in store.weather_written if name == "weather_forecast"} == {PLACE}
 
 
+def test_without_influxdb_switched_on_the_forecast_says_so_and_reads_nothing(tmp_path):
+    """The EMS started without InfluxDB: the forecast stays idle rather than reach for a database left set up."""
+
+    now = _utc(2026, 6, 15, 8, 0)
+    built = []
+    instance = worker.ForecastWorker(
+        normalize_forecast_config({"enabled": True, "latitude": LAT, "longitude": LON}),
+        {"enabled": False, "bucket_prefix": "ems", "org": "ems"},
+        [],
+        BERLIN,
+        tmp_path / "forecast-status.json",
+        client_factory=lambda: built.append(1) or object(),
+        weather_factory=lambda: FakeWeather(),
+        clock=lambda: now,
+    )
+
+    instance.tick()
+
+    assert instance.state == worker.STATE_INFLUX_UNAVAILABLE
+    assert built == []
+
+
+def test_a_worker_stopped_inside_a_tick_stays_alive_and_closes_its_publisher_when_the_tick_ends(tmp_path):
+    """Interleaving: the tick is entered, stop() times out, the tick ends; only then does the publisher close."""
+
+    inside, release = threading.Event(), threading.Event()
+    closed = []
+    publisher = SimpleNamespace(close=lambda: closed.append(threading.current_thread().name), publish=lambda *a, **k: None)
+    instance, _clock, _store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 8, 0), publisher=publisher)
+
+    def blocking_tick():
+        inside.set()
+        release.wait(5)
+
+    instance.tick = blocking_tick
+    instance.start()
+    assert inside.wait(5)
+
+    instance.stop(timeout=0.01)
+    assert instance.alive() and closed == []
+
+    thread = instance._thread
+    release.set()
+    thread.join(5)
+    assert not instance.alive() and closed == ["forecast"]
+
+
 def test_the_forecast_is_computed_for_the_place_on_the_grid_it_sends(tmp_path):
     """What it shows and stores gives back no more of the place than Open-Meteo gets."""
 
@@ -801,7 +870,7 @@ def test_the_forecast_is_computed_for_the_place_on_the_grid_it_sends(tmp_path):
 
 
 def test_the_snapshot_carries_no_place():
-    """The dashboard answers it signed out; the coordinates stay in the configuration."""
+    """The dashboard answers it signed out; nothing in it is computed from more than the place on its grid."""
 
     now = _utc(2026, 6, 15, 8, 0)
     weather = FakeWeather()

@@ -171,12 +171,30 @@ FORECAST_STALE_SECONDS = 2 * 3600
 def diagnose_forecast(checks, config_data, runtime_path, now=None):
     """The forecast's checks: what it needs, and what its status file says.
 
-    Read-only. Nothing is said while the forecast is switched off.
+    Read-only. Nothing is said while the forecast is switched off. Its
+    settings are read as the EMS reads them, the runtime state's operating
+    values over the config's (``ems.config.forecast_over``).
     """
 
-    section = config_data.get("forecast") if isinstance(config_data, dict) else None
-    if not isinstance(section, dict) or section.get("enabled") is not True:
+    from ems.runtime_state import read_runtime_data
+
+    runtime_data = read_runtime_data(str(runtime_path)) if runtime_path else None
+    section = config_mod.forecast_over(
+        config_data.get("forecast") if isinstance(config_data, dict) else None,
+        runtime_data if isinstance(runtime_data, dict) else None,
+    )
+    if section["enabled"] is not True:
         return
+    crossed = config_mod.crossed_forecast_levels(
+        config_data.get("forecast") if isinstance(config_data, dict) else None,
+        runtime_data if isinstance(runtime_data, dict) else None,
+    )
+    if crossed is not None:
+        diagnose_add(
+            checks, "data", "warning", "forecast_levels_crossed",
+            f"The forecast's chance of a poor day ({crossed[0]}) is not below that of a good day ({crossed[1]}); it runs with both defaults.",
+            hint="Set the poor day's chance below the good day's under Settings > Features > Forecast > Day levels.",
+        )
     if not config_mod.resolve_influxdb_config(config_data)["enabled"]:
         diagnose_add(
             checks, "data", "warning", "forecast_influx_required",
@@ -184,16 +202,16 @@ def diagnose_forecast(checks, config_data, runtime_path, now=None):
             hint="Switch on InfluxDB, or switch the forecast off.",
         )
         return
-    if section.get("latitude") in (None, "") or section.get("longitude") in (None, ""):
+    if section["latitude"] is None or section["longitude"] is None:
         diagnose_add(
             checks, "data", "warning", "forecast_location_missing",
-            "The forecast is switched on but has no place; set forecast.latitude and forecast.longitude.",
+            "The forecast is switched on but has no place.",
             hint="Enter the installation's place under Settings > Features > Forecast.",
         )
         return
     if not runtime_path:
         return
-    path = resolve_forecast_status_path(runtime_path)
+    path = resolve_forecast_status_path(runtime_path, diagnose_live_dir(config_data, runtime_path))
     payload, error = diagnose_json_file(str(path))
     if error == "missing":
         diagnose_add(checks, "data", "warning", "forecast_status_missing", "The forecast has written no status yet; it does once the EMS runs with it switched on.", path=str(path))
@@ -356,7 +374,7 @@ def diagnose_builtin_mqtt(checks, config_data, config_path, runtime_path):
         )
     return {
         "enabled": broker_enabled(config_dir),
-        "profile_users": builtin_profile_users(config_data),
+        "profile_users": builtin_profile_users(config_data, config_dir),
         "root_causes": causes,
     }
 

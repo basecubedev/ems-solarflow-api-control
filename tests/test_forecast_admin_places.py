@@ -7,6 +7,7 @@ is checked is the route's gate, what it passes on and what it answers.
 """
 
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -114,7 +115,15 @@ def test_the_search_asks_the_nominatim_server_of_the_config_and_keeps_one_cache(
         config.write_text(json.dumps({**data, "forecast": forecast}), encoding="utf-8")
         _post(url, {"name": "34117"}, dict(auth_headers(url, "POST")))
 
-    assert [kwargs["nominatim_url"] for kwargs in asked] == ["https://nominatim.example.org/search", "https://nominatim.openstreetmap.org/search", ""]
+    from ems.runtime_state import runtime_state_path_for_config
+
+    runtime = runtime_state_path_for_config(str(config), json.loads(config.read_text(encoding="utf-8")))
+    os.makedirs(os.path.dirname(runtime), exist_ok=True)
+    with open(runtime, "w", encoding="utf-8") as handle:
+        json.dump({"forecast": {"nominatim_enabled": True, "nominatim_url": "https://Held.Example.org/Search"}}, handle)
+    _post(url, {"name": "34117"}, dict(auth_headers(url, "POST")))
+
+    assert [kwargs["nominatim_url"] for kwargs in asked] == ["https://nominatim.example.org/search", "https://nominatim.openstreetmap.org/search", "", "https://Held.Example.org/Search"]
     assert asked[0]["cache"] is asked[2]["cache"] and asked[0]["gate"] is asked[2]["gate"]
     assert isinstance(asked[0]["gate"], weather.RequestGate)
 

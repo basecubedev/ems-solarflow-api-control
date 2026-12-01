@@ -80,9 +80,34 @@ def test_the_forecast_page_has_words_for_every_reason_a_broker_is_refused():
     assert [code for code in (*FORECAST_PUBLISH_REFUSALS, *PUBLISH_ERRORS) if f"{code}:" not in reasons] == []
 
 
+def test_the_page_reads_the_switch_and_the_place_as_the_ems_does_from_the_runtime_state(tmp_path):
+    runtime = _status(tmp_path)
+    config = _config(tmp_path, enabled=False, latitude=None, longitude=None)
+    (tmp_path / "runtime-state.json").write_text(json.dumps({"forecast": {"enabled": True, "latitude": 48.14, "longitude": 11.58}}), encoding="utf-8")
+
+    payload = forecast_api.status_payload(config, runtime)
+
+    assert payload["enabled"] is True and payload["placed"] is True
+    assert forecast_api.series_payload(None, config, runtime, {}) == {"available": False, "reason": "not_configured"}
+
+
+def test_the_page_reads_a_torn_runtime_state_from_its_last_good_copy_as_the_ems_does(tmp_path):
+    from ems.runtime_state import last_good_runtime_state_path
+
+    runtime = _status(tmp_path)
+    config = _config(tmp_path, enabled=False, latitude=None, longitude=None)
+    (tmp_path / "runtime-state.json").write_text("{ torn", encoding="utf-8")
+    with open(last_good_runtime_state_path(runtime), "w", encoding="utf-8") as handle:
+        json.dump({"forecast": {"enabled": True, "latitude": 48.14, "longitude": 11.58}, "devices": {}}, handle)
+
+    payload = forecast_api.status_payload(config, runtime)
+
+    assert payload["enabled"] is True and payload["placed"] is True
+
+
 def test_the_weather_shown_is_the_weather_of_the_place_the_forecast_runs_for(tmp_path):
     client = Client([])
-    settings = forecast_api.forecast_settings({"forecast": {"enabled": True, "latitude": 48.14, "longitude": 11.58}})
+    settings = forecast_api.forecast_settings({"forecast": {"enabled": True}}, {"forecast": {"latitude": 48.14, "longitude": 11.58}})
 
     forecast_api.weather_series(forecast_api.ForecastStore(client, {"bucket_prefix": "ems"}), settings, "48h", NOW)
 

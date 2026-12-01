@@ -20,7 +20,9 @@ reading and for your own automations; the control loop does not read it.
 ## What it needs
 
 - **InfluxDB** switched on (the Analytics database). The forecast learns from
-  its history and keeps the weather and its forecasts there.
+  its history and keeps the weather and its forecasts there, so it is switched
+  on only while Analytics is, and Analytics is switched off only once the
+  forecast is.
 - **The installation's place**, as latitude and longitude.
 - **Internet access** for the EMS, to fetch the weather. Without it the
   forecast keeps its last weather and says so; after six hours it marks itself
@@ -49,7 +51,15 @@ page says the same (in the console with an **Enter the place** button).
    installation**, by its name and coordinates; **Change** searches again.
    Or open **Enter the coordinates by hand** and type **Latitude** and
    **Longitude**; a coordinate entered by hand clears the name.
-3. Switch **Forecast** on and save.
+3. Switch **Forecast** on and save. It starts within seconds; the EMS does not
+   restart. While **Analytics** is off, the switch is held off and the section
+   says **Needs Analytics**: switch on Analytics first.
+
+Every setting of the forecast takes effect the same way, without a restart,
+except the Open-Meteo key (below), which is read at the EMS's start.
+`python3 emsctl.py forecast enable` and `disable` switch it in a terminal.
+A corrected place fetches the weather of the new place and learns again; the
+weather of the old one is not used.
 
 On its first start the forecast fetches the weather the satellites saw over the
 history it learns from (`History to learn from`, 365 days; InfluxDB's 5-minute
@@ -89,8 +99,8 @@ The weather data comes from Open-Meteo under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the EMS processes it
 into the forecast. Open-Meteo's free service is for **non-commercial use**,
 which a private household is. If you run the EMS commercially, take an
-Open-Meteo plan and enter its key as `forecast.apikey` in `config.json`; the
-Admin console does not show keys of this kind. The forecast's requests then use
+Open-Meteo plan and enter its key as `forecast.apikey` in `config.json` and
+restart the EMS; the Admin console does not show keys of this kind. The forecast's requests then use
 Open-Meteo's customer service; the place search in the Admin stays on the free
 one.
 
@@ -206,8 +216,22 @@ narrow as it proves itself.
 ## On MQTT, for home automation
 
 Switch on **Publish over MQTT** under **Admin → Settings → Features →
-Forecast → Home automation (MQTT)** and choose the **Broker**: the built-in broker or one
-of the brokers set up for Zendure MQTT. The values are published retained under
+Forecast → Home automation (MQTT)** and choose the **Broker** from the list:
+the built-in MQTT broker while it is switched on under **Admin → Settings →
+Add-ons**, with or without devices on it, the brokers that are switched on and
+that a device or the grid meter reads from (the EMS keeps their accounts), and
+brokers that need no stored account. Choosing the built-in broker the first
+time gives the EMS its profile and account for it; the EMS uses them after its
+next restart, which the console then offers. While the built-in broker is
+switched off, the section says so, as a warning where the forecast publishes
+there, with a link to the Add-ons tab, and a save that switches publishing on
+to it, or turns it there, is refused; switching the broker off there names the
+forecast among what stops. A Zendure cloud
+broker is not offered, and a save that leaves publishing on without a broker
+from the list is refused, as is one that takes the list's broker away. A broker
+saved before that the list no longer holds is shown as *not available*. With
+none to offer, the section says so. Guided Setup leaves publishing out; set it
+up once the system runs. The values are published retained under
 `ems-forecast/`, each as a plain number or an ISO time, sent when they change
 and all of them every publish interval (300 s). On an MQTT 5 broker they expire
 when the EMS stops sending them; `ems-forecast/status` turns `offline` on every
@@ -263,7 +287,7 @@ reads the same way. In **FHEM**, an `MQTT2_DEVICE` subscribed to
 
 | You see | Why, and what to do |
 | --- | --- |
-| *The forecast is switched off* | Switch it on under Admin → Settings → Features → Forecast |
+| *The forecast is switched off* | Switch it on under Admin → Settings → Features → Forecast; if its switch is held off (**Needs Analytics**), switch on Analytics first |
 | *The forecast has no place yet* | Enter the place there |
 | *The forecast is learning …* | It fetches the weather and learns; the first forecast follows within minutes |
 | *No new weather for six hours* | The EMS cannot reach Open-Meteo; check its internet access |

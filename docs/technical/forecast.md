@@ -10,17 +10,22 @@ and what it sends where. The user's view is in
   device, decides a write or feeds the control loop; `ems/controller.py`,
   `ems/target_control.py`, `ems/ac_charge_control.py` and `ems/power_command.py`
   do not import it (`tests/test_forecast_cli.py` holds that).
-- **One thread.** `ems/forecast/worker.py` runs beside the control loop,
-  started by the entry script when `forecast.enabled` and `influxdb.enabled`
-  are both true, outside simulation and replay. It reads only InfluxDB and the
+- **Two threads, following its settings.** `ems/forecast/worker.py` runs
+  beside the control loop while `forecast.enabled` holds, outside simulation
+  and replay; `ems/forecast/service.py` checks the settings every five seconds
+  on a thread of its own and starts the worker, stops it, or replaces it with
+  one that runs the new settings, waiting for a worker still inside a tick to
+  end first. Without InfluxDB switched on at the EMS's start the worker reads
+  nothing and says `influx_unavailable`. It reads only InfluxDB and the
   configuration and writes only the `<prefix>_forecast` bucket, the status file
   and, when asked, MQTT. It learns and forecasts only the devices
   `config.json` names, so a renamed or removed device drops out at once. Every
   failure stays inside the thread, is logged once per reason and retried after
   a growing pause (1, 5, 15, 30, 60 minutes).
-- **Settings** live in `config.json` under `forecast`
-  ([configuration](configuration.md#forecast)); a change takes effect when the
-  EMS restarts.
+- **Settings** are operating values in the runtime state, the API key alone
+  in `config.json` ([configuration](configuration.md#forecast)); a change takes
+  effect within seconds. The forecast is switched on only while InfluxDB is
+  (`SECTION_REQUIRES`).
 - **Weather by place.** Every weather sample is stored with the place it was
   fetched for (`place`, both coordinates on the 0.02° grid), and only the
   current place's weather is read, counted as history or learned from; a model
@@ -92,7 +97,7 @@ search for a day (`weather.PlaceCache`, 128 searches at most), so a search
 repeated within it is not sent again; a failed one is. One
 `weather.RequestGate` spaces all its Nominatim requests a second apart at
 their start, whichever searches or tabs they serve. `forecast.nominatim_url`
-(config.json, read at each search; empty means OpenStreetMap's) points
+(an operating value the Admin reads at each search; empty means OpenStreetMap's) points
 postal codes at another Nominatim server, and `forecast.nominatim_enabled`
 off sends them to Open-Meteo like a name: the policy asks that an
 application can leave its server without a new release.
@@ -222,24 +227,38 @@ Forecast page, by `emsctl forecast` and by diagnose as `forecast_publish_failed`
   language}` → `{places: [{name, region, country_code, latitude, longitude}]}`.
 - MQTT under `ems-forecast/` (`publish.TOPICS` is the contract; the topic table
   in the user documentation is checked against it). The target is a profile of
-  `zendure_mqtt.brokers`; a `zendure_cloud_mqtt` profile is refused. MQTT 5
+  `zendure_mqtt.brokers`; a `zendure_cloud_mqtt` profile is refused. The built-in
+  broker is offered only while `broker.json` has it switched on, with or without
+  a profile holding its account (`credentials_ref` `ems-mqtt`): a save that
+  turns publishing to it without one adds the profile a device found on it
+  would get (`admin.mqtt_broker.host_address`, its port, that account), named
+  `ems-mqtt` or, where another profile has that name, the first free
+  `ems-mqtt-N` (`admin.operation_settings.provision_builtin_forecast_broker`);
+  a save that leaves publishing as it was refuses nothing; with publishing
+  already on to the built-in name it only puts back a missing profile. The credential staging
+  keeps that account for an enabled profile no device reads from as a consumer
+  that is not required (`collect_mqtt_credential_consumers`): staged where the
+  discovery pool holds it, never blocking an apply where it does not. MQTT 5
   message expiry is twice the interval plus a minute; last will `status` =
   `offline`. On the built-in broker the EMS account has `topic write
   ems-forecast/#`, and `ems-forecast` is a reserved prefix.
-- `emsctl forecast [--json]` and the `forecast_*` checks of `diagnose`.
+- `emsctl forecast [--json]`, `emsctl forecast enable|disable`, and the
+  `forecast_*` checks of `diagnose`, which read the settings as the EMS does.
 
 ## Log events
 
 `forecast_started`, `forecast_weather_fetched`, `forecast_backfill`,
 `forecast_backfill_done`, `forecast_model_fitted`, `forecast_load_fitted`,
-`forecast_snapshot`, `forecast_publish_connected` (info);
+`forecast_snapshot`, `forecast_publish_connected`, `forecast_settings_changed`,
+`forecast_stopped` (info);
 `forecast_weather_failed`, `forecast_actuals_failed`,
 `forecast_backfill_failed` (Open-Meteo refused or did not answer),
 `forecast_<job>_error` for any other failure of a job (`weather`, `actual`,
 `backfill`, `fit`, `load`, `score`, `snapshot`; InfluxDB, mostly), each retried
 after the growing pause, and `forecast_publish_unavailable`,
 `forecast_publish_failed`, `forecast_status_unwritten`, `forecast_failed`,
-`forecast_start_failed` (warning, once per reason).
+`forecast_start_failed`, `forecast_settings_unreadable` (warning, once per
+reason).
 
 ## Costs
 

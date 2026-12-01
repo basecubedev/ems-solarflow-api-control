@@ -1817,6 +1817,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             apply_device_update,
             apply_section_update,
             apply_system_update,
+            public_update,
         )
 
         body_error = self._json_body_preflight()
@@ -1890,7 +1891,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
         self._send_json(
             _external_mqtt_status_payload(
-                self.server, {"updated": True, **result}
+                self.server, {"updated": True, **public_update(result)}
             )
         )
 

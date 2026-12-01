@@ -2471,3 +2471,23 @@ def test_a_mistyped_explicit_config_stops_an_ac_charge_switch(tmp_path):
     assert result.returncode == 2
     assert "config file does not exist" in result.stdout + result.stderr
     assert not (tmp_path / "runtime-state.json").exists()
+
+
+def test_the_forecast_is_switched_with_emsctl_only_while_influxdb_is_on(tmp_path):
+    """Without an action ``emsctl forecast`` shows; enable and disable go the runtime service's one path."""
+
+    assert run_emsctl(tmp_path, "forecast", "enable").returncode == 0
+    assert runtime_state(tmp_path)["forecast"]["enabled"] is True
+    assert run_emsctl(tmp_path, "forecast", "disable").returncode == 0
+    assert runtime_state(tmp_path)["forecast"]["enabled"] is False
+
+    config_path = tmp_path / "config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["influxdb"] = {"enabled": False}
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    refused = run_emsctl(tmp_path, "forecast", "enable")
+    assert refused.returncode != 0
+    assert "forecast needs influxdb" in refused.stderr + refused.stdout
+    assert runtime_state(tmp_path)["forecast"]["enabled"] is False
+
+    assert run_emsctl(tmp_path, "forecast").stdout.startswith("Forecast: switched off")

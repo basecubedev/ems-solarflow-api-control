@@ -50,6 +50,16 @@ def test_no_runtime_data_is_all_config():
     assert prov["winter.enabled"]["source"] == "config"
 
 
+def test_the_place_search_s_settings_are_operating_values_that_apply_at_once():
+    from admin.config_runtime_overlap import applies_live
+    from ems.runtime_commands import OPERATION_SETTING_PATHS
+
+    for path in ("forecast.nominatim_enabled", "forecast.nominatim_url"):
+        assert path in OPERATION_SETTING_PATHS
+        assert applies_live(path) is True
+    assert applies_live("forecast.apikey") is False
+
+
 def test_runtime_override_is_detected():
     runtime = {"system": {"loop_interval": 5}, "devices": {"WR1": {"max_power": 600}}}
     prov = compute_overlap_provenance(_config(), runtime)
@@ -329,3 +339,60 @@ def test_a_grid_target_shows_as_the_ems_reads_it(key):
     assert prov[f"system.{key}"]["config_value"] == 0
     assert prov[f"system.{key}"]["effective_value"] == -10
     assert stale[f"system.{key}"]["effective_value"] == 0
+
+
+@pytest.mark.parametrize(("kind", "value", "shown"), [
+    ("coordinate", 52.52, 52.52),
+    ("coordinate", 13, 13.0),
+    ("coordinate", "52.52", None),
+    ("coordinate", True, None),
+    ("coordinate", float("nan"), None),
+    ("name_or_none", " Home Broker ", "Home Broker"),
+    ("name_or_none", "", None),
+    ("name_or_none", 7, None),
+])
+def test_the_place_and_the_broker_show_as_the_ems_reads_them(kind, value, shown):
+    """A value the EMS cannot read (ems.config._readable) is not shown as the one it runs."""
+
+    from admin.config_runtime_overlap import _coerce
+
+    assert _coerce(value, kind) == shown
+
+
+def test_a_place_written_as_text_reads_from_the_config_and_gives_way_in_the_runtime_state():
+    """As the EMS: the config's ``"52.5"`` is read (normalize_forecast_config), a runtime ``"52.5"`` falls back to it."""
+
+    shown = compute_overlap_provenance({"forecast": {"latitude": "52.5"}}, {"forecast": {"latitude": "48.1", "longitude": 13.4}})
+
+    assert shown["forecast.latitude"]["config_value"] == 52.5
+    assert shown["forecast.latitude"]["effective_value"] == 52.5
+    assert shown["forecast.longitude"]["effective_value"] == 13.4
+
+
+def test_the_place_s_name_shows_as_the_runtime_state_holds_it():
+    shown = compute_overlap_provenance({"forecast": {}}, {"forecast": {"latitude": 52.52, "longitude": 13.4, "place_name": "Berlin, Land Berlin, DE"}})
+
+    assert shown["forecast.place_name"]["effective_value"] == "Berlin, Land Berlin, DE"
+
+
+def test_a_forecast_value_held_in_a_form_the_ems_does_not_read_gives_way_to_the_config():
+    """As ems.config.forecast_over: ``"yes"`` is no switch and ``"90"`` no number of days there."""
+
+    shown = compute_overlap_provenance(
+        {"forecast": {"enabled": False, "history_days": 365}},
+        {"forecast": {"enabled": "yes", "history_days": "90", "publish": {"interval_seconds": 120}}},
+    )
+
+    assert shown["forecast.enabled"]["effective_value"] is False
+    assert shown["forecast.history_days"]["effective_value"] == 365
+    assert shown["forecast.publish.interval_seconds"]["effective_value"] == 120
+
+
+def test_a_forecast_value_held_out_of_its_bounds_shows_as_the_ems_bounds_it():
+    """Written by hand: a latitude off the globe reads as no place, too few days of history as the least."""
+
+    shown = compute_overlap_provenance({}, {"forecast": {"latitude": 200, "longitude": 13.4, "history_days": 10}})
+
+    assert shown["forecast.latitude"]["effective_value"] is None
+    assert shown["forecast.history_days"]["effective_value"] == 30
+    assert shown["forecast.longitude"]["effective_value"] == 13.4

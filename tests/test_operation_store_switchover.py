@@ -10,6 +10,7 @@ device's activation stay, and a disabled device keeps its values.
 
 import json
 import logging
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -561,3 +562,126 @@ def test_the_winter_values_move_out_of_the_config_like_every_operating_value(tmp
     assert {"winter.enabled", "winter.months", "winter.winter_min_soc", "winter.adjust_hour"} <= set(moved)
     assert saved["winter"] == {"policies": {"battery_only": "none"}}
     assert cfg.only_operating_values_removed(config, saved) is True
+
+
+def test_the_first_start_moves_the_forecast_into_the_runtime_state_and_keeps_its_key_installed(tmp_path, monkeypatch):
+    """The start seeds the runtime state from the config (cfg.forecast_operating_values) before the move."""
+
+    config = _config()
+    config["forecast"] = {
+        "enabled": True, "latitude": 52.52, "longitude": 13.4, "place_name": "Berlin, Land Berlin, DE", "history_days": 200, "apikey": "k",
+        "level_full_probability": 0.7, "level_unlikely_probability": 0.3, "level_surplus_kwh": 3.0, "surplus_window_w": 400,
+        "publish": {"enabled": True, "broker": "Home", "interval_seconds": 120},
+    }
+    runtime = _runtime()
+    runtime["forecast"] = cfg.forecast_operating_values(cfg.normalize_forecast_config(config["forecast"]))
+
+    moved, after, _persisted, _messages = _move(tmp_path, config, runtime, monkeypatch)
+
+    assert moved
+    assert after["forecast"] == {"apikey": "k", "publish": {}}
+    assert runtime["forecast"] == {
+        "enabled": True, "latitude": 52.52, "longitude": 13.4, "place_name": "Berlin, Land Berlin, DE",
+        "nominatim_enabled": True, "nominatim_url": "https://nominatim.openstreetmap.org/search", "history_days": 200,
+        "level_full_probability": 0.7, "level_unlikely_probability": 0.3, "level_surplus_kwh": 3.0, "surplus_window_w": 400,
+        "publish": {"enabled": True, "broker": "Home", "interval_seconds": 120},
+    }
+
+
+def test_config_init_keeps_influxdb_on_while_the_forecast_is(tmp_path, monkeypatch, capsys):
+    from ems import config_init
+    from ems.runtime_state import runtime_state_path_for_config
+
+    config_path = tmp_path / "config" / "config.json"
+    config_path.parent.mkdir()
+    installed = _config()
+    installed["influxdb"] = {"enabled": True}
+    config_path.write_text(json.dumps(installed), encoding="utf-8")
+    runtime_path = runtime_state_path_for_config(str(config_path), installed)
+    (tmp_path / "data").mkdir(exist_ok=True)
+    with open(runtime_path, "w", encoding="utf-8") as handle:
+        json.dump({"forecast": {"enabled": True}}, handle)
+    asked = []
+
+    def answer(prompt):
+        asked.append(prompt)
+        return "n" if "InfluxDB" in prompt else ""
+
+    monkeypatch.setattr(config_init, "_read_line", answer)
+    assert config_init.forecast_switched_on(str(config_path), installed) is True
+
+    kept = json.loads(json.dumps(installed))
+    config_init.apply_system_basics(kept, installed=True, forecast_on=True)
+    assert kept["influxdb"]["enabled"] is True
+    assert not [prompt for prompt in asked if "InfluxDB" in prompt]
+    assert "switch the forecast off first" in capsys.readouterr().out
+
+    switched = json.loads(json.dumps(installed))
+    config_init.apply_system_basics(switched, installed=True, forecast_on=False)
+    assert switched["influxdb"]["enabled"] is False
+
+
+def test_config_init_hands_an_installed_configs_forecast_switch_to_its_questions(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from ems import config_init
+
+    config_path = tmp_path / "config" / "config.json"
+    config_path.parent.mkdir()
+    config_path.write_text(json.dumps(_config()), encoding="utf-8")
+    asked = []
+    seen = []
+    real = config_init.apply_answers
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("forecast_on"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(
+        config_init, "forecast_switched_on", lambda path, config, runtime_path=None: asked.append(path) or True
+    )
+    monkeypatch.setattr(config_init, "apply_answers", spy)
+
+    config_init.run_config_init(
+        config=_config(), config_exists=True, config_path=str(config_path), base_dir=str(Path(__file__).resolve().parents[1]), dry_run=True
+    )
+
+    assert asked == [str(config_path)]
+    assert seen == [True]
+
+
+def test_config_init_reads_the_forecast_switch_from_the_last_good_copy_of_an_unreadable_runtime_state(tmp_path):
+    from ems import config_init
+    from ems.runtime_state import last_good_runtime_state_path, runtime_state_path_for_config
+
+    config_path = tmp_path / "config" / "config.json"
+    config_path.parent.mkdir()
+    installed = _config()
+    config_path.write_text(json.dumps(installed), encoding="utf-8")
+    runtime_path = runtime_state_path_for_config(str(config_path), installed)
+    os.makedirs(os.path.dirname(runtime_path), exist_ok=True)
+    with open(runtime_path, "w", encoding="utf-8") as handle:
+        handle.write("{ torn")
+    with open(last_good_runtime_state_path(runtime_path), "w", encoding="utf-8") as handle:
+        json.dump({"forecast": {"enabled": True}, "devices": {}}, handle)
+
+    assert config_init.forecast_switched_on(str(config_path), installed) is True
+
+
+def test_config_init_reads_the_forecast_switch_of_the_runtime_state_the_next_start_keeps(tmp_path):
+    from ems import config_init
+    from ems.runtime_state import config_digest, request_runtime_reset
+
+    config_path = tmp_path / "config.json"
+    installed = _config()
+    config_path.write_text(json.dumps(installed), encoding="utf-8")
+    runtime_path = tmp_path / "elsewhere" / "runtime-state.json"
+    runtime_path.parent.mkdir()
+    runtime_path.write_text(json.dumps({"forecast": {"enabled": True}, "devices": {}}), encoding="utf-8")
+
+    assert config_init.forecast_switched_on(str(config_path), installed, str(runtime_path)) is True
+    assert config_init.forecast_switched_on(str(config_path), installed) is False
+
+    request_runtime_reset(str(runtime_path), config_digest(config_path.read_bytes()))
+
+    assert config_init.forecast_switched_on(str(config_path), installed, str(runtime_path)) is False

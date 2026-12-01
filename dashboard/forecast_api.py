@@ -23,7 +23,7 @@ from ems.forecast import pv_model, sun
 from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ForecastStore, epoch_of, flux_time, number_or_none
 from ems.forecast.weather import on_grid, place_tag
 from ems.forecast.worker import half_hour_irradiance
-from ems.paths import resolve_forecast_status_path
+from ems.paths import BASE_DIR, configured_forecast_status_path
 
 VIEWS = ("today", "weather", "accuracy", "plant")
 WEATHER_RANGES = {"24h": (12 * 3600, 12 * 3600, 900), "48h": (24 * 3600, 24 * 3600, 900), "7d": (24 * 3600, 6 * 86400, 3600)}
@@ -44,20 +44,31 @@ def read_config(config_path):
         return None
 
 
-def forecast_settings(config):
-    from ems.config import normalize_forecast_config
+def read_runtime(runtime_state_path):
+    """The runtime state's data as the EMS takes it, its last good copy standing in for a file it cannot read; None where there is none."""
 
-    return normalize_forecast_config((config or {}).get("forecast"))
+    from ems.runtime_state import read_runtime_data
+
+    return read_runtime_data(runtime_state_path) if runtime_state_path else None
+
+
+def forecast_settings(config, runtime_data=None):
+    """The forecast's settings as the EMS reads them: the runtime state's operating values over the config's."""
+
+    from ems.config import forecast_over
+
+    return forecast_over((config or {}).get("forecast"), runtime_data)
 
 
 def status_payload(config_path, runtime_state_path):
     """The forecast as the EMS wrote it, with whether it is switched on and placed."""
 
-    settings = forecast_settings(read_config(config_path))
+    config = read_config(config_path)
+    settings = forecast_settings(config, read_runtime(runtime_state_path))
     status = None
     if runtime_state_path:
         try:
-            with open(resolve_forecast_status_path(runtime_state_path), encoding="utf-8") as handle:
+            with open(configured_forecast_status_path(config, runtime_state_path, BASE_DIR), encoding="utf-8") as handle:
                 status = json.load(handle)
         except (OSError, ValueError):
             status = None
@@ -369,7 +380,7 @@ def series_payload(provider, config_path, runtime_state_path, query, now=None):
 
     now = int(now if now is not None else time.time())
     config = read_config(config_path)
-    settings = forecast_settings(config)
+    settings = forecast_settings(config, read_runtime(runtime_state_path))
     if not settings["enabled"]:
         return {"available": False, "reason": "disabled"}
     if provider is None:

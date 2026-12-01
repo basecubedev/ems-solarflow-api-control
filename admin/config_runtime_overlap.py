@@ -16,6 +16,7 @@ the atomic config apply service.
 """
 
 import json
+import math
 import re
 
 from ems.runtime_commands import (
@@ -327,6 +328,31 @@ def read_runtime_state(path):
     return read_last_good_runtime_state(str(path), log=False) or {}
 
 
+def _number_or_none(value):
+    """A coordinate as the EMS reads it (``ems.config._readable``): a finite number, else none."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+class _ForecastReading:
+    """The forecast's values as the EMS reads them (``ems.config.forecast_over``): bounded, a held value it cannot read giving way to the config's."""
+
+    def __init__(self, config, runtime_data):
+        section = cfg.section_at(config, "forecast")
+        self.configured = cfg.normalize_forecast_config(section)
+        self.effective = cfg.forecast_over(section, runtime_data)
+
+    @staticmethod
+    def _of(values, section):
+        return values if section == "forecast" else values["publish"]
+
+    def entry(self, section, key, value_type, runtime_section):
+        held = {key: self._of(self.effective, section)[key]} if isinstance(runtime_section, dict) and key in runtime_section else None
+        return _entry(self._of(self.configured, section)[key], held, key, value_type, None)
+
+
 def _coerce(value, value_type):
     if value_type == "bool":
         return cfg.safe_bool(value, False)
@@ -338,6 +364,10 @@ def _coerce(value, value_type):
         return cfg.winter_operating_values({"months": value})["months"]
     if value_type == "time" and cfg.readable_time_of_day(value):
         return cfg.normalize_force_time(value)
+    if value_type == "coordinate":
+        return _number_or_none(value)
+    if value_type in ("name_or_none", "url_or_none"):
+        return (value.strip() or None) if isinstance(value, str) else None
     return "" if value is None else str(value).strip().lower()
 
 
@@ -421,10 +451,14 @@ def compute_overlap_provenance(config, runtime_data):
             _SYSTEM_DEFAULTS.get(key),
         )
 
+    forecast = _ForecastReading(config, runtime_data)
     for section, fields in SECTION_FIELDS.items():
         runtime_section = cfg.section_at(runtime_data, section)
         config_section = cfg.section_at(config, section) or {}
         for key, (value_type, _rule) in fields.items():
+            if section in cfg.FORECAST_SECTIONS:
+                result[section + "." + key] = forecast.entry(section, key, value_type, runtime_section)
+                continue
             config_value = config_section.get(key)
             if config_value is not None and (section, key) in _EMS_SECTION_READS:
                 config_value = _EMS_SECTION_READS[(section, key)](config_value)

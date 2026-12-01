@@ -156,6 +156,14 @@ def half_hour_irradiance(samples):
     return {slot: sums[slot] / weights[slot] for slot in sums if weights[slot] >= 1800 * 0.66}
 
 
+def _error_detail(exc):
+    """What went wrong, with the answer of a server that refused the request: InfluxDB names a query's fault only there."""
+
+    response = getattr(exc, "response", None)
+    text = getattr(response, "text", "") if response is not None else ""
+    return f"{exc} {text}"[:300] if text else str(exc)[:300]
+
+
 class ForecastWorker:
     """One background thread per EMS; see the module docstring."""
 
@@ -221,11 +229,22 @@ class ForecastWorker:
         log_event(logging.INFO, "forecast_started", devices=len(self.devices))
 
     def stop(self, timeout=2.0):
+        """Stop the thread; one still inside a tick after ``timeout`` stays ``alive`` and closes its publisher when it ends."""
+
         self._stop.set()
         thread = self._thread
         if thread is not None:
             thread.join(timeout=timeout)
+            if thread.is_alive():
+                return
             self._thread = None
+        self._close_publisher()
+
+    def alive(self):
+        thread = self._thread
+        return thread is not None and thread.is_alive()
+
+    def _close_publisher(self):
         if self.publisher is not None:
             self.publisher.close()
 
@@ -234,13 +253,16 @@ class ForecastWorker:
             os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
         except (AttributeError, OSError):
             pass
-        while not self._stop.is_set():
-            try:
-                self.tick()
-                self._solved("forecast_failed")
-            except Exception as exc:
-                self._problem("forecast_failed", type(exc).__name__, str(exc)[:200])
-            self._stop.wait(TICK_SECONDS)
+        try:
+            while not self._stop.is_set():
+                try:
+                    self.tick()
+                    self._solved("forecast_failed")
+                except Exception as exc:
+                    self._problem("forecast_failed", type(exc).__name__, _error_detail(exc))
+                self._stop.wait(TICK_SECONDS)
+        finally:
+            self._close_publisher()
 
     def _problem(self, event, reason, detail=""):
         first = self.problems.get(event) != reason
@@ -272,6 +294,8 @@ class ForecastWorker:
         return self._store
 
     def _build_client(self):
+        if not self.influx_config.get("enabled"):
+            return None
         if self._client_factory is not None:
             return self._client_factory()
         from ems.history.influx_client import HistoryInfluxClient
@@ -316,7 +340,7 @@ class ForecastWorker:
         try:
             result = job(store, now)
         except Exception as exc:
-            self._problem(f"forecast_{key}_error", type(exc).__name__, str(exc)[:200])
+            self._problem(f"forecast_{key}_error", type(exc).__name__, _error_detail(exc))
             self._retry(key, now)
             return None
         return result
@@ -438,7 +462,7 @@ class ForecastWorker:
                 self._failures.pop("fit", None)
                 self._solved("forecast_fit_error")
             except Exception as exc:
-                self._problem("forecast_fit_error", type(exc).__name__, str(exc)[:200])
+                self._problem("forecast_fit_error", type(exc).__name__, _error_detail(exc))
                 stored = None
             if stored is not None and now - (stored.fitted_at or 0) < STORED_MODEL_SECONDS and place_tag(stored.latitude, stored.longitude) == self.place:
                 self.pv_model = stored

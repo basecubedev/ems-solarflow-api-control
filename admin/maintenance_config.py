@@ -34,7 +34,11 @@ from ems.runtime_commands import OPERATION_DEVICE_KEYS, OPERATION_SETTING_PATHS,
 from admin.operation_settings import (
     OPERATING_BASE_KEY,
     adopt_operating_values,
+    builtin_broker_port,
+    forecast_builtin_broker,
     config_held_device_names,
+    forecast_broker_choices,
+    provision_builtin_forecast_broker,
     unbuilt_device_names,
     held_by_config,
     operating_feature_edits,
@@ -597,6 +601,7 @@ def load_maintenance_config(base_dir=None, *, identity_token_key=None):
         sensitive_context=config,
         drop_secrets=False,
     )
+    builtin_port = builtin_broker_port(context.config_path.parent)
     return {
         "status": "ok",
         "config_path": config_path,
@@ -605,6 +610,8 @@ def load_maintenance_config(base_dir=None, *, identity_token_key=None):
         "summary": _summary(config, draft, _runtime_control_enabled(context, config)),
         "draft": browser_fields["draft"],
         "operating": browser_fields["operating"],
+        "forecast_brokers": forecast_broker_choices(config, builtin_port),
+        "builtin_broker": forecast_builtin_broker(config, builtin_port),
         "catalog": _catalog(),
         "warnings": [],
     }
@@ -1287,6 +1294,7 @@ def preview_maintenance_config(draft, base_dir=None, *, identity_token_key=None)
         operating_in_config=held_by_config(context, current),
         resolved=resolved,
     )
+    provision_builtin_forecast_broker(context, current, draft, merged, merge_issues)
     operating, _targets = _operating_changes(context, current, draft, merge_issues, merged, resolved)
     history = _consumer_history(current, merged, draft, context)
     entries, written = _new_device_entries(context, current, draft, merge_issues, merged, resolved)
@@ -1419,6 +1427,7 @@ def prepare_maintenance_config_apply(
         operating_in_config=held_by_config(context, current),
         resolved=resolved,
     )
+    provision_builtin_forecast_broker(context, current, draft, merged, merge_issues)
     operating, targets = _operating_changes(context, current, draft, merge_issues, merged, resolved)
     history = _consumer_history(current, merged, draft, context)
     entries, written = _new_device_entries(context, current, draft, merge_issues, merged, resolved)

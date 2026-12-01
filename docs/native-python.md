@@ -75,7 +75,7 @@ Every setting lives in one of two files
 
 | | `config/config.json` | `data/runtime-state.json` |
 | --- | --- | --- |
-| Holds | the installation: grid meter, devices and their connections, credentials, write gates, power limits, ports, paths, dashboard | the operation: control on or off, minimum output, grid targets, winter, battery care, AC charging, full-charge assist, control tuning, each device's switches |
+| Holds | the installation: grid meter, devices and their connections, credentials, write gates, power limits, ports, paths, dashboard | the operation: control on or off, minimum output, grid targets, winter, battery care, AC charging, full-charge assist, control tuning, the forecast, each device's switches |
 | Changed with | an editor, `emsctl config init`, the Admin Console | `emsctl set` and the named emsctl commands, the dashboard, schedules, the Admin Console |
 | Takes effect | at the next EMS start | at the running EMS's next cycle |
 

@@ -143,6 +143,10 @@ Graphite, deep navy in Midnight) as `.badge.warn` in `base.css` and the
 Admin's operating value do, or a transparent one read on every surface. A
 component restyles a badge only through a variant class, never a bare
 `.badge` rule, which would outrank the variants in `base.css`.
+A boxed note that says something must be done, with an icon and perhaps a
+button (`.callout` in `base.css`, tinted by a tone class: `c-warn` for a
+warning, `c-fault` for a fault, `c-acc` for a hint), is one look in all three apps: a component lays
+out what is in it but never restyles its frame.
 The same test reads each badge variant a Svelte source names in a static
 `class="badge …"` against both schemes, and fails on one whose ink or fill is
 no token pair it can check. A state pill (`.status` with `c-ok`, `c-warn`,

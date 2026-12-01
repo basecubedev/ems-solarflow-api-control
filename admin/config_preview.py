@@ -8,6 +8,7 @@ import json
 from admin.auth import configured_auth_file_at
 from admin.device_common_fields import materialize_common_device_defaults
 from admin.install_context import detect_install_context
+from admin.operation_settings import crossed_level_issues, required_issues
 from admin.inverter_names import next_compact_inverter_name
 from admin.releases import ReleaseError
 from admin.setup_config import (
@@ -1222,6 +1223,8 @@ class ConfigPreviewGenerator:
         refused = []
         applied_features = apply_setup_features(preview, features, issues=refused)
         _refuse_invalid_values(validation, refused)
+        for issue in required_issues(preview, {}, {}, [], everything_in_config=True) + crossed_level_issues({}, [], preview, {}, everything_in_config=True):
+            validation["errors"].append(_issue(issue["code"], issue["message"]))
         if applied_features:
             validation["info"].append(
                 _issue(

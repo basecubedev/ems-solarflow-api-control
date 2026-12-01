@@ -114,8 +114,10 @@ receives the protected topic, and the broker card says so.
 
 **Stopping is always possible.** The dialog names what changes: external
 devices are shown as stale after 60 s, a Zendure device on this broker is no
-longer regulated and keeps its last setpoint, an MQTT grid meter on it fails.
-Accounts, mappings and the image stay; switching on again needs no download.
+longer regulated and keeps its last setpoint, an MQTT grid meter on it fails,
+and a [forecast](../dashboard/forecast.md#on-mqtt-for-home-automation)
+publishing there sends nothing. Accounts, mappings and the image stay;
+switching on again needs no download.
 
 ## Connect a device
 

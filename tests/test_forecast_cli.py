@@ -88,6 +88,62 @@ def test_emsctl_forecast_reads_the_status_file_in_the_live_directory(tmp_path):
     assert json.loads(printed[0])["snapshot"]["days"][0]["level"] == 3
 
 
+def test_emsctl_forecast_says_the_forecast_is_off_rather_than_show_its_last_one(tmp_path):
+    """Switched off at runtime, the worker stops and its status file stays; the switch is read as the EMS reads it."""
+
+    runtime = tmp_path / "runtime-state.json"
+    atomic_write_bytes(resolve_forecast_status_path(runtime), json.dumps(_status(issued_at=1781506800)).encode("utf-8"))
+    runtime.write_text(json.dumps({"forecast": {"enabled": False}}), encoding="utf-8")
+    config = {"forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4}}
+    printed = []
+
+    assert cli.handle_forecast_command(Namespace(json=False), runtime, config, out=printed.append) == 0
+    assert cli.handle_forecast_command(Namespace(json=True), runtime, config, out=printed.append) == 0
+    runtime.write_text(json.dumps({"forecast": {"enabled": True}}), encoding="utf-8")
+    assert cli.handle_forecast_command(Namespace(json=True), runtime, config, out=printed.append) == 0
+
+    assert printed[0].startswith("Forecast: switched off")
+    assert json.loads(printed[1]) == {"enabled": False}
+    assert json.loads(printed[2])["snapshot"]["days"][0]["level"] == 3
+
+
+def test_emsctl_forecast_reads_the_switch_from_the_last_good_copy_of_a_torn_runtime_state(tmp_path):
+    from ems.runtime_state import last_good_runtime_state_path
+
+    runtime = tmp_path / "runtime-state.json"
+    atomic_write_bytes(resolve_forecast_status_path(runtime), json.dumps(_status(issued_at=1781506800)).encode("utf-8"))
+    runtime.write_text("{ torn", encoding="utf-8")
+    with open(last_good_runtime_state_path(str(runtime)), "w", encoding="utf-8") as handle:
+        json.dump({"forecast": {"enabled": True}, "devices": {}}, handle)
+    printed = []
+
+    assert cli.handle_forecast_command(Namespace(json=True), runtime, {}, out=printed.append) == 0
+
+    assert json.loads(printed[0])["snapshot"]["days"][0]["level"] == 3
+
+
+def test_diagnose_reads_a_torn_runtime_state_from_its_last_good_copy(tmp_path):
+    from ems.runtime_state import last_good_runtime_state_path
+
+    runtime = tmp_path / "runtime-state.json"
+    runtime.write_text("{ torn", encoding="utf-8")
+    with open(last_good_runtime_state_path(str(runtime)), "w", encoding="utf-8") as handle:
+        json.dump({"forecast": {"enabled": True, "latitude": None}, "devices": {}}, handle)
+
+    assert _checks({"forecast": {"enabled": False}}, runtime) == [("warning", "forecast_location_missing")]
+
+
+def test_diagnose_names_day_level_chances_that_cross(tmp_path):
+    runtime = tmp_path / "runtime-state.json"
+    runtime.write_text(json.dumps({"forecast": {"enabled": True, "level_unlikely_probability": 0.7}}), encoding="utf-8")
+    config = {"forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4, "level_full_probability": 0.5}}
+
+    assert ("warning", "forecast_levels_crossed") in _checks(config, runtime)
+
+    runtime.write_text(json.dumps({"forecast": {"enabled": True, "level_unlikely_probability": "0.7"}}), encoding="utf-8")
+    assert ("warning", "forecast_levels_crossed") not in _checks(config, runtime)
+
+
 def _checks(config, runtime=None, now=None):
     checks = []
     diagnostics.diagnose_forecast(checks, config, runtime, now=now)
@@ -102,6 +158,16 @@ def test_diagnose_says_nothing_while_the_forecast_is_off():
 def test_diagnose_names_what_the_forecast_lacks():
     assert _checks({"forecast": {"enabled": True}, "influxdb": {"enabled": False}}) == [("warning", "forecast_influx_required")]
     assert _checks({"forecast": {"enabled": True, "latitude": None, "longitude": 13.4}}) == [("warning", "forecast_location_missing")]
+
+
+def test_diagnose_reads_the_forecast_as_the_ems_does_from_the_runtime_state(tmp_path):
+    runtime = tmp_path / "runtime-state.json"
+    runtime.write_text(json.dumps({"forecast": {"enabled": True, "latitude": None}}), encoding="utf-8")
+
+    assert _checks({"forecast": {"enabled": False, "latitude": 52.5, "longitude": 13.4}}, runtime) == [("warning", "forecast_location_missing")]
+
+    runtime.write_text(json.dumps({"forecast": {"enabled": False}}), encoding="utf-8")
+    assert _checks({"forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4}}, runtime) == []
 
 
 def test_diagnose_reads_the_status_file(tmp_path):

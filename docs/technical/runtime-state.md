@@ -708,6 +708,31 @@ they live here alone; the first start moves them out of `config.json`, whose
 changes them, `emsctl.py full-charge-assist enable|disable` switches the
 assist, and the scheduler offers none of them.
 
+## Forecast Fields
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Switches the [forecast](../user/dashboard/forecast.md) on or off; switched on only while `influxdb.enabled` is in `config.json` |
+| `latitude`, `longitude` | The installation's place in decimal degrees, or `null` |
+| `place_name` | The place's name as the Admin's place search picked it, or `null`; shown only. A write that moves a coordinate without naming the place clears it |
+| `nominatim_enabled`, `nominatim_url` | Where the Admin's place search looks a postal code up: on, at the Nominatim server named (`null`: OpenStreetMap's); off, at Open-Meteo like a name. Read by the Admin at each search |
+| `history_days`, `level_full_probability`, `level_unlikely_probability`, `level_surplus_kwh`, `surplus_window_w` | What it learns from and how it names a day ([configuration](configuration.md#forecast)) |
+| `publish.enabled`, `publish.broker`, `publish.interval_seconds` | Its values on MQTT, nested under `publish` as in `config.json` |
+
+The forecast follows them within seconds, without a restart: a change stops its
+worker and starts one with the new values (`ems/forecast/service.py`); a new
+`place_name`, `nominatim_enabled` or `nominatim_url` alone keeps it running. Like
+every operating value they live here alone; the first start moves them out of
+`config.json`, whose `forecast.apikey` stays there. The Admin console changes
+them, `emsctl.py forecast enable|disable` switches the forecast, and the
+scheduler offers none of them. The runtime service refuses day-level chances
+that cross (the poor day's must stay below the good day's), checked under the
+file lock against the section as it stands on disk; `diagnose` names a pair
+written across by hand. The dashboard's
+`GET /api/runtime`, which answers signed out, and the answer to a dashboard
+write leave out `latitude`, `longitude` and `place_name`; the update log names
+them without their values.
+
 ## AC Charging Fields
 
 | Field | Meaning |

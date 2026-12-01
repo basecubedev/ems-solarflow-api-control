@@ -3,8 +3,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  PUBLISH_BROKER_PATH,
+  PUBLISH_ENABLED_PATH,
   REQUIRED_WHEN_ON,
+  brokerChoice,
+  publishNote,
   arrivalFocus,
+  sectionAddress,
+  switchLock,
   missingRequired,
   bridgePasswordField,
   changeCount,
@@ -654,4 +660,81 @@ test("a section opened by its address hands the focus to its switch while off, e
   const influx = { id: "influxdb", enabled_path: "influxdb.enabled", fields: [{ path: "influxdb.enabled", type: "boolean", default: true }] };
   assert.equal(arrivalFocus(influx, {}), ".summary");
   assert.equal(arrivalFocus({ id: "control", fields: [] }, {}), ".summary");
+});
+
+const LOCKED_FORECAST = { id: "forecast", enabled_path: "forecast.enabled", requires: { section: "influxdb", path: "influxdb.enabled" }, fields: [{ path: "forecast.enabled", type: "boolean", default: false }, { path: "forecast.latitude", default: null }, { path: "forecast.longitude", default: null }] };
+const LOCKED_INFLUX = { id: "influxdb", enabled_path: "influxdb.enabled", required_by: [{ section: "forecast", path: "forecast.enabled" }], fields: [{ path: "influxdb.enabled", type: "boolean", default: true }] };
+
+test("the forecast's switch is held off while InfluxDB is off, and InfluxDB's on while the forecast is on", () => {
+  assert.deepEqual(switchLock(LOCKED_FORECAST, { "influxdb.enabled": false }), { section: "influxdb", kind: "needs" });
+  assert.equal(switchLock(LOCKED_FORECAST, { "influxdb.enabled": true }), null);
+  assert.equal(switchLock(LOCKED_FORECAST, {}), null);
+  assert.deepEqual(switchLock(LOCKED_INFLUX, { "forecast.enabled": true }), { section: "forecast", kind: "needed" });
+  assert.equal(switchLock(LOCKED_INFLUX, { "forecast.enabled": false }), null);
+  assert.equal(switchLock(LOCKED_INFLUX, {}), null);
+  assert.equal(switchLock({ id: "winter", enabled_path: "winter.enabled", fields: [] }, { "influxdb.enabled": false }), null);
+});
+
+test("a pair already apart is never held, so it can be switched back together", () => {
+  const apart = { "forecast.enabled": true, "influxdb.enabled": false };
+  assert.equal(switchLock(LOCKED_FORECAST, apart), null);
+  assert.equal(switchLock(LOCKED_INFLUX, apart), null);
+});
+
+test("a section held off hands the focus to the way to what it needs", () => {
+  assert.equal(arrivalFocus(LOCKED_FORECAST, { "influxdb.enabled": false }), ".lock a");
+  assert.equal(arrivalFocus(LOCKED_FORECAST, { "influxdb.enabled": true }), '.head input[role="switch"]');
+});
+
+test("another section's address names the tab it lives on", () => {
+  const config = { status: "ok", catalog: { feature_sections: [LOCKED_INFLUX, LOCKED_FORECAST, { id: "logs", setup_group: "advanced", fields: [] }] } };
+  assert.equal(sectionAddress(config, "influxdb"), "features/influxdb");
+  assert.equal(sectionAddress(config, "logs"), "expert/logs");
+});
+
+test("the forecast's broker is a choice of the brokers it can publish to", () => {
+  const field = { path: PUBLISH_BROKER_PATH, type: "text" };
+  const brokers = [{ ref: "ems-mqtt", address: "ems-mqtt:1883", builtin: true }, { ref: "garage", address: "192.168.1.10:1883", builtin: false }];
+  const labels = { builtin: "Built-in MQTT broker", unavailable: "not available" };
+  const chosen = brokerChoice(field, brokers, labels);
+  assert.deepEqual(chosen.options, ["ems-mqtt", "garage"]);
+  assert.deepEqual(chosen.optionLabels, { "ems-mqtt": "Built-in MQTT broker", garage: "garage (192.168.1.10:1883)" });
+  assert.equal(chosen.held, false);
+  assert.equal(controlFor(chosen, "garage"), "select");
+  const twice = brokerChoice(field, [...brokers, { ref: "local-bridge", address: "ems-mqtt:1883", builtin: true }], labels);
+  assert.deepEqual(Object.values(twice.optionLabels), ["Built-in MQTT broker (ems-mqtt)", "garage (192.168.1.10:1883)", "Built-in MQTT broker (local-bridge)"]);
+  assert.equal(brokerChoice(field, [], labels).held, true);
+  assert.equal(brokerChoice(field, null, labels), field);
+  const gone = brokerChoice(field, brokers, labels, "elsewhere");
+  assert.deepEqual(gone.options, ["elsewhere", "ems-mqtt", "garage"]);
+  assert.equal(gone.optionLabels.elsewhere, "elsewhere (not available)");
+  const held = brokerChoice(field, [], labels, "garage");
+  assert.deepEqual([held.held, held.options, held.optionLabels.garage, controlFor(held, "garage")], [true, ["garage"], "garage (not available)", "select"]);
+  assert.equal(brokerChoice(field, brokers, labels, "garage").optionLabels.garage, "garage (192.168.1.10:1883)");
+  const other = { path: PUBLISH_ENABLED_PATH, type: "boolean" };
+  assert.equal(brokerChoice(other, brokers, labels), other);
+});
+
+test("the publishing group says what its broker lacks, and the way to a built-in broker switched off", () => {
+  const brokers = [{ ref: "garage", address: "192.168.1.10:1883", builtin: false }];
+  const values = (on, broker) => ({ [PUBLISH_ENABLED_PATH]: on, [PUBLISH_BROKER_PATH]: broker });
+  const note = (key, warn, addons) => ({ key: `forecast.publish.${key}`, warn, addons });
+  assert.equal(publishNote(values(true, "garage"), brokers), null);
+  assert.equal(publishNote(values(false, null), brokers), null);
+  assert.deepEqual(publishNote(values(true, null), brokers), note("choose", true, false));
+  assert.deepEqual(publishNote(values(false, "elsewhere"), brokers), note("unknown", true, false));
+  assert.deepEqual(publishNote(values(true, null), []), note("none", true, false));
+  assert.equal(publishNote(values(false, null), []), null);
+  assert.equal(publishNote(values(true, null), null), null);
+
+  const off = { on: false, refs: ["ems-mqtt", "local-bridge"] };
+  assert.deepEqual(publishNote(values(true, "ems-mqtt"), brokers, off), note("builtinOff", true, true));
+  assert.deepEqual(publishNote(values(false, "local-bridge"), brokers, off), note("builtinOffChosen", false, true));
+  assert.deepEqual(publishNote(values(true, "local-bridge"), brokers, off), note("builtinOff", true, true));
+  assert.deepEqual(publishNote(values(true, "garage"), brokers, off), note("builtinOffHint", false, true));
+  assert.deepEqual(publishNote(values(false, null), [], off), note("none", false, true));
+  assert.deepEqual(publishNote(values(true, null), [], off), note("none", true, true));
+  assert.deepEqual(publishNote(values(true, null), brokers, off), note("choose", true, true));
+  assert.equal(publishNote(values(true, "garage"), brokers, { on: true, refs: ["ems-mqtt"] }), null);
+  assert.deepEqual(publishNote(values(true, "elsewhere"), brokers, off), note("unknown", true, false));
 });

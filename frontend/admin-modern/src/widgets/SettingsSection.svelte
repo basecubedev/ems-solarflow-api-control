@@ -9,11 +9,15 @@
   import CatalogText from "./CatalogText.svelte";
   import PlaceSearch from "./PlaceSearch.svelte";
   import { t, catalogText } from "../i18n/i18n.svelte.js";
-  import { AUTOMATIC_FEATURES, FEATURE_IDS, FEATURE_LOOKS, REQUIRED_WHEN_ON, SECTION_LOOK, arrivalFocus, fieldMatches, levelled, missingRequired, sharedRisk, switchPath, switchedOn } from "../lib/settings.js";
+  import { AUTOMATIC_FEATURES, FEATURE_IDS, FEATURE_LOOKS, PUBLISH_BROKER_PATH, REQUIRED_WHEN_ON, SECTION_LOOK, arrivalFocus, brokerChoice, fieldMatches, levelled, missingRequired, publishNote, sharedRisk, switchLock, switchPath, switchedOn } from "../lib/settings.js";
   import { settings, setValue, operatingLine } from "../state/settings.svelte.js";
 
-  /** values and onset: another draft's feature values and its setter, as Guided Setup has them. */
-  let { section, query = "", values: given = null, onset = null, startOpen = false } = $props();
+  /**
+   * values and onset: another draft's feature values and its setter, as Guided Setup has them.
+   * sectionHref: the address of another section, where the page has one to offer.
+   * addonsHref: the address of the Add-ons tab, where the built-in MQTT broker is switched on.
+   */
+  let { section, query = "", values: given = null, onset = null, startOpen = false, sectionHref = null, addonsHref = null } = $props();
 
   let toggled = $state(null);
   let element = $state();
@@ -24,6 +28,8 @@
   });
   const values = $derived(given || settings.draft?.features || {});
   const operating = $derived(given ? null : settings.saved?.operating);
+  const brokers = $derived(given ? null : settings.saved?.forecast_brokers);
+  const publishing = $derived(section.id === "forecast" ? publishNote(values, brokers, given ? null : settings.saved?.builtin_broker ?? null) : null);
   const set = (field, value) => (onset ? onset(field, value) : setValue(field, value));
   const own = $derived(switchPath(section));
   const on = $derived(switchedOn(section, values));
@@ -37,6 +43,9 @@
   const bodyId = $derived(`section-${String(section.id).replace(/[^a-z0-9]/gi, "-")}`);
   const required = $derived(REQUIRED_WHEN_ON[section.id] || null);
   const missing = $derived(missingRequired(section, values));
+  const lock = $derived(switchLock(section, values));
+  const title = (id) => (FEATURE_IDS.includes(id) ? t(`feature.${id}`) : id);
+  const lockId = $derived(`${bodyId}-lock`);
 
   /** Switched on without what it needs, the section opens on the fields that are missing and brings the first into view. */
   function switchTo(checked) {
@@ -67,8 +76,9 @@
   {@const risk = sharedRisk(list)}
   {#if risk}<p class="note warn"><Icon name="triangle-alert" />{t(`settings.risk.${risk}.shared`)}</p>{/if}
   <div class="fields">
-    {#each list as field (field.path)}
-      <SettingField {field} value={values[field.path]} operating={operatingLine(operating, field.path)} hideRisk={Boolean(risk)} type={field.secret ? "password" : ""} onchange={(value) => setField(field, value)} />
+    {#each list as item (item.path)}
+      {@const field = brokerChoice(item, brokers, { builtin: t("forecast.publish.builtin"), unavailable: t("forecast.publish.unavailable") }, values[item.path])}
+      <SettingField {field} value={values[field.path]} operating={operatingLine(operating, field.path)} hideRisk={Boolean(risk)} type={field.secret ? "password" : ""} disabled={field.held === true} onchange={(value) => setField(field, value)} />
     {/each}
   </div>
 {/snippet}
@@ -86,12 +96,19 @@
         <span title={t("settings.featureAutoHint")}><Status tone="c-acc" text={t("settings.featureAuto")} /></span>
       {/if}
       {#if on && required && missing.length}<span data-testid={`section-missing-${section.id}`}><Status tone="c-warn" icon="map-pin" text={t(required.status)} /></span>{/if}
+      {#if lock}<span data-testid={`section-lock-${section.id}`}><Status tone={lock.kind === "needs" ? "c-warn" : "c-idle"} icon="lock" text={t(lock.kind === "needs" ? "settings.lock.needs" : "settings.lock.needed", { other: title(lock.section) })} /></span>{/if}
     </button>
     {#if switchField}
-      <Switch checked={on} onchange={switchTo} label={t("settings.edit.switch", { name: named ? t(`feature.${section.id}`) : section.title || section.id })} />
+      <Switch checked={on} disabled={Boolean(lock)} describedby={lock ? lockId : undefined} onchange={switchTo} label={t("settings.edit.switch", { name: named ? t(`feature.${section.id}`) : section.title || section.id })} />
     {/if}
   </div>
   <div class="body" id={bodyId} hidden={!expanded}>
+      {#if lock}
+        <p class="note warn lock" id={lockId} data-testid={`section-locked-${section.id}`}>
+          <Icon name="lock" />
+          <span>{t(lock.kind === "needs" ? "settings.lock.needsText" : "settings.lock.neededText", { name: title(section.id), other: title(lock.section) })}{#if sectionHref}{" "}<a href={sectionHref(lock.section)}>{t("settings.lock.open", { other: title(lock.section) })}</a>{/if}</span>
+        </p>
+      {/if}
       {#if required && missing.length && !searching}<p class="note warn" data-testid={`section-needs-${section.id}`}><Icon name="triangle-alert" />{t(required.note)}</p>{/if}
       {#if section.id === "forecast" && !searching}
         {@const placeFields = shown.normal.filter((field) => required?.paths.includes(field.path))}
@@ -105,6 +122,13 @@
           <div class="group" data-group="publish">
             <h3 class="group-title">{t("forecast.publish.title")}</h3>
             {@render fields(others)}
+            {#if publishing}
+              <div class="callout publish-callout" class:c-warn={publishing.warn} class:c-acc={!publishing.warn} role="status" data-testid="forecast-publish-note">
+                <Icon name={publishing.warn ? "triangle-alert" : "radio-tower"} />
+                <span class="publish-text">{t(publishing.key, { name: values[PUBLISH_BROKER_PATH], tab: t("settings.tab.addons") })}</span>
+                {#if publishing.addons && addonsHref}<a class="btn small" class:secondary={!publishing.warn} href={addonsHref} data-testid="forecast-publish-addons"><Icon name="arrow-right" size="sm" />{t("forecast.publish.openAddons", { tab: t("settings.tab.addons") })}</a>{/if}
+              </div>
+            {/if}
           </div>
         {/if}
       {:else if shown.normal.length}{@render fields(shown.normal)}{/if}
@@ -121,6 +145,8 @@
 </section>
 
 <style>
+  .publish-callout { align-items: center; flex-wrap: wrap; margin-top: var(--s3); }
+  .publish-text { flex: 1 1 16rem; min-width: 0; }
   .section { display: flex; flex-direction: column; gap: var(--s3); }
   .section.off .summary .name { color: var(--m-muted); }
   .head { display: flex; align-items: center; gap: var(--s3); }
