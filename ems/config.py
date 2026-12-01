@@ -205,6 +205,8 @@ AC_CHARGE_CONTROL_DEFAULTS = {
     "max_charge_entries_per_hour": 12,
     "exit_confirm_cycles": 2,
     "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     # No charge-specific ramp: the existing output-control ramp already acts on
     # the signed total, and a second one would be a second mechanism deciding
     # the same thing. Keys for it were drafted and deliberately not built, so
@@ -3136,6 +3138,8 @@ _TUNING_AC_CHARGE_KEYS = (
     "max_charge_entries_per_hour",
     "exit_confirm_cycles",
     "exit_import_w",
+    "min_device_charge_w",
+    "hold_charge_w",
     "surplus_export_devices",
     "surplus_export_min_headroom_percent",
     "surplus_export_hold_minutes",

@@ -485,6 +485,23 @@ def test_no_pv_right_now_is_not_evidence_of_a_device_without_pv():
     assert pv_first_weight(500, with_panels) > pv_first_weight(500, without_panels)
 
 
+def test_the_smallest_charge_and_the_hold_charge_are_the_ones_given():
+    states = [_state(soc=10), _state(soc=90)]
+    devices = [_device(), _device()]
+    capabilities = [_capability(), _capability()]
+    share = -_allocate(400, states, devices, capabilities, [True, True], charging_now=[True, True])[1]
+    assert MIN_DEVICE_CHARGE_W / 2 <= share < MIN_DEVICE_CHARGE_W
+
+    lower_entry = _allocate(400, states, devices, capabilities, [True, True], min_share_w=share - 1)
+    higher_hold = _allocate(
+        400, states, devices, capabilities, [True, True], charging_now=[True, True], hold_w=share + 1
+    )
+
+    assert lower_entry[1] == -share, lower_entry
+    assert higher_hold[1] == 0, higher_hold
+    assert sum(lower_entry) == sum(higher_hold) == -400
+
+
 def test_a_device_already_charging_keeps_its_place_until_half_the_minimum():
     """Leaving and rejoining on every wobble of the total is two relay moves."""
 

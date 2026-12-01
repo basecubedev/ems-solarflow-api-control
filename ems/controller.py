@@ -13,7 +13,6 @@ from ems import device_settings
 from ems import surplus_export
 from ems.ac_charge_control import (
     CHARGE_SILENCE_CYCLES,
-    MIN_DEVICE_CHARGE_W,
     OWN_DRAIN_MARGIN_W,
     REASON_EXIT_CONFIRMING,
     REFUSAL_MODEL_UNIDENTIFIED,
@@ -2199,6 +2198,16 @@ class EMSController:
                 cfg.AC_CHARGE_CONTROL_DEFAULTS["exit_import_w"],
                 minimum=0,
             ),
+            min_device_charge_w=cfg.ac_charge_control_int(
+                "min_device_charge_w",
+                cfg.AC_CHARGE_CONTROL_DEFAULTS["min_device_charge_w"],
+                minimum=1,
+            ),
+            hold_charge_w=cfg.ac_charge_control_int(
+                "hold_charge_w",
+                cfg.AC_CHARGE_CONTROL_DEFAULTS["hold_charge_w"],
+                minimum=1,
+            ),
         )
 
     def commanded_total_floor_w(self):
@@ -2226,13 +2235,13 @@ class EMSController:
         A target of 0 W sends a device to ``acMode`` 2, the direction change
         the exit count exists to spare. Each chargeable device the regulator
         last sent into a charge keeps at least the share the allocator keeps a
-        charging device for (half of ``MIN_DEVICE_CHARGE_W``) until the exit is
-        confirmed. One it already sent out of the charge is left out, though
+        charging device for (``ac_charge_control.hold_charge_w``) until the exit
+        is confirmed. One it already sent out of the charge is left out, though
         the transport counts it as charging until it reports the exit: held, it
         went back into a charge it had just left.
         """
 
-        held_w = MIN_DEVICE_CHARGE_W // 2
+        held_w = self.charge_settings().held_charge_w
         return [
             min(target, -held_w)
             if index < len(chargeable)
@@ -6754,6 +6763,7 @@ class EMSController:
         )
 
         if charge_decision.charging and (stabilized_total < 0 or holding_charge):
+            charge_settings = self.charge_settings()
             targets = allocate_charge_targets(
                 -stabilized_total,
                 states,
@@ -6768,6 +6778,8 @@ class EMSController:
                     self.charge_commanded_by_ems(dev)
                     for dev in self.devices
                 ],
+                min_share_w=charge_settings.min_device_charge_w,
+                hold_w=charge_settings.held_charge_w,
             )
             if holding_charge:
                 targets = self.charge_targets_held(targets, chargeable)

@@ -92,6 +92,8 @@ flowchart TD
 | `ac_charge_control.entry_confirm_cycles` | Charge direction | Observations that must show surplus before charging starts; one per new meter reading. Leaving charge is never gated by it. | [control-logic.md](control-logic.md) |
 | `ac_charge_control.entry_window_cycles` | Charge direction | How many recent observations those are counted within. | [control-logic.md](control-logic.md) |
 | `ac_charge_control.exit_confirm_cycles` | Charge direction | Readings since a charge began that must show no surplus left before it ends; until then its devices stay in charge mode with at least 25 W each. Default 2; 1 ends it on the first. | [control-logic.md](control-logic.md#direction) |
+| `ac_charge_control.min_device_charge_w` | Charge allocation | The smallest charge worth putting a device into charge mode for; a smaller share goes to another device. Default 50 W. | [ac-charging.md](../ac-charging.md) |
+| `ac_charge_control.hold_charge_w` | Charge allocation, exit hold | The smallest charge a device already charging keeps; never above the minimum. Default 25 W. | [control-logic.md](control-logic.md#direction) |
 | `ac_charge_control.exit_import_w` | Charge direction | A grid import of at least this ends a charge at once, without the count. Default 1000 W; 0 off. | [control-logic.md](control-logic.md#direction) |
 | `ac_charge_control.max_charge_entries_per_hour` | Charge direction | Caps how often a device may enter charging. Reaching it is logged as a warning. | [control-logic.md](control-logic.md) |
 | `ac_charge_control.max_total_charge_power_w` | Total target calculation / limits | Lower bound of the signed total while charging. | [control-logic.md](control-logic.md) |

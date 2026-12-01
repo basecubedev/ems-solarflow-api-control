@@ -80,6 +80,14 @@ class ChargeDirectionSettings:
     max_entries_per_hour: int = 12
     exit_confirm_cycles: int = 2
     exit_import_w: int = 1000
+    min_device_charge_w: int = 50
+    hold_charge_w: int = 25
+
+    @property
+    def held_charge_w(self):
+        """The smallest charge a charging device keeps: ``hold_charge_w``, never above the entry minimum, at least 1 W."""
+
+        return max(1, min(self.hold_charge_w, self.min_device_charge_w))
 
     @property
     def entry_window(self):
@@ -453,16 +461,17 @@ OWN_DRAIN_MARGIN_W = 60
 # The design folded ``min_charge_power_w`` away on the argument that the band's
 # lower edge already *is* the smallest commanded charge. That holds for one
 # device and breaks for a fleet: the edge bounds the total, and the total is
-# then split. A judgement rather than a measurement — nobody has measured the
-# smallest charge an inverter reports — so it is one number in one place, ready
-# to be replaced by a measured one.
+# then split. It is the default of ``ac_charge_control.min_device_charge_w``,
+# and half of it of ``hold_charge_w``: a SolarFlow 800 Pro 2 delivered a 25 W
+# charge, 5 W of a 10 W one and nothing of 5 W (2026-12-01).
 MIN_DEVICE_CHARGE_W = 50
+HOLD_CHARGE_W = MIN_DEVICE_CHARGE_W // 2
 
 
-def _minimum_share_w(index, charging_now):
+def _minimum_share_w(index, charging_now, min_share_w, hold_w):
     if charging_now is not None and index < len(charging_now) and charging_now[index]:
-        return MIN_DEVICE_CHARGE_W / 2
-    return MIN_DEVICE_CHARGE_W
+        return hold_w
+    return min_share_w
 
 
 def allocate_charge_targets(
@@ -473,6 +482,8 @@ def allocate_charge_targets(
     chargeable,
     ceilings,
     charging_now=None,
+    min_share_w=MIN_DEVICE_CHARGE_W,
+    hold_w=HOLD_CHARGE_W,
 ):
     """Split a positive charge total into signed per-device targets.
 
@@ -481,7 +492,7 @@ def allocate_charge_targets(
     there is one allocator with two weight functions rather than two allocators.
 
     A small total is **concentrated** rather than spread: shares below
-    ``MIN_DEVICE_CHARGE_W`` are dropped and re-allocated to devices that can use
+    ``min_share_w`` (``ac_charge_control.min_device_charge_w``) are dropped and re-allocated to devices that can use
     them, down to a single device if need be. Six devices taking 21 W each is six
     direction changes buying nothing; one device taking 126 W is one that works.
 
@@ -490,7 +501,7 @@ def allocate_charge_targets(
     arrive at one here.
 
     ``charging_now`` marks devices already charging. They keep their place
-    until their share falls below half the minimum, so a total that hovers
+    until their share falls below ``hold_w`` (``ac_charge_control.hold_charge_w``), so a total that hovers
     around the point where a share crosses the minimum does not move a relay
     out and back in every few cycles.
     """
@@ -519,7 +530,7 @@ def allocate_charge_targets(
         under = [
             index
             for index, value in enumerate(allocation)
-            if 0 < value < _minimum_share_w(index, charging_now)
+            if 0 < value < _minimum_share_w(index, charging_now, min_share_w, hold_w)
         ]
         if not under:
             break
@@ -548,6 +559,7 @@ __all__ = [
     "ChargeDirectionDecision",
     "decide_charge_direction",
     "MIN_DEVICE_CHARGE_W",
+    "HOLD_CHARGE_W",
     "OWN_DRAIN_MARGIN_W",
     "resolve_max_charge_power_w",
     "charge_headroom_weight",

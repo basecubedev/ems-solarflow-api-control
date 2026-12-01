@@ -123,6 +123,8 @@ SECTION_FIELDS = {
         "entry_window_cycles": ("int", (1, 100)),
         "exit_confirm_cycles": ("int", (1, 100)),
         "exit_import_w": ("int", (0, GENERIC_MAX_POWER_W)),
+        "min_device_charge_w": ("int", (1, 1000)),
+        "hold_charge_w": ("int", (1, 500)),
         "max_charge_entries_per_hour": ("int", (1, 120)),
         "surplus_export_devices": ("int", (0, 4)),
         "surplus_export_min_headroom_percent": ("int", (0, 100)),

@@ -835,6 +835,8 @@ stay here.
   "max_charge_entries_per_hour": 12,
   "exit_confirm_cycles": 2,
   "exit_import_w": 1000,
+  "min_device_charge_w": 50,
+  "hold_charge_w": 25,
   "max_total_charge_power_w": 0,
   "surplus_export_devices": 1,
   "surplus_export_min_headroom_percent": 5,
@@ -853,6 +855,8 @@ stay here.
 | `entry_window_cycles` | How many recent observations those are counted within |
 | `exit_confirm_cycles` | Readings since a charge began that must show no surplus left before it ends, counted within `entry_window_cycles`; until then the devices stay in charge mode with at least 25 W each. `1` ends a charge on the first. Default `2` |
 | `exit_import_w` | A grid import of at least this ends a charge at once, without the count; `0` waits for the count in every case. Default `1000` |
+| `min_device_charge_w` | The smallest charge worth putting a device into charge mode for; a smaller share goes to another device. Default `50` (1 to 1000) |
+| `hold_charge_w` | The smallest charge a device already charging keeps, while the exit is confirmed and while its share falls below `min_device_charge_w`; never above that. Default `25` (1 to 500) |
 | `max_charge_entries_per_hour` | Safety limit on how often a device may enter charging; it also bounds how often the full-charge assist takes its AC input back after failed cycles returned it |
 | `max_total_charge_power_w` | Highest combined charging power across all devices; `0` (the default) sets none beyond the devices' own |
 | `surplus_export_devices` | How many full devices may pass all their PV out at once (`gridReverse = 1`, the app's export switch) while another device can charge it; every other device the EMS manages gets `gridReverse = 2`. `0` stops the EMS setting the switch; the device keeps the value last written. Default `1` |

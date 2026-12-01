@@ -31,6 +31,8 @@ changes them and the EMS takes a change in its next cycle
     "max_charge_entries_per_hour": 12,
     "exit_confirm_cycles": 2,
     "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     "max_total_charge_power_w": 0,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,
@@ -163,13 +165,16 @@ afterwards to keep one.
 A small charge is **concentrated rather than spread**. Devices are weighted by
 the room left in their batteries, so a nearly full one takes a sliver — and a
 sliver still costs a full AC direction change while buying nothing, and may be
-too small to show up in `gridInputPower` at all. Shares below roughly 50 W are
-therefore dropped and re-allocated to devices that can use them, down to a
-single device if need be. Six devices taking 21 W each is six direction changes
-buying nothing; one device taking 126 W is one that works. A device that is
-already charging keeps its place until its share falls below half of that, so
-a total wobbling around the point where a share crosses 50 W does not switch
-its AC direction out and back in.
+too small to show up in `gridInputPower` at all. Shares below
+**`min_device_charge_w`** (50 W by default) are therefore dropped and
+re-allocated to devices that can use them, down to a single device if need be.
+Six devices taking 21 W each is six direction changes buying nothing; one device
+taking 126 W is one that works. A device that is already charging keeps its
+place until its share falls below **`hold_charge_w`** (25 W by default, never
+above `min_device_charge_w`), so a total wobbling around the point where a share
+crosses the minimum does not switch its AC direction out and back in. A
+SolarFlow 800 Pro 2 delivered a 25 W charge, 5 W of a 10 W one and nothing of
+5 W.
 
 Charging starts only after the discharge side has already reached zero and a
 surplus above `charge_start_w` has persisted — `entry_confirm_cycles` of the
@@ -188,7 +193,9 @@ showed no surplus left -- two by default, counted within the same
 `entry_window_cycles` window -- so a short load spike such as a fridge
 compressor starting no longer ends the charge and moves the relay twice. Until
 then the device stays in charge mode: the charge winds down, but every device
-charging keeps at least 25 W, since 0 W would switch it to output. Only readings
+charging keeps at least `hold_charge_w` (25 W), since 0 W would switch it to
+output. From 25 W a device returns to a 300 W charge in about 4 s; held in
+charge mode at 0 W it took about 13 s. Only readings
 the regulator uses count; a repeated reading, or one held after a write or a
 direction change, holds the charge without counting. The way back stays
 bounded: an import of at least **`exit_import_w`** (1000 W by default, 0 off)

@@ -21,6 +21,7 @@ from ems.ac_charge_control import (
     REASON_LEFT_LARGE_IMPORT,
     REASON_NOT_POSSIBLE,
     ChargeDirectionSettings,
+    allocate_charge_targets,
     ChargeDirectionState,
     decide_charge_direction,
 )
@@ -265,6 +266,45 @@ def test_every_device_charging_keeps_a_charge_while_the_exit_is_confirmed():
 
     assert held == [-(MIN_DEVICE_CHARGE_W // 2), -60]
     assert controller.charge_targets_held([0, 0], [True, False]) == [-(MIN_DEVICE_CHARGE_W // 2), 0]
+
+
+@pytest.mark.parametrize("hold, minimum, held_w", [(40, 50, 40), (80, 50, 50), (5, 50, 5)])
+def test_the_hold_charge_is_the_setting_never_above_the_smallest_charge(hold, minimum, held_w):
+    harness = Harness([charging_device("WR1")], load=-900)
+    controller = harness.controller
+    controller.commanded_device_targets = {"WR1": -300}
+    settings = {**AC_CHARGE_CONTROL_DEFAULTS, "enabled": True, "hold_charge_w": hold, "min_device_charge_w": minimum}
+
+    with patch.object(cfg, "AC_CHARGE_CONTROL_CONFIG", settings):
+        assert controller.charge_targets_held([0], [True]) == [-held_w]
+
+
+@pytest.mark.parametrize("minimum, charging", [(50, 2), (400, 1)])
+def test_the_loop_concentrates_a_small_charge_on_one_device_below_the_smallest_charge(minimum, charging):
+    harness = Harness([charging_device("WR1"), charging_device("WR2")], load=-500)
+    harness.feature = {**AC_CHARGE_CONTROL_DEFAULTS, "enabled": True, "min_device_charge_w": minimum, "hold_charge_w": 20}
+    meter = HouseMeter(-500)
+    last = {}
+
+    def respond(dev, value, **kwargs):
+        last[dev.name] = int(value)
+        meter.charge = sum(-target for target in last.values() if target < 0)
+
+    harness.controller.shelly = meter
+    harness.controller.set_output_limit = respond
+    with patch("ems.controller.allocate_charge_targets", wraps=allocate_charge_targets) as allocate:
+        harness.run(cycles=30)
+
+    assert allocate.call_args.kwargs["min_share_w"] == minimum
+    assert allocate.call_args.kwargs["hold_w"] == 20
+    assert harness.controller.charge_direction.charging is True
+    assert sum(1 for target in last.values() if target < 0) == charging, last
+    assert sum(-target for target in last.values() if target < 0) == pytest.approx(500, abs=60), last
+
+
+def test_a_hold_charge_of_0_w_built_directly_is_still_1_w_since_0_w_is_acmode_2():
+    assert ChargeDirectionSettings(hold_charge_w=0).held_charge_w == 1
+    assert ChargeDirectionSettings(hold_charge_w=-5, min_device_charge_w=0).held_charge_w == 1
 
 
 def test_a_device_the_regulator_already_sent_out_of_the_charge_is_not_held_back_into_it():

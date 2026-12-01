@@ -430,6 +430,8 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
             "max_charge_entries_per_hour",
             "exit_confirm_cycles",
             "exit_import_w",
+            "min_device_charge_w",
+            "hold_charge_w",
             "surplus_export_devices",
             "surplus_export_min_headroom_percent",
             "surplus_export_hold_minutes",

@@ -790,7 +790,7 @@ surplus left (a desired total at or above minus the stop threshold). A fridge
 compressor's inrush is one reading and no longer ends a charge (discussion
 #460). Until the count is reached the direction is held and the charge winds
 down, but every device the regulator last sent into the charge keeps at least
-half of `MIN_DEVICE_CHARGE_W` (25 W): a target of 0 W is `acMode` 2, the
+`ac_charge_control.hold_charge_w` (25 W, never above `min_device_charge_w`): a target of 0 W is `acMode` 2, the
 direction change the count exists to spare (issue #458). The direction is held
 the same way on any cycle of a running charge whose total is not below zero,
 such as a held reading after the total was wound down. Only readings the

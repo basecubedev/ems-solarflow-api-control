@@ -122,6 +122,8 @@ Example:
     "max_charge_entries_per_hour": 12,
     "exit_confirm_cycles": 2,
     "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,
     "surplus_export_hold_minutes": 15
@@ -710,6 +712,7 @@ assist, and the scheduler offers none of them.
 | `charge_start_w`, `charge_hysteresis_w` | The surplus that starts a charge and how far below it the charge ends |
 | `entry_confirm_cycles`, `entry_window_cycles`, `max_charge_entries_per_hour` | How long a surplus must hold before a charge starts, and how often one may start |
 | `exit_confirm_cycles`, `exit_import_w` | How many readings without surplus end a charge, and the import that ends one at once |
+| `min_device_charge_w`, `hold_charge_w` | The smallest charge that puts a device into charge mode, and the smallest a charging device keeps |
 | `surplus_export_devices`, `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes` | The [surplus export](../ac-charging.md): how many full devices may pass their PV out, the headroom a charging device must keep, and how long an export stays allowed |
 
 Seeded from `ac_charge_control` (on by default). Like the control tuning, the
