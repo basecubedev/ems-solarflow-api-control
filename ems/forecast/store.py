@@ -3,11 +3,16 @@
 """What the forecast reads from InfluxDB and writes to its own bucket.
 
 Reads: the device and meter half-hours (``<prefix>_30m``), the devices' last
-charge state (``<prefix>_raw``), today's PV and load so far (``<prefix>_1m``).
+charge state (``<prefix>_raw``), today's PV and load so far (``<prefix>_1m``),
+the devices', their batteries' and the meter's five-minute means
+(``<prefix>_5m``) for the history of held-back PV and the efficiencies.
 Writes, to ``<prefix>_forecast`` only: the weather the satellites saw
 (``weather_actual``), the latest weather forecast (``weather_forecast``), the
 model (``pv_model`` and ``forecast_meta``), the issued forecasts
-(``forecast_curve``, ``forecast_day``) and their accuracy (``forecast_accuracy``).
+(``forecast_curve``, ``forecast_day``), their accuracy (``forecast_accuracy``),
+the past half-hours' held-back PV and grid energy (``forecast_flow``), the
+devices' daily efficiency sums (``forecast_efficiency``) and which local days
+those cover (``forecast_history_day``).
 
 A downsampled point carries the END of its window as its time (InfluxDB's
 ``aggregateWindow``); a half-hour here is keyed by its START, so one is
@@ -22,14 +27,19 @@ import json
 import math
 from datetime import datetime, timezone
 
+from ems.forecast.efficiency import DayStats, Window
 from ems.forecast.pv_model import INPUTS, TOTAL, BinStat, DeviceSlot, PvModel
+from ems.forecast.unused import ENERGY_FIELDS, HalfHour
 from ems.forecast.weather import Sample
 from ems.history.schema import FORECAST_KEY, HALF_HOUR_KEY, bucket_name
 from scripts.influx_utils import build_line_protocol
 
 SLOT_SECONDS = 1800
-DEVICE_FIELDS = ("solar", *INPUTS, "soc", "max_soc", "min_soc", "soc_limit", "grid_reverse", "surplus_export", "pack_out", "available")
+DEVICE_FIELDS = ("solar", *INPUTS, "soc", "max_soc", "min_soc", "soc_limit", "grid_reverse", "surplus_export", "pack_out", "output", "grid_input", "available")
 WEATHER_FIELDS = ("ghi", "direct", "diffuse", "cloud_cover", "temperature", "precipitation", "snowfall", "snow_depth")
+FIVE_MINUTES = 300
+WINDOW_FIELDS = ("solar", "output", "grid_input", "pack_in", "pack_out")
+HISTORY_MEASUREMENTS = {"flow": "forecast_flow", "efficiency": "forecast_efficiency", "day": "forecast_history_day"}
 ISSUED_LATEST = "latest"
 ISSUED_DAYAHEAD = "dayahead"
 ISSUED_INTRADAY = "intraday"
@@ -93,6 +103,7 @@ class ForecastStore:
         self.half_hour_bucket = bucket_name(self.prefix, HALF_HOUR_KEY)
         self.raw_bucket = bucket_name(self.prefix, "raw")
         self.minute_bucket = bucket_name(self.prefix, "1m")
+        self.five_minute_bucket = bucket_name(self.prefix, "5m")
 
     def query(self, flux):
         """The rows of a Flux query's answer."""
@@ -142,6 +153,8 @@ class ForecastStore:
                     grid_reverse=number_or_none(row.get("grid_reverse")),
                     surplus_export=number_or_none(row.get("surplus_export")),
                     pack_out=number_or_none(row.get("pack_out")),
+                    output=number_or_none(row.get("output")),
+                    grid_input=number_or_none(row.get("grid_input")),
                     available=number_or_none(row.get("available")),
                 )
             )
@@ -313,6 +326,7 @@ union(tables: [pv, load, imported, exported, house])'''
             "kwp": model.kwp,
             "inputs": model.inputs,
             "excluded_days": {device: {str(day): share for day, share in days.items()} for device, days in model.excluded_days.items()},
+            "charge_ceilings": model.charge_ceilings,
             "samples": model.samples,
         }
         lines.append(build_line_protocol("forecast_meta", {"kind": "pv_model"}, {"fitted_at": int(model.fitted_at), "model": json.dumps(meta, sort_keys=True)}, stamp))
@@ -337,6 +351,7 @@ union(tables: [pv, load, imported, exported, house])'''
         model.max_power = {tuple(key.rsplit("|", 1)): value for key, value in meta.get("max_power", {}).items()}
         model.inputs = meta.get("inputs", {})
         model.excluded_days = {device: {int(day): share for day, share in days.items()} for device, days in meta.get("excluded_days", {}).items()}
+        model.charge_ceilings = {device: float(value) for device, value in (meta.get("charge_ceilings") or {}).items() if number_or_none(value)}
         model.samples = int(meta.get("samples", 0))
         stamp = flux_time(fitted_at)
         flux = f'''from(bucket: "{self.forecast_bucket}")
@@ -422,3 +437,124 @@ union(tables: [pv, load, imported, exported, house])'''
                 continue
             result.append((row.get("sky"), number_or_none(row.get("forecast_kwh")), number_or_none(row.get("actual_kwh"))))
         return result
+
+    def grid_samples(self, start, stop):
+        """``(start, watts, seconds)`` of the grid meter's five-minute means, positive while the house imports."""
+
+        flux = f'''from(bucket: "{self.five_minute_bucket}")
+  |> range(start: {flux_time(start + FIVE_MINUTES)}, stop: {flux_time(stop + FIVE_MINUTES)})
+  |> filter(fn: (r) => r._measurement == "shelly_meter" and r._field == "grid_power")
+  |> keep(columns: ["_time", "_value"])'''
+        samples = []
+        for row in self.query(flux):
+            value = number_or_none(row.get("_value"))
+            if row.get("_time") and value is not None:
+                samples.append((epoch_of(row["_time"]) - FIVE_MINUTES, value, FIVE_MINUTES))
+        return samples
+
+    def efficiency_windows(self, start, stop):
+        """Every device's five-minute ``Window``s, with its packs' measured battery power summed where the BMS reports it."""
+
+        window = f"range(start: {flux_time(start + FIVE_MINUTES)}, stop: {flux_time(stop + FIVE_MINUTES)})"
+        devices = f'''from(bucket: "{self.five_minute_bucket}")
+  |> {window}
+  |> filter(fn: (r) => r._measurement == "zendure_device" and contains(value: r._field, set: {_string_list(WINDOW_FIELDS)}))
+  |> group(columns: ["device"])
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'''
+        packs = f'''from(bucket: "{self.five_minute_bucket}")
+  |> {window}
+  |> filter(fn: (r) => r._measurement == "battery_pack" and r._field == "flow_w")
+  |> group(columns: ["device", "_time"])
+  |> sum()
+  |> group()
+  |> keep(columns: ["device", "_time", "_value"])'''
+        flows = {}
+        for row in self.query(packs):
+            value = number_or_none(row.get("_value"))
+            if row.get("device") and row.get("_time") and value is not None:
+                flows[(row["device"], row["_time"])] = value
+        result = []
+        for row in self.query(devices):
+            device, stamp = row.get("device"), row.get("_time")
+            if not device or not stamp:
+                continue
+            values = {name: number_or_none(row.get(name)) for name in WINDOW_FIELDS}
+            result.append(
+                Window(
+                    start=epoch_of(stamp) - FIVE_MINUTES,
+                    device=device,
+                    solar=values["solar"] or 0.0,
+                    output=values["output"] or 0.0,
+                    grid_input=values["grid_input"] or 0.0,
+                    flow=flows.get((device, stamp)),
+                    pack_in=values["pack_in"],
+                    pack_out=values["pack_out"],
+                )
+            )
+        return result
+
+    def write_flows(self, half_hours):
+        lines = []
+        for half_hour in half_hours:
+            fields = {name: round(float(value), 2) for name, value in half_hour.energies().items()}
+            tags = {"source": "modelled" if half_hour.modelled else "measured"}
+            lines.append(build_line_protocol(HISTORY_MEASUREMENTS["flow"], tags, fields, int(half_hour.start) * 1_000_000_000))
+        self._write(lines)
+        return len(lines)
+
+    def flows(self, start, stop):
+        """The stored ``HalfHour``s between two instants, a measured one before a modelled one of the same start."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "{HISTORY_MEASUREMENTS["flow"]}")
+  |> pivot(rowKey: ["_time", "source"], columnKey: ["_field"], valueColumn: "_value")'''
+        result = {}
+        for row in self.query(flux):
+            if not row.get("_time"):
+                continue
+            modelled = row.get("source") == "modelled"
+            start_epoch = epoch_of(row["_time"])
+            if modelled and start_epoch in result:
+                continue
+            values = {name: number_or_none(row.get(name)) or 0.0 for name in ENERGY_FIELDS}
+            result[start_epoch] = HalfHour(start=start_epoch, modelled=modelled, **values)
+        return [result[key] for key in sorted(result)]
+
+    def write_efficiency(self, stats, day_start):
+        """One local day's ``DayStats`` per device, at ``day_start(stats.day)``."""
+
+        lines = []
+        for item in stats:
+            lines.append(build_line_protocol(HISTORY_MEASUREMENTS["efficiency"], {"device": item.device}, item.fields(), int(day_start(item.day)) * 1_000_000_000))
+        self._write(lines)
+        return len(lines)
+
+    def efficiency(self, start, stop):
+        """``DayStats`` stored between two instants; a day is named by its start as an epoch string."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "{HISTORY_MEASUREMENTS["efficiency"]}")
+  |> pivot(rowKey: ["_time", "device"], columnKey: ["_field"], valueColumn: "_value")'''
+        return [
+            DayStats.from_fields(row["device"], str(epoch_of(row["_time"])), row)
+            for row in self.query(flux)
+            if row.get("device") and row.get("_time")
+        ]
+
+    def history_days(self, start, stop):
+        """``{day start: kind}`` of the local days the history already holds."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "{HISTORY_MEASUREMENTS["day"]}" and r._field == "kind")
+  |> keep(columns: ["_time", "_value"])'''
+        return {epoch_of(row["_time"]): row.get("_value") for row in self.query(flux) if row.get("_time")}
+
+    def mark_history_days(self, kinds):
+        """Record ``{day start: kind}``: ``measured``, ``provisional`` (measured without a charge ceiling, read again) or ``empty``, a day without readings."""
+
+        lines = [build_line_protocol(HISTORY_MEASUREMENTS["day"], {}, {"kind": kind}, int(day) * 1_000_000_000) for day, kind in sorted(kinds.items())]
+        self._write(lines)
+        return len(lines)

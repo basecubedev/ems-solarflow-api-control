@@ -9,6 +9,7 @@ and the configuration, and never raises out of its thread.
 """
 
 import calendar
+import dataclasses
 import json
 import logging
 import threading
@@ -19,7 +20,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from ems.config import normalize_forecast_config
-from ems.forecast import load_model, pv_model, store as store_module, sun, worker
+from ems.forecast import efficiency, load_model, pv_model, store as store_module, sun, worker
 from ems.forecast.weather import Sample, WeatherError, place_tag
 
 pytestmark = pytest.mark.unit
@@ -93,6 +94,44 @@ class FakeStore:
         self.weather_read = []
         self.days = {}
         self.day_starts = {}
+        self.grid = []
+        self.windows = []
+        self.flows_written = {}
+        self.efficiency_written = []
+        self.history_marks = {}
+        self.history_reads = []
+
+    def grid_samples(self, start, stop):
+        return [item for item in self.grid if start <= item[0] < stop]
+
+    def efficiency_windows(self, start, stop):
+        return [window for window in self.windows if start <= window.start < stop]
+
+    def write_flows(self, half_hours):
+        half_hours = list(half_hours)
+        for half_hour in half_hours:
+            self.flows_written[(half_hour.start, half_hour.modelled)] = half_hour
+        return len(half_hours)
+
+    def flows(self, start, stop):
+        held = {}
+        for (begin, modelled), half_hour in sorted(self.flows_written.items(), key=lambda item: item[0][1]):
+            if start <= begin < stop and begin not in held:
+                held[begin] = half_hour
+        return [held[key] for key in sorted(held)]
+
+    def write_efficiency(self, stats, day_start):
+        stats = list(stats)
+        self.efficiency_written.extend((day_start(item.day), item) for item in stats)
+        return len(stats)
+
+    def history_days(self, start, stop):
+        self.history_reads.append((start, stop))
+        return {day: kind for day, kind in self.history_marks.items() if start <= day < stop}
+
+    def mark_history_days(self, kinds):
+        self.history_marks.update(kinds)
+        return len(kinds)
 
     def oldest_half_hour(self, seconds_back):
         return self.slots[0].start if self.slots else None
@@ -1261,13 +1300,226 @@ def test_a_day_the_archive_covers_only_in_part_is_asked_daily_but_learned_only_a
         instance.tick()
     first_learned = len(store.models)
     assert first_learned == 2
-    history = f"satellite:{worker.HISTORY_MODEL}"
-    asked = weather.calls.count(history)
+    partial_day = load_model._local(partial, timezone.utc).date()
+
+    def learning_asks():
+        return sum(1 for model, start, end in weather.requests if model == worker.HISTORY_MODEL and start <= partial_day <= end)
+
+    asked = learning_asks()
 
     for hour in range(1, 3 * 24):
         clock["now"] = now + hour * 3600 + 120
         instance.tick()
 
-    assert weather.calls.count(history) == asked + 2
+    assert learning_asks() == asked + 2
     later = [load_model._local(model.fitted_at, BERLIN).hour for model in store.models[first_learned:]]
     assert later == [worker.FIT_LOCAL_HOUR] * 3
+
+
+def test_the_past_year_is_read_in_the_night_a_week_per_tick_and_the_days_without_readings_are_modelled(tmp_path):
+    """Measured days come from the meter and the half-hours; days before them are modelled, their weather fetched once."""
+
+    night = _utc(2026, 6, 15, 1, 30)
+    store = FakeStore(night)
+    measured_from = night - night % DAY - 10 * DAY
+    store.grid = [(t, -200.0 if 10 <= (t % DAY) / 3600 < 14 else 150.0, 300) for t in range(measured_from, night - night % DAY, 300)]
+    noon = measured_from + 11 * 3600
+    store.windows = [efficiency.Window(start=noon + index * 300, device=name, solar=400.0, output=350.0, grid_input=0.0, flow=0.0) for name in ("east", "elsewhere") for index in range(30)]
+    store.slots = [dataclasses.replace(slot, pack_out=200.0) for slot in store.slots]
+    instance, clock, store, weather = _worker(tmp_path, night, store=store)
+
+    clock["now"] = night - 3 * 3600
+    for step in range(4):
+        clock["now"] += 60
+        instance.tick()
+    assert instance._backfill_done and store.history_marks == {}
+    assert instance.pv_model.charge_ceilings["east"] == 200.0
+
+    for step in range(70):
+        clock["now"] = night + step * 60
+        instance.tick()
+
+    marks = store.history_marks
+    assert len(marks) == worker.HISTORY_DAYS
+    measured_days = {day for day, kind in marks.items() if kind == "measured"}
+    assert min(measured_days) >= measured_from - DAY and len(measured_days) in (10, 11)
+    measured = [half_hour for (start, modelled), half_hour in store.flows_written.items() if not modelled]
+    modelled = [half_hour for (start, modelled), half_hour in store.flows_written.items() if modelled]
+    assert measured and all(start >= measured_from for start in (half_hour.start for half_hour in measured))
+    assert any(half_hour.export_wh > 0 for half_hour in measured) and any(half_hour.import_wh > 0 for half_hour in measured)
+    assert modelled and min(half_hour.start for half_hour in modelled) < night - 300 * DAY
+    assert {item.device for _day, item in store.efficiency_written} == {"east"}
+    oldest = load_model._local(store.slots[0].start, timezone.utc).date()
+    assert any(model == worker.HISTORY_MODEL and end < oldest for model, _start, end in weather.requests)
+    assert instance._history_day == load_model._local(night, BERLIN).date()
+
+    asked = len(weather.requests)
+    store.flows_written = {}
+    next_night = night + DAY
+    for step in range(5):
+        clock["now"] = next_night + step * 60
+        instance.tick()
+    rewritten = sorted({half_hour.start for (start, modelled), half_hour in store.flows_written.items() if not modelled})
+    assert rewritten and rewritten[0] >= next_night - next_night % DAY - worker.HISTORY_REDO_DAYS * DAY - DAY
+    assert len([request for request in weather.requests[asked:] if request[0] == worker.HISTORY_MODEL]) <= 2
+
+
+def test_the_past_year_is_not_read_by_day(tmp_path):
+    instance, clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 10, 0))
+
+    for step in range(10):
+        clock["now"] = _utc(2026, 6, 15, 10, 0) + step * 60
+        instance.tick()
+
+    assert instance._backfill_done and store.history_marks == {} and store.history_reads == []
+
+
+def test_the_year_s_weather_is_fetched_only_for_days_before_the_learning_s_history_and_once_a_day(tmp_path):
+    now = _utc(2026, 6, 15, 1, 30)
+    store = FakeStore(now, days=0)
+    instance, clock, store, weather = _worker(tmp_path, now, store=store)
+    instance.pv_model = pv_model.PvModel(latitude=LAT, longitude=LON)
+    first = worker._midnight(now, BERLIN, -40)
+    week = [worker._midnight(first, BERLIN, offset) for offset in range(7)]
+    instance._history_weather_until = worker._midnight(first, BERLIN, 3)
+
+    instance._history_chunk(store, week)
+    instance._history_chunk(store, week)
+
+    fetched = [(start, end) for model, start, end in weather.requests if model == worker.HISTORY_MODEL]
+    assert len(fetched) == 1
+    assert fetched[0][1] <= load_model._local(instance._history_weather_until, timezone.utc).date()
+    assert all(store.history_marks[day] == "empty" for day in week)
+
+    instance._history_weather_until = worker._midnight(first, BERLIN, 0)
+    clock["now"] = now + 2 * DAY
+    instance._history_chunk(store, week[1:])
+    assert len([1 for model, _start, _end in weather.requests if model == worker.HISTORY_MODEL]) == 1
+
+
+def test_the_past_year_is_read_once_a_night_however_long_the_night_window_stays_open(tmp_path):
+    night = _utc(2026, 6, 15, 1, 30)
+    instance, clock, store, _weather = _worker(tmp_path, night - 3 * 3600)
+    for step in range(4):
+        clock["now"] = night - 3 * 3600 + step * 60
+        instance.tick()
+    for step in range(70):
+        clock["now"] = night + step * 60
+        instance.tick()
+    assert instance._history_day is not None
+    reads = len(store.history_reads)
+
+    for minutes in (60, 90, 120):
+        clock["now"] = night + minutes * 60
+        instance.tick()
+
+    assert len(store.history_reads) == reads
+
+
+def test_a_measured_day_before_the_learning_s_history_gets_its_weather_before_it_is_measured(tmp_path):
+    now = _utc(2026, 6, 15, 1, 30)
+    store = FakeStore(now, days=0)
+    first = worker._midnight(now, BERLIN, -40)
+    week = [worker._midnight(first, BERLIN, offset) for offset in range(7)]
+    store.grid = [(t, 100.0, 300) for t in range(week[0], worker._midnight(week[-1], BERLIN, 1), 300)]
+    instance, clock, store, weather = _worker(tmp_path, now, store=store)
+    instance.pv_model = pv_model.PvModel(latitude=LAT, longitude=LON, charge_ceilings={"east": 1000.0})
+    instance._history_weather_until = worker._midnight(first, BERLIN, 7)
+
+    instance._history_chunk(store, week)
+
+    assert all(store.history_marks[day] == "measured" for day in week)
+    assert [model for model, _start, _end in weather.requests] == [worker.HISTORY_MODEL]
+    assert len([read for read in store.weather_read if read[0] == "weather_actual"]) == 2
+
+
+def test_a_day_measured_before_the_model_knew_a_charge_ceiling_is_read_again_the_next_night(tmp_path):
+    now = _utc(2026, 6, 15, 1, 30)
+    store = FakeStore(now, days=0)
+    day = worker._midnight(now, BERLIN, -10)
+    quiet = worker._midnight(now, BERLIN, -9)
+    store.grid = [(t, 100.0, 300) for t in range(day, worker._midnight(quiet, BERLIN, 1), 300)]
+    store.slots = [
+        pv_model.DeviceSlot(start=day + 12 * 3600, device="east", solar={pv_model.TOTAL: 400.0}, soc=50.0, max_soc=100.0, pack_out=300.0),
+        pv_model.DeviceSlot(start=quiet + 12 * 3600, device="east", solar={pv_model.TOTAL: 400.0}, soc=50.0, max_soc=100.0, pack_out=0.0),
+        pv_model.DeviceSlot(start=quiet + 13 * 3600, device="elsewhere", solar={pv_model.TOTAL: 400.0}, soc=50.0, max_soc=100.0, pack_out=300.0),
+    ]
+    instance, clock, store, _weather = _worker(tmp_path, now, store=store)
+    instance.pv_model = pv_model.PvModel(latitude=LAT, longitude=LON)
+
+    instance._history_chunk(store, [day, quiet])
+    assert store.history_marks[day] == "provisional"
+    assert store.history_marks[quiet] == "measured"
+
+    instance._backfill_done = True
+    instance._history_queue = None
+    clock["now"] = now + DAY
+    instance._history(store, now + DAY)
+    queued = [days for days in (instance._history_queue or [])]
+    assert any(day in chunk for chunk in queued)
+
+    instance.pv_model.charge_ceilings = {"east": 1000.0}
+    instance._history_chunk(store, [day])
+    assert store.history_marks[day] == "measured"
+
+
+def test_the_days_read_again_are_fetched_in_runs_of_consecutive_days(tmp_path):
+    now = _utc(2026, 6, 15, 1, 30)
+    instance, clock, store, _weather = _worker(tmp_path, now, store=FakeStore(now, days=0))
+    instance.pv_model = pv_model.PvModel(latitude=LAT, longitude=LON)
+    instance._backfill_done = True
+    first = worker._midnight(now, BERLIN, -worker.HISTORY_DAYS)
+    days = []
+    day = first
+    while day < worker._midnight(now, BERLIN, -worker.HISTORY_REDO_DAYS):
+        days.append(day)
+        day = worker._midnight(day, BERLIN, 1)
+    store.history_marks = {day: "measured" for day in days}
+    for index in (5, 6, 7, 200):
+        store.history_marks[days[index]] = "provisional"
+
+    read = []
+    instance._history_chunk = lambda _store, chunk: read.append(chunk)
+    instance._history(store, now)
+
+    runs = read + instance._history_queue
+    assert [days[5], days[6], days[7]] in runs and [days[200]] in runs
+    for run in runs:
+        assert len(run) <= worker.HISTORY_CHUNK_DAYS
+        assert all(later == worker._midnight(earlier, BERLIN, 1) for earlier, later in zip(run, run[1:]))
+
+
+def test_a_device_without_a_charge_ceiling_keeps_its_charging_day_provisional_beside_one_that_has_it(tmp_path):
+    now = _utc(2026, 6, 15, 1, 30)
+    store = FakeStore(now, days=0)
+    west_day = worker._midnight(now, BERLIN, -10)
+    east_day = worker._midnight(now, BERLIN, -9)
+    store.grid = [(t, 100.0, 300) for t in range(west_day, worker._midnight(east_day, BERLIN, 1), 300)]
+    store.slots = [
+        pv_model.DeviceSlot(start=west_day + 12 * 3600, device="west", solar={pv_model.TOTAL: 400.0}, soc=50.0, max_soc=100.0, pack_out=300.0),
+        pv_model.DeviceSlot(start=east_day + 12 * 3600, device="east", solar={pv_model.TOTAL: 400.0}, soc=50.0, max_soc=100.0, pack_out=300.0),
+    ]
+    instance, clock, store, _weather = _worker(tmp_path, now, store=store)
+    instance.devices = [worker.ForecastDevice(name="east", battery_kwh=2.0, pv_kwp=1.0), worker.ForecastDevice(name="west", battery_kwh=2.0, pv_kwp=1.0)]
+    instance.pv_model = pv_model.PvModel(latitude=LAT, longitude=LON, charge_ceilings={"east": 1000.0})
+
+    instance._history_chunk(store, [west_day, east_day])
+
+    assert store.history_marks[west_day] == "provisional"
+    assert store.history_marks[east_day] == "measured"
+
+
+def test_days_without_readings_are_modelled_in_runs_of_consecutive_days(tmp_path, monkeypatch):
+    now = _utc(2026, 6, 15, 1, 30)
+    instance, clock, store, _weather = _worker(tmp_path, now, store=FakeStore(now, days=0))
+    instance.pv_model = pv_model.PvModel(latitude=LAT, longitude=LON)
+    instance.load_model = SimpleNamespace(power=lambda start, seconds: 300.0)
+    days = [worker._midnight(now, BERLIN, offset) for offset in (-40, -39, -38, -20)]
+    instance._history_empty = set(days)
+    runs = []
+    monkeypatch.setattr(worker.unused, "modelled", lambda starts, *rest: runs.append(sorted(starts)) or {})
+
+    instance._model_empty_days(store)
+
+    assert len(runs) == 2
+    assert runs[0][0] == days[0] and runs[0][-1] < days[3] and runs[1][0] == days[3]

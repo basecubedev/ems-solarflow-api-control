@@ -58,6 +58,8 @@ class DeviceSlot:
     grid_reverse: float | None = None
     surplus_export: float | None = None
     pack_out: float | None = None
+    output: float | None = None
+    grid_input: float | None = None
     available: float | None = None
 
 
@@ -80,6 +82,7 @@ class PvModel:
     kwp: dict = field(default_factory=dict)
     inputs: dict = field(default_factory=dict)
     excluded_days: dict = field(default_factory=dict)
+    charge_ceilings: dict = field(default_factory=dict)
     fitted_at: int | None = None
     samples: int = 0
 
@@ -297,6 +300,7 @@ def fit(slots, irradiance, *, latitude, longitude, now, kwp=None):
     slots = list(slots)
     model = PvModel(latitude=latitude, longitude=longitude, kwp=dict(kwp or {}), fitted_at=int(now))
     ceilings = charge_ceilings(slots)
+    model.charge_ceilings = dict(ceilings)
     rows, _reasons = _observations(slots, irradiance, latitude, longitude, now, ceilings, {})
     model.bins, model.sky_k = _tabulate(rows)
 

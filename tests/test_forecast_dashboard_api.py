@@ -250,3 +250,34 @@ def test_a_device_the_installation_does_not_have_never_reaches_the_query(tmp_pat
 
 def test_a_known_device_is_quoted_into_the_query():
     assert forecast_api.flux_string('a"b\\c${x}') == 'a\\"b\\\\c\\${x}'
+
+
+def test_the_plant_view_s_string_check_leaves_out_a_half_hour_at_the_charge_ceiling_the_model_learned(tmp_path):
+    meta = json.dumps(
+        {
+            "latitude": 52.5,
+            "longitude": 13.4,
+            "sky_k": {"a|total": {"clear": 1.0, "mixed": 1.0, "overcast": 1.0}},
+            "max_power": {},
+            "kwp": {},
+            "inputs": {"a": ["total"]},
+            "excluded_days": {},
+            "charge_ceilings": {"a": 1000.0},
+            "samples": 400,
+        }
+    )
+    fitted = NOW - 3600
+    meta_row = ",result,table,_time,fitted_at,model\n" + f',_result,0,2026-06-15T09:00:00Z,{fitted},"{meta.replace(chr(34), chr(34) * 2)}"\n'
+    slots = (
+        ",result,table,_time,device,solar,soc,max_soc,pack_out,available\n"
+        ",_result,0,2026-06-14T10:30:00Z,a,600,50,100,100,1\n"
+        ",_result,0,2026-06-14T11:00:00Z,a,100,50,100,990,1\n"
+    )
+    seen = ",result,table,_time,ghi,seconds\n,_result,0,2026-06-14T10:00:00Z,600,1800\n,_result,0,2026-06-14T10:30:00Z,600,1800\n"
+    client = Client([("forecast_meta", meta_row), ('r._measurement == "pv_model"', ""), ("weather_actual", seen), ("zendure_device", slots)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["plant"], "device": ["a"]}, now=NOW)
+
+    [entry] = data["strings"]
+    assert entry["actual_kwh"] == pytest.approx(0.3)
+    assert not entry["low"]

@@ -21,7 +21,11 @@ Each tick (``TICK_SECONDS``) does what is due and nothing else:
 - the forecast, every ``SNAPSHOT_SECONDS`` and after new weather, kept as
   issued at the first forecast after 20:00 (for the next days) and after
   06:00 (for today) so its accuracy can be scored;
-- yesterday's accuracy, once a day.
+- yesterday's accuracy, once a day;
+- the past year's held-back PV, grid energy and efficiencies, once a night
+  after the models, a few days per tick, the days without readings modelled
+  at the end (``unused``, ``efficiency``), their weather fetched from the
+  satellite archive where the learning's history does not reach.
 
 A failure is logged once per reason and retried later; nothing raises out of
 the thread. The status file is written when the forecast or the state
@@ -40,7 +44,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from ems.file_io import atomic_write_bytes
-from ems.forecast import assemble, load_model, pv_model, scenarios, sun
+from ems.forecast import assemble, efficiency, load_model, pv_model, scenarios, sun, unused
 from ems.forecast import battery as battery_module
 from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST, ForecastStore
 from ems.forecast.weather import HISTORY_MODEL, RECENT_MODEL, OpenMeteoClient, WeatherError, on_grid, place_tag
@@ -67,6 +71,10 @@ RETRY_SECONDS = (60, 300, 900, 1800, 3600)
 FIT_CHUNK_DAYS = 30
 STORED_MODEL_SECONDS = 36 * 3600
 DEFAULT_CHARGE_LIMIT_W = 1000.0
+HISTORY_DAYS = 365
+HISTORY_CHUNK_DAYS = 7
+HISTORY_LOCAL_HOURS = (3, 6)
+HISTORY_REDO_DAYS = 2
 DEFAULT_DISCHARGE_LIMIT_W = 800.0
 
 STATE_STARTING = "starting"
@@ -216,6 +224,11 @@ class ForecastWorker:
         self._load_day = None
         self._captured = set()
         self._scored_day = None
+        self._history_queue = None
+        self._history_day = None
+        self._history_empty = set()
+        self._history_tried = {}
+        self._history_weather_until = 0
         self._weather_changed = False
         self._written = None
         self.weather_at = None
@@ -329,6 +342,7 @@ class ForecastWorker:
         self._guarded("backfill", self._backfill, store, now)
         self._fit(store, now)
         self._guarded("score", self._score, store, now)
+        self._guarded("history", self._history, store, now)
         built = bool(self._guarded("snapshot", self._forecast, store, now))
         if self.publisher is not None and self.snapshot is not None:
             self.publisher.publish(self.snapshot, now, changed=built)
@@ -524,6 +538,145 @@ class ForecastWorker:
             follows_temperature=self.load_model.follows_temperature,
         )
         return True
+
+    def _history(self, store, now):
+        """Fill the past year's held-back PV, grid energy and efficiency sums, ``HISTORY_CHUNK_DAYS`` per tick.
+
+        Once a night, started within ``HISTORY_LOCAL_HOURS`` once the models
+        and the learning's history are in: every local day not yet held and
+        the last ``HISTORY_REDO_DAYS`` again; the days without readings are
+        modelled at the end, every night anew, as the models change. A day on
+        which a device charged its battery while the model knew no charge
+        ceiling for it yet (a model stored by an older release, or too few
+        charges to learn one) is held as ``provisional`` and read again the
+        next night. A chunk holds consecutive days only.
+        """
+
+        if self.pv_model is None or not self._backfill_done:
+            return False
+        local = _local(now, self.zone)
+        if self._history_queue is None:
+            if self._history_day == local.date() or not HISTORY_LOCAL_HOURS[0] <= local.hour < HISTORY_LOCAL_HOURS[1]:
+                return False
+            if not self._is_due("history", now):
+                return False
+            first = _midnight(now, self.zone, -HISTORY_DAYS)
+            stop = _midnight(now, self.zone)
+            held = store.history_days(first, stop)
+            redo_from = _midnight(now, self.zone, -HISTORY_REDO_DAYS)
+            days = []
+            day = first
+            while day < stop:
+                days.append(day)
+                day = _midnight(day, self.zone, 1)
+            todo = [day for day in days if held.get(day) not in ("measured", "empty") or day >= redo_from]
+            span = int(self.settings["history_days"]) * 86400
+            oldest = store.oldest_half_hour(span)
+            self._history_weather_until = _utc_day(max(now - span, oldest)) if oldest is not None else _utc_day(now)
+            self._history_empty = {day for day, kind in held.items() if kind == "empty" and day < redo_from}
+            self._history_queue = self._runs(todo)
+        if self._history_queue:
+            self._history_chunk(store, self._history_queue.pop(0))
+            self._done("history", now, 0)
+            return True
+        modelled = self._model_empty_days(store)
+        self._history_queue = None
+        self._history_day = local.date()
+        self._done("history", now, 3600)
+        log_event(logging.INFO, "forecast_history_done", empty_days=len(self._history_empty), modelled_half_hours=modelled)
+        return True
+
+    def _runs(self, days):
+        """Sorted local days cut into runs of consecutive days, at most ``HISTORY_CHUNK_DAYS`` each."""
+
+        runs = []
+        for day in sorted(days):
+            if runs and day == _midnight(runs[-1][-1], self.zone, 1) and len(runs[-1]) < HISTORY_CHUNK_DAYS:
+                runs[-1].append(day)
+            else:
+                runs.append([day])
+        return runs
+
+    def _history_chunk(self, store, days):
+        start, stop = days[0], _midnight(days[-1], self.zone, 1)
+        configured = {device.name for device in self.devices}
+        slots = [slot for slot in store.device_slots(start, stop) if slot.device in configured]
+        grid = unused.grid_by_half_hour(store.grid_samples(start, stop))
+        irradiance = half_hour_irradiance(store.weather("weather_actual", start, stop, {"place": self.place}))
+        unlearned = [day for day in days if _midnight(day, self.zone, 1) <= self._history_weather_until]
+        if unlearned and self._lacks_daylight(irradiance, unlearned):
+            if self._fetch_history_weather(store, unlearned[0], _midnight(unlearned[-1], self.zone, 1)):
+                irradiance = half_hour_irradiance(store.weather("weather_actual", start, stop, {"place": self.place}))
+        half_hours = unused.measured(slots, irradiance, self.pv_model, grid)
+        store.write_flows(half_hours.values())
+        windows = [window for window in store.efficiency_windows(start, stop) if window.device in configured]
+        stats = efficiency.day_stats(windows, lambda epoch: str(_midnight(epoch, self.zone)))
+        store.write_efficiency(stats.values(), int)
+        ceilings = self.pv_model.charge_ceilings or {}
+        uncertain = {_midnight(slot.start, self.zone) for slot in slots if (slot.pack_out or 0.0) > 0 and slot.device not in ceilings}
+        kinds = {}
+        for day in days:
+            day_end = _midnight(day, self.zone, 1)
+            if any(day <= start_of < day_end for start_of in half_hours):
+                kinds[day] = "provisional" if day in uncertain else "measured"
+            else:
+                kinds[day] = "empty"
+        empty = [day for day in days if kinds[day] == "empty"]
+        store.mark_history_days(kinds)
+        self._history_empty.update(empty)
+
+    def _lacks_daylight(self, irradiance, days):
+        """Whether the irradiance held covers less than ``COVERED_DAYLIGHT_SHARE`` of these local days' daylight half-hours."""
+
+        latitude, longitude = self.settings["latitude"], self.settings["longitude"]
+        daylight = 0
+        seen = 0
+        for day in days:
+            for slot in range(day, _midnight(day, self.zone, 1), unused.SLOT_SECONDS):
+                if sun.solar_position(slot + unused.SLOT_SECONDS / 2, latitude, longitude).elevation > 0:
+                    daylight += 1
+                    seen += slot in irradiance
+        return seen < COVERED_DAYLIGHT_SHARE * daylight
+
+    def _fetch_history_weather(self, store, start, stop):
+        """The satellite's irradiance for days before the learning's history, asked at most once a day per day; whether any came."""
+
+        now = int(self._clock())
+        first, last = _utc_day(start), _utc_day(stop - 1)
+        days = [day for day in range(first, last + 1, 86400) if now - self._history_tried.get(day, now - BACKFILL_RETRY_SECONDS) >= BACKFILL_RETRY_SECONDS]
+        if not days:
+            return False
+        try:
+            samples = self._weather_client().satellite(
+                datetime.fromtimestamp(days[0], timezone.utc).date(), datetime.fromtimestamp(days[-1], timezone.utc).date(), model=HISTORY_MODEL
+            )
+        except WeatherError as exc:
+            self._problem("forecast_history_weather_failed", exc.reason)
+            return False
+        self._solved("forecast_history_weather_failed")
+        self._history_tried.update((day, now) for day in days)
+        store.write_weather("weather_actual", samples, {"source": HISTORY_SOURCE, "place": self.place})
+        return bool(samples)
+
+    def _model_empty_days(self, store):
+        """Model the days without readings from the PV and load models; the number of half-hours written."""
+
+        if self.load_model is None or not self._history_empty:
+            return 0
+        batteries = self._batteries(store)
+        devices = [device.name for device in self.devices]
+        written = 0
+        for chunk in self._runs(self._history_empty):
+            start, stop = chunk[0], _midnight(chunk[-1], self.zone, 1)
+            irradiance = half_hour_irradiance(store.weather("weather_actual", start, stop, {"place": self.place}))
+            starts = [
+                slot
+                for day in chunk
+                for slot in range(day, _midnight(day, self.zone, 1), unused.SLOT_SECONDS)
+            ]
+            half_hours = unused.modelled(starts, self.pv_model, irradiance, lambda slot: self.load_model.power(slot, unused.SLOT_SECONDS), batteries, devices)
+            written += store.write_flows(half_hours.values())
+        return written
 
     def _batteries(self, store):
         states = store.latest_states()

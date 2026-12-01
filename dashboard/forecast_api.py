@@ -342,7 +342,7 @@ def plant_series(store, settings, device, input_name, now):
             for slot in slots:
                 watts = slot.solar.get(name)
                 ghi = irradiance.get(slot.start)
-                if watts is None or ghi is None or pv_model.learnable(slot) is not None:
+                if watts is None or ghi is None or pv_model.learnable(slot, model.charge_ceilings.get(device)) is not None:
                     continue
                 forecast, source = model.power(device, name, slot.start, 1800, ghi)
                 if forecast is None or source == pv_model.SOURCE_KWP:
