@@ -154,7 +154,7 @@ telemetry that still shows the old `minSoc` does not cut it back.
 ### State after a restart
 
 A live EMS keeps each device's step and target in the core state database
-(`battery_full_charge_assist.state_database_path`, table
+(`storage.state_database_path`, [storage.md](technical/storage.md), table
 `winter_reserve_state`), so a restart neither repeats a day's step nor loses
 it. Only what the device can receive is stored: a dry run, or a configuration
 without state reconciliation writes, stores nothing, and a step the database

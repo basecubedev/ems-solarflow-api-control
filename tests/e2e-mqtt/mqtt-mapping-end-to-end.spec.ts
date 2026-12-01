@@ -55,6 +55,7 @@ function harness(): Harness {
 
 /** No EMS runs: the snapshot an EMS stopped by an earlier run left behind would still count as fresh for a minute. */
 function noEmsRunning(world: Harness) {
+  rmSync(join(world.app, "data", "live", "control-status.json"), { force: true });
   rmSync(join(world.app, "data", "control-status.json"), { force: true });
 }
 

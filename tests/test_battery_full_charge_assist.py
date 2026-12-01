@@ -184,7 +184,8 @@ def test_config_defaults_enable_full_charge_assist():
 
     assert assist["enabled"] is True
     assert assist["interval_days"] == 28
-    assert assist["state_database_path"] == "data/ems_state.sqlite"
+    assert "state_database_path" not in assist
+    assert safe["storage"]["state_database_path"] == "data/ems_state.sqlite"
 
 
 def test_config_normalization_rejects_invalid_force_time():

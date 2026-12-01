@@ -479,17 +479,17 @@ def entry(tmp_path, monkeypatch):
         dry_run=False,
         allow_hardware_writes=True,
         allow_state_reconciliation_writes=True,
+    )
+    config["storage"].update(
         runtime_state_path=str(tmp_path / "runtime-state.json"),
+        state_database_path=str(tmp_path / "ems_state.sqlite"),
     )
     config["dashboard"]["enabled"] = False
     config["influxdb"]["enabled"] = False
     config["winter"]["enabled"] = False
     config["config_upgrade"] = {"on_startup": "disabled"}
     config["ac_charge_control"]["enabled"] = False
-    config["battery_full_charge_assist"].update(
-        state_database_path=str(tmp_path / "ems_state.sqlite"),
-        ac_charge_power=POWER,
-    )
+    config["battery_full_charge_assist"].update(ac_charge_power=POWER)
     config["grid_meter"] = {"type": "shelly", "ip": "192.0.2.20"}
     config["devices"] = [
         {

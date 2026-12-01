@@ -754,7 +754,8 @@ reconnect. So while an enabled `zendure_cloud_mqtt` broker profile of the
 installed config signs in with this account's client id — read as the EMS runtime
 builds its brokers, each cloud record resolved —, every cloud refresh reads the
 deviceList only and never connects. The same holds while the EMS's live status
-(`data/zendure-mqtt-status.json`, the snapshot the Maintenance telemetry status
+(`data/live/zendure-mqtt-status.json` in the live directory, [storage.md](storage.md);
+the snapshot the Maintenance telemetry status
 reads) shows a connected cloud broker and a cloud runtime record carries this
 client id: the default record, or one a broker profile names, enabled or not. That
 covers a broker change the config editor applied and lists under "Needs an EMS

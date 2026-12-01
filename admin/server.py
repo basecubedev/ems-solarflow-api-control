@@ -95,7 +95,12 @@ from admin.setup_planner import (
     submitted_selection_projections,
 )
 from admin.ems_cli import EmsCliDiagnostics
-from admin.ems_device_states import ems_device_states, pv_input_hints
+from admin.ems_device_states import (
+    ems_device_states,
+    pv_input_hints,
+    readable_control_status_path,
+    saved_config,
+)
 from admin.ems_forwarding import ForwardingRefusal, forward, installed_ems
 from admin.embedded_resources import EmbeddedReleaseResources
 from admin.backup_restore import (
@@ -3822,7 +3827,9 @@ class AdminHandler(BaseHTTPRequestHandler):
         view = broker.view()
         control_status = None
         try:
-            with open(os.path.join(broker.data_dir, "control-status.json"), encoding="utf-8") as handle:
+            context = detect_install_context()
+            path = readable_control_status_path(context, saved_config(context) or {})
+            with open(path, encoding="utf-8") as handle:
                 control_status = json.load(handle)
         except (OSError, ValueError):
             pass

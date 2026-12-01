@@ -86,7 +86,7 @@ missing key in memory with the template's value, the default the Admin console
 and this documentation show. Three keys keep a value of their own when
 missing: without `system.dry_run` the EMS runs as a dry run, without
 `system.allow_state_reconciliation_writes` it writes no device state, and
-without `system.runtime_state_path` it keeps the runtime state in
+without `storage.runtime_state_path` it keeps the runtime state in
 `data/runtime-state.json`, as the template names it. A release before v0.11.0
 kept it in `runtime-state.json` in the installation folder; the first live
 start moves it, see [runtime-state.md](runtime-state.md#runtime-state-in-data).
@@ -425,12 +425,15 @@ while the new target is within this many watts of the value the device already
 holds; it is distinct from `system.output_control.target_deadband_w`, which acts
 on the total system target. New configurations default to 2 W.
 
-`system.runtime_state_path` is the path to the runtime state, the only home of
+`storage.runtime_state_path` is the path to the runtime state, the only home of
 the operating settings (see [Config vs Runtime-State](#config-vs-runtime-state)). The
 default for new generated configs is `data/runtime-state.json`. Older
 root-level `runtime-state.json` files from previous setups are no longer
 required after switching to `data/runtime-state.json` and may be removed
-manually.
+manually. It is one of the write targets of the `storage` section, with the
+live files, the dashboard history and the EMS state database
+([storage.md](storage.md)); a config that still names it as
+`system.runtime_state_path` runs that, and the config upgrade moves it.
 
 `system.min_output_limit` is the default runtime minimum `outputLimit` while EMS
 is enabled. It also defines the standby total used when positive house load is
@@ -530,7 +533,7 @@ Manual no-write validation flags:
 ## Battery Full-Charge Assist
 
 `battery_full_charge_assist.enabled` defaults to `true` for new configs. The
-switch and every setting below but `state_database_path` are operating values:
+switch and every setting below are operating values:
 they live in `runtime-state.json` (the first live start moves them out of
 `config.json`), the Admin console changes them under **Features**,
 `emsctl.py full-charge-assist enable|disable` switches the assist, and the EMS
@@ -562,8 +565,9 @@ assist requests AC input mode from `force_time` on, through the existing runtime
 AC mode intent foundation; without it the assist charges from PV alone until
 the battery is full. There is no separate assist-owned `acMode` writer.
 
-`battery_full_charge_assist.state_database_path` defaults to
-`data/ems_state.sqlite`. This is a core EMS database and is independent of the
+`storage.state_database_path` (before the storage section
+`battery_full_charge_assist.state_database_path`, [storage.md](storage.md))
+defaults to `data/ems_state.sqlite`. This is a core EMS database and is independent of the
 dashboard database. Deleting it resets full-charge assist history and the
 remembered enabled/disabled state.
 
@@ -578,8 +582,10 @@ admin password is configured with `emsctl dashboard set-password`.
 `dashboard.host` and `dashboard.port` define the listen address. The template
 uses `0.0.0.0:8080`.
 
-`dashboard.database_path` stores local SQLite history. Relative paths are
-resolved from the project directory.
+`storage.history_database_path` (before the storage section
+`dashboard.database_path`, [storage.md](storage.md)) stores local SQLite
+history, the largest writer on an SD card. Relative paths are resolved from
+the project directory.
 
 `dashboard.history_hours` controls automatic cleanup. Keep it short-term; the
 dashboard API supports `1h`, `6h`, `12h`, and `24h` ranges.

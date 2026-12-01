@@ -32,7 +32,6 @@ Use this for standalone EMS operation with one inverter.
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "runtime_state_path": "data/runtime-state.json",
     "min_output_limit": 35,
     "loop_interval": 5,
     "redistribute_clamped_power": true,
@@ -100,7 +99,7 @@ Change:
 - `grid_meter.type`, `grid_meter.ip`, and Shelly `grid_meter.channels` if needed
 - `pv_kwp`
 - `battery_kwh`
-- `dashboard.port` or `dashboard.database_path` only when needed
+- `dashboard.port`, or a `storage` path ([storage.md](technical/storage.md)), only when needed
 - `energy_savings.price_per_kwh`
 - `energy_savings.currency`
 - `energy_savings.timezone` only when you do not want Europe/Berlin calendar days
@@ -134,7 +133,6 @@ override some single-device template values for a two-inverter installation.
     "reconcile_smart_mode": true,
     "max_total_power": 1600,
     "max_device_power": 800,
-    "runtime_state_path": "data/runtime-state.json",
     "min_output_limit": 35,
     "loop_interval": 5
   },
@@ -309,8 +307,7 @@ The template enables EMS full-charge assist by default. Set `enabled` to
     "assist_start_soc": 80,
     "force_time": "14:00",
     "ac_charge_power": 600,
-    "enable_ac_charge_mode": true,
-    "state_database_path": "data/ems_state.sqlite"
+    "enable_ac_charge_mode": true
   }
 }
 ```

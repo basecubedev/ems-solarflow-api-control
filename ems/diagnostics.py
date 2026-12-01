@@ -35,6 +35,7 @@ from urllib.request import Request, urlopen
 
 from dashboard import auth as dashboard_auth
 from ems import config as config_mod
+from ems import storage as storage_mod
 from ems.runtime_state import CONTROL_OFF_START_KEY
 from ems.external_status import sanitize_external_mqtt_status
 from ems.health import (
@@ -44,6 +45,8 @@ from ems.health import (
 )
 from ems.paths import (
     BASE_DIR,
+    CONTROL_STATUS_FILENAME,
+    readable_live_file,
     resolve_config_path,
     resolve_control_status_path,
     resolve_data_dir,
@@ -807,12 +810,7 @@ def diagnose_battery_full_charge_assist_config(config_data):
             minimum=0,
         ),
         "enable_ac_charge_mode": bool(merged.get("enable_ac_charge_mode", True)),
-        "state_database_path": str(
-            merged.get(
-                "state_database_path",
-                BATTERY_FULL_CHARGE_ASSIST_DEFAULTS["state_database_path"],
-            )
-        ),
+        "state_database_path": str(storage_mod.path_setting(config_data, "state_database_path")),
     }
 
 
@@ -973,11 +971,11 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
         if loop_interval > 60:
             diagnose_add(checks, "config", "warning", "system_loop_interval_high", "system.loop_interval is above 60 seconds", value=loop_interval)
 
-    runtime_path_value = system.get("runtime_state_path") or config_mod.SYSTEM_DEFAULTS["runtime_state_path"]
+    runtime_path_value = storage_mod.configured(config_data, "runtime_state_path") or config_mod.STORAGE_DEFAULTS["runtime_state_path"]
     if diagnose_path_is_clean(runtime_path_value):
-        diagnose_add(checks, "config", "ok", "runtime_state_path_valid", "system.runtime_state_path resolves cleanly")
+        diagnose_add(checks, "config", "ok", "runtime_state_path_valid", "storage.runtime_state_path resolves cleanly")
     else:
-        diagnose_add(checks, "config", "error", "runtime_state_path_invalid", "system.runtime_state_path must be a non-empty clean path")
+        diagnose_add(checks, "config", "error", "runtime_state_path_invalid", "storage.runtime_state_path must be a non-empty clean path")
 
     energy_savings = config_data.get("energy_savings", {})
     dashboard_config = config_data.get("dashboard", {})
@@ -1118,11 +1116,11 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
     if ac_charge_power is None or ac_charge_power < 0:
         diagnose_add(checks, "config", "error", "battery_full_charge_assist_ac_charge_power_invalid", "battery_full_charge_assist.ac_charge_power must be an integer >= 0")
 
-    state_database_path = assist.get("state_database_path", BATTERY_FULL_CHARGE_ASSIST_DEFAULTS["state_database_path"])
+    state_database_path = storage_mod.path_setting(config_data, "state_database_path")
     if diagnose_path_is_clean(state_database_path):
-        diagnose_add(checks, "config", "ok", "battery_full_charge_assist_state_database_path_valid", "battery_full_charge_assist.state_database_path resolves cleanly")
+        diagnose_add(checks, "config", "ok", "battery_full_charge_assist_state_database_path_valid", "storage.state_database_path resolves cleanly")
     else:
-        diagnose_add(checks, "config", "error", "battery_full_charge_assist_state_database_path_invalid", "battery_full_charge_assist.state_database_path must be a non-empty clean path")
+        diagnose_add(checks, "config", "error", "battery_full_charge_assist_state_database_path_invalid", "storage.state_database_path must be a non-empty clean path")
 
     devices = config_data.get("devices")
     if not isinstance(devices, list):
@@ -1844,8 +1842,7 @@ def diagnose_parse_timestamp(value):
 
 
 def diagnose_battery_state_database_path(config_data):
-    assist = diagnose_battery_full_charge_assist_config(config_data)
-    return resolve_project_path(assist["state_database_path"])
+    return resolve_project_path(storage_mod.path_setting(config_data, "state_database_path"))
 
 
 def diagnose_read_battery_full_charge_rows(database_path):
@@ -2950,15 +2947,87 @@ def diagnose_live_threshold_seconds(loop_interval):
     return max(60.0, (loop_interval or 5) * 3)
 
 
-def diagnose_live_snapshot(runtime_path, loop_interval=None):
-    """Read the control snapshot the running EMS writes beside runtime-state.
+def diagnose_live_dir(config_data, runtime_path):
+    """The live directory the running EMS writes its snapshot to, for ``config_data`` and ``runtime_path`` (ems.storage.live_dir)."""
 
-    Only a fresh snapshot lends its values to the report. A missing,
-    unreadable or stale one leaves ``data`` empty, so a stopped EMS is never
-    analysed as if it were regulating now.
+    if not runtime_path:
+        return None
+    return storage_mod.live_dir(config_data if isinstance(config_data, dict) else {}, runtime_path, BASE_DIR)
+
+
+def diagnose_storage(checks, config_data, runtime_path):
+    """Where every write target goes and on which filesystem, and what the memory says about it.
+
+    docs/technical/storage.md: the live files may live in RAM, the runtime
+    state, the dashboard history and the EMS state database lose what the
+    target names at every reboot there. A RAM disk takes the memory the
+    system runs in (ems.storage.ram_findings): one that may grow past a
+    quarter of it, one nearly full and a memory nearly used up are warned of.
     """
 
-    path = str(resolve_control_status_path(runtime_path)) if runtime_path else None
+    try:
+        _diagnose_storage(checks, config_data, runtime_path)
+    except Exception as exc:
+        diagnose_add(checks, "data", "warning", "storage_unreadable", f"Where the write targets go could not be read: {exc}")
+
+
+def _diagnose_storage(checks, config_data, runtime_path):
+    resolvers = {
+        "live_dir": lambda: diagnose_live_dir(config_data, runtime_path),
+        "runtime_state_path": lambda: runtime_path,
+        "history_database_path": lambda: resolve_project_path(storage_mod.path_setting(config_data, "history_database_path")),
+        "state_database_path": lambda: resolve_project_path(storage_mod.path_setting(config_data, "state_database_path")),
+    }
+    written = storage_mod.written_targets(config_data)
+    paths = {target.key: resolvers[target.key]() for target in storage_mod.TARGETS if target.key in written}
+    volatile = {target.key: filesystem for target, _path, filesystem in storage_mod.volatile_targets(paths)}
+    for target in storage_mod.TARGETS:
+        path = paths.get(target.key)
+        if not path:
+            continue
+        if target.key in volatile:
+            diagnose_add(
+                checks,
+                "data",
+                "warning",
+                "storage_volatile",
+                f"{target.label} is written to RAM ({volatile[target.key]}): a reboot loses {target.loss}",
+                hint=f"Set storage.{target.key} to a path on storage that survives a reboot (SD card, USB)",
+                docs="docs/technical/storage.md",
+                target=target.key,
+                path=str(path),
+                filesystem=volatile[target.key],
+            )
+            continue
+        filesystem = storage_mod.mount_filesystem(path)
+        diagnose_add(
+            checks,
+            "data",
+            "ok",
+            "storage_target",
+            f"{target.label}: {path} ({filesystem or 'filesystem unknown'})",
+            target=target.key,
+            path=str(path),
+            filesystem=filesystem,
+        )
+    for level, code, message, details in storage_mod.ram_findings(paths):
+        diagnose_add(checks, "data", level, code, message, docs="docs/technical/storage.md", **details)
+
+
+def diagnose_live_snapshot(runtime_path, loop_interval=None, live_dir=None):
+    """Read the control snapshot the running EMS writes to its live directory.
+
+    ``live_dir`` defaults to ``live/`` beside the runtime state; a snapshot a
+    release before the storage section wrote beside it is read while it is
+    the only one (readable_live_file). Only a fresh snapshot lends its values
+    to the report. A missing, unreadable or stale one leaves ``data`` empty,
+    so a stopped EMS is never analysed as if it were regulating now.
+    """
+
+    path = None
+    if runtime_path:
+        current = resolve_control_status_path(runtime_path, live_dir)
+        path = str(readable_live_file(current.parent, os.path.dirname(os.path.abspath(runtime_path)), CONTROL_STATUS_FILENAME))
     live = {
         "status": "missing",
         "path": path,
@@ -3259,7 +3328,7 @@ def diagnose_live_grid_samples(live_data):
     return samples
 
 
-def diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval=None):
+def diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval=None, live_dir=None):
     """Grid samples for the meter and quality analysis.
 
     Without a window these are the recent cycles the running EMS keeps in its
@@ -3278,7 +3347,7 @@ def diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval=N
     count = max(1, min(sample_seconds, 60))
     deadline = time.monotonic() + sample_seconds
     for index in range(count):
-        current = diagnose_live_snapshot(runtime_path, loop_interval)
+        current = diagnose_live_snapshot(runtime_path, loop_interval, live_dir)
         for sample in diagnose_live_grid_samples(current["data"]):
             cycle_at = diagnose_parse_timestamp(sample["cycle_at"])
             if cycle_at is not None and cycle_at >= started:
@@ -3495,12 +3564,13 @@ def diagnose_load_filter_smooths(config_data, runtime_data=None):
 def diagnose_control_report(config_data, runtime_path, sample_seconds=0, *, config_readable=True):
     runtime_data, runtime_error = diagnose_control_load_runtime(runtime_path)
     loop_interval = diagnose_loop_interval(config_data, runtime_data)
-    live = diagnose_live_snapshot(runtime_path, loop_interval)
+    live_dir = diagnose_live_dir(config_data, runtime_path)
+    live = diagnose_live_snapshot(runtime_path, loop_interval, live_dir)
     live_data = live["data"]
     snapshot = diagnose_control_snapshot(
         config_data, runtime_data, live_data, runtime_path, config_readable=config_readable
     )
-    samples = diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval)
+    samples = diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval, live_dir)
     meter_quality = diagnose_meter_quality(samples, live_data, loop_interval)
     distribution = diagnose_control_distribution(config_data, runtime_data, live_data)
     soc_analysis = diagnose_soc_analysis(config_data, runtime_data, live_data)
@@ -4176,8 +4246,9 @@ def diagnose_quality_soc(config_data, runtime_data, live_data):
 def diagnose_control_quality_report(config_data, runtime_path, sample_seconds=0):
     runtime_data, _ = diagnose_control_load_runtime(runtime_path)
     loop_interval = diagnose_loop_interval(config_data, runtime_data)
-    live = diagnose_live_snapshot(runtime_path, loop_interval)
-    samples = diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval)
+    live_dir = diagnose_live_dir(config_data, runtime_path)
+    live = diagnose_live_snapshot(runtime_path, loop_interval, live_dir)
+    samples = diagnose_control_samples(runtime_path, live, sample_seconds, loop_interval, live_dir)
     export_import = diagnose_export_import_quality(samples)
     quality_score = diagnose_quality_score(export_import)
     pv = diagnose_quality_pv(config_data, runtime_data, live["data"])
@@ -4614,13 +4685,11 @@ def diagnose_collect(args):
         missing_level="warning"
     )
 
-    dashboard_config = config_data.get("dashboard", {}) if isinstance(config_data, dict) else {}
-    database_path = None
-    if isinstance(dashboard_config, dict):
-        database_path = dashboard_config.get("database_path")
+    database_path = storage_mod.configured(config_data, "history_database_path")
     if database_path:
         database_path = resolve_project_path(str(database_path))
         diagnose_parent_path(checks, "project", "dashboard_database", database_path, "dashboard database path", check_write=True, missing_level="warning")
+    diagnose_storage(checks, config_data, runtime_path)
 
     diagnose_parent_path(checks, "runtime_state", "runtime_state", runtime_path, "runtime-state file", check_write=True, missing_level="warning")
     diagnose_check_path(checks, "runtime_state", "runtime_state_file", runtime_path, "runtime-state.json", expect_file=True, require_exists=False, check_read=True, check_write=True)

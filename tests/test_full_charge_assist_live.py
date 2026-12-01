@@ -52,7 +52,7 @@ def test_a_time_the_runtime_state_holds_unreadably_gives_way_to_the_config_s(mon
 
     assert settings["force_time"] == "13:00"
     assert settings["interval_days"] == 21
-    assert settings["state_database_path"] == "data/ems_state.sqlite"
+    assert "state_database_path" not in settings
 
 
 @pytest.mark.parametrize("value, stored", [("07:05", "07:05"), ("7:05", "07:05"), (" 23:59 ", "23:59")])

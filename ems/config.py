@@ -28,6 +28,7 @@ from ems.paths import (
     runtime_state_setting,
 )
 from ems.read_only_devices import E3DC_MODBUS_DEVICE_TYPE, is_read_only_device_config
+from ems import storage as storage_mod
 from ems.retired_defaults import (
     CONFIG_REVISION_KEY,
     DEFAULTS_REVISION,
@@ -92,7 +93,6 @@ SYSTEM_DEFAULTS = {
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "runtime_state_path": "data/runtime-state.json",
     "min_output_limit": 35,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
@@ -111,6 +111,15 @@ SYSTEM_DEFAULTS = {
 MISSING_KEY_SYSTEM_DEFAULTS = {
     "dry_run": True,
     "allow_state_reconciliation_writes": False,
+}
+
+STORAGE_DEFAULTS = {
+    "runtime_state_path": "data/runtime-state.json",
+    "history_database_path": storage_mod.TARGET["history_database_path"].default,
+    "state_database_path": storage_mod.TARGET["state_database_path"].default,
+}
+
+MISSING_KEY_STORAGE_DEFAULTS = {
     "runtime_state_path": None,
 }
 
@@ -138,7 +147,6 @@ DASHBOARD_DEFAULTS = {
     "enabled": True,
     "host": "0.0.0.0",
     "port": 8080,
-    "database_path": "data/ems_dashboard.sqlite",
     "history_hours": 48,
     "write_interval_seconds": 5,
     "auth_file": "config/dashboard-auth.json",
@@ -175,7 +183,6 @@ BATTERY_FULL_CHARGE_ASSIST_DEFAULTS = {
     "force_time": "14:00",
     "ac_charge_power": 600,
     "enable_ac_charge_mode": True,
-    "state_database_path": "data/ems_state.sqlite"
 }
 
 AC_CHARGE_CONTROL_DEFAULTS = {
@@ -1055,10 +1062,11 @@ def default_runtime_config():
     The template's values (``SYSTEM_DEFAULTS`` and the section defaults), so a
     config that omits a key runs what the Admin and the documentation show as
     its default. Three keys keep a value of their own when missing
-    (``MISSING_KEY_SYSTEM_DEFAULTS``): a config without ``dry_run`` or
-    ``allow_state_reconciliation_writes`` stays without those writes, and one
-    without ``runtime_state_path`` names none, so its runtime state is found
-    where ``ems.paths.runtime_state_setting`` finds it. The write gates resolve to the release defaults, the same with
+    (``MISSING_KEY_SYSTEM_DEFAULTS``, ``MISSING_KEY_STORAGE_DEFAULTS``): a
+    config without ``dry_run`` or ``allow_state_reconciliation_writes`` stays
+    without those writes, and one without ``storage.runtime_state_path``
+    names none, so its runtime state is found where
+    ``ems.paths.runtime_state_setting`` finds it. The write gates resolve to the release defaults, the same with
     or without a config-upgrade file rewrite. Safe-mode paths keep
     ``default_safe_config``.
     """
@@ -1074,6 +1082,7 @@ def _default_config(system_overrides):
             **MISSING_KEY_SYSTEM_DEFAULTS,
             **system_overrides,
         },
+        "storage": {**STORAGE_DEFAULTS, **MISSING_KEY_STORAGE_DEFAULTS},
         "winter": copy.deepcopy(WINTER_DEFAULTS),
         "dashboard": copy.deepcopy(DASHBOARD_DEFAULTS),
         "energy_savings": copy.deepcopy(ENERGY_SAVINGS_DEFAULTS),
@@ -1307,15 +1316,27 @@ def _migration_entry_parts(entry):
 
 
 def rewrite_retired_config_shapes(config):
-    """``config`` in the shapes v0.11.0 reads, and one line per rewrite.
+    """``config`` in the shapes this release reads, and one line per rewrite.
 
     Releases before v0.11.0 also read two older shapes, which v0.11.0 rewrites
     instead: a top-level ``shelly`` block (config schema 1) becomes
     ``grid_meter`` when the config names none, and goes; the connection keys an
     MQTT grid meter kept beside ``grid_meter.mqtt`` move into that block, where
-    a key it already holds keeps its value. A config with neither comes back
+    a key it already holds keeps its value. The paths kept in other sections
+    before the ``storage`` section move into it
+    (ems.storage.rewrite_storage_keys). A config with none of them comes back
     unchanged, with no lines.
     """
+
+    if not isinstance(config, dict):
+        return config, []
+    rewritten, changes = storage_mod.rewrite_storage_keys(config)
+    rewritten, grid_changes = rewrite_retired_grid_meter_shapes(rewritten)
+    return rewritten, changes + grid_changes
+
+
+def rewrite_retired_grid_meter_shapes(config):
+    """The grid meter part of rewrite_retired_config_shapes: the ``shelly`` block and an MQTT meter's flat keys."""
 
     if not isinstance(config, dict):
         return config, []
@@ -1345,7 +1366,7 @@ def rewrite_retired_config_shapes(config):
 
 
 def migrate_config_1_to_2(config, changes):
-    rewritten, lines = rewrite_retired_config_shapes(config)
+    rewritten, lines = rewrite_retired_grid_meter_shapes(config)
     for line in lines:
         changes.append({"path": "grid_meter", "value": line, "reason": "retired config shape"})
     return rewritten
@@ -1885,6 +1906,15 @@ def build_config_upgrade_plan(
         migrations=migrations,
         latest_schema=latest_schema,
     )
+    storage_moved = {
+        f"{storage_mod.STORAGE_SECTION}.{target.key}"
+        for target in storage_mod.TARGETS
+        if target.legacy
+        and isinstance(migrated_config.get(target.legacy[0]), dict)
+        and isinstance(migrated_config[target.legacy[0]].get(target.legacy[1]), str)
+        and migrated_config[target.legacy[0]][target.legacy[1]].strip()
+    }
+    migrated_config, storage_moves = storage_mod.rewrite_storage_keys(migrated_config)
     refreshed_defaults = []
     if refresh_defaults and _template_defaults_revision(base_dir) >= DEFAULTS_REVISION:
         migrated_config, refreshed_defaults = refresh_config_defaults(migrated_config, template)
@@ -1911,7 +1941,7 @@ def build_config_upgrade_plan(
         for step in schema_steps
         for change in step.get("changes", [])
         if "path" in change
-    }
+    } | storage_moved
     added = [
         item for item in _items_from_paths(upgraded, added_paths)
         if item["path"] not in migration_paths and item["path"] != CONFIG_REVISION_KEY
@@ -1932,6 +1962,9 @@ def build_config_upgrade_plan(
             change
             for step in schema_steps
             for change in step.get("changes", [])
+        ] + [
+            {"path": storage_mod.STORAGE_SECTION, "value": line, "reason": "moved into the storage section"}
+            for line in storage_moves
         ],
         "changed": without_defaults_revision(upgraded) != without_defaults_revision(user_config),
     }
@@ -2262,7 +2295,7 @@ def rewrite_startup_config_shapes(raw_config, path, base_dir, *, backup, backup_
         return raw_config
     emit_message(
         logging.WARNING,
-        "Config shapes older releases read were rewritten as v0.11.0 reads them:\n  " + "\n  ".join(changes),
+        "Config shapes older releases read were rewritten as this release reads them:\n  " + "\n  ".join(changes),
     )
     return written
 
@@ -2467,7 +2500,7 @@ def without_keys_the_upgrade_leaves_out(data):
     """``data``, a config or the template, without the keys the config upgrade never adds.
 
     Every operating value (``without_operating_values``), and
-    ``system.runtime_state_path``: a config without it runs
+    ``storage.runtime_state_path``: a config without it runs
     ``data/runtime-state.json``, the template's value anyway, and naming it
     would leave behind the runtime state a release before v0.11.0 kept beside
     the installation, which the start moves only for a config that names none
@@ -2475,9 +2508,9 @@ def without_keys_the_upgrade_leaves_out(data):
     """
 
     stripped = without_operating_values(data)
-    system = stripped.get("system") if isinstance(stripped, dict) else None
-    if isinstance(system, dict):
-        system.pop("runtime_state_path", None)
+    storage = stripped.get(storage_mod.STORAGE_SECTION) if isinstance(stripped, dict) else None
+    if isinstance(storage, dict):
+        storage.pop("runtime_state_path", None)
     return stripped
 
 
@@ -3211,10 +3244,7 @@ def initialize(args, base_dir):
     MAX_TOTAL_POWER = CONFIG["system"]["max_total_power"]
     MAX_DEVICE_POWER = CONFIG["system"]["max_device_power"]
     LOOP_INTERVAL = CONFIG["system"]["loop_interval"]
-    RUNTIME_STATE_PATH = CONFIG["system"].get(
-        "runtime_state_path",
-        MISSING_KEY_SYSTEM_DEFAULTS["runtime_state_path"]
-    )
+    RUNTIME_STATE_PATH = storage_mod.configured(CONFIG, "runtime_state_path")
 
     try:
         MIN_OUTPUT_LIMIT = max(
@@ -3888,35 +3918,33 @@ def config_path():
 
 
 def dashboard_database_path():
-    """Return absolute path to the dashboard SQLite database."""
+    """Return absolute path to the dashboard SQLite database (``storage.history_database_path``)."""
 
-    database_path = str(
-        DASHBOARD_CONFIG.get(
-            "database_path",
-            DASHBOARD_DEFAULTS["database_path"]
-        )
-    )
-
-    if os.path.isabs(database_path):
-        return database_path
-
-    return os.path.join(BASE_DIR, database_path)
+    return storage_mod.resolved(storage_mod.path_setting(CONFIG, "history_database_path"), BASE_DIR)
 
 
 def battery_full_charge_state_database_path():
-    """Return absolute path to the core EMS state SQLite database."""
+    """Return absolute path to the core EMS state SQLite database (``storage.state_database_path``)."""
 
-    database_path = str(
-        BATTERY_FULL_CHARGE_ASSIST_CONFIG.get(
-            "state_database_path",
-            BATTERY_FULL_CHARGE_ASSIST_DEFAULTS["state_database_path"]
-        )
-    )
+    return storage_mod.resolved(storage_mod.path_setting(CONFIG, "state_database_path"), BASE_DIR)
 
-    if os.path.isabs(database_path):
-        return database_path
 
-    return os.path.join(BASE_DIR, database_path)
+def live_dir():
+    """The absolute directory the running EMS writes its live files to (ems.storage.live_dir)."""
+
+    return storage_mod.live_dir(CONFIG, runtime_state_path(), BASE_DIR)
+
+
+def storage_paths():
+    """The path every write target runs, absolute, keyed like ``storage`` (ems.storage.TARGETS)."""
+
+    resolvers = {
+        "live_dir": live_dir,
+        "runtime_state_path": runtime_state_path,
+        "history_database_path": dashboard_database_path,
+        "state_database_path": battery_full_charge_state_database_path,
+    }
+    return {target.key: resolvers[target.key]() for target in storage_mod.TARGETS}
 
 
 def dashboard_file_path(key, default):
@@ -4402,12 +4430,6 @@ def normalize_battery_full_charge_assist_config(config):
             merged.get("enable_ac_charge_mode"),
             True
         ),
-        "state_database_path": str(
-            merged.get(
-                "state_database_path",
-                BATTERY_FULL_CHARGE_ASSIST_DEFAULTS["state_database_path"]
-            )
-        ),
     }
 
 
@@ -4822,7 +4844,8 @@ def full_charge_assist_settings(runtime_state=None):
 
     Its operating values (``SECTION_FIELDS["battery_full_charge_assist"]`` in
     ``ems.runtime_commands``) are read every cycle against whatever runtime
-    state the caller holds; the state database stays installation. A time the
+    state the caller holds; its state database is a storage path
+    (``storage.state_database_path``). A time the
     runtime state holds in a form the EMS cannot read gives way to the
     config's.
     """

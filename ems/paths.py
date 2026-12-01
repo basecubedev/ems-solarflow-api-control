@@ -8,10 +8,15 @@ import cycle (``ems.diagnostics`` must never import ``emsctl``).
 """
 
 import contextlib
+import json
 import os
 import shutil
 import tempfile
 from pathlib import Path
+
+from ems.storage import configured as configured_storage_path
+from ems.storage import LIVE_DIR_NAME
+from ems.storage import live_dir as storage_live_dir
 
 # Project root = the directory that contains this ``ems/`` package.
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -209,31 +214,91 @@ def resolve_dashboard_socket_path(data_dir):
 ZENDURE_MQTT_STATUS_FILENAME = "zendure-mqtt-status.json"
 
 
-def resolve_zendure_mqtt_status_path(explicit_path=None, *, base_dir=None):
-    """Resolve the live Zendure MQTT telemetry status file.
-
-    The running EMS persists a credential-free status snapshot here so out-of-
-    process readers (Admin) can prefer live runtime state over a config-derived
-    fallback without talking to the broker themselves.
-    """
-
-    if explicit_path:
-        return Path(explicit_path)
-    return resolve_data_dir(base_dir=base_dir) / ZENDURE_MQTT_STATUS_FILENAME
-
-
 CONTROL_STATUS_FILENAME = "control-status.json"
 
 
-def resolve_control_status_path(runtime_state_path):
-    """Resolve the live control snapshot beside the runtime-state file.
+def resolve_control_status_path(runtime_state_path, live_dir=None):
+    """Resolve the live control snapshot the running EMS writes.
 
-    The EMS and every diagnose caller already agree on the runtime-state path,
-    so the snapshot of one installation is found from it, ``--runtime-state``
-    overrides included.
+    In the live directory (``storage.live_dir``, ems.storage.live_dir), by
+    default ``live/`` beside the runtime-state file: the EMS and every
+    diagnose caller already agree on the runtime-state path, so the snapshot
+    of one installation is found from it, ``--runtime-state`` overrides
+    included. A reader takes readable_live_file, which also finds the one a
+    release before the storage section wrote beside the runtime state while
+    that is the newer one.
     """
 
-    return Path(runtime_state_path).with_name(CONTROL_STATUS_FILENAME)
+    directory = Path(live_dir) if live_dir else Path(runtime_state_path).parent / LIVE_DIR_NAME
+    return directory / CONTROL_STATUS_FILENAME
+
+
+def retire_legacy_live_files(runtime_state_path, data_dir, live_dir):
+    """Remove the live files a release before the storage section wrote outside the live directory; the paths removed.
+
+    The control snapshot beside the runtime state and the MQTT status in the
+    data directory. A reader takes such a file while it is the newer one
+    (readable_live_file); once this EMS writes to the live directory, an old
+    one would only show a stale state, to an older reader above all. A file
+    that is the live one itself, that an EMS did not write (a JSON object
+    with ``written_at`` and, for the snapshot, ``schema_version``, for the
+    MQTT status, ``status``), or that cannot be removed, stays.
+    """
+
+    live = Path(live_dir).resolve()
+    removed = []
+    for directory, name in (
+        (Path(runtime_state_path).parent, CONTROL_STATUS_FILENAME),
+        (Path(data_dir), ZENDURE_MQTT_STATUS_FILENAME),
+    ):
+        legacy = directory / name
+        if directory.resolve() == live or not _written_by_the_ems(legacy, name):
+            continue
+        try:
+            legacy.unlink()
+        except OSError:
+            continue
+        removed.append(str(legacy))
+    return removed
+
+
+def _written_by_the_ems(path, name):
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    marker = "schema_version" if name == CONTROL_STATUS_FILENAME else "status"
+    return isinstance(payload, dict) and "written_at" in payload and marker in payload
+
+
+def configured_live_dir(config, install_root):
+    """The live directory ``config`` runs under ``install_root`` (ems.storage.live_dir)."""
+
+    runtime = configured_runtime_state_setting(config, install_root)
+    if not os.path.isabs(runtime):
+        runtime = os.path.join(str(install_root), runtime)
+    return storage_live_dir(config, runtime, install_root)
+
+
+def readable_live_file(live_dir, legacy_dir, name):
+    """The live file ``name`` to read.
+
+    In ``live_dir``, where the running EMS writes it; the one in
+    ``legacy_dir``, where a release before the storage section wrote it (the
+    runtime state's directory for the control snapshot, the data directory
+    for the MQTT status), while that is the only one or the newer one, as an
+    older EMS writes it.
+    """
+
+    current = Path(live_dir) / name
+    legacy = Path(legacy_dir) / name
+    try:
+        newer = legacy.stat().st_mtime > current.stat().st_mtime
+    except FileNotFoundError:
+        newer = legacy.exists()
+    except OSError:
+        newer = False
+    return legacy if newer else current
 
 
 PV_INPUT_WATCH_FILENAME = "pv-input-watch.json"
@@ -296,9 +361,11 @@ def moved_into_data(path):
 
 
 def runtime_state_setting(system, root):
-    """The runtime-state path a config's ``system`` section runs, as written or relative to ``root``.
+    """The runtime-state path a config's runtime-state setting runs, as written or relative to ``root``.
 
-    Its own ``runtime_state_path``; without one ``data/runtime-state.json``,
+    ``system`` is a mapping that holds the setting as ``runtime_state_path``
+    (configured_runtime_state_setting builds it from a whole config). Its own
+    ``runtime_state_path``; without one ``data/runtime-state.json``,
     as the template names it. A release before v0.11.0 kept the runtime state
     of a config without the setting beside the installation, as
     ``runtime-state.json``: until a live start has moved it into ``data/``
@@ -319,12 +386,17 @@ def runtime_state_setting(system, root):
     return RUNTIME_STATE_PATH_WITHOUT_SETTING
 
 
+def configured_runtime_state_setting(config, root):
+    """runtime_state_setting for a whole config: the path its ``storage`` section names, or the one an older release kept in ``system`` (ems.storage.configured)."""
+
+    return runtime_state_setting({"runtime_state_path": configured_storage_path(config, "runtime_state_path")}, root)
+
+
 def resolve_runtime_path(args, config):
     if args.runtime_state:
         path = args.runtime_state
     else:
-        system = config.get("system") if isinstance(config, dict) else None
-        path = runtime_state_setting(system, BASE_DIR)
+        path = configured_runtime_state_setting(config, BASE_DIR)
 
     if not os.path.isabs(path):
         path = os.path.join(BASE_DIR, path)

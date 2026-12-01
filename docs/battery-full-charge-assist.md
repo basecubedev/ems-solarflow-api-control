@@ -376,13 +376,12 @@ back.
   "assist_start_soc": 80,
   "force_time": "14:00",
   "ac_charge_power": 600,
-  "enable_ac_charge_mode": true,
-  "state_database_path": "data/ems_state.sqlite"
+  "enable_ac_charge_mode": true
 }
 ```
 
-These are the template's starting values. Every one but
-`state_database_path` is an operating value: it lives in `runtime-state.json`
+These are the template's starting values. Every one is an operating value:
+it lives in `runtime-state.json`
 (the first live start moves it out of `config.json`), the Admin console changes
 it under **Features**, and `emsctl.py full-charge-assist enable|disable`
 switches the assist. The EMS reads them once at the start of every cycle, so a

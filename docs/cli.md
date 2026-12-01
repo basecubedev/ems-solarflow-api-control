@@ -120,8 +120,9 @@ Modes:
   power, target output, final output, deadband state, device allocation, SOC
   protection, write-path blockers, and likely root causes. The cycle values come
   from the live control snapshot the running EMS writes after every control
-  cycle, `control-status.json` beside the runtime-state file
-  (`data/control-status.json` in new generated configs, see
+  cycle, `control-status.json` in its live directory, by default `live/`
+  beside the runtime-state file (`data/live/control-status.json` in new
+  generated configs, see [storage.md](technical/storage.md) and
   [runtime-state.md](technical/runtime-state.md#live-control-snapshot)); the
   settings come from config and runtime-state. A snapshot that is missing (the
   EMS is not running, or has not finished a cycle), unreadable, or older than
@@ -445,8 +446,9 @@ that would write the file after an EMS start moved it writes nothing and asks
 to be run again. The recommended Docker setup uses `/app/config/config.json`
 automatically.
 
-Relative `runtime_state_path` and dashboard `auth_file` values are still
-resolved relative to the application directory. The runtime-state path always
+Relative `storage` paths ([storage.md](technical/storage.md)) and the
+dashboard `auth_file` are still resolved relative to the application
+directory. The runtime-state path always
 comes from the selected config unless `--runtime-state` is passed explicitly.
 
 ## Config Commands
@@ -937,7 +939,7 @@ data/backups/ems-config-rollback-2026-06-18-222000.tar.gz     # auto rollback
 Included files (when present and configured):
 
 - `config.json`
-- the runtime state (`system.runtime_state_path`)
+- the runtime state (`storage.runtime_state_path`)
 - dashboard auth/cert/key (`dashboard.auth_file`, `ssl_cert_file`, `ssl_key_file`)
 - the bundled InfluxDB secret (`influxdb.secret_file`) — only when
   `influxdb.mode` is `bundled` **and** analytics is enabled or its data is
@@ -971,8 +973,8 @@ data/backups/ems-databases-rollback-2026-06-18-222000.tar.gz     # auto rollback
 
 Included databases (only when present):
 
-- `data/ems_dashboard.sqlite` (`dashboard.database_path`) — dashboard/history DB
-- `data/ems_state.sqlite` (`battery_full_charge_assist.state_database_path`) —
+- `data/ems_dashboard.sqlite` (`storage.history_database_path`) — dashboard/history DB
+- `data/ems_state.sqlite` (`storage.state_database_path`) —
   local EMS state (calibration / full-charge assist)
 
 Each database is snapshotted with the SQLite online backup API into a temporary

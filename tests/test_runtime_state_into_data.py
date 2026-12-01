@@ -39,8 +39,8 @@ def _read(root, relative):
 
 
 def test_the_template_and_a_config_without_the_setting_name_the_same_file():
-    assert paths.RUNTIME_STATE_PATH_WITHOUT_SETTING == cfg.SYSTEM_DEFAULTS["runtime_state_path"] == "data/runtime-state.json"
-    assert "runtime_state_path" not in {key for key, value in cfg.MISSING_KEY_SYSTEM_DEFAULTS.items() if value is not None}
+    assert paths.RUNTIME_STATE_PATH_WITHOUT_SETTING == cfg.STORAGE_DEFAULTS["runtime_state_path"] == "data/runtime-state.json"
+    assert cfg.MISSING_KEY_STORAGE_DEFAULTS["runtime_state_path"] is None
 
 
 @pytest.mark.parametrize(
@@ -285,8 +285,11 @@ def test_the_config_upgrade_never_names_the_runtime_state_path_so_the_start_stil
     plan = cfg.build_config_upgrade_plan({"system": {}, "devices": [{"name": "WR1", "ip": "10.20.30.5"}]}, None)
 
     assert "runtime_state_path" not in plan["upgraded_config"]["system"]
-    assert "system.runtime_state_path" not in [item["path"] for item in plan["add"]]
-    assert "system.runtime_state_path" not in diagnose_missing_template_keys({"system": {}}, {"system": {"runtime_state_path": "data/runtime-state.json"}})
+    assert "runtime_state_path" not in plan["upgraded_config"]["storage"]
+    assert "storage.runtime_state_path" not in [item["path"] for item in plan["add"]]
+    assert "storage.runtime_state_path" not in diagnose_missing_template_keys(
+        {"storage": {}}, {"storage": {"runtime_state_path": "data/runtime-state.json"}}
+    )
 
 
 def test_the_dashboard_restores_a_backup_from_before_the_move_called_as_its_server_calls_it(tmp_path):

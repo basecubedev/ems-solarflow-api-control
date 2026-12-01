@@ -609,3 +609,25 @@ def test_on_a_moved_port_the_container_name_still_reaches_the_built_in_broker(se
     connection = request(f"{base}/api/discovery/mqtt-mapping")[2]["ems_connections"]["balkon"]
 
     assert (connection is None) == (expected is None)
+
+
+def test_the_stop_impact_reads_the_snapshot_from_the_live_directory_the_config_names(server):
+    from pathlib import Path
+
+    from ems.zendure_mqtt.builtin_broker import BUILTIN_PROFILE_REF
+
+    base, _compose, root = server
+    root = Path(root)
+    config = {
+        "devices": [{"name": "Keller", "type": "zendure_mqtt", "mqtt": {"broker_ref": BUILTIN_PROFILE_REF}}],
+        "zendure_mqtt": {"brokers": {BUILTIN_PROFILE_REF: {"source": "local_mqtt", "host": "192.0.2.10"}}},
+        "storage": {"live_dir": "ram"},
+    }
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "config" / "config.json").write_text(json.dumps(config))
+    (root / "ram").mkdir()
+    (root / "ram" / "control-status.json").write_text(json.dumps({"devices": {"Keller": {"output_limit_w": 600}}}))
+
+    view = request(f"{base}/api/discovery/mqtt-broker")[2]
+
+    assert view["stop_impact"]["zendure_devices"] == [{"name": "Keller", "held_output_limit_w": 600}]

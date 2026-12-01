@@ -81,6 +81,7 @@ COPY dashboard/static/uPlot.iife.min.js dashboard/static/uPlot.min.css dashboard
 # copied too. Still not the whole EMS core (no controller/target-control/MQTT).
 COPY ems/__init__.py ./ems/__init__.py
 COPY ems/paths.py ./ems/paths.py
+COPY ems/storage.py ./ems/storage.py
 COPY ems/config_catalog.py ./ems/config_catalog.py
 # The winter policy registry the catalog offers its policy options from.
 COPY ems/winter_policies.py ./ems/winter_policies.py

@@ -259,7 +259,9 @@ def test_emsctl_schedule_status_does_not_pass_off_a_stale_snapshot_as_the_runnin
     from ems.control_status import CONTROL_STATUS_SCHEMA_VERSION
 
     run_emsctl(tmp_path, "status")
-    resolve_control_status_path(tmp_path / "runtime-state.json").write_text(json.dumps({
+    snapshot_path = resolve_control_status_path(tmp_path / "runtime-state.json")
+    snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+    snapshot_path.write_text(json.dumps({
         "schema_version": CONTROL_STATUS_SCHEMA_VERSION,
         "written_at": "2026-01-01T00:00:00Z",
         "loop_interval_s": 5,
