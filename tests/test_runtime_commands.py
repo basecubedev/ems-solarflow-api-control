@@ -481,7 +481,7 @@ def test_catalogue_runtime_defaults_travel_with_the_limits_and_cannot_be_changed
     limits = runtime_commands.attach_limits({"system": {}}, None)["_limits"]
     assert limits["catalogue_defaults"] == runtime_commands.catalogue_runtime_defaults()
     limits["catalogue_defaults"]["system"]["min_output_limit"] = 0
-    assert runtime_commands.catalogue_runtime_defaults()["system"]["min_output_limit"] == 35
+    assert runtime_commands.catalogue_runtime_defaults()["system"]["min_output_limit"] == 10
 
 
 def test_the_validation_context_follows_a_config_saved_while_the_ems_runs(tmp_path):

@@ -503,8 +503,8 @@ The hold uses:
 standby_total_w = min_output_limit * active_online_device_count
 ```
 
-With two active devices and `min_output_limit=35`, the global target is held at
-`70W` instead of integrating toward `800W`. Once PV, discharge capability, or
+With two active devices and `min_output_limit=10`, the global target is held at
+`20W` instead of integrating toward `800W`. Once PV, discharge capability, or
 current output is observed again, the normal fast output controller resumes.
 
 ## Grid Meter Unavailable Hold
@@ -657,7 +657,7 @@ reaches its floor.
   not release a wound-up total onto the device.
 - `min_output_limit` does not lift a device above its ceiling between minSoc
   and the full point: within `pv_only_points` a device without PV gets
-  `outputLimit 0`, not the 35 W standby floor, and with a little PV its PV and
+  `outputLimit 0`, not the standby floor, and with a little PV its PV and
   margin even below the floor; an installation where `outputLimit 0` means stop or
   sleep sees that state, and the next ceiling above zero wakes it. Two
   exceptions keep the full floor: a battery at or below its minSoc, which the

@@ -432,7 +432,7 @@ every cycle that starts without a commanded total, see
 
 **A device that cannot charge still honours the standby output floor.** While
 one device charges, another that may not will be written `min_output_limit`
-(35 W by default) rather than zero, because that floor exists so a device is not
+(10 W by default) rather than zero, because that floor exists so a device is not
 told to stop. It reads as a contradiction during a charge and costs a small,
 continuous round trip. It is the floor's normal behaviour whenever the EMS wants
 zero from a device, not something charging introduced; set `min_output_limit` to

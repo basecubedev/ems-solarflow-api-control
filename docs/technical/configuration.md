@@ -154,7 +154,8 @@ filter (`system.output_control.filter_enabled`) is off, and so is the
 per-device ramp (`system.output_control.device_ramp_enabled`); the AC charge's
 hysteresis 50 is 115 beside the start threshold 150 it shipped with, so a charge
 ends at 35 W of surplus left instead of 100 W (revision 6; a start threshold or
-hysteresis tuned by hand stays). A value
+hysteresis tuned by hand stays), and the standby floor `system.min_output_limit`
+35 is 10 W (revision 7). A value
 in `config.json` that still equals such an old default was most likely never
 changed by hand, so the EMS moves it to today's default once:
 

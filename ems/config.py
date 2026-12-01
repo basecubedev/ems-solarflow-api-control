@@ -94,7 +94,7 @@ SYSTEM_DEFAULTS = {
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
     "loop_interval": 5,

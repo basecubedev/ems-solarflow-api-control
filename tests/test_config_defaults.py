@@ -130,7 +130,7 @@ def test_a_loaded_config_without_the_tuning_keys_runs_the_template_values(tmp_pa
         assert cfg.SOC_RECONCILE_INTERVAL == 10
         assert cfg.PV_CHARGE_BALANCE_DEADBAND_PERCENT == 1.0
         assert cfg.PV_CHARGE_BALANCE_STRENGTH == 0.7
-        assert cfg.MIN_OUTPUT_LIMIT == 35
+        assert cfg.MIN_OUTPUT_LIMIT == 10
         assert cfg.LOG_LEVEL == "info"
         assert cfg.DRY_RUN is True
         assert cfg.ALLOW_STATE_RECONCILIATION_WRITES is False
@@ -160,7 +160,7 @@ def test_an_unreadable_tuning_value_runs_the_template_value(tmp_path):
         assert cfg.PV_CHARGE_BALANCE_DEADBAND_PERCENT == 1.0
         assert cfg.PV_CHARGE_BALANCE_FULL_BIAS_PERCENT == 15.0
         assert cfg.PV_CHARGE_BALANCE_STRENGTH == 0.7
-        assert cfg.MIN_OUTPUT_LIMIT == 35
+        assert cfg.MIN_OUTPUT_LIMIT == 10
     finally:
         restore_config_module(snapshot)
 

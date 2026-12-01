@@ -80,7 +80,7 @@ Example:
     "enabled": true,
     "max_total_power": 800,
     "loop_interval": 5,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
     "deadband": 2,
@@ -176,9 +176,12 @@ Example:
 | `grid_target_discharge_w` | The meter reading the regulation settles on while the battery discharges, -200 to 200 W, import positive, export negative; 0 aims for 0 W ([Grid target](control-logic.md#grid-target)). A value outside that range, or not a number, reads as 0 |
 | `grid_target_charge_w` | The same while a surplus charge runs |
 
-`min_output_limit=35` is the default, for a config or a runtime state that
+`min_output_limit=10` is the default, for a config or a runtime state that
 leaves it out as for the template, and is useful on
-installations where `outputLimit=0` behaves like a stop, idle, or sleep state. A battery
+installations where `outputLimit=0` behaves like a stop, idle, or sleep state:
+a SolarFlow 800 Pro 2 delivered 10 W and followed a step to 300 W in about 2 s,
+while from 0 W it needed 7 to 9 s to start. Releases up to v0.11.0 shipped
+35 W; a value still at 35 is moved to 10 once (defaults revision 7). A battery
 that [battery care](control-logic.md#battery-care) holds between minSoc and its
 full point gets its ceiling instead where that is lower.
 The guard is applied before deadband handling and only while EMS control is

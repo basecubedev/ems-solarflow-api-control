@@ -6988,8 +6988,14 @@ class EMSController:
                 deadband_reference_source = "output"
 
             charge_exit = self.unproven_charge_exit(dev)
+            wakes_from_standby = (
+                target > 0
+                and deadband_reference_source == "output"
+                and deadband_reference <= 0
+            )
             if (
                 charge_exit is None
+                and not wakes_from_standby
                 and abs(target - deadband_reference) < cfg.DEADBAND
             ):
                 log_event(

@@ -105,7 +105,7 @@ def test_an_operating_value_is_listed_once_as_the_ems_runs_it(tmp_path):
         device["sn"] = f"SERIAL-{number}"
     device = config["devices"][1]
     runtime = {
-        "system": {"min_output_limit": 35, "loop_interval": 7},
+        "system": {"min_output_limit": 10, "loop_interval": 7},
         "devices": {device["name"]: {"identity": device["sn"], "pv_priority_factor": 2.0}},
     }
     _install(tmp_path, config, runtime)

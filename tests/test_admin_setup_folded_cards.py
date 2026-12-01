@@ -56,7 +56,7 @@ def test_the_safety_line_names_every_part_from_the_catalogue_defaults(tmp_path):
         {"key": "writesOn"},
         {"key": "max", "watts": 800},
         {"key": "device", "watts": 800},
-        {"key": "min", "watts": 35},
+        {"key": "min", "watts": 10},
     ]
 
 

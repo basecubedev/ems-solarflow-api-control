@@ -80,6 +80,22 @@ def test_a_falling_output_stops_at_the_35_w_standby_floor_and_never_writes_zero(
     assert after == [35] * len(after)
 
 
+def test_a_wide_write_deadband_never_keeps_a_device_in_standby_below_the_floor():
+    loop = Loop(
+        step(-400, -400, STEP_AT_S),
+        interval=INTERVAL_S,
+        write_delay=0.3,
+        lag=MEASURED_DEAD_TIME_S,
+        max_power=1600,
+        min_output_limit=10,
+        deadband=20,
+    )
+
+    outputs = loop.run(6)
+
+    assert outputs[1:] == [10] * 5, outputs
+
+
 def test_one_device_follows_a_rising_load_as_fast_as_the_total():
 
     outputs = run(step(200, 700, STEP_AT_S))
