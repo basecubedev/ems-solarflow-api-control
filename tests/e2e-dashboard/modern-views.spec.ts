@@ -137,6 +137,37 @@ function withHardware(partsOf) {
 const middle = (box) => box.y + box.height / 2;
 const STRAIGHT = /^M[\d.]+,[\d.]+ L[\d.]+,[\d.]+$/;
 
+test.describe("Modern dashboard views: AC switches on the Overview @smoke", () => {
+  test("the Overview shows at once whether AC charging and AC discharging are on, for which devices, and leads to the Control page", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.ac_switches = { devices: ["WR1", "WR2"], charge: { enabled: true, devices: ["WR1"] }, discharge: { devices: ["WR1", "WR2"] } };
+    });
+    await openModern(page, "#/overview");
+    const switches = page.getByRole("region", { name: "Active rules" }).getByTestId("ac-switches");
+
+    await expect(switches.locator('[data-switch="charge"]')).toBeVisible();
+    await expect(switches.locator('[data-switch="charge"]')).toContainText("AC charging");
+    await expect(switches.locator('[data-switch="charge"] .switch-state')).toHaveText("On · WR1");
+    await expect(switches.locator('[data-switch="discharge"]')).toContainText("AC discharging");
+    await expect(switches.locator('[data-switch="discharge"] .switch-state')).toHaveText("On");
+
+    await switches.locator('[data-switch="charge"]').click();
+    await expect(page).toHaveURL(/#\/control$/);
+  });
+
+  test("AC charging switched off reads Off, whatever the devices' own switches say", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.ac_switches = { devices: ["WR1", "WR2"], charge: { enabled: false, devices: ["WR1", "WR2"] }, discharge: { devices: [] } };
+    });
+    await openModern(page, "#/overview");
+    const switches = page.getByTestId("ac-switches");
+
+    await expect(switches.locator('[data-switch="charge"] .switch-state')).toHaveText("Off");
+    await expect(switches.locator('[data-switch="discharge"] .switch-state')).toHaveText("Off");
+    await expect(switches.locator('[data-switch="charge"]')).toHaveAttribute("data-state", "off");
+  });
+});
+
 test.describe("Modern dashboard views: only the parts a system has @smoke", () => {
   test("batteries without PV: no solar in the flow, the figures, the day or the chart, and the battery level with the inverter", async ({ page }) => {
     await shapeLive(page, withHardware(() => BATTERY_ONLY));

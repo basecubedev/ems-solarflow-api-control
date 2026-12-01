@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deriveSystemStatus, staleAfterMs, ruleStates, RULES } from "../src/lib/status.js";
+import { acSwitchStates, deriveSystemStatus, staleAfterMs, ruleStates, RULES } from "../src/lib/status.js";
 
 const NOW = 1_800_000_000_000;
 const base = (extra = {}) => ({
@@ -72,4 +72,25 @@ test("a rule's reason in the dashboard's own words is translated, a list of devi
   assert.equal(byKey.offline_devices.reasonKey, "rule.reason.offline_devices");
   assert.equal(byKey.full_charge_assist_active.reasonKey, null);
   assert.equal(byKey.full_charge_assist_active.reason, "WR1, WR2");
+});
+
+const switches = (charge, discharge, devices = ["WR1", "WR2"]) =>
+  Object.fromEntries(acSwitchStates({ ac_switches: { devices, charge, discharge } }).map((item) => [item.key, [item.value, item.devices]]));
+
+test("an AC switch is on for every device, on for some, or off", () => {
+  assert.deepEqual(switches({ enabled: true, devices: ["WR1", "WR2"] }, { devices: ["WR1"] }), {
+    charge: ["on", ["WR1", "WR2"]],
+    discharge: ["some", ["WR1"]],
+  });
+  assert.deepEqual(switches({ enabled: true, devices: [] }, { devices: [] }), { charge: ["off", []], discharge: ["off", []] });
+});
+
+test("AC charging switched off lets no device charge, whatever a device's own switch says", () => {
+  assert.deepEqual(switches({ enabled: false, devices: ["WR1", "WR2"] }, { devices: ["WR1", "WR2"] }).charge, ["off", []]);
+});
+
+test("no device with control switched on turns every switch off, and a snapshot without switches shows none", () => {
+  assert.deepEqual(switches({ enabled: true, devices: [] }, { devices: [] }, []), { charge: ["off", []], discharge: ["off", []] });
+  assert.deepEqual(acSwitchStates({}), []);
+  assert.deepEqual(acSwitchStates({ ac_switches: null }), []);
 });

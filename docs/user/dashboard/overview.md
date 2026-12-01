@@ -96,7 +96,15 @@ remembers the choice:
 **Batteries** lists the battery of each device with its state of charge and
 whether it is charging, discharging or idle.
 
-**Active rules** lists the EMS behaviours that shape the control right now,
+**Active rules** first shows the two switches of the **Control** page that
+decide a direction, without opening anything: **AC charging** and **AC
+discharging**, each *On*, *Off*, or *On* with the devices it applies to when it
+applies to some of them only. AC charging is *Off* while its own switch is off,
+whatever the devices' switches say, and counts only a device whose model can
+charge from AC; a device with control switched off is not counted. Each leads to
+the **Control** page, where they are changed.
+
+Below them it lists the EMS behaviours that shape the control right now,
 each with a one-line reason. The rules that are off fold away under
 *"7 rules inactive"*; open it to see them with their reasons.
 

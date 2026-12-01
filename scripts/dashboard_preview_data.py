@@ -361,6 +361,17 @@ def _rules(devices):
     }
 
 
+def _ac_switches(devices):
+    """The AC switches as the preview's runtime state sets them (:func:`_runtime`): charging off, discharging on."""
+
+    names = list(devices)
+    return {
+        "devices": names,
+        "charge": {"enabled": False, "devices": []},
+        "discharge": {"devices": names},
+    }
+
+
 def _snapshot(devices, *, grid_power_w=0, max_total_power_w=800):
     pv = sum(_num(d.get("pv_input_w")) for d in devices.values())
     out = sum(_num(d.get("output_w")) for d in devices.values())
@@ -393,6 +404,7 @@ def _snapshot(devices, *, grid_power_w=0, max_total_power_w=800):
             "night_min_soc_idle": False,
         },
         "rules": _rules(devices),
+        "ac_switches": _ac_switches(devices),
         "energy_stats": _energy_stats(),
         "control_explain": _control_explain(
             devices, requested_total_w=int(round(out)) or max_total_power_w,
