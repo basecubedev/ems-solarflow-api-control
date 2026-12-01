@@ -31,7 +31,7 @@
   import { system, ensure, reload } from "../state/system.svelte.js";
   import { inEffectAfter } from "../lib/services.js";
   import { settings, setValue, setHardwareValues, discard, discardHardware, previewDraft, applyDraft, applyNow, operatingLine } from "../state/settings.svelte.js";
-  import { EDIT_TABS, changeGroups, departureMatches, departures, operatingSkipped, restartNeeded, fieldMatches, levelled, openHistory, previewValue, safetyBlocks, sharedRisk, tabSections } from "../lib/settings.js";
+  import { EDIT_TABS, arrivalFocus, changeGroups, departureMatches, departures, operatingSkipped, restartNeeded, fieldMatches, levelled, openHistory, previewValue, safetyBlocks, sharedRisk, tabSections } from "../lib/settings.js";
   import { errorView } from "../lib/errors.js";
   import { href } from "../app/router.svelte.js";
 
@@ -45,7 +45,14 @@
     return TABS.includes(part) ? part : "features";
   }
 
+  /** A section in the address, #/settings/<tab>/<section>, opened and scrolled to, as the dashboard's Forecast page asks for its own. */
+  function hashSection() {
+    return (globalThis.location?.hash || "").replace(/^#\/?/, "").split(/[?/]/)[2] || null;
+  }
+
   let tab = $state(hashTab());
+  let opened = $state(hashSection());
+  let arrived = null;
   let query = $state("");
   const shownText = (text) => catalogText(text).text;
   let backup = $state(true);
@@ -217,6 +224,7 @@
 
   function choose(value) {
     focus = null;
+    opened = null;
     tab = value;
     globalThis.history?.replaceState(null, "", `${href("settings")}/${value}`);
   }
@@ -243,10 +251,30 @@
     place?.querySelector("input, select")?.focus({ preventScroll: true });
   }
 
+  /**
+   * Arrived at a section by its address: its head is scrolled to the middle,
+   * clear of the sticky top bar, and the focus lands where arrivalFocus says.
+   * It reads the address first, so it runs again for the next one.
+   */
+  $effect(() => {
+    const target = opened;
+    if (!ok || !target || arrived === target) return;
+    arrived = target;
+    tick().then(() => {
+      const section = tabSections(config, tab).find((item) => item.id === target);
+      const place = document.querySelector(`[data-section="${CSS.escape(target)}"]`);
+      if (!section || !place) return;
+      place.querySelector(".head")?.scrollIntoView({ block: "center" });
+      place.querySelector(arrivalFocus(section, settings.draft?.features || {}))?.focus({ preventScroll: true });
+    });
+  });
+
   $effect(() => {
     const follow = () => {
       focus = null;
       tab = hashTab();
+      opened = hashSection();
+      arrived = null;
     };
     globalThis.addEventListener("hashchange", follow);
     return () => globalThis.removeEventListener("hashchange", follow);
@@ -295,7 +323,7 @@
     <Card icon={TAB_LOOKS[tab].icon} tone={TAB_LOOKS[tab].tone} title={t(`settings.tab.${tab}`)} subtitle={t(`settings.tab.${tab}.sub`)} span="span-12">
       {#if list.length}
         <div class="sections" data-testid={`settings-${tab}`}>
-          {#each list as section (section.id)}<SettingsSection {section} {query} />{/each}
+          {#each list as section (section.id)}<SettingsSection {section} {query} startOpen={section.id === opened} />{/each}
         </div>
       {:else}
         <Empty text={t("settings.edit.noMatch")} icon="search" />

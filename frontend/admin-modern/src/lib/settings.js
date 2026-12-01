@@ -77,6 +77,37 @@ export function switchedOn(section, values) {
   return Boolean(field?.default);
 }
 
+/**
+ * What a feature cannot work without once it is on, and how its section says
+ * so: the forecast's place. Its section opens when it is switched on without
+ * one, and its head names what is missing.
+ */
+export const REQUIRED_WHEN_ON = Object.freeze({
+  forecast: Object.freeze({ paths: Object.freeze(["forecast.latitude", "forecast.longitude"]), name: "forecast.place_name", note: "forecast.place.needed", status: "forecast.place.missing", entry: ".place input" }),
+});
+
+/** The settings a section needs that these values leave empty, a field's default standing in for a value the draft does not hold. */
+export function missingRequired(section, values) {
+  const rule = REQUIRED_WHEN_ON[section?.id];
+  if (!rule) return [];
+  return rule.paths.filter((path) => {
+    const value = Object.hasOwn(mapping(values), path) ? values[path] : (section.fields || []).find((field) => field.path === path)?.default;
+    return value === null || value === undefined || String(value).trim() === "";
+  });
+}
+
+/**
+ * Where the focus lands when a section is opened by its address: its switch
+ * while it is off, else the field that supplies what it lacks (the forecast's
+ * place search), else its heading.
+ */
+export function arrivalFocus(section, values) {
+  if (switchedOn(section, values) === false) return '.head input[role="switch"]';
+  const missing = missingRequired(section, values);
+  if (missing.length) return REQUIRED_WHEN_ON[section.id].entry || `[data-path="${missing[0]}"] input`;
+  return ".summary";
+}
+
 export function isSafetyField(field) {
   return SAFETY_GROUPS.includes(field?.group);
 }

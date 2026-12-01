@@ -136,6 +136,8 @@ COPY ems/history/__init__.py ./ems/history/__init__.py
 COPY ems/history/provider.py ./ems/history/provider.py
 COPY ems/history/schema.py ./ems/history/schema.py
 COPY ems/history/confirmed_retention.py ./ems/history/confirmed_retention.py
+COPY ems/forecast/__init__.py ./ems/forecast/__init__.py
+COPY ems/forecast/weather.py ./ems/forecast/weather.py
 # Offline Zendure MQTT setup proposals + config-derived runtime status: Admin
 # turns discovery telemetry into preview-only config fragments and builds the
 # Maintenance telemetry status view with the EMS code instead of duplicating

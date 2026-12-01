@@ -3,6 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  REQUIRED_WHEN_ON,
+  arrivalFocus,
+  missingRequired,
   bridgePasswordField,
   changeCount,
   changeGroups,
@@ -631,4 +634,24 @@ test("a grid meter kept switched off, removed or switched on, counts as a change
   assert.equal(changeCount({ ...saved, grid_meter_alternatives: [] }, saved), 1);
   assert.equal(changeCount(saved, saved), 0);
   assert.equal(changeCount({ ...saved, grid_meter_alternatives: undefined }, { ...saved, grid_meter_alternatives: undefined }), 0);
+});
+
+test("the forecast misses its place while latitude or longitude is empty, a default standing in for an unheld value", () => {
+  const section = { id: "forecast", fields: [{ path: "forecast.latitude", default: null }, { path: "forecast.longitude", default: null }] };
+  assert.deepEqual(missingRequired(section, {}), ["forecast.latitude", "forecast.longitude"]);
+  assert.deepEqual(missingRequired(section, { "forecast.latitude": 52.4, "forecast.longitude": "" }), ["forecast.longitude"]);
+  assert.deepEqual(missingRequired(section, { "forecast.latitude": 0, "forecast.longitude": 0 }), []);
+  assert.deepEqual(missingRequired({ ...section, fields: [{ path: "forecast.latitude", default: 52.4 }, { path: "forecast.longitude", default: 13.1 }] }, {}), []);
+  assert.deepEqual(missingRequired({ id: "influxdb", fields: [] }, {}), []);
+  assert.deepEqual(Object.keys(REQUIRED_WHEN_ON), ["forecast"]);
+});
+
+test("a section opened by its address hands the focus to its switch while off, else to what it lacks, else to its heading", () => {
+  const forecast = { id: "forecast", enabled_path: "forecast.enabled", fields: [{ path: "forecast.enabled", type: "boolean", default: false }, { path: "forecast.latitude", default: null }, { path: "forecast.longitude", default: null }] };
+  assert.equal(arrivalFocus(forecast, {}), '.head input[role="switch"]');
+  assert.equal(arrivalFocus(forecast, { "forecast.enabled": true }), ".place input");
+  assert.equal(arrivalFocus(forecast, { "forecast.enabled": true, "forecast.latitude": 52.4, "forecast.longitude": 13.1 }), ".summary");
+  const influx = { id: "influxdb", enabled_path: "influxdb.enabled", fields: [{ path: "influxdb.enabled", type: "boolean", default: true }] };
+  assert.equal(arrivalFocus(influx, {}), ".summary");
+  assert.equal(arrivalFocus({ id: "control", fields: [] }, {}), ".summary");
 });

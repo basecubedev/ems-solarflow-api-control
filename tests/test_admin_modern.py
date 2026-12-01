@@ -305,6 +305,25 @@ def test_every_catalogue_feature_has_its_words_here_in_the_catalogues_order():
     assert js_list("lib/settings.js", "FEATURE_IDS") == features
 
 
+def test_what_a_feature_requires_once_on_names_fields_its_catalogue_section_has():
+    from ems.config_catalog import get_config_feature_sections
+
+    source = (SOURCE / "src" / "lib" / "settings.js").read_text(encoding="utf-8")
+    block = re.search(r"export const REQUIRED_WHEN_ON = Object\.freeze\(\{(.*?)\n\}\);", source, re.S)
+    assert block, "REQUIRED_WHEN_ON not found"
+    rules = re.findall(r"(\w+): Object\.freeze\(\{ paths: Object\.freeze\(\[([^\]]*)\]\)", block.group(1))
+    assert rules
+    sections = {section["id"]: section for section in get_config_feature_sections(mode="maintenance")}
+    for feature, paths in rules:
+        fields = {field["path"] for field in sections[feature]["fields"]}
+        named = re.findall(r'"([^"]+)"', paths)
+        assert named and set(named) <= fields, (feature, named)
+    names = re.findall(r'(\w+): Object\.freeze\(\{[^\n]*?name: "([^"]+)"', block.group(1))
+    assert names == [("forecast", "forecast.place_name")]
+    for feature, path in names:
+        assert path in {field["path"] for field in sections[feature]["fields"]}, (feature, path)
+
+
 def test_device_kinds_are_the_ones_the_settings_view_draws():
     from admin import maintenance_config
     from ems.device_identity import EXTERNAL_MQTT_TYPE
