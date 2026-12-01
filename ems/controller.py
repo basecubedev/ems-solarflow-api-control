@@ -51,6 +51,7 @@ from ems.power_direction import (
     AC_MODE_INPUT,
     AC_MODE_OUTPUT,
     derive_house_load_w,
+    drawing_a_charge,
     found_in_ac_input,
     in_ac_input_direction,
     out_of_charge,
@@ -867,6 +868,18 @@ class EMSController:
             ),
         )
 
+    def direction_change_dead_time_s(self):
+        """``direction_change_dead_time_seconds``, at most :data:`MAX_DEAD_TIME_S`."""
+
+        return min(
+            MAX_DEAD_TIME_S,
+            self.output_control_float(
+                "direction_change_dead_time_seconds",
+                cfg.OUTPUT_CONTROL_DEFAULTS["direction_change_dead_time_seconds"],
+                minimum=0.0,
+            ),
+        )
+
     def note_grid_reading(self, reading):
         """Note whether this cycle regulates on its reading.
 
@@ -874,7 +887,8 @@ class EMSController:
         several cycles, and the integrator, the load filter and the charge
         entry each count a reading once. A new reading is corrected by the
         targets that went out after it arrived, which it cannot show, and one
-        that came inside the write dead time is not counted at all
+        that came inside the write dead time, or before a device sent into or
+        out of a charge was seen there, is not counted at all
         (:mod:`ems.write_dead_time`). A meter serving its last value because
         it failed is held instead (:meth:`update_grid_meter_holding`).
         """
@@ -884,8 +898,23 @@ class EMSController:
         self.grid_reading_repeated = not new and fresh
         dead_time_s = self.write_dead_time_s()
         self.grid_reading_in_dead_time = (
-            new and fresh and self.write_dead_time.holds(reading, dead_time_s)
+            new
+            and fresh
+            and self.write_dead_time.holds(
+                reading, dead_time_s, self.direction_change_dead_time_s()
+            )
         )
+        for switch in self.write_dead_time.take_settled():
+            log_event(
+                logging.INFO,
+                "direction_change_settled",
+                device=switch.device_name,
+                direction="charge" if switch.into_charge else "out_of_charge",
+                flow_seen=switch.flowing_at is not None,
+                seen_after_s=(
+                    None if switch.seen_after_s is None else round(switch.seen_after_s, 2)
+                ),
+            )
         if not fresh:
             self.grid_reading_correction_w = 0
         elif new:
@@ -906,7 +935,7 @@ class EMSController:
                 "grid_reading_in_dead_time",
                 grid_power_w=reading.power_w,
                 since_write_s=None if since is None else round(since, 2),
-                dead_time_s=dead_time_s,
+                dead_time_s=self.write_dead_time.held_for_s,
                 held_in_a_row=self.write_dead_time.held_in_a_row,
             )
         elif new and fresh and self.grid_reading_correction_w:
@@ -3334,6 +3363,34 @@ class EMSController:
                 leaving.append(state)
         return leaving, left
 
+    def charge_starts_unseen(self):
+        """The devices whose charge start alone held this cycle's reading."""
+
+        if not self.grid_reading_in_dead_time:
+            return frozenset()
+        return self.write_dead_time.charge_starts_held
+
+    def leaving_draw_w(self, leaving, states):
+        """The AC input the reading may show of the devices leaving a charge.
+
+        What each reports, and for a device that held this reading by starting
+        a charge not yet seen, at least the deepest charge it was sent since:
+        its report may trail its current by the two seconds a device's
+        telemetry lags, so the reading may show more of the charge than the
+        report, never more than was sent.
+        """
+
+        starting = self.charge_starts_unseen()
+        leaving_states = {id(state) for state in leaving}
+        return sum(
+            max(
+                cfg.safe_int(getattr(state, "grid_input", 0), 0, minimum=0),
+                self.write_dead_time.charge_sent_w(dev.name) if dev.name in starting else 0,
+            )
+            for dev, state in zip(self.devices, states)
+            if id(state) in leaving_states or dev.name in starting
+        )
+
     def discharge_total_leaving_a_charge(
         self,
         load,
@@ -3362,8 +3419,17 @@ class EMSController:
         time holds, or one corrected for targets it could not show: it shows
         the AC input of a moment the device states no longer describe, and a
         device leaving a charge is still behind the target the correction
-        assumes it had. A corrected reading still notes who left; only a
-        repeated or held one keeps a device on the list for the next reading.
+        assumes it had. A reading held only because a device sent into a
+        charge was not yet seen drawing it does size the exit, with that
+        device's draw at least the deepest charge it was sent since and its
+        output at none:
+        the most of the one and the least of the other the reading can show,
+        whatever its telemetry lags. That device never makes the house larger
+        than it is, and the house is not left without power until the next
+        reading unless a write dead time holds that as well. A corrected
+        reading still
+        notes who left; only a repeated or held one keeps a device on the list
+        for the next reading.
         Such a cycle
         still notes a device that starts leaving, and the next new reading
         sizes on it.
@@ -3374,21 +3440,20 @@ class EMSController:
         leaving, left = self.devices_leaving_a_charge(
             states, settle=not self.grid_reading_unused
         )
-        if (
-            self.grid_reading_unused
-            or self.grid_reading_correction_w
-            or (not leaving and not left)
-        ):
-            return total
-        draw_w = sum(
-            cfg.safe_int(getattr(state, "grid_input", 0), 0, minimum=0)
-            for state in leaving
+        held = self.grid_reading_repeated or (
+            self.grid_reading_in_dead_time
+            and not self.write_dead_time.held_for_a_charge_start
         )
+        if held or self.grid_reading_correction_w or (not leaving and not left):
+            return total
+        draw_w = self.leaving_draw_w(leaving, states)
+        starting = self.charge_starts_unseen()
         house_w = derive_house_load_w(
             sum(
                 state.output
                 for dev, state in zip(self.devices, states)
                 if dev.name not in self.surplus_export_plan.exporting
+                and dev.name not in starting
             ),
             load,
             draw_w,
@@ -6213,6 +6278,9 @@ class EMSController:
                 self.last_states[dev.name] = state
                 self.last_seen[dev.name] = self.last_fetch_at
                 self.device_online[dev.name] = True
+                self.write_dead_time.note_flow(
+                    dev.name, drawing_a_charge(state), time.monotonic()
+                )
 
                 states.append(state)
 

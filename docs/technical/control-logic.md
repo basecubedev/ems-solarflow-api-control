@@ -338,6 +338,76 @@ time lets through.
 `meter_readings_in_dead_time` when they are the majority. A correction is
 logged at debug level as `grid_reading_corrected`.
 
+### Dead time after a direction change
+
+A device sent into or out of an AC charge changes its mode before any power
+moves: a SolarFlow 800 Pro 2 drew a commanded charge within 4.5 s
+(`ems/power_command.py`), about 2 s of it between the mode taking effect and
+the current flowing. Older models may take longer. Behind a pushed meter the
+next reading usually arrives in between. It still shows the surplus the charge is meant to absorb,
+the integrator added it to the charge it had just commanded, and the device
+then drew twice the surplus: import as large as the surplus itself, until the
+reading after (#457). In the simulation a 230 W surplus drew 230 W from the
+grid for five seconds, a 345 W one 255 W; the issue's screenshots show about
+250 W and 240 W. Leaving a charge the same way, a
+device that takes as long fed a 300 W load step 500 W of export.
+
+`system.output_control.direction_change_dead_time_seconds` (default `10`, also
+the most it takes; `0` off) holds those readings. A target on the other side of zero than
+the one before switches a device into or out of a charge; a device that had no
+target yet is taken to stand in the output direction. After a switch went
+out, a new reading is held until the device reports the power of its new
+direction — a measured AC input above zero into a charge, none out of it — and
+a reading arrived after that report, which is the first one that can show it.
+The time bounds the hold for a charge that never shows: a reading that
+arrives later than the switch plus that time is used whatever the report says.
+Leaving a charge is seen as soon as no AC input is measured, at once for a
+device that reports none. Telemetry is fetched once a cycle, after the meter
+is read, so behind a meter that has a new reading every cycle even a device
+that follows within a cycle holds one reading: the regulator reacts a loop
+interval later after every switch, also behind a polled meter. A meter slower
+than the loop may bring no reading before the switch is seen, and then holds
+none. A slower device holds one reading per cycle until it is seen,
+up to the bound, so a long bound costs nothing where the device is quick.
+No count of readings ends the hold, unlike the write dead time's three: a
+switch is one event, and the next needs a new decision -- an entry its
+confirming readings (`entry_confirm_cycles`, five by default), which a held
+one is not -- so after an entry and the exit right after it the regulator
+runs again within twice the bound.
+A reading from before the switch went out is corrected for it as above, not
+held. A held reading is handled like one in the
+[write dead time](#dead-time-after-a-write): a running charge is judged on it
+against the charge it was sent, so a deficit beyond that still ends the charge
+at once. When it does, a reading held only because a device sent into a
+charge was not yet seen drawing it sizes the discharge from the house load as
+the [way out of a charge](#leaving-a-charge) does, with that device's draw
+taken as at least the deepest charge it was sent since the switch and its
+output as none: its report trails its current by about two seconds, so the
+reading may show more of the charge and less of a standby output than the
+report, never more than was sent nor less than none. A charge counts as sent
+once the write returned; one whose write timed out but reached the device
+anyway is not counted. That device never makes the house larger than it is, and
+the house is not left without power for the cycles the exit's own switch
+holds. A reading the write dead time holds as well sizes nothing, as before,
+and the exit then sends no power until a reading is used. The other devices
+leaving a charge count with what they report, as on any reading. A switch is logged at info level when a
+reading settles it, as `direction_change_settled` with the device, the
+direction, whether the new direction's power was seen (`flow_seen`) and after
+how long (`seen_after_s`), at the resolution of the loop: the first telemetry
+fetch that showed it, not the moment the power started. A switch never seen
+before the bound is one the device did not take or took later than the
+bound. A switch replaced by the next one before a reading settled it, or one
+of a device the EMS stopped commanding, is not logged.
+
+A reading settles a switch when it arrived after the telemetry that showed the
+new direction. A meter whose value is older than its arrival -- a Tibber
+Pulse's telegram passes the bridge first -- by more than the time from that
+fetch to the next reading the loop uses can still show the moment before the
+power moved; behind the default five-second loop that is a lag of several
+seconds for a meter that pushes every second or is polled, and less for one
+that pushes more rarely or behind a shorter `loop_interval`: about the loop
+interval less the push period.
+
 ## Calculated Values And Targets
 
 `home` is a calculated runtime/dashboard value derived from currently available

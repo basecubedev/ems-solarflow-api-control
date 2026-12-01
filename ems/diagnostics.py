@@ -3305,7 +3305,8 @@ _DEAD_TIME_HINT = (
     "Each held reading delays the regulation by a cycle. Set "
     "system.output_control.write_dead_time_seconds no longer than the devices take to follow a "
     "write, or 0; a system.loop_interval longer than the dead time plus the time a cycle takes "
-    "also leaves fewer readings unused."
+    "also leaves fewer readings unused. A device switching into or out of an AC charge holds "
+    "readings by system.output_control.direction_change_dead_time_seconds until it is seen there."
 )
 
 
@@ -3587,7 +3588,9 @@ def diagnose_control_report(config_data, runtime_path, sample_seconds=0, *, conf
         control_path.append(f"Grid {'import' if grid > 0 else 'export' if grid < 0 else 'neutral'} detected ({diagnose_format_watts(grid)})")
     meter = {} if mode == "night_min_soc_idle" else diagnose_live_block(live_data, "grid_meter")
     if meter.get("reading_in_dead_time") is True:
-        control_path.append("Reading held: it came before the last write could show in it")
+        control_path.append(
+            "Reading held: it came before the last write, or a device's change of direction, could show in it"
+        )
     elif meter.get("reading_repeated") is True:
         control_path.append("Reading already regulated on by an earlier cycle")
     elif filtered is not None and grid is not None and abs(filtered - grid) >= 1:
@@ -3714,7 +3717,7 @@ def diagnose_control_add_checks(checks, control):
             "control",
             "info",
             "meter_readings_in_dead_time",
-            "The write dead time holds most new readings; the EMS regulates on fewer of them",
+            "The write dead time or direction changes hold most new readings; the EMS regulates on fewer of them",
             hint=_DEAD_TIME_HINT,
             dead_time_readings=control["meter_quality"]["dead_time_readings"],
             samples=control["meter_quality"]["samples"],

@@ -723,6 +723,7 @@ Tuning hints:
 | output follows every spike of a meter whose readings jump | `filter_enabled` | switch it on; its defaults, a window of 2 and an `ema_alpha` of 0.85, are the light filter |
 | target jumps too hard | `ramp_up_w_per_cycle` / `ramp_down_w_per_cycle` | decrease |
 | output swings by several hundred watts behind a meter read every cycle (with the load filter smoothing, between nothing and the maximum), each swing a few cycles long | `write_dead_time_seconds` | set to the time the device takes to follow a write, neither shorter nor longer; longer slows the regulation, shorter makes a charge switch back and forth ([Dead time after a write](control-logic.md#dead-time-after-a-write)) |
+| an AC charge starts with import about as large as the surplus, or leaving one exports for a few seconds | `direction_change_dead_time_seconds` | keep it at the default or above `0`; `direction_change_settled` with `flow_seen=false` names a switch the device had not shown within it ([Dead time after a direction change](control-logic.md#dead-time-after-a-direction-change)) |
 | devices fight each other | disable other controllers | check Zendure app, HEMS, smart-home automations |
 
 Relevant events (`output_control_deadband_hold` is a `debug` trace; the actual

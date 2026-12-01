@@ -77,7 +77,8 @@ OUTPUT_CONTROL_DEFAULTS = {
     "bypass_ramp_multiplier": 1.5,
     "telemetry_max_age_seconds": 10,
     "stale_telemetry_ramp_factor": 0.5,
-    "write_dead_time_seconds": 0.0
+    "write_dead_time_seconds": 0.0,
+    "direction_change_dead_time_seconds": 10.0
 }
 
 SYSTEM_DEFAULTS = {

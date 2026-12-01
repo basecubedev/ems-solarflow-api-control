@@ -795,6 +795,17 @@ neither shorter nor longer. A reading is corrected for the targets sent after
 it arrived whatever this says. See
 [Dead time after a write](control-logic.md#dead-time-after-a-write).
 
+`direction_change_dead_time_seconds` (default `10`, also the most; `0` off)
+is for a device sent into or out of an AC charge, which changes its mode
+before any power moves. A new reading is held until the device reports the
+power of its new direction and a reading arrived after that report, at most
+this long after the switch went out, however many readings that is. Since
+telemetry is fetched after the meter is read, a switch holds one reading of a
+meter that has one every cycle even for a quick device, and no more for it,
+so the time bounds the hold for a slow device or a charge that never shows.
+See
+[Dead time after a direction change](control-logic.md#dead-time-after-a-direction-change).
+
 ## AC Charging
 
 On by default, like the other features. It draws from the grid only against

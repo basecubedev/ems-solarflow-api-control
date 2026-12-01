@@ -113,6 +113,7 @@ SECTION_FIELDS = {
         "telemetry_max_age_seconds": ("float", (0.0, 600.0)),
         "stale_telemetry_ramp_factor": ("float", (0.0, 1.0)),
         "write_dead_time_seconds": ("float", (0.0, 10.0)),
+        "direction_change_dead_time_seconds": ("float", (0.0, 10.0)),
     },
     "ac_charge_control": {
         "enabled": ("bool", None),

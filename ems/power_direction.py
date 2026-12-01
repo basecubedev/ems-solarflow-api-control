@@ -89,6 +89,19 @@ def out_of_charge(state) -> bool:
     )
 
 
+def drawing_a_charge(state) -> bool:
+    """Whether telemetry measures AC input: a charge drawing power from the grid.
+
+    The measurement alone, not the mode or the status: those change before
+    any power moves, and the measured current is what a grid reading shows.
+    """
+
+    value = getattr(state, "grid_input", 0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return value > 0
+
+
 def settling_out_of_charge(state) -> bool:
     """Whether a device shows an exit taken while its charge current still runs down.
 
