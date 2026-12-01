@@ -4226,6 +4226,7 @@ class EMSController:
             "reenabled": previous_enabled is False and current_enabled,
         }
         store.set_full_charge_feature_enabled_state(current_enabled, now)
+        transition["reenabled_at"] = store.full_charge_reenabled_at()
         return transition
 
     def maybe_seed_full_charge_schedule(
@@ -4237,6 +4238,21 @@ class EMSController:
         interval_days,
         feature_transition
     ):
+        """Give ``dev`` a schedule, assuming its battery was recently full, when it has none or an old one.
+
+        A device without one gets it at its first report with a battery while
+        the assist is on, whether that is the cycle the assist was switched
+        on or a later one: a device unreadable or without a battery then, or
+        set up afterwards, would otherwise wait for a full charge of its own
+        before the assist ever fell due. Switched on again, every device gets
+        a new one, so a due date from before is not charged at once; a device
+        that misses that cycle, or still restores the assist it was switched
+        off in, gets it at its first report after, as long as its last full
+        charge is older than the switch-on. A switch-on stored ahead of the
+        clock is the time the renewed schedule counts from, so it is renewed
+        once, not every cycle until the clock passes it.
+        """
+
         store = self.battery_full_charge_store
         if not store or not feature_transition.get("current_enabled"):
             return record, False
@@ -4244,53 +4260,43 @@ class EMSController:
             return record, False
 
         first_enable = feature_transition.get("first_enable")
-        reenabled = feature_transition.get("reenabled")
+        reenabled_at = feature_transition.get("reenabled_at")
+        last_full = self.parse_assist_timestamp(record.get("last_full_charge_at"))
+        renew = feature_transition.get("reenabled") or (
+            reenabled_at is not None and last_full is not None and last_full < reenabled_at
+        )
+        if not renew and (record.get("last_full_charge_at") or record.get("next_due_at")):
+            return record, False
 
-        if (
-            first_enable
-            and not record.get("last_full_charge_at")
-            and not record.get("next_due_at")
-        ):
-            record = store.seed_full_charge_schedule(
-                dev.name,
-                now,
-                interval_days,
-                event_type="full_charge_assist_initial_state_seeded",
-                message=(
-                    "Initial full-charge assist schedule seeded from first "
-                    "enable; assuming battery was recently full."
-                ),
-                state=state
+        if renew:
+            event_type = "full_charge_assist_reenabled_schedule_seeded"
+            message = (
+                "Full-charge assist schedule seeded from re-enable; "
+                "assuming battery was recently full."
             )
-            log_event(
-                logging.INFO,
-                "full_charge_assist_initial_state_seeded",
-                device=dev.name,
-                next_due_at=record.get("next_due_at")
+        else:
+            event_type = "full_charge_assist_initial_state_seeded"
+            message = (
+                "Initial full-charge assist schedule seeded from "
+                + ("first enable" if first_enable else "the report of a device without one")
+                + "; assuming battery was recently full."
             )
-            return record, True
-
-        if reenabled:
-            record = store.seed_full_charge_schedule(
-                dev.name,
-                now,
-                interval_days,
-                event_type="full_charge_assist_reenabled_schedule_seeded",
-                message=(
-                    "Full-charge assist schedule seeded from re-enable; "
-                    "assuming battery was recently full."
-                ),
-                state=state
-            )
-            log_event(
-                logging.INFO,
-                "full_charge_assist_reenabled_schedule_seeded",
-                device=dev.name,
-                next_due_at=record.get("next_due_at")
-            )
-            return record, True
-
-        return record, False
+        record = store.seed_full_charge_schedule(
+            dev.name,
+            now,
+            interval_days,
+            event_type=event_type,
+            message=message,
+            state=state,
+            full_at=max(now, reenabled_at) if renew and reenabled_at is not None else now
+        )
+        log_event(
+            logging.INFO,
+            event_type,
+            device=dev.name,
+            next_due_at=record.get("next_due_at")
+        )
+        return record, True
 
     def abort_full_charge_assist_disabled(self, dev, state, record, now):
         if not record.get("full_charge_assist_active"):
@@ -4390,16 +4396,6 @@ class EMSController:
         record = self.abort_full_charge_assist_disabled(dev, state, record, now)
 
         record = store.get_device_state(dev.name, now)
-        record, seeded = self.maybe_seed_full_charge_schedule(
-            dev,
-            state,
-            record,
-            now,
-            interval_days,
-            feature_transition
-        )
-        if seeded:
-            return
 
         if record.get("full_charge_assist_active"):
             write_ok = self.apply_soc_limits(
@@ -4436,6 +4432,17 @@ class EMSController:
                     dev.name, "full_charge_assist_soc_restored", now, state=state
                 )
             record = store.get_device_state(dev.name, now)
+
+        record, seeded = self.maybe_seed_full_charge_schedule(
+            dev,
+            state,
+            record,
+            now,
+            interval_days,
+            feature_transition
+        )
+        if seeded:
+            return
 
         if (
             feature_transition.get("current_enabled")

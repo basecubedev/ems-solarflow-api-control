@@ -398,6 +398,22 @@ class BatteryFullChargeStateStore:
                 ),
             )
 
+    def full_charge_reenabled_at(self):
+        """When the feature was switched on again after being off, while it stays on; else ``None``."""
+
+        with self.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT enabled_last_seen, last_enabled_at, last_disabled_at
+                FROM battery_full_charge_feature_state
+                WHERE id = 1
+                """
+            ).fetchone()
+
+        if row is None or not row[0] or row[2] is None:
+            return None
+        return parse_iso_timestamp(row[1])
+
     def full_charge_has_pending_state(self, record):
         return any(
             bool(record.get(key))
@@ -418,13 +434,17 @@ class BatteryFullChargeStateStore:
         *,
         event_type,
         message,
-        state=None
+        state=None,
+        full_at=None
     ):
+        """Seed ``device``'s schedule as if its battery was full at ``full_at`` (default ``now``)."""
+
+        full_at = now if full_at is None else full_at
         record = self.update_device_state(
             device,
             now,
-            last_full_charge_at=self._timestamp(now),
-            next_due_at=self._timestamp(now + timedelta(days=interval_days)),
+            last_full_charge_at=self._timestamp(full_at),
+            next_due_at=self._timestamp(full_at + timedelta(days=interval_days)),
             full_charge_assist_active=False,
             restore_pending=False,
             ac_mode_restore_pending=False,

@@ -360,7 +360,7 @@ def test_reenable_with_old_overdue_schedule_seeds_today_and_does_not_charge(tmp_
     assert "full_charge_assist_reenabled_schedule_seeded" in event_types(store)
 
 
-def test_reenable_does_not_overwrite_pending_restore(tmp_path):
+def test_reenable_restores_first_then_renews_the_schedule_without_a_forced_charge(tmp_path):
     dev = device(max_soc=95)
     dev.session.post.return_value = SimpleNamespace(status_code=200)
     store = BatteryFullChargeStateStore(str(tmp_path / "ems_state.sqlite"))
@@ -383,11 +383,21 @@ def test_reenable_does_not_overwrite_pending_restore(tmp_path):
             state(soc=95, max_soc=100, soc_limit=0, ac_mode=2),
             writes_allowed=True,
         )
+        run_controller_once(
+            controller,
+            state(soc=95, max_soc=95, soc_limit=0, ac_mode=2),
+            writes_allowed=True,
+        )
 
     assert {"socSet": 950} in posted_properties(dev)
+    assert {"socSet": 1000} not in posted_properties(dev)
     record = store.get_device_state("WR1")
-    assert record["last_full_charge_at"] == old.isoformat()
-    assert "full_charge_assist_reenabled_schedule_seeded" not in event_types(store)
+    assert datetime.fromisoformat(record["last_full_charge_at"]) > old
+    types = event_types(store)
+    assert types.index("full_charge_assist_soc_restored") < types.index(
+        "full_charge_assist_reenabled_schedule_seeded"
+    )
+    assert "full_charge_assist_forced" not in types
 
 
 def test_disabled_state_is_persisted_and_does_not_start_new_assist(tmp_path):
@@ -436,6 +446,111 @@ def test_second_loop_after_first_enable_seed_does_not_start_before_window(tmp_pa
 
     dev.session.post.assert_not_called()
     assert store.get_device_state("WR1")["full_charge_assist_active"] is False
+
+
+@pytest.mark.parametrize(
+    "first_cycle",
+    ["unreadable", "no_battery", "added_after_enable"],
+)
+def test_a_device_the_first_enable_missed_gets_its_schedule_when_first_seen(tmp_path, first_cycle):
+    dev = device(max_soc=90)
+    dev.session.post.return_value = SimpleNamespace(status_code=200)
+    store = BatteryFullChargeStateStore(str(tmp_path / "ems_state.sqlite"))
+    controller = controller_for(dev, store)
+    if first_cycle == "added_after_enable":
+        store.set_full_charge_feature_enabled_state(True, datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc))
+
+    with configure_assist(enabled=True, assist_start_soc=80):
+        if first_cycle == "unreadable":
+            run_controller_once(controller, None, writes_allowed=True)
+        elif first_cycle == "no_battery":
+            run_controller_once(controller, state(soc=95, pack_num=0), writes_allowed=True)
+        assert (store.get_device_state("WR1") or {}).get("next_due_at") is None
+        run_controller_once(
+            controller,
+            state(soc=95, max_soc=90, soc_limit=0, ac_mode=2),
+            writes_allowed=True,
+        )
+
+    dev.session.post.assert_not_called()
+    record = store.get_device_state("WR1")
+    assert record["full_charge_assist_active"] is False
+    assert (
+        datetime.fromisoformat(record["next_due_at"])
+        - datetime.fromisoformat(record["last_full_charge_at"])
+    ) == timedelta(days=28)
+    assert event_types(store).count("full_charge_assist_initial_state_seeded") == 1
+
+
+def _disabled_long_ago_with(store, **record):
+    old = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)
+    store.set_full_charge_feature_enabled_state(False, old)
+    if record:
+        store.update_device_state(
+            "WR1",
+            old,
+            has_battery=True,
+            last_full_charge_at=old.isoformat(),
+            next_due_at=(old + timedelta(days=28)).isoformat(),
+            **record,
+        )
+    return old
+
+
+@pytest.mark.parametrize("first_cycle", ["unreadable", "no_battery"])
+def test_a_device_the_reenable_missed_gets_a_new_schedule_not_its_old_overdue_one(tmp_path, first_cycle):
+    dev = device(max_soc=90)
+    dev.session.post.return_value = SimpleNamespace(status_code=200)
+    store = BatteryFullChargeStateStore(str(tmp_path / "ems_state.sqlite"))
+    old = _disabled_long_ago_with(store, full_charge_assist_active=False)
+    controller = controller_for(dev, store)
+
+    with configure_assist(enabled=True, assist_start_soc=80):
+        if first_cycle == "unreadable":
+            run_controller_once(controller, None, writes_allowed=True)
+        else:
+            run_controller_once(controller, state(soc=95, pack_num=0), writes_allowed=True)
+        run_controller_once(controller, state(soc=95, max_soc=90, soc_limit=0, ac_mode=2), writes_allowed=True)
+
+    dev.session.post.assert_not_called()
+    record = store.get_device_state("WR1")
+    assert record["full_charge_assist_active"] is False
+    assert datetime.fromisoformat(record["last_full_charge_at"]) > old
+    assert event_types(store).count("full_charge_assist_reenabled_schedule_seeded") == 1
+
+
+def test_a_reenable_stored_ahead_of_the_clock_renews_the_schedule_once(tmp_path):
+    dev = device(max_soc=90)
+    dev.session.post.return_value = SimpleNamespace(status_code=200)
+    store = BatteryFullChargeStateStore(str(tmp_path / "ems_state.sqlite"))
+    _disabled_long_ago_with(store, full_charge_assist_active=False)
+    ahead = datetime.now().astimezone() + timedelta(days=2)
+    store.set_full_charge_feature_enabled_state(True, ahead)
+    controller = controller_for(dev, store)
+
+    with configure_assist(enabled=True, assist_start_soc=80):
+        for _ in range(3):
+            run_controller_once(controller, state(soc=95, max_soc=90, soc_limit=0, ac_mode=2), writes_allowed=True)
+
+    dev.session.post.assert_not_called()
+    assert event_types(store).count("full_charge_assist_reenabled_schedule_seeded") == 1
+    record = store.get_device_state("WR1")
+    assert datetime.fromisoformat(record["next_due_at"]) - datetime.fromisoformat(record["last_full_charge_at"]) == timedelta(days=28)
+
+
+def test_a_device_without_a_record_at_reenable_logs_the_reenable(tmp_path):
+    dev = device(max_soc=90)
+    dev.session.post.return_value = SimpleNamespace(status_code=200)
+    store = BatteryFullChargeStateStore(str(tmp_path / "ems_state.sqlite"))
+    _disabled_long_ago_with(store)
+    controller = controller_for(dev, store)
+
+    with configure_assist(enabled=True, assist_start_soc=80):
+        run_controller_once(controller, state(soc=95, max_soc=90, soc_limit=0, ac_mode=2), writes_allowed=True)
+
+    types = event_types(store)
+    assert "full_charge_assist_reenabled_schedule_seeded" in types
+    assert "full_charge_assist_initial_state_seeded" not in types
 
 
 def test_assist_window_start_writes_socset_acmode_and_input_limit_same_loop(tmp_path):

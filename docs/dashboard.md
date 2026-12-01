@@ -183,7 +183,11 @@ and a battery-backed device has known assist state, the device card also shows
 a **Full-charge assist** block with the current status (active, waiting for
 state writes or a device report that carries what it writes, unavailable over
 MQTT control, assist window active, restore pending, overdue, or scheduled),
-last full-charge and next due timestamps, and pending restore steps. Devices
+last full-charge and next due timestamps, and pending restore steps. Where the
+assist set up the schedule itself (when it is switched on, again or for the
+first time, and for a device it starts tracking), the last full charge shown is
+the time of that set-up: the assist then assumes the battery was recently full.
+Devices
 without a detected battery, and devices when the feature is globally disabled,
 do not show this block.
 
