@@ -1,0 +1,213 @@
+# SPDX-FileCopyrightText: 2026 basecubedev
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The PV model learns orientation and shading from half-hours, never from a stated angle.
+
+Synthetic installations stand in for real ones: an east-facing device that
+makes more per W/m² in the morning than in the afternoon, a west-facing one
+the other way round. What the model must get right is what the history
+shows, and nothing a half-hour could not show: a full battery that was not
+allowed to export, a battery at its charge limit, a snowed-in day.
+"""
+
+import calendar
+
+import pytest
+
+from ems.forecast import pv_model, sun
+from ems.forecast.pv_model import DeviceSlot
+
+pytestmark = pytest.mark.unit
+
+LAT, LON = 51.0, 10.0
+START = calendar.timegm((2026, 4, 1, 0, 0, 0))
+DAY = 86400
+SLOT = 1800
+
+
+def _ghi(start, sky=1.0):
+    position = sun.solar_position(start + SLOT / 2, LAT, LON)
+    return sun.clear_sky_ghi(position.elevation) * sky
+
+
+def _facing(start):
+    return sun.solar_position(start + SLOT / 2, LAT, LON).azimuth
+
+
+def east(start):
+    return 1.4 if _facing(start) < 150 else (0.4 if _facing(start) > 210 else 1.0)
+
+
+def west(start):
+    return 0.4 if _facing(start) < 150 else (1.4 if _facing(start) > 210 else 1.0)
+
+
+def _history(days, shape, *, first_day=0, sky=1.0, kwp_factor=0.8, extra=None, device="east"):
+    slots, irradiance = [], {}
+    for day in range(first_day, first_day + days):
+        for index in range(48):
+            start = START + day * DAY + index * SLOT
+            ghi = _ghi(start, sky)
+            if ghi < 1:
+                continue
+            irradiance[start] = ghi
+            watts = kwp_factor * shape(start) * ghi
+            fields = {"soc": 50.0, "max_soc": 100.0, "available": 1.0, "pack_out": watts * 0.5}
+            if extra:
+                fields.update(extra(start, watts) or {})
+            slots.append(DeviceSlot(start=start, device=device, solar={pv_model.TOTAL: fields.pop("watts", watts)}, **fields))
+    return slots, irradiance
+
+
+def _fit(slots, irradiance, now=None, **kwargs):
+    return pv_model.fit(slots, irradiance, latitude=LAT, longitude=LON, now=now or START + 40 * DAY, **kwargs)
+
+
+def test_an_east_facing_device_makes_more_per_irradiance_in_the_morning():
+    model = _fit(*_history(30, east))
+
+    morning = model.lookup("east", pv_model.TOTAL, 110.0, 35.0, sun.SKY_CLEAR)
+    afternoon = model.lookup("east", pv_model.TOTAL, 250.0, 35.0, sun.SKY_CLEAR)
+
+    assert morning[1] in (pv_model.SOURCE_BIN, pv_model.SOURCE_NEIGHBOURS)
+    assert morning[0] == pytest.approx(0.8 * 1.4, rel=0.02)
+    assert afternoon[0] == pytest.approx(0.8 * 0.4, rel=0.02)
+
+
+def test_a_west_facing_device_learns_the_mirror_image():
+    model = _fit(*_history(30, west, device="west"))
+
+    assert model.lookup("west", pv_model.TOTAL, 110.0, 35.0, sun.SKY_CLEAR)[0] < model.lookup("west", pv_model.TOTAL, 250.0, 35.0, sun.SKY_CLEAR)[0]
+
+
+def test_the_forecast_of_a_learned_half_hour_is_what_the_device_delivered():
+    slots, irradiance = _history(30, east)
+    model = _fit(slots, irradiance)
+    start = START + 31 * DAY + 16 * SLOT
+
+    watts, source = model.power("east", pv_model.TOTAL, start, SLOT, _ghi(start))
+
+    assert source in (pv_model.SOURCE_BIN, pv_model.SOURCE_NEIGHBOURS)
+    assert watts == pytest.approx(0.8 * east(start) * _ghi(start), rel=0.05)
+
+
+def test_a_full_battery_that_could_not_export_is_not_learned_as_shade():
+    def full_afternoons(start, watts):
+        if _facing(start) > 200:
+            return {"soc": 100.0, "watts": watts * 0.1, "grid_reverse": 2.0}
+        return None
+
+    model = _fit(*_history(30, east, extra=full_afternoons))
+
+    assert model.lookup("east", pv_model.TOTAL, 250.0, 35.0, sun.SKY_CLEAR)[0] is None or model.lookup("east", pv_model.TOTAL, 250.0, 35.0, sun.SKY_CLEAR)[1] in (pv_model.SOURCE_SKY, pv_model.SOURCE_KWP)
+
+
+def test_a_full_battery_that_exported_its_pv_is_learned():
+    def exporting(start, watts):
+        return {"soc": 100.0, "grid_reverse": 1.0}
+
+    model = _fit(*_history(30, east, extra=exporting))
+
+    assert model.lookup("east", pv_model.TOTAL, 110.0, 35.0, sun.SKY_CLEAR)[0] == pytest.approx(1.12, rel=0.02)
+
+
+@pytest.mark.parametrize(
+    ("fields", "reason"),
+    [
+        ({"available": 0.0}, "unavailable"),
+        ({"soc": 99.5, "max_soc": 100.0}, "battery_full"),
+        ({"soc": 89.5, "max_soc": 90.0}, "battery_full"),
+        ({"soc_limit": 1.0, "soc": 60.0}, "battery_full"),
+        ({"soc": 100.0, "surplus_export": 1.0}, None),
+        ({"soc": 50.0, "pack_out": 990.0}, "charge_limit"),
+        ({"soc": 50.0, "pack_out": 500.0}, None),
+    ],
+)
+def test_a_half_hour_is_learnable_only_when_it_shows_what_the_pv_could_give(fields, reason):
+    slot = DeviceSlot(start=0, device="d", solar={pv_model.TOTAL: 300.0}, **fields)
+
+    assert pv_model.learnable(slot, charge_ceiling=1000.0) == reason
+
+
+def test_a_snowed_in_sunny_day_is_left_out_and_reported():
+    snow_day = 20
+
+    def snowed(start, watts):
+        if (start - START) // DAY == snow_day:
+            return {"watts": watts * 0.02}
+        return None
+
+    model = _fit(*_history(30, east, extra=snowed))
+
+    day = START + snow_day * DAY
+    assert day in model.excluded_days["east"]
+    assert model.excluded_days["east"][day] < 0.1
+    assert model.lookup("east", pv_model.TOTAL, 110.0, 35.0, sun.SKY_CLEAR)[0] == pytest.approx(1.12, rel=0.02)
+
+
+def test_newer_half_hours_outweigh_older_ones():
+    old, irradiance = _history(20, east, first_day=0)
+    dirty, more = _history(20, east, first_day=365, kwp_factor=0.4)
+    irradiance.update(more)
+
+    model = _fit(old + dirty, irradiance, now=START + 386 * DAY)
+
+    assert model.lookup("east", pv_model.TOTAL, 110.0, 35.0, sun.SKY_CLEAR)[0] == pytest.approx(0.4 * 1.4, rel=0.03)
+
+
+def test_without_history_a_device_falls_back_to_its_peak_power():
+    model = _fit([], {}, kwp={"new": 0.8})
+
+    k, source = model.lookup("new", pv_model.TOTAL, 180.0, 30.0, sun.SKY_CLEAR)
+
+    assert source == pv_model.SOURCE_KWP
+    assert k == pytest.approx(0.8 * pv_model.FALLBACK_PERFORMANCE_RATIO)
+    assert model.lookup("unknown", pv_model.TOTAL, 180.0, 30.0, sun.SKY_CLEAR) == (None, None)
+
+
+def test_a_sun_position_never_seen_falls_back_to_the_sky_class():
+    model = _fit(*_history(10, east))
+
+    k, source = model.lookup("east", pv_model.TOTAL, 0.0, 75.0, sun.SKY_CLEAR)
+
+    assert source == pv_model.SOURCE_SKY
+    assert k > 0
+
+
+def test_the_forecast_never_exceeds_the_most_an_input_ever_delivered():
+    slots, irradiance = _history(30, east)
+    model = _fit(slots, irradiance)
+    peak = model.max_power[("east", pv_model.TOTAL)]
+    start = START + 31 * DAY + 16 * SLOT
+
+    watts, _source = model.power("east", pv_model.TOTAL, start, SLOT, 5000.0)
+
+    assert watts == pytest.approx(peak)
+
+
+def test_the_sun_down_makes_nothing():
+    model = _fit(*_history(10, east))
+    night = START + 31 * DAY
+
+    assert model.power("east", pv_model.TOTAL, night, SLOT, 0.0) == (0.0, None)
+
+
+def test_each_pv_input_is_learned_on_its_own():
+    slots, irradiance = _history(20, east)
+    split = [
+        DeviceSlot(
+            start=slot.start,
+            device=slot.device,
+            solar={pv_model.TOTAL: slot.solar[pv_model.TOTAL], "solar1": slot.solar[pv_model.TOTAL] * 0.75, "solar2": slot.solar[pv_model.TOTAL] * 0.25},
+            soc=slot.soc,
+            max_soc=slot.max_soc,
+            available=slot.available,
+        )
+        for slot in slots
+    ]
+
+    model = _fit(split, irradiance)
+
+    assert model.inputs["east"] == ["solar1", "solar2", "total"]
+    first = model.lookup("east", "solar1", 110.0, 35.0, sun.SKY_CLEAR)[0]
+    second = model.lookup("east", "solar2", 110.0, 35.0, sun.SKY_CLEAR)[0]
+    assert first == pytest.approx(3 * second, rel=0.02)
