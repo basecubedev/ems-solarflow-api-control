@@ -10,7 +10,7 @@
     "emsctl settings lists them. Everything else stays here, read at each start."
   ],
   "config_schema_version": 3,
-  "config_defaults_revision": 5,
+  "config_defaults_revision": 7,
 
   "config_upgrade": {
     "_comment": [
@@ -41,7 +41,7 @@
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
     "loop_interval": 5,
@@ -70,7 +70,8 @@
       "bypass_ramp_multiplier": 1.5,
       "telemetry_max_age_seconds": 10,
       "stale_telemetry_ramp_factor": 0.5,
-      "write_dead_time_seconds": 0.0
+      "write_dead_time_seconds": 0.0,
+      "direction_change_dead_time_seconds": 10.0
     },
     "redistribute_clamped_power": true,
     "pv_kwp_weighting": true,
@@ -283,10 +284,14 @@
     ],
     "enabled": true,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     "max_total_charge_power_w": 0,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,

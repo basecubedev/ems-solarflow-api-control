@@ -86,7 +86,7 @@ field, or editing it, names that default. **Max total power**, a device's
 **AC charge power** fills its bar in the paler colour, for the device's
 maximum. Two or three choices are buttons side by side.
 
-An emptied number field names its default in grey, such as *35 W (default)*, and
+An emptied number field names its default in grey, such as *10 W (default)*, and
 **Save** sets that default. The default is the one the Admin's settings name
 too. **Max total power** and a device's **Max power** have none: the shipped
 value is the example installation's, not yours. **AC charge power** shows

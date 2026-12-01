@@ -10,7 +10,7 @@ import { STRINGS } from "../src/i18n/strings.js";
 import { APP_KEYS, SHARED_STRINGS } from "../../shared/i18n/strings.js";
 import { PAGES } from "../src/app/pages.js";
 import { PERIODS } from "../src/lib/energy.js";
-import { RULES } from "../src/lib/status.js";
+import { AC_SWITCHES, AC_SWITCH_VALUES, RULES } from "../src/lib/status.js";
 import { ANALYTICS_VIEWS, ANALYTICS_RANGES, ANALYTICS_OVERLAYS, KPIS } from "../src/lib/analytics.js";
 import { CONTROL_CODES, DECISION_SENTENCES, LIMIT_REASONS, EXPLAIN_NOTES } from "../src/lib/control.js";
 import { FIRMWARE_ENUMS } from "../src/lib/devices.js";
@@ -68,6 +68,8 @@ test("every generated key family is complete", () => {
     ...PERIODS.map((period) => `energy.periodSub.${period.kind}`),
     ...["currency", "monthsWithData", "years", "bestDay", "lifetime", "channelsSince"].map((key) => `energy.context.${key}`),
     ...RULES.map((rule) => rule.label),
+    ...AC_SWITCHES.map((item) => item.label),
+    ...AC_SWITCH_VALUES.map((value) => `acSwitch.${value}`),
     ...ANALYTICS_VIEWS.map((view) => `analytics.view.${view.id}`),
     ...CONSUMER_ORDERS.map((order) => `consumers.order.${order}`),
     ...CONSUMER_PERIODS.map((period) => `consumers.periodSub.${period.kind}`),
@@ -107,7 +109,7 @@ test("every generated key family is complete", () => {
 test("no orphan keys: each key is used literally or belongs to a generated family", () => {
   const text = sources().join("\n");
   const families = [
-    "nav.", "page.", "rule.", "code.", "decision.", "fw.", "channel.", "energy.state.", "energy.detail.", "chart.range.",
+    "nav.", "page.", "rule.", "acSwitch.", "code.", "decision.", "fw.", "channel.", "energy.state.", "energy.detail.", "chart.range.",
     "series.", "analytics.view.", "analytics.kpi.", "analytics.role.", "analytics.sourceBattery.", "analytics.sourceBatteryAll.", "battery.measure.", "diagnose.profile.", "diagnose.status.", "diagnose.global.", "diagnose.metric.",
     "maint.type.", "maint.kind.", "maint.influx.", "schedule.preset.", "schedule.weekday.", "schedule.freq.", "schedule.pos.",
     "schedule.status.", "schedule.group.", "schedule.action.", "schedule.choice.", "runtime.offgrid.", "runtime.role.", "runtime.bound.",

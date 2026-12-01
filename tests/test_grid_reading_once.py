@@ -20,6 +20,7 @@ import pytest
 
 from ems import config as cfg
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
+from tests.test_ac_charge_regulator import IMMEDIATE_EXIT
 from ems.controller import EMSController
 from ems.grid_reading import GridReading
 from ems.health import CommHealth
@@ -80,7 +81,7 @@ class ClosedLoop:
             runtime_state=RuntimeStateStub(),
         )
         self.controller.set_output_limit = self.follow
-        self.feature = {**AC_CHARGE_CONTROL_DEFAULTS, "enabled": charge}
+        self.feature = {**AC_CHARGE_CONTROL_DEFAULTS, **IMMEDIATE_EXIT, "enabled": charge}
 
     def follow(self, dev, value, charge_exit=None):
         self.delivered = value
@@ -858,7 +859,7 @@ def test_the_charge_floor_of_a_reading_s_cycle_is_never_carried(monkeypatch):
     ems = controller_for_totals(monkeypatch)
     states = total_states()
     ems.stabilized_total_target(-900, states, 1200)
-    assert ems.commanded_total_w == 200
+    assert ems.commanded_total_w == 0
 
     monkeypatch.setattr(ems, "commanded_total_floor_w", lambda: -800)
 

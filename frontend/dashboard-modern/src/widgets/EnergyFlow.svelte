@@ -50,6 +50,12 @@
   const stale = $derived(isStale());
   const deviceList = $derived(flowDevices(allDevices()));
   const hardware = $derived(hardwareOf(deviceList));
+  const links = $derived(live.flowLinks);
+
+  /** A node's link to the operator's own page, opened beside the dashboard; nothing without one. */
+  function opens(url) {
+    return url ? { href: url, target: "_blank", rel: "noopener noreferrer", title: t("flow.opens", { address: url }) } : {};
+  }
   const deviceKey = $derived(deviceList.map((device) => `${device.name}:${device.hasPv}:${device.hasBattery}`).join("|"));
   const narrow = $derived(size.width > 0 && size.width < 600);
   const mode = $derived((fixedMode || flowPref.mode) === "devices" && deviceList.length > 0 ? "devices" : "system");
@@ -354,20 +360,20 @@
 
       {#if mode === "system"}
         {#if hardware.pv}
-          <div class="node c-pv n-pv" data-node="pv">
+          <svelte:element this={links.solar ? "a" : "div"} class="node c-pv n-pv" data-node="pv" {...opens(links.solar)}>
             <div class="icon-tile"><Icon name="solar-panel" /></div>
             <div class="node-label">{t("flow.solar")}</div>
             <div class="node-value num">{f.power(system.pvW)}</div>
             <div class="node-foot"><span>{t("common.today")}</span><b class="num">{f.energy(pvToday)}</b></div>
-          </div>
+          </svelte:element>
         {/if}
         {#if hardware.battery}
-          <div class="node c-bat n-bat" data-node="bat">
+          <svelte:element this={links.battery ? "a" : "div"} class="node c-bat n-bat" data-node="bat" {...opens(links.battery)}>
             <div class="icon-tile"><Icon name="battery-charging" /></div>
             <div class="node-label"><span class="node-name">{t("flow.battery")}</span><span class="node-state"><span class="sep">{" · "}</span>{batteryWord(system.batteryW)}</span></div>
             <div class="node-value num">{f.power(system.batteryW, { signed: true })}</div>
             <div class="node-foot"><span>{t("flow.soc")}</span><b class="num">{f.percent(system.soc)}</b></div>
-          </div>
+          </svelte:element>
         {/if}
         <div class="hub c-inv" data-node="hub">
           <div>
@@ -377,18 +383,18 @@
             {#if system.chargeW >= 8}<div class="hub-charge num c-grid">{t("flow.acCharging", { v: f.power(system.chargeW) })}</div>{/if}
           </div>
         </div>
-        <div class="node c-out n-home" data-node="home">
+        <svelte:element this={links.home ? "a" : "div"} class="node c-out n-home" data-node="home" {...opens(links.home)}>
           <div class="icon-tile"><Icon name="house" /></div>
           <div class="node-label">{t("flow.home")}</div>
           <div class="node-value num">{f.power(system.homeW)}</div>
           <div class="node-foot"><span>{t("common.today")}</span><b class="num">{f.energy(homeToday)}</b></div>
-        </div>
-        <div class="node c-grid n-grid" class:offline={!system.gridValid} data-node="grid">
+        </svelte:element>
+        <svelte:element this={links.grid ? "a" : "div"} class="node c-grid n-grid" class:offline={!system.gridValid} data-node="grid" {...opens(links.grid)}>
           <div class="icon-tile"><Icon name="utility-pole" /></div>
           <div class="node-label"><span class="node-name">{t("flow.grid")}</span><span class="node-state"><span class="sep">{" · "}</span>{gridWord(system.gridW, system.gridValid)}</span></div>
           <div class="node-value num">{system.gridValid ? f.power(system.gridW, { signed: true }) : "—"}</div>
           <div class="node-foot"><span>{t("flow.importedToday")}</span><b class="num">{f.energy(importToday)}</b></div>
-        </div>
+        </svelte:element>
         {#if consumerCount}
           <a class="node c-out n-cons" href={href("consumers")} data-node="cons" data-testid="flow-consumers">
             <div class="icon-tile"><Icon name="plug-zap" /></div>
@@ -427,18 +433,18 @@
             </div>
           </div>
         {/each}
-        <div class="node c-out col-r home-node" data-node="home" style:grid-row={narrow ? `${deviceList.length * 2 + 1}` : `1 / span ${deviceList.length}`}>
+        <svelte:element this={links.home ? "a" : "div"} class="node c-out col-r home-node" data-node="home" style:grid-row={narrow ? `${deviceList.length * 2 + 1}` : `1 / span ${deviceList.length}`} {...opens(links.home)}>
           <div class="icon-tile sm"><Icon name="house" /></div>
           <div class="node-label">{t("flow.home")}</div>
           <div class="node-value num">{f.power(system.homeW)}</div>
           <div class="node-foot"><span>{t("common.today")}</span><b class="num">{f.energy(homeToday)}</b></div>
-        </div>
-        <div class="node c-grid col-r grid-node" class:offline={!system.gridValid} data-node="grid" style:grid-row={narrow ? `${deviceList.length * 2 + 1}` : `${deviceList.length + 1} / span ${deviceList.length}`}>
+        </svelte:element>
+        <svelte:element this={links.grid ? "a" : "div"} class="node c-grid col-r grid-node" class:offline={!system.gridValid} data-node="grid" style:grid-row={narrow ? `${deviceList.length * 2 + 1}` : `${deviceList.length + 1} / span ${deviceList.length}`} {...opens(links.grid)}>
           <div class="icon-tile sm"><Icon name="utility-pole" /></div>
           <div class="node-label ellipsis" title={`${t("flow.grid")} · ${gridWord(system.gridW, system.gridValid)}`}><span class="node-name">{t("flow.grid")}</span><span class="node-state"><span class="sep">{" · "}</span>{gridWord(system.gridW, system.gridValid)}</span></div>
           <div class="node-value num">{system.gridValid ? f.power(system.gridW, { signed: true }) : "—"}</div>
           <div class="node-foot"><span>{t("flow.importedToday")}</span><b class="num">{f.energy(importToday)}</b></div>
-        </div>
+        </svelte:element>
         {#if consumerCount}
           <div class="consumer-column" data-testid="flow-consumers" style:grid-row={narrow ? `${deviceList.length * 2 + 2}` : `1 / span ${deviceList.length * 2}`}>
             {#each consumerNodes as node (node.id)}

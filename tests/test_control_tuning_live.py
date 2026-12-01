@@ -97,6 +97,22 @@ def test_a_change_the_runtime_state_holds_runs_from_the_next_cycle(started):
     assert cfg.DEADBAND == 7
 
 
+def test_the_dead_time_after_a_direction_change_runs_from_the_runtime_state(started):
+    data = {"system": {"output_control": {}}}
+    controller = _controller(data)
+    assert controller.direction_change_dead_time_s() == 10
+
+    data["system"]["output_control"]["direction_change_dead_time_seconds"] = 3.5
+    controller.run_live_control_tuning()
+
+    assert controller.direction_change_dead_time_s() == 3.5
+
+    data["system"]["output_control"]["direction_change_dead_time_seconds"] = 0
+    controller.run_live_control_tuning()
+
+    assert controller.direction_change_dead_time_s() == 0
+
+
 class _Regulating(Exception):
     pass
 

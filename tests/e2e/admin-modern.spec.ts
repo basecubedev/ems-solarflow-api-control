@@ -739,20 +739,20 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     const minimum = page.locator('[data-path="system.min_output_limit"]');
     const input = minimum.locator("input");
     await input.fill("40");
-    await expect(minimum.getByRole("tooltip")).toHaveText("Default: 35 W");
+    await expect(minimum.getByRole("tooltip")).toHaveText("Default: 10 W");
     await expect(minimum.getByRole("tooltip")).toHaveCSS("opacity", "1");
-    await expect(input).toHaveAccessibleDescription("Default: 35 W");
+    await expect(input).toHaveAccessibleDescription("Default: 10 W");
     await input.pressSequentially("e");
     await expect(minimum.locator(".form-error")).toHaveText("Not a number");
-    await expect(minimum.getByRole("tooltip")).toHaveText("Default: 35 W");
+    await expect(minimum.getByRole("tooltip")).toHaveText("Default: 10 W");
     await page.getByTestId("review").click();
     await expect(page.getByTestId("unreadable-number")).toBeVisible();
     await expect(page.getByTestId("settings-review")).toHaveCount(0);
     await input.fill("");
-    await expect(input).toHaveAttribute("placeholder", "35");
+    await expect(input).toHaveAttribute("placeholder", "10");
     await expect(minimum.getByText("(default)", { exact: true })).toBeVisible();
     await expect(minimum.locator(".badge.default")).toHaveCount(0);
-    await input.fill("35");
+    await input.fill("10");
     await expect(minimum.locator(".badge.default")).toHaveCount(0);
 
     await page.goto("/#/settings/expert");
@@ -797,13 +797,13 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(ceiling).toHaveAttribute("placeholder", "800");
     await expect(inverter.locator('[data-path="devices[].max_power"]').getByText("(default)", { exact: true })).toBeVisible();
     await page.goto("/#/settings/safety");
-    await expect(minimum.getByRole("tooltip")).toHaveText("Default: 35 W");
+    await expect(minimum.getByRole("tooltip")).toHaveText("Default: 10 W");
     await minimum.locator("input").fill("");
-    await expect(minimum.locator("input")).toHaveAttribute("placeholder", "35");
+    await expect(minimum.locator("input")).toHaveAttribute("placeholder", "10");
     await expect(minimum.getByText("(default)", { exact: true })).toBeVisible();
     await save();
 
-    await expect(minimum.locator("input")).toHaveValue("35");
+    await expect(minimum.locator("input")).toHaveValue("10");
     await expect(minimum.locator(".badge.default")).toHaveCount(0);
     await page.goto("/#/settings/devices");
     await inverter.locator(".summary").click();
@@ -869,7 +869,7 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     const row = page.getByTestId("settings-defaults").locator('[data-path="system.min_output_limit"]');
     await expect(page.getByRole("button", { name: "Customized (1)", exact: true })).toBeVisible();
     await expect(row.locator(".badge.saved")).toHaveText("Saved: 40");
-    await expect(row.locator(".badge.default")).toHaveText("Default: 35");
+    await expect(row.locator(".badge.default")).toHaveText("Default: 10");
     await expect(row.locator(".badge.live")).toHaveCount(0);
     await expect(page.getByTestId("defaults-unsaved")).toHaveCount(0);
 

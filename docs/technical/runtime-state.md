@@ -80,7 +80,7 @@ Example:
     "enabled": true,
     "max_total_power": 800,
     "loop_interval": 5,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
     "deadband": 2,
@@ -116,10 +116,14 @@ Example:
   "ac_charge_control": {
     "enabled": true,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,
     "surplus_export_hold_minutes": 15
@@ -174,9 +178,12 @@ Example:
 | `grid_target_discharge_w` | The meter reading the regulation settles on while the battery discharges, -200 to 200 W, import positive, export negative; 0 aims for 0 W ([Grid target](control-logic.md#grid-target)). A value outside that range, or not a number, reads as 0 |
 | `grid_target_charge_w` | The same while a surplus charge runs |
 
-`min_output_limit=35` is the default, for a config or a runtime state that
+`min_output_limit=10` is the default, for a config or a runtime state that
 leaves it out as for the template, and is useful on
-installations where `outputLimit=0` behaves like a stop, idle, or sleep state. A battery
+installations where `outputLimit=0` behaves like a stop, idle, or sleep state:
+a SolarFlow 800 Pro 2 delivered 10 W and followed a step to 300 W in about 2 s,
+while from 0 W it needed 7 to 9 s to start. Releases up to v0.11.0 shipped
+35 W; a value still at 35 is moved to 10 once (defaults revision 7). A battery
 that [battery care](control-logic.md#battery-care) holds between minSoc and its
 full point gets its ceiling instead where that is lower.
 The guard is applied before deadband handling and only while EMS control is
@@ -614,7 +621,7 @@ Shape (`schema_version: 1`):
 | `control.commanded_total_w`, `control.allocated_target_total_w`, `control.effective_target_total_w` | The cycle's totals; `effective_target_total_w` is what the EMS commands |
 | `grid_meter.consecutive_read_failures`, `grid_meter.measured_at` | From the meter's health record; `null` for a meter without one |
 | `grid_meter.reading_repeated` | `true` when the cycle saw a reading an earlier cycle had already regulated on ([One correction per reading](control-logic.md#one-correction-per-reading)) |
-| `grid_meter.reading_in_dead_time` | `true` when a set write dead time held the cycle's new reading, which was not regulated on ([Dead time after a write](control-logic.md#dead-time-after-a-write)) |
+| `grid_meter.reading_in_dead_time` | `true` when a set write dead time or a direction change held the cycle's new reading, which was not regulated on ([Dead time after a write](control-logic.md#dead-time-after-a-write), [after a direction change](control-logic.md#dead-time-after-a-direction-change)) |
 | `devices.<name>` | `online`, `last_seen_at`, `max_power_w`, `soc`, `min_soc`, `pv_input_w`, `output_w`, `output_limit_w`, `battery_charge_w`, `battery_discharge_w`, `battery`, `allocated_target_w`, `effective_target_w`, `limiting_reason`; telemetry fields are `null` for a device that never answered. `battery` is `yes`, `no` or `unknown` from the pack count the device reports; `diagnose --control` and `--control-quality` leave a `no` device out of their SOC analysis. `settings` holds each [device setting](#device-settings) the device has or that is set, as `{offered, reported, desired}` |
 | `grid_samples` | The last 30 cycles' `{cycle_at, grid_power_w, grid_target_w, measured_at, reading_repeated, reading_in_dead_time}`; `grid_target_w` is the cycle's grid target, from which `diagnose --control-quality` judges the regulation |
 | `pv_input_hints` | The [PV input watch](#the-pv-input-watch)'s hints for the devices it saw since the EMS started: `{device, input, kind, days}` for an input that stayed dark (`kind` `dark`, `days` the dark days counted in its run, a day on which no input reached 50 W left out) and `{device, input, kind, peak_w}` for one `unused_pv_inputs` names that delivered today or the day before (`kind` `delivers`). Left out by simulation and replay runs |
@@ -704,6 +711,8 @@ assist, and the scheduler offers none of them.
 | `enabled` | Switches AC charging from grid surplus on or off at runtime |
 | `charge_start_w`, `charge_hysteresis_w` | The surplus that starts a charge and how far below it the charge ends |
 | `entry_confirm_cycles`, `entry_window_cycles`, `max_charge_entries_per_hour` | How long a surplus must hold before a charge starts, and how often one may start |
+| `exit_confirm_cycles`, `exit_import_w` | How many readings without surplus end a charge, and the import that ends one at once |
+| `min_device_charge_w`, `hold_charge_w` | The smallest charge that puts a device into charge mode, and the smallest a charging device keeps |
 | `surplus_export_devices`, `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes` | The [surplus export](../ac-charging.md): how many full devices may pass their PV out, the headroom a charging device must keep, and how long an export stays allowed |
 
 Seeded from `ac_charge_control` (on by default). Like the control tuning, the

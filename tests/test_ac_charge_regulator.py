@@ -23,6 +23,8 @@ from ems.runtime_intents import REGULATOR_CHARGE_REASON
 from ems.target_control import detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device, state
 
+IMMEDIATE_EXIT = {"charge_hysteresis_w": 50, "exit_confirm_cycles": 1}
+
 pytestmark = [
     pytest.mark.power_control,
     pytest.mark.unit,
@@ -117,7 +119,7 @@ class Harness:
             runtime_state=runtime_state,
         )
         self.controller.set_output_limit = Mock()
-        self.feature = {**AC_CHARGE_CONTROL_DEFAULTS, "enabled": feature}
+        self.feature = {**AC_CHARGE_CONTROL_DEFAULTS, **IMMEDIATE_EXIT, "enabled": feature}
         self.seconds_per_cycle = seconds_per_cycle
         self.clock = clock or SteppedClock()
         self.state_writes = None
@@ -1032,6 +1034,7 @@ def collapsed_band_harness(hysteresis):
     harness.controller.set_output_limit = respond
     harness.feature = {
         **AC_CHARGE_CONTROL_DEFAULTS,
+        **IMMEDIATE_EXIT,
         "enabled": True,
         "charge_start_w": 150,
         "charge_hysteresis_w": hysteresis,

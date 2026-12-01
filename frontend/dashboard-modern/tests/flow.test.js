@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFlowActivity, createFlowScale, createHouseLines, createFleetLine, busFlows, ribbonWidth, batteryDirection, gridDirection, flowBucket, FLOW_BUCKETS, RIBBON_IDLE_PX, RIBBON_MAX_PX } from "../src/lib/flow.js";
+import { createFlowActivity, createFlowScale, createHouseLines, createFleetLine, busFlows, ribbonWidth, batteryDirection, gridDirection, flowBucket, flowLinks, FLOW_BUCKETS, RIBBON_IDLE_PX, RIBBON_MAX_PX } from "../src/lib/flow.js";
 
 test("a flow switches on at 8 W and off only below 3 W", () => {
   const activity = createFlowActivity();
@@ -119,4 +119,20 @@ test("the bus adds the inverters' lines toward the home and the trunk carries th
   assert.deepEqual(joined.segments, { "bus-above0": 300, "bus-above1": 100, "bus-below0": 400 });
   assert.equal(joined.total, 500);
   assert.deepEqual(busFlows([250], {}), { segments: {}, total: 250 });
+});
+
+test("a flow link is kept only as an http or https address with a host, for the four nodes that take one", () => {
+  assert.deepEqual(
+    flowLinks({
+      solar: " http://192.168.1.50/ ",
+      battery: "javascript:alert(1)",
+      grid: "HTTPS://meter.local/status",
+      home: "http://",
+      inverter: "http://192.168.1.70/",
+    }),
+    { solar: "http://192.168.1.50/", grid: "HTTPS://meter.local/status" },
+  );
+  assert.deepEqual(flowLinks({ solar: "ftp://x", battery: "data:text/html,x", grid: 42, home: "not a url" }), {});
+  assert.deepEqual(flowLinks(undefined), {});
+  assert.deepEqual(flowLinks("http://x"), {});
 });

@@ -303,7 +303,7 @@ def test_repeated_small_sign_changes_around_zero_stay_bounded(monkeypatch):
     assert max(abs(value) for value in filtered) <= 40
 
 
-def test_total_ramp_limits_large_load_step_and_drop(monkeypatch):
+def test_total_ramp_limits_a_large_load_step_and_follows_a_drop(monkeypatch):
     ems = controller(
         monkeypatch,
         output_control={
@@ -320,7 +320,7 @@ def test_total_ramp_limits_large_load_step_and_drop(monkeypatch):
     states = [state(output_limit=400)]
 
     assert ems.stabilized_total_target(1000, states, 1200) == 600
-    assert ems.stabilized_total_target(-1000, states, 1200) == 300
+    assert ems.stabilized_total_target(-1000, states, 1200) == 0
 
 
 def test_device_ramp_limits_per_inverter_changes(monkeypatch):
@@ -360,7 +360,7 @@ def test_large_import_export_bypass_still_affects_ramp_only(monkeypatch):
     states = [state(output_limit=300)]
 
     assert ems.stabilized_total_target(700, states, 1200) == 700
-    assert ems.stabilized_total_target(-700, states, 1200) == 300
+    assert ems.stabilized_total_target(-700, states, 1200) == 0
 
 
 def test_load_derived_target_uses_current_output_but_not_home_value():

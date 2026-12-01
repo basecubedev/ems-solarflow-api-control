@@ -25,10 +25,14 @@ changes them and the EMS takes a change in its next cycle
   "ac_charge_control": {
     "enabled": true,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     "max_total_charge_power_w": 0,
     "surplus_export_devices": 1,
     "surplus_export_min_headroom_percent": 5,
@@ -161,13 +165,16 @@ afterwards to keep one.
 A small charge is **concentrated rather than spread**. Devices are weighted by
 the room left in their batteries, so a nearly full one takes a sliver — and a
 sliver still costs a full AC direction change while buying nothing, and may be
-too small to show up in `gridInputPower` at all. Shares below roughly 50 W are
-therefore dropped and re-allocated to devices that can use them, down to a
-single device if need be. Six devices taking 21 W each is six direction changes
-buying nothing; one device taking 126 W is one that works. A device that is
-already charging keeps its place until its share falls below half of that, so
-a total wobbling around the point where a share crosses 50 W does not switch
-its AC direction out and back in.
+too small to show up in `gridInputPower` at all. Shares below
+**`min_device_charge_w`** (50 W by default) are therefore dropped and
+re-allocated to devices that can use them, down to a single device if need be.
+Six devices taking 21 W each is six direction changes buying nothing; one device
+taking 126 W is one that works. A device that is already charging keeps its
+place until its share falls below **`hold_charge_w`** (25 W by default, never
+above `min_device_charge_w`), so a total wobbling around the point where a share
+crosses the minimum does not switch its AC direction out and back in. A
+SolarFlow 800 Pro 2 delivered a 25 W charge, 5 W of a 10 W one and nothing of
+5 W.
 
 Charging starts only after the discharge side has already reached zero and a
 surplus above `charge_start_w` has persisted — `entry_confirm_cycles` of the
@@ -181,14 +188,20 @@ repeat its last reading do not count, so five observations take five readings
 and neither does a reading a set write dead time holds
 ([Dead time after a write](technical/control-logic.md#dead-time-after-a-write)).
 
-Charging stops **immediately** when the house needs the power back. The exit is
-never delayed by a threshold, a confirmation count or the rate limit. Behind a
-meter slower than the loop it waits only for the reading that shows the house
-needs the power: a cycle that repeats that reading judges the exit on the total
-the reading asks for, unfiltered. A short load spike that such a reading
-catches can end the charge. With the load filter smoothing (a window of 2, an
-EMA of 0.85), a meter read every cycle rides out a one-reading spike; with the
-filter off, as it ships, a spike counts on every meter.
+Charging ends once **`exit_confirm_cycles`** of the readings since it began
+showed no surplus left -- two by default, counted within the same
+`entry_window_cycles` window -- so a short load spike such as a fridge
+compressor starting no longer ends the charge and moves the relay twice. Until
+then the device stays in charge mode: the charge winds down, but every device
+charging keeps at least `hold_charge_w` (25 W), since 0 W would switch it to
+output. From 25 W a device returns to a 300 W charge in about 4 s; held in
+charge mode at 0 W it took about 13 s. Only readings
+the regulator uses count; a repeated reading, or one held after a write or a
+direction change, holds the charge without counting. The way back stays
+bounded: an import of at least **`exit_import_w`** (1000 W by default, 0 off)
+ends a charge at once, and so does switching the feature or the device off, a
+stale meter or no device left to charge. `exit_confirm_cycles` 1 ends a charge
+on the first reading without surplus.
 
 The first discharge after a charge is what the house draws. Until the device
 has switched — on an 800 Pro 2 about three seconds for the direction and five
@@ -426,7 +439,7 @@ every cycle that starts without a commanded total, see
 
 **A device that cannot charge still honours the standby output floor.** While
 one device charges, another that may not will be written `min_output_limit`
-(35 W by default) rather than zero, because that floor exists so a device is not
+(10 W by default) rather than zero, because that floor exists so a device is not
 told to stop. It reads as a contradiction during a charge and costs a small,
 continuous round trip. It is the floor's normal behaviour whenever the EMS wants
 zero from a device, not something charging introduced; set `min_output_limit` to

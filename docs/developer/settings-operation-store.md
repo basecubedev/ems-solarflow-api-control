@@ -78,7 +78,9 @@ Into the operation store, out of `config.json`:
   writers resolve, `ems.config.section_at`)
 - the AC charging thresholds: `ac_charge_control.charge_start_w`,
   `charge_hysteresis_w`, `entry_confirm_cycles`, `entry_window_cycles`,
-  `max_charge_entries_per_hour`, `surplus_export_devices`,
+  `max_charge_entries_per_hour`, `exit_confirm_cycles`, `exit_import_w`,
+  `min_device_charge_w`, `hold_charge_w`,
+  `surplus_export_devices`,
   `surplus_export_min_headroom_percent`, `surplus_export_hold_minutes`; the
   limits `max_total_charge_power_w`, `surplus_export_limit_w` and
   `surplus_export_limit_seconds` stay installation

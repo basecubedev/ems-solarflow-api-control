@@ -181,3 +181,27 @@ export function gridDirection(gridW, valid = true) {
   if (value < -FLOW_ACTIVATE_W) return "exporting";
   return "balanced";
 }
+
+/** The energy flow's nodes an operator can put a web page of their own behind (``dashboard.flow_links``, #456). */
+export const FLOW_LINK_NODES = Object.freeze(["solar", "battery", "grid", "home"]);
+
+/**
+ * The links /api/ui-config sends, by node, each kept only as an ``http`` or
+ * ``https`` address with a host, as the EMS reads them (ems/config.py
+ * ``dashboard_flow_links``): no other kind of address, a script above all,
+ * becomes a link here even if one arrives.
+ */
+export function flowLinks(value) {
+  const links = {};
+  for (const node of FLOW_LINK_NODES) {
+    const text = typeof value?.[node] === "string" ? value[node].trim() : "";
+    let url = null;
+    try {
+      url = text ? new URL(text) : null;
+    } catch {
+      url = null;
+    }
+    if (url && (url.protocol === "http:" || url.protocol === "https:") && url.hostname) links[node] = text;
+  }
+  return links;
+}

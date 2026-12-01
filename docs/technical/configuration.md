@@ -151,7 +151,11 @@ Some defaults turned out not to be good, and a later release replaced them:
 `system.loop_interval` 3 is 5 now, `ac_charge_control.max_total_charge_power_w`
 1200 is no limit, battery care's 5, 10 and 0 points are 3, 4 and 1, the load
 filter (`system.output_control.filter_enabled`) is off, and so is the
-per-device ramp (`system.output_control.device_ramp_enabled`). A value
+per-device ramp (`system.output_control.device_ramp_enabled`); the AC charge's
+hysteresis 50 is 115 beside the start threshold 150 it shipped with, so a charge
+ends at 35 W of surplus left instead of 100 W (revision 6; a start threshold or
+hysteresis tuned by hand stays), and the standby floor `system.min_output_limit`
+35 is 10 W (revision 7). A value
 in `config.json` that still equals such an old default was most likely never
 changed by hand, so the EMS moves it to today's default once:
 
@@ -641,6 +645,28 @@ The browser-level `prefers-reduced-motion` setting is always respected on top of
 this mode. The value is exposed read-only at `/api/ui-config` and applied as a
 root CSS class by the frontend.
 
+`dashboard.flow_links` puts a web page of your own behind the energy flow on the
+Overview: `solar`, `battery`, `grid` and `home`, each a web address, for
+example an OpenDTU behind solar and a Shelly behind grid. None is set by
+default, and a link cleared in the Admin console is removed from the file. Only an `http://` or `https://` address with a host becomes a link; any
+other value is read as none, so no other kind of address ever reaches the page.
+A link opens in a new tab. The **Per device** view keeps the links of home and
+grid; its solar and battery belong to each device, so they take none. The
+values are exposed read-only at `/api/ui-config`, which answers without a
+sign-in like the live values, so a link must not carry a password or a token.
+Like the other installation values they take effect after the EMS restarts.
+
+```json
+"dashboard": {
+  "flow_links": {
+    "solar": "http://192.168.1.50/",
+    "battery": "",
+    "grid": "http://192.168.1.40/",
+    "home": ""
+  }
+}
+```
+
 Dashboard and Admin runtime writes are constrained by the configured system and
 device power limits. For example, a runtime `max_total_power` update cannot
 exceed the configured `system.max_total_power`, and a device runtime `max_power`
@@ -740,13 +766,17 @@ the house imports `large_import_bypass_w` or more. With the filter off, as it
 ships, it limits how far one wrong reading, or a load of a few seconds, moves the output
 in a cycle.
 
-`ramp_down_w_per_cycle` limits how fast the total target can fall (Admin label:
-**System ramp down**). New configurations default to 300 W per cycle. While a
-device charges, a falling total is a growing charge, and a SolarFlow 800 Pro 2
-raises its AC charge by only some 100 W per second after a 2 s dead time
-(70–170 W/s measured): without the limit, a surplus that grew, or one reading of
-a surplus, is answered with a charge several hundred watts beyond what the
-device reaches before the next reading, and the total overshoots.
+`ramp_down_w_per_cycle` limits how fast a charge grows (Admin label: **System
+ramp down**). New configurations default to 300 W per cycle. A falling output
+follows the reading at once, down to zero: there the limit only cost export,
+17 s of it after a 1000 W load switched off instead of 8 s in the control-loop
+bench (found-issues 40). Below zero a falling total is a growing charge, and a
+SolarFlow 800 Pro 2 raises its AC charge by only some 100 W per second after a
+2 s dead time (70–170 W/s measured): without the limit, a surplus that grew, or
+one reading of a surplus, is answered with a charge several hundred watts beyond
+what the device reaches before the next reading, and the total overshoots. The
+limit counts from zero, so leaving an output for a charge takes at most this
+much charge in the first cycle.
 
 `device_ramp_enabled` limits per-device target changes. It is off by default:
 the total ramp already limits what the devices do together, and a per-device
@@ -795,6 +825,17 @@ neither shorter nor longer. A reading is corrected for the targets sent after
 it arrived whatever this says. See
 [Dead time after a write](control-logic.md#dead-time-after-a-write).
 
+`direction_change_dead_time_seconds` (default `10`, also the most; `0` off)
+is for a device sent into or out of an AC charge, which changes its mode
+before any power moves. A new reading is held until the device reports the
+power of its new direction and a reading arrived after that report, at most
+this long after the switch went out, however many readings that is. Since
+telemetry is fetched after the meter is read, a switch holds one reading of a
+meter that has one every cycle even for a quick device, and no more for it,
+so the time bounds the hold for a slow device or a charge that never shows.
+See
+[Dead time after a direction change](control-logic.md#dead-time-after-a-direction-change).
+
 ## AC Charging
 
 On by default, like the other features. It draws from the grid only against
@@ -810,10 +851,14 @@ stay here.
 "ac_charge_control": {
   "enabled": true,
   "charge_start_w": 150,
-  "charge_hysteresis_w": 50,
+  "charge_hysteresis_w": 115,
   "entry_confirm_cycles": 5,
   "entry_window_cycles": 7,
   "max_charge_entries_per_hour": 12,
+  "exit_confirm_cycles": 2,
+  "exit_import_w": 1000,
+  "min_device_charge_w": 50,
+  "hold_charge_w": 25,
   "max_total_charge_power_w": 0,
   "surplus_export_devices": 1,
   "surplus_export_min_headroom_percent": 5,
@@ -827,9 +872,13 @@ stay here.
 |---|---|
 | `enabled` | Whether the EMS may charge from surplus at all. An operating value, kept in the runtime state. |
 | `charge_start_w` | Surplus needed before charging starts |
-| `charge_hysteresis_w` | How far below the start threshold charging continues |
+| `charge_hysteresis_w` | How far below the start threshold charging continues; the shipped 115 ends a charge at 35 W of surplus left |
 | `entry_confirm_cycles` | Observations that must show surplus before charging starts; one per new meter reading |
 | `entry_window_cycles` | How many recent observations those are counted within |
+| `exit_confirm_cycles` | Readings since a charge began that must show no surplus left before it ends, counted within `entry_window_cycles`; until then the devices stay in charge mode with at least 25 W each. `1` ends a charge on the first. Default `2` |
+| `exit_import_w` | A grid import of at least this ends a charge at once, without the count; `0` waits for the count in every case. Default `1000` |
+| `min_device_charge_w` | The smallest charge worth putting a device into charge mode for; a smaller share goes to another device. Default `50` (1 to 1000) |
+| `hold_charge_w` | The smallest charge a device already charging keeps, while the exit is confirmed and while its share falls below `min_device_charge_w`; never above that. Default `25` (1 to 500) |
 | `max_charge_entries_per_hour` | Safety limit on how often a device may enter charging; it also bounds how often the full-charge assist takes its AC input back after failed cycles returned it |
 | `max_total_charge_power_w` | Highest combined charging power across all devices; `0` (the default) sets none beyond the devices' own |
 | `surplus_export_devices` | How many full devices may pass all their PV out at once (`gridReverse = 1`, the app's export switch) while another device can charge it; every other device the EMS manages gets `gridReverse = 2`. `0` stops the EMS setting the switch; the device keeps the value last written. Default `1` |

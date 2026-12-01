@@ -620,6 +620,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         log_buffer=None,
         log_redaction=False,
         animation_mode="normal",
+        flow_links=None,
         sse_max_connections=MAX_SSE_CONNECTIONS,
         sse_max_connections_per_ip=MAX_SSE_CONNECTIONS_PER_IP,
         sse_max_connection_seconds=SSE_MAX_CONNECTION_SECONDS,
@@ -640,6 +641,9 @@ class DashboardHTTPServer(ThreadingHTTPServer):
             animation_mode if animation_mode in ("normal", "reduced", "off")
             else "normal"
         )
+        from ems.config import dashboard_flow_links
+
+        self.flow_links = dashboard_flow_links(flow_links)
         self.auth_file = auth_file or resolve_auth_path(BASE_DIR)
         self.https_active = bool(https_active)
         self.config_dir = os.path.dirname(os.fspath(config_path)) if config_path else os.path.dirname(os.fspath(self.auth_file))
@@ -1926,9 +1930,13 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         return None
 
     def _ui_config_payload(self):
-        """The page's start-up hints: the animation choice, and whether the Admin console's word counts here."""
+        """The page's start-up hints: the animation choice, the energy flow's links, and whether the Admin console's word counts here."""
 
-        return {"animation_mode": self.server.animation_mode, "console_operator": self._console_may_vouch()}
+        return {
+            "animation_mode": self.server.animation_mode,
+            "flow_links": self.server.flow_links,
+            "console_operator": self._console_may_vouch(),
+        }
 
     def _vouched_by_console(self):
         """Whether the Admin console, the one sign-in, says its signed-in operator sent this request (``dashboard.forwarding``).
@@ -2152,6 +2160,7 @@ def start_dashboard_server(
     log_buffer=None,
     log_redaction=False,
     animation_mode="normal",
+    flow_links=None,
     sse_max_connections=MAX_SSE_CONNECTIONS,
     sse_max_connections_per_ip=MAX_SSE_CONNECTIONS_PER_IP,
     sse_max_connection_seconds=SSE_MAX_CONNECTION_SECONDS,
@@ -2175,6 +2184,7 @@ def start_dashboard_server(
         log_buffer=log_buffer,
         log_redaction=log_redaction,
         animation_mode=animation_mode,
+        flow_links=flow_links,
         sse_max_connections=sse_max_connections,
         sse_max_connections_per_ip=sse_max_connections_per_ip,
         sse_max_connection_seconds=sse_max_connection_seconds,

@@ -77,7 +77,8 @@ OUTPUT_CONTROL_DEFAULTS = {
     "bypass_ramp_multiplier": 1.5,
     "telemetry_max_age_seconds": 10,
     "stale_telemetry_ramp_factor": 0.5,
-    "write_dead_time_seconds": 0.0
+    "write_dead_time_seconds": 0.0,
+    "direction_change_dead_time_seconds": 10.0
 }
 
 SYSTEM_DEFAULTS = {
@@ -93,7 +94,7 @@ SYSTEM_DEFAULTS = {
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "grid_target_discharge_w": 0,
     "grid_target_charge_w": 0,
     "loop_interval": 5,
@@ -166,6 +167,28 @@ DASHBOARD_DEFAULTS = {
 }
 
 DASHBOARD_ANIMATION_MODES = ("normal", "reduced", "off")
+DASHBOARD_FLOW_LINK_NODES = ("solar", "battery", "grid", "home")
+
+
+def dashboard_flow_links(value):
+    """The energy flow's links by node: a web address with a host, ``http`` or ``https``; anything else is no link.
+
+    Only those two schemes, so no other kind of address, a script above all,
+    ever becomes a link the page opens.
+    """
+
+    links = value if isinstance(value, dict) else {}
+    result = {}
+    for node in DASHBOARD_FLOW_LINK_NODES:
+        text = links.get(node)
+        text = text.strip() if isinstance(text, str) else ""
+        try:
+            parsed = urlparse(text)
+            usable = parsed.scheme in ("http", "https") and bool(parsed.hostname)
+        except ValueError:
+            usable = False
+        result[node] = text if usable else ""
+    return result
 
 ENERGY_SAVINGS_DEFAULTS = {
     "enabled": True,
@@ -188,13 +211,13 @@ BATTERY_FULL_CHARGE_ASSIST_DEFAULTS = {
 AC_CHARGE_CONTROL_DEFAULTS = {
     # On by default like the other features. What keeps it from acting is the
     # surplus itself: entry needs a sustained export, so an installation that
-    # never exports never charges. Entry is deliberate and exit is immediate, so
+    # never exports never charges. Entry is deliberate and exit is confirmed, so
     # the two thresholds are never equal — the lower edge is derived from the
     # hysteresis rather than configured, which makes an inverted pair impossible
     # to express.
     "enabled": True,
     "charge_start_w": 150,
-    "charge_hysteresis_w": 50,
+    "charge_hysteresis_w": 115,
     # k of the last n observations, not k in a row and not a mean: each sample
     # is judged against the threshold on its own, so a single deep spike can
     # never stand in for a sustained surplus, while one brief dip no longer
@@ -202,6 +225,10 @@ AC_CHARGE_CONTROL_DEFAULTS = {
     "entry_confirm_cycles": 5,
     "entry_window_cycles": 7,
     "max_charge_entries_per_hour": 12,
+    "exit_confirm_cycles": 2,
+    "exit_import_w": 1000,
+    "min_device_charge_w": 50,
+    "hold_charge_w": 25,
     # No charge-specific ramp: the existing output-control ramp already acts on
     # the signed total, and a second one would be a second mechanism deciding
     # the same thing. Keys for it were drafted and deliberately not built, so
@@ -3131,6 +3158,10 @@ _TUNING_AC_CHARGE_KEYS = (
     "entry_confirm_cycles",
     "entry_window_cycles",
     "max_charge_entries_per_hour",
+    "exit_confirm_cycles",
+    "exit_import_w",
+    "min_device_charge_w",
+    "hold_charge_w",
     "surplus_export_devices",
     "surplus_export_min_headroom_percent",
     "surplus_export_hold_minutes",
@@ -4258,6 +4289,7 @@ def normalize_dashboard_config(config):
         mode if mode in DASHBOARD_ANIMATION_MODES
         else DASHBOARD_DEFAULTS["animation_mode"]
     )
+    merged["flow_links"] = dashboard_flow_links(merged.get("flow_links"))
     return merged
 
 
@@ -4820,7 +4852,9 @@ def ac_charge_stop_w():
     """
 
     start = ac_charge_control_int("charge_start_w", 150, minimum=0)
-    hysteresis = ac_charge_control_int("charge_hysteresis_w", 50, minimum=0)
+    hysteresis = ac_charge_control_int(
+        "charge_hysteresis_w", AC_CHARGE_CONTROL_DEFAULTS["charge_hysteresis_w"], minimum=0
+    )
     return max(0, start - hysteresis)
 
 

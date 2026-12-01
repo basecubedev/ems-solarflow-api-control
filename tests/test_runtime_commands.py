@@ -428,6 +428,10 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
             "entry_confirm_cycles",
             "entry_window_cycles",
             "max_charge_entries_per_hour",
+            "exit_confirm_cycles",
+            "exit_import_w",
+            "min_device_charge_w",
+            "hold_charge_w",
             "surplus_export_devices",
             "surplus_export_min_headroom_percent",
             "surplus_export_hold_minutes",
@@ -479,7 +483,7 @@ def test_catalogue_runtime_defaults_travel_with_the_limits_and_cannot_be_changed
     limits = runtime_commands.attach_limits({"system": {}}, None)["_limits"]
     assert limits["catalogue_defaults"] == runtime_commands.catalogue_runtime_defaults()
     limits["catalogue_defaults"]["system"]["min_output_limit"] = 0
-    assert runtime_commands.catalogue_runtime_defaults()["system"]["min_output_limit"] == 35
+    assert runtime_commands.catalogue_runtime_defaults()["system"]["min_output_limit"] == 10
 
 
 def test_the_validation_context_follows_a_config_saved_while_the_ems_runs(tmp_path):

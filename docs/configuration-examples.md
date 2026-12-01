@@ -32,7 +32,7 @@ Use this for standalone EMS operation with one inverter.
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "loop_interval": 5,
     "redistribute_clamped_power": true,
     "pv_kwp_weighting": true,
@@ -133,7 +133,7 @@ override some single-device template values for a two-inverter installation.
     "reconcile_smart_mode": true,
     "max_total_power": 1600,
     "max_device_power": 800,
-    "min_output_limit": 35,
+    "min_output_limit": 10,
     "loop_interval": 5
   },
 
@@ -655,7 +655,8 @@ already sets (see [Compatibility](#compatibility-note) below).
       "bypass_ramp_multiplier": 1.5,
       "telemetry_max_age_seconds": 10,
       "stale_telemetry_ramp_factor": 0.5,
-      "write_dead_time_seconds": 0.0
+      "write_dead_time_seconds": 0.0,
+      "direction_change_dead_time_seconds": 10.0
     }
   }
 }

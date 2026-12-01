@@ -175,7 +175,7 @@ Important runtime fields:
     "enabled": true,
     "max_total_power": 800,
     "loop_interval": 2,
-    "min_output_limit": 35
+    "min_output_limit": 10
   },
   "devices": {
     "WR1": {
@@ -438,6 +438,8 @@ A surplus is exported but no device charges. The full walkthrough is in
 | `ac_charge_refused` | the device leaves out what a charge needs: no `packNum`, no `socSet`, or no model the EMS can identify from the pin or the reported product |
 | `ac_input_maximum_unknown` | an AC input role without a charge power is held at 0 W; `reason` says why: `model_not_ac_chargeable` (the model is not identified, or not listed as able to charge from AC: enter a power, or pin `hardware_profile`), `device_reports_zero_charge_limit` or `no_reported_or_rated_charge_limit`, as for `ac_charge_ceiling_unknown` |
 | `ac_charge_capacity_below_stop` | the chargeable devices, or `max_total_charge_power_w`, allow no more than the band's lower edge, so a charge would leave on the next cycle |
+| `ac_charge_direction` shows `reason=exit_confirming`, then `surplus_below_stop` | a charge read no surplus left and is held in charge mode until `exit_confirm_cycles` readings since it began confirm it; the devices keep at least 25 W of charge meanwhile |
+| `ac_charge_direction` shows `reason=import_above_exit_bound` | the import reached `exit_import_w` (1000 W by default) and ended the charge at once |
 | `ac_charge_entry_rate_limited` | `max_charge_entries_per_hour` is used up; the thresholds do not fit the installation |
 | `ac_charge_stopped_stale_meter` | a running charge stopped because the grid meter reading is older than `telemetry_max_age_seconds`; a stale meter also prevents a start, silently |
 | `night_min_soc_idle_enter` while exporting, never followed by `night_min_soc_idle_exit reason=ac_charge_surplus` | no device may charge — feature or device switch off, model without an AC charge path, pack full or drained by another load, no usable ceiling or a capacity at or below the band's lower edge (see the rows above) |
@@ -456,7 +458,7 @@ Check:
 ```json
 {
   "system": {
-    "min_output_limit": 35
+    "min_output_limit": 10
   }
 }
 ```
@@ -663,7 +665,7 @@ Tuning hints:
 | Control loop reacts too late | `loop_interval` | lower carefully, not below the time a device needs to follow a write (about 2 s on a SolarFlow 800 Pro 2, plus its ramp); shorter needs `write_dead_time_seconds` |
 | The load filter smooths and reacts late | `filter_enabled`, `median_window`, `ema_alpha` | switch it off, the default; or lower the window, raise `ema_alpha` |
 | Total target rises too slowly | `ramp_up_w_per_cycle` | increase |
-| Total target falls too slowly | `ramp_down_w_per_cycle` | increase |
+| A charge grows too slowly | `ramp_down_w_per_cycle` | increase; it limits only a growing charge, a falling output follows the reading at once |
 | Per-device target changes too slowly | `device_ramp_enabled` | switch off, the default; or increase `device_ramp_*_w_per_cycle` |
 | Stale telemetry slows response | `telemetry_max_age_seconds` / `stale_telemetry_ramp_factor` | check telemetry freshness first |
 
@@ -723,6 +725,7 @@ Tuning hints:
 | output follows every spike of a meter whose readings jump | `filter_enabled` | switch it on; its defaults, a window of 2 and an `ema_alpha` of 0.85, are the light filter |
 | target jumps too hard | `ramp_up_w_per_cycle` / `ramp_down_w_per_cycle` | decrease |
 | output swings by several hundred watts behind a meter read every cycle (with the load filter smoothing, between nothing and the maximum), each swing a few cycles long | `write_dead_time_seconds` | set to the time the device takes to follow a write, neither shorter nor longer; longer slows the regulation, shorter makes a charge switch back and forth ([Dead time after a write](control-logic.md#dead-time-after-a-write)) |
+| an AC charge starts with import about as large as the surplus, or leaving one exports for a few seconds | `direction_change_dead_time_seconds` | keep it at the default or above `0`; `direction_change_settled` with `flow_seen=false` names a switch the device had not shown within it ([Dead time after a direction change](control-logic.md#dead-time-after-a-direction-change)) |
 | devices fight each other | disable other controllers | check Zendure app, HEMS, smart-home automations |
 
 Relevant events (`output_control_deadband_hold` is a `debug` trace; the actual

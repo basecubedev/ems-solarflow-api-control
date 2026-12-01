@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 basecubedev -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script module>
-  export const manifest = { id: "active-rules", data: ["live.rules"], refresh: "sse", minWidth: 260, states: ["none-active"] };
+  export const manifest = { id: "active-rules", data: ["live.rules", "live.ac_switches"], refresh: "sse", minWidth: 260, states: ["none-active"] };
 </script>
 
 <script>
@@ -9,14 +9,29 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import { t } from "../i18n/i18n.svelte.js";
   import { live } from "../state/live.svelte.js";
-  import { ruleStates } from "../lib/status.js";
+  import { acSwitchStates, ruleStates } from "../lib/status.js";
+  import { href } from "../app/router.svelte.js";
 
   const rules = $derived(ruleStates(live.snapshot));
   const active = $derived(rules.filter((rule) => rule.active));
   const inactive = $derived(rules.filter((rule) => !rule.active));
+  const switches = $derived(acSwitchStates(live.snapshot));
 </script>
 
 <Card icon="list-checks" tone="c-out" title={t("rules.title")} subtitle={t("rules.sub")}>
+  {#if switches.length}
+    <ul class="rules switches" data-testid="ac-switches">
+      {#each switches as item (item.key)}
+        <li>
+          <a class="rule switch" class:off={item.value === "off"} href={href("control")} title={t("acSwitch.link", { page: t("nav.control") })} data-switch={item.key} data-state={item.value}>
+            <span class="dot {item.value === 'off' ? 'idle' : 'ok'}"></span><Icon name={item.icon} size="sm" />
+            <span class="rule-name">{t(item.label)}</span>
+            <span class="switch-state">{t(`acSwitch.${item.value}`, { devices: item.devices.join(", ") })}</span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <ul class="rules" data-testid="active-rules">
     {#each active as rule (rule.key)}
       <li class="rule">
@@ -51,4 +66,9 @@
   .rule-reason { font-size: 11.5px; color: var(--m-muted); overflow-wrap: anywhere; }
   .rule.off .rule-reason { color: var(--m-muted-2); }
   .rule.off { background: transparent; border: 1px dashed var(--m-line); color: var(--m-muted); }
+  .switches { margin-bottom: 10px; }
+  .switch { color: inherit; text-decoration: none; }
+  .switch:hover, .switch:focus-visible { background: var(--m-surface-3); }
+  .switch-state { margin-left: auto; font-size: 12px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .switch.off .switch-state { font-weight: 400; }
 </style>

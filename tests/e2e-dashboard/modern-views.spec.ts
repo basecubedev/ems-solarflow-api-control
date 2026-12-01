@@ -137,6 +137,73 @@ function withHardware(partsOf) {
 const middle = (box) => box.y + box.height / 2;
 const STRAIGHT = /^M[\d.]+,[\d.]+ L[\d.]+,[\d.]+$/;
 
+test.describe("Modern dashboard views: AC switches on the Overview @smoke", () => {
+  test("the Overview shows at once whether AC charging and AC discharging are on, for which devices, and leads to the Control page", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.ac_switches = { devices: ["WR1", "WR2"], charge: { enabled: true, devices: ["WR1"] }, discharge: { devices: ["WR1", "WR2"] } };
+    });
+    await openModern(page, "#/overview");
+    const switches = page.getByRole("region", { name: "Active rules" }).getByTestId("ac-switches");
+
+    await expect(switches.locator('[data-switch="charge"]')).toBeVisible();
+    await expect(switches.locator('[data-switch="charge"]')).toContainText("AC charging");
+    await expect(switches.locator('[data-switch="charge"] .switch-state')).toHaveText("On · WR1");
+    await expect(switches.locator('[data-switch="discharge"]')).toContainText("AC discharging");
+    await expect(switches.locator('[data-switch="discharge"] .switch-state')).toHaveText("On");
+
+    await switches.locator('[data-switch="charge"]').click();
+    await expect(page).toHaveURL(/#\/control$/);
+  });
+
+  test("AC charging switched off reads Off, whatever the devices' own switches say", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.ac_switches = { devices: ["WR1", "WR2"], charge: { enabled: false, devices: ["WR1", "WR2"] }, discharge: { devices: [] } };
+    });
+    await openModern(page, "#/overview");
+    const switches = page.getByTestId("ac-switches");
+
+    await expect(switches.locator('[data-switch="charge"] .switch-state')).toHaveText("Off");
+    await expect(switches.locator('[data-switch="discharge"] .switch-state')).toHaveText("Off");
+    await expect(switches.locator('[data-switch="charge"]')).toHaveAttribute("data-state", "off");
+  });
+});
+
+test.describe("Modern dashboard views: links behind the energy flow @smoke", () => {
+  /** /api/ui-config as the EMS sends it, with the operator's ``dashboard.flow_links``. */
+  async function withFlowLinks(page, flowLinks) {
+    await page.route("**/api/ui-config", (route) => route.fulfill({ json: { animation_mode: "normal", console_operator: true, flow_links: flowLinks } }));
+  }
+
+  test("a node with a link opens it beside the dashboard; one without, or with no web address, stays plain", async ({ page }) => {
+    await withFlowLinks(page, { solar: "http://192.168.1.50/", battery: "", grid: "javascript:alert(1)", home: "https://home.example/" });
+    await openModern(page, "#/overview");
+    const flow = page.getByTestId("energy-flow");
+
+    const solar = flow.locator("[data-node=pv]");
+    await expect(solar).toHaveAttribute("href", "http://192.168.1.50/");
+    await expect(solar).toHaveAttribute("target", "_blank");
+    await expect(solar).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(solar).toHaveAttribute("title", "Opens http://192.168.1.50/");
+    await expect(flow.locator("[data-node=home]")).toHaveAttribute("href", "https://home.example/");
+    for (const node of ["grid", "bat", "hub"]) {
+      await expect(flow.locator(`[data-node=${node}]`)).not.toHaveAttribute("href");
+      expect(await flow.locator(`[data-node=${node}]`).evaluate((element) => element.tagName)).toBe("DIV");
+    }
+  });
+
+  test("per device, home use and grid keep their links and no device's solar or battery takes the installation's", async ({ page }) => {
+    await withFlowLinks(page, { solar: "http://192.168.1.50/", battery: "http://192.168.1.60/", grid: "http://192.168.1.40/", home: "https://home.example/" });
+    await openModern(page, "#/overview");
+    await page.getByRole("button", { name: "Per device" }).click();
+    const flow = page.getByTestId("energy-flow");
+
+    await expect(flow.locator("[data-node=grid]")).toHaveAttribute("href", "http://192.168.1.40/");
+    await expect(flow.locator("[data-node=home]")).toHaveAttribute("href", "https://home.example/");
+    await expect(flow.locator("[data-node=pv0]")).toBeVisible();
+    await expect(flow.locator("a[data-node^=pv], a[data-node^=bat]")).toHaveCount(0);
+  });
+});
+
 test.describe("Modern dashboard views: only the parts a system has @smoke", () => {
   test("batteries without PV: no solar in the flow, the figures, the day or the chart, and the battery level with the inverter", async ({ page }) => {
     await shapeLive(page, withHardware(() => BATTERY_ONLY));

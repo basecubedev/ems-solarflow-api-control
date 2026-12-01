@@ -577,6 +577,42 @@ def _started_control_off(controller):
     return not safe_bool(system.get("enabled"), False)
 
 
+def _ac_switches(controller):
+    """The devices the AC charging and AC discharging switches let charge and supply the house.
+
+    Asked of the controller's own permission checks, so the Overview shows what
+    the next cycle obeys: the AC charging feature switch, each device's switch
+    and its model for a charge; each device's switch for a discharge. Only the
+    devices with control switched on are counted, as the controller reads that
+    switch. The system's own control switch is the status line's, not these.
+    ``None`` where the controller cannot answer.
+    """
+
+    charge_permitted = getattr(controller, "charge_permitted", None)
+    may_discharge = getattr(controller, "device_may_discharge", None)
+    checks = (charge_permitted, may_discharge, getattr(controller, "runtime_device_bool", None))
+    if not all(callable(check) for check in checks):
+        return None
+
+    from ems import config as cfg
+
+    devices = [
+        dev
+        for dev in controller.devices
+        if controller.runtime_device_bool(dev.name, "enabled", True)
+    ]
+    return {
+        "devices": [dev.name for dev in devices],
+        "charge": {
+            "enabled": cfg.ac_charge_control_enabled(controller.runtime_state),
+            "devices": [dev.name for dev in devices if charge_permitted(dev)],
+        },
+        "discharge": {
+            "devices": [dev.name for dev in devices if may_discharge(dev)],
+        },
+    }
+
+
 def build_dashboard_snapshot(
     controller,
     load_w,
@@ -861,5 +897,6 @@ def build_dashboard_snapshot(
             ),
         },
         "rules": rule_states,
+        "ac_switches": _ac_switches(controller),
         "control_explain": control_explain,
     }

@@ -309,6 +309,10 @@ AC_CHARGE_SETTING_CONSUMERS = {
     "entry_confirm_cycles": "ChargeDirectionSettings.entry_confirm_cycles",
     "entry_window_cycles": "ChargeDirectionSettings.entry_window_cycles",
     "max_charge_entries_per_hour": "ChargeDirectionSettings.max_entries_per_hour",
+    "exit_confirm_cycles": "ChargeDirectionSettings.exit_confirm_cycles",
+    "exit_import_w": "ChargeDirectionSettings.exit_import_w",
+    "min_device_charge_w": "ChargeDirectionSettings.min_device_charge_w -> allocate_charge_targets",
+    "hold_charge_w": "ChargeDirectionSettings.held_charge_w -> allocate_charge_targets, charge_targets_held",
     "max_total_charge_power_w": "EMSController.commanded_total_floor_w",
     "surplus_export_devices": "surplus_export.settings_from_config -> plan_surplus_export",
     "surplus_export_min_headroom_percent": "surplus_export.settings_from_config -> plan_surplus_export",
@@ -348,6 +352,10 @@ def test_the_named_thresholds_actually_reach_the_direction_settings():
                 "entry_confirm_cycles": 4,
                 "entry_window_cycles": 9,
                 "max_charge_entries_per_hour": 7,
+                "exit_confirm_cycles": 3,
+                "exit_import_w": 1500,
+                "min_device_charge_w": 80,
+                "hold_charge_w": 30,
             }
         }
 
@@ -366,6 +374,9 @@ def test_the_named_thresholds_actually_reach_the_direction_settings():
     assert settings.entry_confirm_cycles == 4
     assert settings.entry_window_cycles == 9
     assert settings.max_entries_per_hour == 7
+    assert settings.exit_confirm_cycles == 3
+    assert settings.exit_import_w == 1500
+    assert (settings.min_device_charge_w, settings.held_charge_w) == (80, 30)
 
 
 def declared_section_fields(prefix):

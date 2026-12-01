@@ -22,11 +22,15 @@ total of zero and a ramped total still deep in charge, so the exit that is meant
 to be immediate would take several cycles of drawing from the grid. The ramp
 governs how fast the magnitude moves, never which direction is held.
 
-**Entry is deliberate, exit is immediate.** Relays move on an AC mode change and
-wear is cumulative, so the asymmetry is the real protection: hysteresis alone
-cannot help when the surplus swings wider than the band, but requiring a
-sustained surplus to re-enter bounds the switch rate no matter how the load
-behaves.
+**Entry is deliberate, exit is confirmed but bounded.** Relays move on an AC
+mode change and wear is cumulative, so requiring a sustained surplus to
+re-enter bounds the switch rate no matter how the load behaves. A charge ends
+once ``exit_confirm_cycles`` of the readings since it began showed no surplus
+left (1 ends it on the first one): a fridge compressor's inrush is one reading
+and no longer ends every charge. While that count runs the direction is held
+and the charge winds down as far as the devices stay in charge mode. An import
+of at least ``exit_import_w`` ends a charge at once, and so does every reason
+the charge is no longer possible: the way back is never blocked by a count.
 
 Entry counts *k of the last n* observations rather than k in a row or a mean
 over a window. Each observation is judged against the threshold on its own, so
@@ -54,6 +58,8 @@ REASON_HELD = "direction_held"
 REASON_CONFIRMING = "entry_confirming"
 REASON_ENTERED = "charge_entered"
 REASON_LEFT_BELOW_STOP = "surplus_below_stop"
+REASON_EXIT_CONFIRMING = "exit_confirming"
+REASON_LEFT_LARGE_IMPORT = "import_above_exit_bound"
 REASON_ENTRY_RATE_LIMITED = "entry_rate_limited"
 
 SECONDS_PER_HOUR = 3600.0
@@ -68,16 +74,32 @@ class ChargeDirectionSettings:
     """The operator-facing thresholds, resolved once per cycle."""
 
     start_w: int = 150
-    stop_w: int = 100
+    stop_w: int = 35
     entry_confirm_cycles: int = 5
     entry_window_cycles: int = 7
     max_entries_per_hour: int = 12
+    exit_confirm_cycles: int = 2
+    exit_import_w: int = 1000
+    min_device_charge_w: int = 50
+    hold_charge_w: int = 25
+
+    @property
+    def held_charge_w(self):
+        """The smallest charge a charging device keeps: ``hold_charge_w``, never above the entry minimum, at least 1 W."""
+
+        return max(1, min(self.hold_charge_w, self.min_device_charge_w))
 
     @property
     def entry_window(self):
         """Window length, never shorter than the count it must contain."""
 
         return max(1, self.entry_confirm_cycles, self.entry_window_cycles)
+
+    @property
+    def exit_window(self):
+        """The exit count's window: the same readings, never shorter than the count."""
+
+        return max(1, self.exit_confirm_cycles, self.entry_window_cycles)
 
 
 @dataclass(frozen=True)
@@ -87,11 +109,14 @@ class ChargeDirectionState:
     ``entry_window`` holds the most recent entry observations, newest last,
     trimmed to the configured window. ``entries`` holds the times charging was
     entered, kept only for the trailing hour the rate limit looks at.
+    ``exit_window`` holds, while charging, whether each reading since the
+    charge began showed no surplus left, newest last.
     """
 
     charging: bool = False
     entry_window: tuple = ()
     entries: tuple = ()
+    exit_window: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -179,8 +204,14 @@ def decide_charge_direction(
     the *return* path would leave hardware drawing from the grid.
 
     ``observe`` false says this cycle's meter reading was already observed: no
-    entry observation is recorded and no charge is entered on it. A running
-    charge is judged as on any cycle.
+    entry observation is recorded and no charge is entered on it. Nor is it
+    counted towards a charge's exit; a charge is held on it, and still ended
+    at once by an import of at least ``exit_import_w``, or, with
+    ``exit_confirm_cycles`` 1, by any reading without surplus.
+
+    A charge reading no surplus left (``desired_total_w`` at or above minus the
+    stop threshold) that its count does not end yet is held with
+    ``REASON_EXIT_CONFIRMING``: the caller keeps its devices in charge mode.
     """
 
     entries = _recent_entries(previous.entries, now)
@@ -193,11 +224,26 @@ def decide_charge_direction(
         )
 
     if previous.charging:
+        if settings.exit_import_w > 0 and filtered_load_w >= settings.exit_import_w:
+            return ChargeDirectionDecision(
+                charging=False,
+                state=ChargeDirectionState(False, (), entries),
+                reason=REASON_LEFT_LARGE_IMPORT,
+            )
         # Inclusive on purpose: a desired total sitting exactly on the band's
         # lower edge means the charge has wound down to the stop threshold, and
         # a strict comparison would keep it going one more cycle. Boundaries are
         # where an "immediate" exit quietly stops being immediate.
-        if desired_total_w >= -settings.stop_w:
+        no_surplus = desired_total_w >= -settings.stop_w
+        exit_window = previous.exit_window
+        if settings.exit_confirm_cycles > 1 and observe:
+            exit_window = (exit_window + (no_surplus,))[-settings.exit_window:]
+        confirmed = (
+            no_surplus
+            if settings.exit_confirm_cycles <= 1
+            else sum(1 for item in exit_window if item) >= settings.exit_confirm_cycles
+        )
+        if confirmed:
             return ChargeDirectionDecision(
                 charging=False,
                 state=ChargeDirectionState(False, (), entries),
@@ -205,8 +251,8 @@ def decide_charge_direction(
             )
         return ChargeDirectionDecision(
             charging=True,
-            state=replace(previous, entries=entries),
-            reason=REASON_HELD,
+            state=replace(previous, entries=entries, exit_window=exit_window),
+            reason=REASON_EXIT_CONFIRMING if no_surplus else REASON_HELD,
         )
 
     if not observe:
@@ -415,16 +461,17 @@ OWN_DRAIN_MARGIN_W = 60
 # The design folded ``min_charge_power_w`` away on the argument that the band's
 # lower edge already *is* the smallest commanded charge. That holds for one
 # device and breaks for a fleet: the edge bounds the total, and the total is
-# then split. A judgement rather than a measurement — nobody has measured the
-# smallest charge an inverter reports — so it is one number in one place, ready
-# to be replaced by a measured one.
+# then split. It is the default of ``ac_charge_control.min_device_charge_w``,
+# and half of it of ``hold_charge_w``: a SolarFlow 800 Pro 2 delivered a 25 W
+# charge, 5 W of a 10 W one and nothing of 5 W (2026-12-01).
 MIN_DEVICE_CHARGE_W = 50
+HOLD_CHARGE_W = MIN_DEVICE_CHARGE_W // 2
 
 
-def _minimum_share_w(index, charging_now):
+def _minimum_share_w(index, charging_now, min_share_w, hold_w):
     if charging_now is not None and index < len(charging_now) and charging_now[index]:
-        return MIN_DEVICE_CHARGE_W / 2
-    return MIN_DEVICE_CHARGE_W
+        return hold_w
+    return min_share_w
 
 
 def allocate_charge_targets(
@@ -435,6 +482,8 @@ def allocate_charge_targets(
     chargeable,
     ceilings,
     charging_now=None,
+    min_share_w=MIN_DEVICE_CHARGE_W,
+    hold_w=HOLD_CHARGE_W,
 ):
     """Split a positive charge total into signed per-device targets.
 
@@ -443,7 +492,7 @@ def allocate_charge_targets(
     there is one allocator with two weight functions rather than two allocators.
 
     A small total is **concentrated** rather than spread: shares below
-    ``MIN_DEVICE_CHARGE_W`` are dropped and re-allocated to devices that can use
+    ``min_share_w`` (``ac_charge_control.min_device_charge_w``) are dropped and re-allocated to devices that can use
     them, down to a single device if need be. Six devices taking 21 W each is six
     direction changes buying nothing; one device taking 126 W is one that works.
 
@@ -452,7 +501,7 @@ def allocate_charge_targets(
     arrive at one here.
 
     ``charging_now`` marks devices already charging. They keep their place
-    until their share falls below half the minimum, so a total that hovers
+    until their share falls below ``hold_w`` (``ac_charge_control.hold_charge_w``), so a total that hovers
     around the point where a share crosses the minimum does not move a relay
     out and back in every few cycles.
     """
@@ -481,7 +530,7 @@ def allocate_charge_targets(
         under = [
             index
             for index, value in enumerate(allocation)
-            if 0 < value < _minimum_share_w(index, charging_now)
+            if 0 < value < _minimum_share_w(index, charging_now, min_share_w, hold_w)
         ]
         if not under:
             break
@@ -498,6 +547,8 @@ __all__ = [
     "REASON_CONFIRMING",
     "REASON_ENTERED",
     "REASON_LEFT_BELOW_STOP",
+    "REASON_EXIT_CONFIRMING",
+    "REASON_LEFT_LARGE_IMPORT",
     "REASON_ENTRY_RATE_LIMITED",
     "REFUSAL_PACK_COUNT_UNREPORTED",
     "REFUSAL_MAX_SOC_UNREPORTED",
@@ -508,6 +559,7 @@ __all__ = [
     "ChargeDirectionDecision",
     "decide_charge_direction",
     "MIN_DEVICE_CHARGE_W",
+    "HOLD_CHARGE_W",
     "OWN_DRAIN_MARGIN_W",
     "resolve_max_charge_power_w",
     "charge_headroom_weight",

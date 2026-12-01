@@ -164,12 +164,12 @@ test.describe("Modern dashboard operator: runtime settings @smoke", () => {
     const system = form(page, "/api/runtime/system");
     const minimum = system.locator('input[name="min_output_limit"]');
     await minimum.fill("");
-    await expect(minimum).toHaveAttribute("placeholder", "35");
+    await expect(minimum).toHaveAttribute("placeholder", "10");
     await expect(minimum.locator("xpath=..")).toContainText("(default)");
     await expect(system.locator('input[name="loop_interval"]')).toHaveAttribute("placeholder", "5");
     await save(page, system);
-    await expect.poll(() => writes).toEqual([{ target: "system", method: "PATCH", body: { min_output_limit: 35 }, csrf: CSRF }]);
-    await expect(minimum).toHaveValue("35");
+    await expect.poll(() => writes).toEqual([{ target: "system", method: "PATCH", body: { min_output_limit: 10 }, csrf: CSRF }]);
+    await expect(minimum).toHaveValue("10");
 
     const device = form(page, "/api/runtime/device/WR1");
     await expect(device.locator('input[name="max_power"]')).toHaveAttribute("placeholder", "");

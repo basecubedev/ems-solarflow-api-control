@@ -3357,7 +3357,10 @@ def test_the_control_path_credits_the_load_filter_only_while_it_smooths(tmp_path
 @pytest.mark.parametrize(
     "left_alone, said",
     [
-        ({"in_dead_time": (0,)}, "Reading held: it came before the last write could show in it"),
+        (
+            {"in_dead_time": (0,)},
+            "Reading held: it came before the last write, or a device's change of direction, could show in it",
+        ),
         ({"repeated": (0,)}, "Reading already regulated on by an earlier cycle"),
     ],
 )

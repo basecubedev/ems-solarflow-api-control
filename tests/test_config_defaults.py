@@ -130,7 +130,7 @@ def test_a_loaded_config_without_the_tuning_keys_runs_the_template_values(tmp_pa
         assert cfg.SOC_RECONCILE_INTERVAL == 10
         assert cfg.PV_CHARGE_BALANCE_DEADBAND_PERCENT == 1.0
         assert cfg.PV_CHARGE_BALANCE_STRENGTH == 0.7
-        assert cfg.MIN_OUTPUT_LIMIT == 35
+        assert cfg.MIN_OUTPUT_LIMIT == 10
         assert cfg.LOG_LEVEL == "info"
         assert cfg.DRY_RUN is True
         assert cfg.ALLOW_STATE_RECONCILIATION_WRITES is False
@@ -160,7 +160,7 @@ def test_an_unreadable_tuning_value_runs_the_template_value(tmp_path):
         assert cfg.PV_CHARGE_BALANCE_DEADBAND_PERCENT == 1.0
         assert cfg.PV_CHARGE_BALANCE_FULL_BIAS_PERCENT == 15.0
         assert cfg.PV_CHARGE_BALANCE_STRENGTH == 0.7
-        assert cfg.MIN_OUTPUT_LIMIT == 35
+        assert cfg.MIN_OUTPUT_LIMIT == 10
     finally:
         restore_config_module(snapshot)
 
@@ -196,6 +196,27 @@ def test_dashboard_defaults_include_session_and_log_settings():
     assert DASHBOARD_DEFAULTS["session_absolute_max_seconds"] == 43200
     assert DASHBOARD_DEFAULTS["log_buffer_lines"] == 5000
     assert DASHBOARD_DEFAULTS["log_redaction"] is False
+
+
+NO_FLOW_LINKS = {"solar": "", "battery": "", "grid": "", "home": ""}
+
+
+def test_dashboard_flow_links_default_to_none_and_keep_web_addresses_only():
+    assert "flow_links" not in DASHBOARD_DEFAULTS
+    assert cfg.normalize_dashboard_config({})["flow_links"] == NO_FLOW_LINKS
+    links = cfg.normalize_dashboard_config(
+        {
+            "flow_links": {
+                "solar": "http://opendtu.local",
+                "battery": "http://",
+                "grid": "HTTPS://192.168.1.40/status",
+                "home": ["http://x"],
+            }
+        }
+    )["flow_links"]
+    assert links == {"solar": "http://opendtu.local", "battery": "", "grid": "HTTPS://192.168.1.40/status", "home": ""}
+    assert cfg.dashboard_flow_links("http://x") == NO_FLOW_LINKS
+    assert cfg.dashboard_flow_links({"grid": "http://[::1"})["grid"] == ""
 
 
 def test_dashboard_animation_mode_default_and_normalization():

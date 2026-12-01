@@ -87,3 +87,30 @@ export function ruleStates(snapshot) {
 
 /** The built-in MQTT broker's states as the EMS reads them; paired with ems/zendure_mqtt/builtin_broker.py. */
 export const MQTT_BROKER_STATES = Object.freeze(["off", "on", "connected", "not_connected", "unknown"]);
+
+/** The AC switches the Overview shows at once (#429), named as on the Control page. */
+export const AC_SWITCHES = Object.freeze([
+  { key: "charge", label: "runtime.acCharging", icon: "plug-zap" },
+  { key: "discharge", label: "runtime.acDischarging", icon: "zap" },
+]);
+
+/** A switch is on for every counted device, for some of them, or off. */
+export const AC_SWITCH_VALUES = Object.freeze(["on", "some", "off"]);
+
+/**
+ * The AC charging and AC discharging switches as the EMS obeys them
+ * (dashboard/telemetry.py ``_ac_switches``): ``on`` while they let every
+ * device with control switched on charge or supply the house, ``some`` with the
+ * devices they let, ``off`` for none. Empty while the snapshot carries none.
+ */
+export function acSwitchStates(snapshot) {
+  const switches = snapshot?.ac_switches;
+  if (!switches || !Array.isArray(switches.devices)) return [];
+  const counted = new Set(switches.devices);
+  return AC_SWITCHES.map((item) => {
+    const entry = switches[item.key] || {};
+    const permitted = item.key === "charge" && entry.enabled !== true ? [] : (Array.isArray(entry.devices) ? entry.devices : []).filter((name) => counted.has(name));
+    const value = !permitted.length ? "off" : permitted.length < counted.size ? "some" : "on";
+    return { ...item, value, devices: permitted };
+  });
+}

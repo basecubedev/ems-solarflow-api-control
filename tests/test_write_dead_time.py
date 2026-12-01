@@ -129,9 +129,13 @@ class Loop:
         max_power=1200,
         output_control=None,
         gate_open=True,
+        min_output_limit=0,
+        deadband=2,
     ):
         self.clock = Clock()
         self.gate_open = gate_open
+        self.min_output_limit = min_output_limit
+        self.deadband = deadband
         self.interval = interval
         self.write_delay = write_delay
         self.house = house
@@ -179,8 +183,8 @@ class Loop:
             "ems.controller.cfg.SYSTEM_ENABLED", True
         ), patch("ems.controller.cfg.MAX_TOTAL_POWER", self.max_power), patch(
             "ems.controller.cfg.MAX_DEVICE_POWER", self.max_power
-        ), patch("ems.controller.cfg.MIN_OUTPUT_LIMIT", 0), patch(
-            "ems.controller.cfg.DEADBAND", 2
+        ), patch("ems.controller.cfg.MIN_OUTPUT_LIMIT", self.min_output_limit), patch(
+            "ems.controller.cfg.DEADBAND", self.deadband
         ), patch("ems.controller.cfg.SOC_RECONCILE_INTERVAL", 0), patch.object(
             cfg, "DRY_RUN", not self.gate_open
         ), patch.object(cfg, "SIMULATION_MODE", False), patch.object(

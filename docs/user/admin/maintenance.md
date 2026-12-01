@@ -230,7 +230,7 @@ saved settings: unsaved changes join it once they are saved, and the tab says
 so while some wait.
 
 **What you enter:** the change you want. Each field names its unit, says what
-it does and, when it is empty, which default applies (*35 W (default)*);
+it does and, when it is empty, which default applies (*10 W (default)*);
 saving an emptied field writes that default. A number with a bar marks its
 default with a fine tick on the bar, and **Default: …** shows while the
 pointer rests on it or you edit it; another field whose value differs from
