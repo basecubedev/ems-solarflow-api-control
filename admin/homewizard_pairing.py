@@ -13,7 +13,11 @@ import json
 
 from admin.discovery import CidrValidationError, validate_cidr
 from admin.install_context import detect_install_context
-from ems.config import HOMEWIZARD_P1_DEFAULT_PORT, HOMEWIZARD_P1_PAIRING_NAME_PATTERN
+from ems.config import (
+    HOMEWIZARD_P1_DEFAULT_PORT,
+    HOMEWIZARD_P1_PAIRING_NAME_PATTERN,
+    stored_grid_meter_alternatives,
+)
 from ems.homewizard import (
     OWN_PAIRING_NAME_PATTERN,
     REASON_BUTTON_NOT_PRESSED,
@@ -30,7 +34,12 @@ class PairingRequestError(ValueError):
 
 
 def stored_pairing_name(base_dir=None):
-    """The pairing name the installation's config.json holds, or ``None``."""
+    """The pairing name the installation's config.json holds, or ``None``.
+
+    The active grid meter's comes first; when it holds no valid one, the
+    first valid one a meter kept switched off (``grid_meter_alternatives``)
+    holds, so pairing again keeps the installation's one name.
+    """
 
     context = detect_install_context(base_dir=base_dir)
     if not context.config_exists:
@@ -39,10 +48,14 @@ def stored_pairing_name(base_dir=None):
         config = json.loads(context.config_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, ValueError):
         return None
-    grid_meter = config.get("grid_meter") if isinstance(config, dict) else None
-    name = grid_meter.get("pairing_name") if isinstance(grid_meter, dict) else None
-    name = name.strip() if isinstance(name, str) else ""
-    return name if HOMEWIZARD_P1_PAIRING_NAME_PATTERN.fullmatch(name) else None
+    if not isinstance(config, dict):
+        return None
+    for meter in (config.get("grid_meter"), *stored_grid_meter_alternatives(config)):
+        name = meter.get("pairing_name") if isinstance(meter, dict) else None
+        name = name.strip() if isinstance(name, str) else ""
+        if HOMEWIZARD_P1_PAIRING_NAME_PATTERN.fullmatch(name):
+            return name
+    return None
 
 
 def pairing_target(body, stored_name=None):

@@ -27,18 +27,25 @@
     proposalRole,
     proposalTopic,
     switchTransport,
+    keptIndex,
+    REVIEW_STATUS,
+    switchOnKept,
+    activateConnection,
+    samePaths,
+    transportTarget,
+    identitiesMatch,
     updateAddress,
     useExternalConnection,
   } from "../lib/discovery.js";
-  import { connectionSource, reasonKey } from "../lib/devices.js";
+  import { connectionSource, meterSetUp, parkGridMeter, reasonKey } from "../lib/devices.js";
 
   let { config } = $props();
 
-  const STATUS = { found: "found", new: "new", missing: "missing", conflict: "moved", transport: "alternative", added: "added", identity_conflict: "identityConflict", unavailable: "unavailable" };
 
   let manual = $state("");
   let manualError = $state("");
   let replacing = $state.raw(null);
+  let switching = $state.raw(null);
 
   const catalog = $derived(config.catalog);
   const draft = $derived(settings.draft);
@@ -86,6 +93,11 @@
   }
 
   function relationship(item) {
+    if (item.state === "kept") {
+      const index = keptIndex(item, draft);
+      const active = samePaths(draft?.devices || [], index).find((position) => position !== index && draft.devices[position]?.enabled !== false);
+      return active === undefined ? t("discovery.keptOff") : t("discovery.keptFor", { name: draft.devices[active].name || t("settings.unnamed") });
+    }
     if (item.state !== "transport") return "";
     const configured = configuredFor(item, draft);
     const via = entryBroker(configured, draft) || sourceLabel(connectionSource(configured)) || "—";
@@ -95,27 +107,35 @@
   function apply(item, action) {
     const devices = draft?.devices || [];
     let result = null;
+    if (action.kind === "kept") {
+      result = switchOnKept(devices, item, draft, catalog);
+      if (result?.devices) setHardwareValues({ devices: result.devices });
+      return;
+    }
     if (item.proposal) {
       const proposal = item.proposal;
       if (action.kind === "meter") {
-        const current = draft?.grid_meter;
-        if (current && (current.present || current.type)) {
-          replacing = item;
-          return;
-        }
-        adoptMeter(proposal);
+        offerMeter(meterOf(proposal));
         return;
       }
       if (action.kind === "addProposal") result = { devices: [...devices, mqttDeviceFromProposal(proposal, devices, catalog)] };
       else if (action.kind === "addExternal") result = { devices: [...devices, externalDeviceFromProposal(proposal, devices)] };
       else if (action.kind === "externalConnection") result = useExternalConnection(devices, proposal);
-      else if (action.kind === "switch") result = switchTransport(devices, proposalIdentity(proposal), String(proposal.connection_source || "") === "zendure_cloud_mqtt" ? "zendure_mqtt" : "local_mqtt", { proposal }, catalog);
+      else if (action.kind === "switch") {
+        offerSwitch(item);
+        return;
+      }
     } else if (action.kind === "add") {
       result = addFound(draft, item, catalog);
+      if (result?.grid_meter) {
+        offerMeter(result.grid_meter);
+        return;
+      }
     } else if (action.kind === "updateAddress") {
       result = updateAddress(devices, item);
     } else if (action.kind === "switch") {
-      result = switchTransport(devices, issuedPhysicalIdentity(item.configured), item.targetSource || "local_api", { discovered: item.discovered }, catalog);
+      offerSwitch(item);
+      return;
     }
     if (!result) return;
     const changes = {};
@@ -124,11 +144,49 @@
     setHardwareValues(changes);
   }
 
-  function adoptMeter(proposal) {
+  /**
+   * The inverter moves to the found connection; ``keep`` keeps the one it
+   * leaves as a switched-off entry, so it can go back without setting it up
+   * again (#430). Only one path to it is ever active.
+   */
+  function switchConnection(item, keep) {
+    const devices = draft?.devices || [];
+    const options = { keep };
+    const result = item.proposal
+      ? switchTransport(devices, proposalIdentity(item.proposal), String(item.proposal.connection_source || "") === "zendure_cloud_mqtt" ? "zendure_mqtt" : "local_mqtt", { proposal: item.proposal }, catalog, options)
+      : switchTransport(devices, issuedPhysicalIdentity(item.configured), item.targetSource || "local_api", { discovered: item.discovered }, catalog, options);
+    if (result?.devices) setHardwareValues({ devices: result.devices });
+  }
+
+  /** A switch asks whether to keep the connection left only for an inverter the settings hold; a new one has none to keep. */
+  function offerSwitch(item) {
+    const devices = draft?.devices || [];
+    const identity = item.proposal ? proposalIdentity(item.proposal) : issuedPhysicalIdentity(item.configured);
+    const probe = { physical_device_id: identity };
+    const index = transportTarget(devices, devices.map((device, position) => (identitiesMatch(device, probe) ? position : -1)).filter((position) => position >= 0));
+    if (index >= 0 && devices[index]?.original_name) switching = item;
+    else switchConnection(item, false);
+  }
+
+  function meterOf(proposal) {
     const mapping = meterFromProposal(proposal);
-    if (!mapping) return;
+    if (!mapping) return null;
     const broker = brokerProfile(proposal, mapping.mqtt);
-    setHardwareValues({ grid_meter: broker.ref ? { ...mapping, broker } : mapping });
+    return broker.ref ? { ...mapping, broker } : mapping;
+  }
+
+  /** A found meter: in place of a set-up active one only after asking whether to keep that one switched off (#430). */
+  function offerMeter(meter) {
+    if (!meter) return;
+    if (meterSetUp(draft?.grid_meter)) replacing = meter;
+    else adoptMeter(meter, false);
+  }
+
+  /** The found meter in the active one's place; ``keep`` keeps the active one switched off beside it, else the found one takes the active one's stored entry, keys added by hand included. */
+  function adoptMeter(meter, keep) {
+    const current = draft?.grid_meter;
+    if (keep) setHardwareValues(parkGridMeter(draft, { present: true, ...meter }));
+    else setHardwareValues({ grid_meter: current?.source ? { ...meter, source: current.source } : meter });
   }
 
   async function runManual(event) {
@@ -185,7 +243,7 @@
               <span class="muted small">{label(item)}</span>
               <span class="muted small num">{meta(item)}</span>
             </div>
-            <Status tone={["found", "added"].includes(item.state) ? "c-ok" : ["missing", "identity_conflict", "unavailable"].includes(item.state) ? "c-warn" : "c-acc"} text={discovery.ignored.includes(key) ? t("discovery.status.ignored") : t(`discovery.status.${STATUS[item.state] || "new"}`)} />
+            <Status tone={["found", "added"].includes(item.state) ? "c-ok" : ["missing", "identity_conflict", "unavailable"].includes(item.state) ? "c-warn" : "c-acc"} text={discovery.ignored.includes(key) ? t("discovery.status.ignored") : t(`discovery.status.${REVIEW_STATUS[item.state] || "new"}`)} />
           </div>
           {#if item.proposal}
             {#if proposalRole(item.proposal) === "grid_meter"}
@@ -221,11 +279,24 @@
 
 <ConfirmDialog
   open={Boolean(replacing)}
-  title={t("discovery.replaceMeterTitle")}
-  lines={[t("discovery.replaceMeter")]}
-  confirmLabel={t("discovery.action.useAsGridMeter")}
-  onconfirm={() => { const item = replacing; replacing = null; if (item) adoptMeter(item.proposal); }}
+  title={t("discovery.meterChoiceTitle")}
+  lines={[t("discovery.meterChoice")]}
+  confirmLabel={t("discovery.keepCurrent")}
+  altLabel={t("discovery.replaceIt")}
+  onconfirm={() => { const meter = replacing; replacing = null; if (meter) adoptMeter(meter, true); }}
+  onalt={() => { const meter = replacing; replacing = null; if (meter) adoptMeter(meter, false); }}
   oncancel={() => (replacing = null)}
+/>
+
+<ConfirmDialog
+  open={Boolean(switching)}
+  title={t("discovery.switchTitle")}
+  lines={[t("discovery.switchKeep")]}
+  confirmLabel={t("discovery.keepCurrent")}
+  altLabel={t("discovery.replaceIt")}
+  onconfirm={() => { const item = switching; switching = null; if (item) switchConnection(item, true); }}
+  onalt={() => { const item = switching; switching = null; if (item) switchConnection(item, false); }}
+  oncancel={() => (switching = null)}
 />
 
 <style>

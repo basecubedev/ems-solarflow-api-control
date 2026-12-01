@@ -3,7 +3,8 @@
 <script>
   import { t } from "../i18n/i18n.svelte.js";
 
-  let { open = false, title = "", lines = [], confirmLabel = "", danger = false, onconfirm, oncancel } = $props();
+  /** altLabel and onalt: a second way to go on, offered beside the confirm button. */
+  let { open = false, title = "", lines = [], confirmLabel = "", altLabel = "", danger = false, onconfirm, onalt = null, oncancel } = $props();
   let dialog = $state();
   const uid = $props.id();
   const titleId = `confirm-${uid}`;
@@ -20,6 +21,7 @@
   {#each lines as line, index (index)}<p class="line" lang={typeof line === "object" ? line?.lang : undefined}>{typeof line === "object" ? line?.text : line}</p>{/each}
   <div class="modal-actions">
     <button class="btn secondary" type="button" onclick={() => oncancel?.()}>{t("auth.cancel")}</button>
+    {#if onalt}<button class="btn secondary" type="button" onclick={() => onalt()} data-testid="confirm-alt">{altLabel}</button>{/if}
     <button class="btn" class:danger type="button" onclick={() => onconfirm?.()} data-testid="confirm">{confirmLabel || t("common.save")}</button>
   </div>
 </dialog>

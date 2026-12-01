@@ -315,6 +315,15 @@ A device's activation, `devices[].enabled` in `config.json`, is a different
 setting from its control switch in the runtime state: a device switched off in
 `config.json` is not read, shown or controlled.
 
+An inverter reached over several connections (Local API and MQTT, for
+example) may have one `devices[]` entry per connection, each naming its serial,
+with at most one of them enabled: the others keep their connection switched
+off, so it can be switched back without setting it up again. Two enabled
+entries for one inverter are refused. The Admin console keeps such an entry when
+a connection is switched (*Keep the current one switched off*), named after the
+inverter and the connection, and switching one on moves the inverter's name and
+values to it while the one in use goes off, named after its own connection.
+
 An operating value written into `config.json` by hand, by an older release or
 by `emsctl config init` (control on or off, the minimum output limit and
 winter mode, which it asks about) is a starting value. The EMS creates the runtime-state
@@ -1049,6 +1058,13 @@ Positive values mean grid import and negative values mean grid export, unless
 the physical device is installed or reports values differently. Run
 `emsctl config init` for guided setup.
 
+Only `grid_meter` is active. `grid_meter_alternatives` may list further meters,
+each a complete `grid_meter` block, kept switched off with their settings: the
+EMS never reads them, and the Admin console's Devices tab switches one on in
+place of the active meter, which goes off in its place. Like every installation
+setting, a switch takes effect when the EMS restarts. An entry of the list that
+is no meter block is ignored by both and stays as written.
+
 ### Supported grid meters
 
 | Device / integration | `grid_meter.type` | Required fields | Notes |
@@ -1189,11 +1205,13 @@ installation cannot read the meter. Both the console and `config init` say so
 before they pair again. A meter that keeps no further pairing answers
 `reason=no_room`. An installation set up from another one's backup carries
 that installation's name and token: both read the meter, but pairing again on
-either revokes the other's token, so delete `grid_meter.pairing_name` there
-before pairing it on its own. The Admin Console and `emsctl diagnose` refuse a
+either revokes the other's token, so delete `pairing_name` there, from
+`grid_meter` and from every meter in `grid_meter_alternatives`, before pairing
+it on its own. The Admin Console and `emsctl diagnose` refuse a
 name that is not of the documented form (`local/` and up to 40 letters, digits,
 spaces or `-_\/#`); reading the meter does not need the name, so the EMS keeps
-reading, and the next pairing makes up a new one.
+reading, and the next pairing makes up a new one; the Admin Console first takes
+the first valid name a meter kept switched off holds.
 
 **Identity.** The meter answers HTTPS only, with a certificate HomeWizard's
 Appliance Access CA issued for `appliance/p1dongle/<serial>`. The EMS trusts that

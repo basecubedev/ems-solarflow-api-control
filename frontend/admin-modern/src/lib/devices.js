@@ -488,6 +488,40 @@ export function setGridPassword(meter, { password, clear }) {
 
 export const NO_GRID_METER = Object.freeze({ present: false, type: "", ip: "" });
 
+/** A grid meter about to be set up: present, no type yet, no stored meter behind it. */
+export const NEW_GRID_METER = Object.freeze({ present: true, type: "", ip: "" });
+
+/** The grid meters kept switched off beside the active one (``grid_meter_alternatives`` in config.json, #430). */
+export function gridAlternatives(draft) {
+  return Array.isArray(draft?.grid_meter_alternatives) ? draft.grid_meter_alternatives : [];
+}
+
+/** Whether a meter is worth keeping switched off: one the settings hold (a source), even without a type the EMS reads as a Shelly, or one that names a type. */
+export function meterSetUp(meter) {
+  return Boolean(meter && meter.present !== false && (String(meter.type || "") || String(meter.source || "")));
+}
+
+/** Another meter in the active one's place; the active one, where it is set up, is kept switched off. */
+export function parkGridMeter(draft, next = NEW_GRID_METER) {
+  const current = draft?.grid_meter;
+  const kept = gridAlternatives(draft);
+  return { grid_meter: { ...next }, grid_meter_alternatives: meterSetUp(current) ? [current, ...kept] : [...kept] };
+}
+
+/** A switched-off meter switched on: only one meter is active, so the active one goes off in its place. */
+export function activateGridMeter(draft, index) {
+  const kept = gridAlternatives(draft);
+  if (!kept[index]) return null;
+  const rest = kept.filter((_, position) => position !== index);
+  const current = draft?.grid_meter;
+  return { grid_meter: kept[index], grid_meter_alternatives: meterSetUp(current) ? [current, ...rest] : rest };
+}
+
+/** A switched-off meter removed from the settings. */
+export function removeGridAlternative(draft, index) {
+  return { grid_meter_alternatives: gridAlternatives(draft).filter((_, position) => position !== index) };
+}
+
 /** The legacy top-level broker form; a named-profile setup is read-only here. */
 export function setBroker(broker, key, value, saved = null) {
   const next = clone(broker) || {};

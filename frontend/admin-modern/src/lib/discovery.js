@@ -11,14 +11,17 @@
  * is pure.
  */
 
-import { commonDefaults, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, READ_ONLY_KINDS } from "./devices.js";
+import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, READ_ONLY_KINDS } from "./devices.js";
 
 const OPAQUE = /^opaque:v1:[A-Za-z0-9_-]+$/;
 const CONNECTION = /^conn:v1:[A-Za-z0-9_-]+$/;
 const OBSERVATION = /^obs:v1:[A-Za-z0-9_-]+$/;
 const CATALOG = /^catalog:v1:[A-Za-z0-9_-]+$/;
 
-export const REVIEW_STATES = Object.freeze(["found", "new", "missing", "conflict", "transport", "added", "identity_conflict", "unavailable"]);
+export const REVIEW_STATES = Object.freeze(["found", "new", "missing", "conflict", "transport", "added", "identity_conflict", "unavailable", "kept"]);
+
+/** The badge each review state shows (``discovery.status.<word>``); every state of REVIEW_STATES has one. */
+export const REVIEW_STATUS = Object.freeze({ found: "found", new: "new", missing: "missing", conflict: "moved", transport: "alternative", added: "added", identity_conflict: "identityConflict", unavailable: "unavailable", kept: "kept" });
 
 const text = (value) => String(value ?? "").trim();
 const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -374,6 +377,33 @@ function matchingDevices(draft, view) {
   return (draft?.devices || []).filter((device) => identitiesMatch(device, view));
 }
 
+/** The index of a switched-off path to the proposal's inverter on the proposal's own connection (#430), or -1. */
+function keptAt(draft, proposal, view) {
+  return (draft?.devices || []).findIndex((device) => device.enabled === false && deviceKind(device) === "zendure_mqtt" && identitiesMatch(device, view) && sameConnection(device, proposal));
+}
+
+/** Whether an entry is a path kept switched off beside another path to the same inverter, in use or switched off as well (#430). */
+function keptPath(devices, index) {
+  return devices[index]?.enabled === false && samePaths(devices, index).length > 1;
+}
+
+/** A kept path the search reached switched on (#430); a Local API path the search found at another address takes that address as well. */
+export function switchOnKept(devices, item, draft, catalog) {
+  const index = keptIndex(item, draft);
+  const result = activateConnection(devices, index, catalog);
+  if (!result || !item.discovered || deviceKind(result.devices[index]) !== "local_api" || atFind(item, result.devices[index])) return result;
+  return { ...updateAddress(result.devices, { ...item, index }), index };
+}
+
+/**
+ * The entry a kept path the search reached is: a discovered item's index,
+ * else the switched-off MQTT path on the proposal's connection; -1 when none.
+ */
+export function keptIndex(item, draft) {
+  if (Number.isInteger(item?.index)) return item.index;
+  return item?.proposal ? keptAt(draft, item.proposal, identityView(item.proposal)) : -1;
+}
+
 function externalState(proposal, draft, saved) {
   const issued = catalogId(proposal, "catalog_device_id");
   const connection = catalogId(proposal, "catalog_connection_id");
@@ -399,9 +429,13 @@ export function proposalState(proposal, draft, saved) {
   const devices = draft?.devices || [];
   if (devices.some((device) => identityConflict(device, view))) return "identity_conflict";
   const matched = matchingDevices(draft, view);
-  if (matched.length > 1) return "identity_conflict";
   if (!matched.length) return "new";
-  if (deviceKind(matched[0]) !== "zendure_mqtt" || !sameConnection(matched[0], proposal)) return "transport";
+  const active = matched.filter((device) => device.enabled !== false);
+  if (active.length > 1) return "identity_conflict";
+  const current = active[0] || matched[0];
+  const here = (active.length === 1 || matched.length === 1) && deviceKind(current) === "zendure_mqtt" && sameConnection(current, proposal);
+  if (!here && keptAt(draft, proposal, view) >= 0) return "kept";
+  if (!here) return "transport";
   const before = (saved?.devices || []).some((device) => deviceKind(device) === "zendure_mqtt" && identitiesMatch(device, view) && sameConnection(device, proposal));
   return before ? "found" : "added";
 }
@@ -444,15 +478,24 @@ export function buildReview(discovered, proposals, draft, saved) {
   const used = new Set();
   const results = [];
   const devices = draft?.devices || [];
-  devices.forEach((configured, index) => {
+  const inUseFirst = devices.map((_, index) => index).sort((a, b) => Number(keptPath(devices, a)) - Number(keptPath(devices, b)));
+  inUseFirst.forEach((index) => {
+    const configured = devices[index];
     const kind = deviceKind(configured);
     if (kind === "external_mqtt" || READ_ONLY_KINDS.includes(kind)) return;
+    const kept = keptPath(devices, index);
+    if (kept && kind === "zendure_mqtt") return;
+    if (!kept && kind === "zendure_mqtt" && samePaths(devices, index).some((position) => keptPath(devices, position) && deviceKind(devices[position]) === "local_api")) return;
     const match = findInverter(configured, supported, used);
     if (!match) {
-      if (kind !== "zendure_mqtt" && configured.original_name != null) results.push({ role: "inverter", state: "missing", configured, index });
+      if (!kept && kind !== "zendure_mqtt" && configured.original_name != null) results.push({ role: "inverter", state: "missing", configured, index });
       return;
     }
     used.add(observationKey(match.device));
+    if (kept) {
+      results.push({ role: "inverter", state: "kept", configured, discovered: match.device, index });
+      return;
+    }
     if (kind === "zendure_mqtt") {
       results.push({ role: "inverter", state: "transport", configured, discovered: match.device, index, targetSource: "local_api" });
       return;
@@ -618,6 +661,7 @@ export function isControlDowngrade(item, draft) {
  * ``label`` its words, and disabled items only say where they stand.
  */
 export function itemAction(item, draft, ignored) {
+  if (item.state === "kept") return { label: "switchOnKept", kind: "kept", disabled: false };
   if (item.proposal) {
     const isMeter = proposalRole(item.proposal) === "grid_meter";
     if (isMeter) {
@@ -743,29 +787,89 @@ export function useExternalConnection(devices, proposal) {
   return { devices: next, index };
 }
 
+/** A switched inverter's flag asking the server to keep the connection it leaves, switched off (#430); the server names that entry. */
+export const KEEP_PREVIOUS = "keep_previous";
+
+const CONNECTION_LABELS = Object.freeze({ local_api: "Local API", local_mqtt: "MQTT", zendure_mqtt: "Cloud MQTT" });
+
+/** The values that belong to the inverter, not to its connection: they go with it from one path to another. */
+function deviceValues(current, catalog) {
+  const values = { original_name: current.original_name || null, has_enabled_key: true };
+  if (current.name) values.name = current.name;
+  const commonFields = (catalog?.hardware_sections || []).find((section) => section?.id === "devices")?.fields || [];
+  for (const field of commonFields) {
+    const key = fieldKey(field.path);
+    if (!IDENTITY_KEYS.includes(key) && current[key] != null) values[key] = current[key];
+  }
+  if (current.operating_base && typeof current.operating_base === "object") values.operating_base = { ...current.operating_base };
+  return values;
+}
+
+/** The name a connection an inverter leaves is kept under, switched off: the inverter's name and the connection, free among the devices. */
+export function keptConnectionName(device, devices) {
+  const label = CONNECTION_LABELS[connectionSource(device)] || "previous";
+  const base = `${text(device?.name) || "Inverter"} (${label})`;
+  const taken = new Set((devices || []).map((item) => text(item?.name)));
+  let name = base;
+  for (let number = 2; taken.has(name); number += 1) name = `${base} ${number}`;
+  return name;
+}
+
+/** The entries of one inverter, one per path (#430), in draft order: the indexes of every entry that names the same inverter, ``index`` among them. */
+export function samePaths(devices, index) {
+  const device = devices?.[index];
+  if (!device || !hasIdentity(device)) return [];
+  return (devices || []).map((item, position) => (position === index || identitiesMatch(item, device) ? position : -1)).filter((position) => position >= 0);
+}
+
+/**
+ * A path kept switched off switched on (#430). Only one path to an inverter is
+ * active: the one in use goes off under the kept one's name, and the kept one
+ * takes the inverter's name and its own values, so its history, schedules and
+ * runtime state stay with it.
+ */
+export function activateConnection(devices, index, catalog) {
+  const chosen = devices?.[index];
+  if (!chosen) return null;
+  const next = [...devices];
+  const active = samePaths(devices, index).filter((position) => position !== index && devices[position]?.enabled !== false);
+  if (active.length !== 1) {
+    next[index] = { ...chosen, enabled: true, has_enabled_key: true };
+    return { devices: next, index };
+  }
+  const current = devices[active[0]];
+  const values = deviceValues(current, catalog);
+  next[index] = { ...chosen, ...values, original_name: chosen.original_name || null, enabled: true, has_enabled_key: true };
+  next[active[0]] = { ...current, name: keptConnectionName(current, next.filter((_, position) => position !== active[0])), enabled: false, has_enabled_key: true };
+  return { devices: next, index };
+}
+
+/** The entry a connection switch moves: the one match, else the one path in use among several, else the first of several switched off; -1 for none or two in use. */
+export function transportTarget(devices, matched) {
+  if (matched.length === 1) return matched[0];
+  const inUse = matched.filter((index) => devices[index]?.enabled !== false);
+  if (inUse.length === 1) return inUse[0];
+  return inUse.length === 0 && matched.length ? matched[0] : -1;
+}
+
 /**
  * One inverter moved to another connection in place: same name, same common
  * values, same original entry; new connection fields only. Refused (null)
- * when the identity is missing, contradicted or names more than one device.
+ * when the identity is missing or contradicted, or two paths to it are in use
+ * (transportTarget). ``keep`` asks the server to keep the connection it
+ * leaves, switched off, for an entry the settings hold.
  */
-export function switchTransport(devices, identity, target, context, catalog) {
+export function switchTransport(devices, identity, target, context, catalog, { keep = false } = {}) {
   const raw = text(identity);
   if (!raw) return null;
   const probe = { physical_device_id: raw };
   if (!hasIdentity(probe)) return null;
   if ((devices || []).some((device) => identityConflict(device, probe))) return null;
   const matched = (devices || []).map((device, index) => (identitiesMatch(device, probe) ? index : -1)).filter((index) => index >= 0);
-  if (matched.length !== 1) return null;
-  const index = matched[0];
+  const index = transportTarget(devices, matched);
+  if (index < 0) return null;
   const current = devices[index];
-  const kept = { original_name: current.original_name || null, has_enabled_key: true };
-  if (current.name) kept.name = current.name;
-  const commonFields = (catalog?.hardware_sections || []).find((section) => section?.id === "devices")?.fields || [];
-  for (const field of commonFields) {
-    const key = fieldKey(field.path);
-    if (!IDENTITY_KEYS.includes(key) && current[key] != null) kept[key] = current[key];
-  }
-  if (current.operating_base && typeof current.operating_base === "object") kept.operating_base = { ...current.operating_base };
+  const kept = deviceValues(current, catalog);
   let replacement;
   if (target === "local_api") {
     const found = context?.discovered || {};
@@ -786,6 +890,7 @@ export function switchTransport(devices, identity, target, context, catalog) {
   replacement.transport_switched = true;
   replacement.enabled = current.enabled !== false;
   replacement.has_enabled_key = true;
+  if (keep && current.original_name) replacement[KEEP_PREVIOUS] = true;
   if (deviceKind(replacement) === "zendure_mqtt" && replacement.supports_output_control === true) {
     replacement.output_control = true;
     replacement.capabilities = { ...(replacement.capabilities || { read_power: true, read_soc: true }), write_output_limit: true };

@@ -106,7 +106,7 @@ stored secret; **Clear the stored password** removes one.
 
 | Action | Effect | Reversible |
 | --- | --- | --- |
-| Switch the device off (the switch in its card's head) | EMS stops regulating this device. It stays in the settings | Yes — switch it on again |
+| Switch the device off (the switch in its card's head) | EMS no longer reads or regulates this device. It stays in the settings, greyed | Yes — switch it on again |
 | Switch it on | EMS regulates it again | Yes |
 | **Remove** | The device leaves the settings | Only by adding it again |
 
@@ -114,6 +114,11 @@ stored secret; **Clear the stored password** removes one.
 > inverter between Local API and MQTT **keeps** whether it is enabled: active
 > stays active, and a device you switched off stays off. A connection change
 > never silently turns a device on or off.
+
+**Switched off in the settings, not just in control.** The switch in a card's
+head switches the device off in the hardware settings: EMS no longer reads it.
+A switched-off card is greyed with a dashed outline and keeps every setting, so
+switching it on again needs nothing else.
 
 A device added through the guided setup or here is **enabled** from the start.
 
@@ -156,18 +161,28 @@ type removes the fields the new type cannot use — an HTTP meter's address does
 not linger on an MQTT meter — while keys you added by hand stay. A port belongs
 to its protocol: switching between two HTTP meters keeps it, switching to an
 E3/DC sets the Modbus port 502, switching to an MQTT meter removes it. Only one
-grid meter can be active; an MQTT grid meter the search found replaces a
-configured one only after *Replace the grid meter?*.
+grid meter can be active. **Set up another grid meter** keeps the active one,
+with all its settings, as a greyed *Grid meter, switched off* card below, and
+the search asks the same when it finds a meter (*Keep the current one switched
+off* or *Replace it*). Switching a kept meter on makes it the active one and
+switches the active one off in its place; **Remove** deletes a kept meter.
 
 **An inverter's connection:** the search is a list of *connections*, not just
 of devices. A second connection for an inverter you already have shows
 *Already set up as INV_1 via …* and offers **Use this connection**.
 
 **What it changes:** that one logical inverter moves to the other connection in
-your unsaved changes. Clicking it *is* the decision — there is no duplicate
-device, and the EMS name, the enabled state and the common values are kept. The
-connection you left stays listed, so you can switch back without removing the
-inverter.
+your unsaved changes; the EMS name, the enabled state and the common values are
+kept. Only one connection to an inverter is ever active, so the page asks about
+the one it leaves: **Keep the current one switched off** keeps it as a greyed
+entry named after the inverter and the connection (*WR1 (MQTT)*), so you can
+switch back without setting it up again; **Replace it** drops it. The card says
+which connection a kept entry belongs to; switching it on moves the inverter
+back — its name, values, history and schedules — and the connection in use goes
+off, named after its own connection. The check before saving refuses two active
+connections to one inverter. The search shows a kept connection it reaches as
+*Kept, switched off* and offers **Switch this connection on**; a kept Local API
+connection found at another address is switched on there.
 
 **If it differs:** a connection that would lose output control is offered as
 **Replace the control connection**, with a warning naming why; the check before

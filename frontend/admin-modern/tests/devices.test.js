@@ -4,6 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  activateGridMeter,
+  parkGridMeter,
+  removeGridAlternative,
   connectionSource,
   d0Serial,
   deviceFallbacks,
@@ -235,4 +238,25 @@ test("the kinds whose card renders the shared tuning are the tuned kinds the def
   assert.ok(bodies.length >= 5 && end > 0);
   const rendering = bodies.filter(([, body]) => body.includes("fields.common")).map(([kind]) => kind);
   assert.deepEqual(rendering.sort(), [...TUNED_KINDS].sort());
+});
+
+
+test("only one grid meter is active: another one parks it, switching a kept one on swaps them", () => {
+  const draft = { grid_meter: { present: true, type: "shelly", ip: "10.0.0.5", source: "active" }, grid_meter_alternatives: [{ present: true, type: "mqtt", source: "alternative:0" }] };
+  const parked = parkGridMeter(draft);
+  assert.deepEqual(parked.grid_meter, { present: true, type: "", ip: "" });
+  assert.deepEqual(parked.grid_meter_alternatives.map((meter) => meter.source), ["active", "alternative:0"]);
+  const swapped = activateGridMeter(draft, 0);
+  assert.equal(swapped.grid_meter.source, "alternative:0");
+  assert.deepEqual(swapped.grid_meter_alternatives.map((meter) => meter.source), ["active"]);
+  assert.equal(activateGridMeter(draft, 3), null);
+  assert.deepEqual(parkGridMeter({ grid_meter: { present: false, type: "", ip: "" } }).grid_meter_alternatives, []);
+  assert.deepEqual(removeGridAlternative(draft, 0), { grid_meter_alternatives: [] });
+});
+
+
+test("a meter the settings hold is kept even without a type, a new blank one is not", () => {
+  const draft = { grid_meter: { present: true, type: "", ip: "10.0.0.5", source: "active" }, grid_meter_alternatives: [{ present: true, type: "homewizard_p1", source: "alternative:0" }] };
+  assert.deepEqual(activateGridMeter(draft, 0).grid_meter_alternatives.map((meter) => meter.source), ["active"]);
+  assert.deepEqual(parkGridMeter({ grid_meter: { present: true, type: "", ip: "" } }).grid_meter_alternatives, []);
 });

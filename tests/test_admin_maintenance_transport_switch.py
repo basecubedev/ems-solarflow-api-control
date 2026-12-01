@@ -342,3 +342,97 @@ def test_conflicting_identity_evidence_fails_closed(tmp_path):
         code in ("device_identity_conflict", "zendure_device_identity_duplicate")
         for code in codes
     ), codes
+
+
+# --- the connection left kept switched off (#430) --------------------------
+
+
+def _kept_after_switch(tmp_path):
+    _write_config(tmp_path, _config([_api_device(name="WR1", **_CUSTOM_TUNING), _api_device(name="WR2", serial="PHYSICAL-002", ip="192.168.1.101")]))
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    item = _switch_to_mqtt_item("WR1", "WR1")
+    item["keep_previous"] = True
+    draft["devices"] = [item, draft["devices"][1]]
+    return _preview(draft, tmp_path)
+
+
+def test_a_switch_can_keep_the_connection_it_left_switched_off(tmp_path):
+    result = _kept_after_switch(tmp_path)
+
+    assert result["validation"]["ok"], result["validation"]["errors"]
+    active, kept, _other = result["preview"]["devices"]
+    assert (active["name"], active["type"], active["enabled"]) == ("WR1", "zendure_mqtt", True)
+    assert kept == {**_api_device(name="WR1 (Local API)", **_CUSTOM_TUNING), "enabled": False}
+    assert "keep_previous" not in active and "keep_previous" not in kept
+
+
+def test_a_kept_connection_is_switched_on_again_by_swapping_names_and_switches(tmp_path):
+    """One path active: the kept Local API entry takes the device's name back, the MQTT one goes off under the other."""
+
+    written = json.loads(json.dumps(_kept_after_switch(tmp_path)["preview"]))
+    _write_config(tmp_path, written)
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    mqtt, local, _other = draft["devices"]
+    mqtt.update(name="WR1 (MQTT)", enabled=False)
+    local.update(name="WR1", enabled=True)
+
+    result = _preview(draft, tmp_path)
+
+    assert result["validation"]["ok"], result["validation"]["errors"]
+    devices = {device["name"]: device for device in result["preview"]["devices"]}
+    assert (devices["WR1"]["sn"], devices["WR1"]["enabled"]) == ("PHYSICAL-001", True)
+    assert (devices["WR1 (MQTT)"]["type"], devices["WR1 (MQTT)"]["enabled"]) == ("zendure_mqtt", False)
+
+
+def test_two_active_paths_to_one_inverter_are_still_refused(tmp_path):
+    written = json.loads(json.dumps(_kept_after_switch(tmp_path)["preview"]))
+    _write_config(tmp_path, written)
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    draft["devices"][1]["enabled"] = True
+
+    result = _preview(draft, tmp_path)
+
+    codes = {issue["code"] for issue in result["validation"]["errors"]}
+    assert "zendure_device_identity_duplicate" in codes
+    assert "device_identity_conflict" not in codes
+
+
+def test_a_kept_path_is_named_after_its_own_connection_and_free_among_the_names(tmp_path):
+    """The server names it from the stored entry; a name taken already gets a number."""
+
+    _write_config(tmp_path, _config([_mqtt_device(name="WR1", **_CUSTOM_TUNING), _api_device(name="WR1 (MQTT)", serial="PHYSICAL-002", ip="192.168.1.101")]))
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    item = _switch_to_api_item("WR1", "WR1")
+    item["keep_previous"] = True
+    draft["devices"] = [item, draft["devices"][1]]
+
+    result = _preview(draft, tmp_path)
+
+    assert result["validation"]["ok"], result["validation"]["errors"]
+    names = [(device["name"], device.get("type", "local_api"), device["enabled"]) for device in result["preview"]["devices"]]
+    assert ("WR1 (MQTT) 2", "zendure_mqtt", False) in names
+
+
+def test_nothing_is_kept_where_the_connection_did_not_change(tmp_path):
+    _write_config(tmp_path, _config([_api_device(name="WR1")]))
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    draft["devices"][0]["keep_previous"] = True
+
+    result = _preview(draft, tmp_path)
+
+    assert [device["name"] for device in result["preview"]["devices"]] == ["WR1"]
+
+
+def test_a_name_this_save_frees_is_free_for_the_kept_path(tmp_path):
+    _write_config(tmp_path, _config([_mqtt_device(name="WR1", **_CUSTOM_TUNING), _api_device(name="WR1 (MQTT)", serial="PHYSICAL-002", ip="192.168.1.101")]))
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    item = _switch_to_api_item("WR1", "WR1")
+    item["keep_previous"] = True
+    other = draft["devices"][1]
+    other["name"] = "WR2"
+    draft["devices"] = [item, other]
+
+    result = _preview(draft, tmp_path)
+
+    assert result["validation"]["ok"], result["validation"]["errors"]
+    assert ("WR1 (MQTT)", False) in [(device["name"], device["enabled"]) for device in result["preview"]["devices"]]

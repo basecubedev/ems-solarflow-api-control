@@ -290,7 +290,7 @@ from ems.external_status import (
     mask_route_identifier,
     sanitize_external_mqtt_status,
 )
-from ems.config import TIBBER_PULSE_GRID_METER_TYPE
+from ems.config import TIBBER_PULSE_GRID_METER_TYPE, stored_grid_meter_alternatives
 from ems.history import confirmed_retention
 from ems.tibber_pulse import login_can_carry
 from ems.zendure_mqtt.config_entries import EXTERNAL_MQTT_TYPE
@@ -7755,17 +7755,18 @@ class AdminHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _bridge_password_in_use(ref):
-        """True when the installed config's Tibber meter names ``ref``, or it cannot be read."""
+        """True when a Tibber meter of the installed config, active or kept switched off, names ``ref``, or the config cannot be read."""
 
         config = AdminHandler._installed_config()
         if config is None:
             return True
-        grid_meter = config.get("grid_meter") if isinstance(config, dict) else None
-        if not isinstance(grid_meter, dict):
-            return False
-        if str(grid_meter.get("type") or "").strip().lower() != TIBBER_PULSE_GRID_METER_TYPE:
-            return False
-        return grid_meter.get("credentials_ref") == ref
+        meters = [config.get("grid_meter"), *stored_grid_meter_alternatives(config)] if isinstance(config, dict) else []
+        return any(
+            isinstance(meter, dict)
+            and str(meter.get("type") or "").strip().lower() == TIBBER_PULSE_GRID_METER_TYPE
+            and meter.get("credentials_ref") == ref
+            for meter in meters
+        )
 
     def _handle_bridge_passwords_list(self):
         connections = self.server.discovery_preparation.load()

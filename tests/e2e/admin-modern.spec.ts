@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, ADMIN_PASSWORD } from "./fixtures/admin";
 import type { Page, Route } from "@playwright/test";
 import { post } from "./helpers/setup-authority";
-import { E3DC_SYSTEM, OPENDTU_INVERTER, apiInverter } from "./helpers/discovery-state";
+import { E3DC_SYSTEM, OPENDTU_INVERTER, SHELLY_METER, apiInverter } from "./helpers/discovery-state";
 import { routeRunnablePlan } from "./helpers/container-plan";
 
 /** The sign-in, opened from the top bar where the address showed the dashboard's pages. */
@@ -1022,6 +1022,38 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(meter).toContainText("No grid meter configured");
   });
 
+  test("another grid meter keeps the old one switched off and greyed, and switching it on swaps them back", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    await editor.getByTestId("grid-meter-add").click();
+    const kept = editor.locator('[data-device="grid-meter-off-0"]');
+    await expect(kept).toHaveClass(/\boff\b/);
+    await expect(kept).toContainText("Grid meter, switched off");
+    await expect(kept).toContainText("192.168.50.2");
+    await expect(kept.getByRole("switch")).not.toBeChecked();
+    const meter = editor.locator('[data-device="grid-meter"]');
+    await meter.locator(".summary").click();
+    await page.getByTestId("grid-type").selectOption("ecotracker");
+    await meter.locator('[data-path="grid_meter.ip"] input').fill("192.168.50.3");
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8"));
+    expect([written.grid_meter.type, written.grid_meter.ip]).toEqual(["ecotracker", "192.168.50.3"]);
+    expect(written.grid_meter_alternatives.map((item: { type: string; ip: string }) => [item.type, item.ip])).toEqual([["shelly", "192.168.50.2"]]);
+
+    await page.reload();
+    await editor.locator('[data-device="grid-meter-off-0"]').getByRole("switch").click();
+    await expect(editor.locator('[data-device="grid-meter"]')).toContainText("192.168.50.2");
+    await expect(editor.locator('[data-device="grid-meter-off-0"]')).toContainText("192.168.50.3");
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+  });
+
   test("the grid meter becomes a paired HomeWizard P1 Meter at the same address, checked and saved", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const meter = page.getByTestId("devices-editor").locator('[data-device="grid-meter"]');
@@ -1267,6 +1299,62 @@ test.describe("Modern Admin: network search", { tag: ["@smoke"] }, () => {
     await page.reload();
     await expect(page.getByTestId("devices-editor")).toContainText("192.168.50.41");
     await expect(page.getByTestId("devices-editor")).toContainText(`${E3DC_SYSTEM.ip}:502`);
+  });
+
+  test("a meter the search finds asks whether to keep the active one switched off", async ({ page, seedAdminScenario, seedDiscoveryState }) => {
+    test.setTimeout(120_000);
+    await quietNetwork(page);
+    await openModern(page);
+    await seedAdminScenario("mixed_transports");
+    await seedDiscoveryState({ local_api_devices: [SHELLY_METER] });
+    await page.goto("/#/settings/devices");
+    await page.reload();
+    await page.getByTestId("discovery-start").click();
+    await expect(page.getByTestId("discovery-outcome")).toContainText("The search finished");
+    await page.getByTestId("discovery-items").locator("li").filter({ hasText: SHELLY_METER.ip }).getByRole("button", { name: "Use as grid meter" }).click();
+    await page.getByRole("dialog", { name: "Use this grid meter?" }).getByTestId("confirm").click();
+    const editor = page.getByTestId("devices-editor");
+    await expect(editor.locator('[data-device="grid-meter"]')).toContainText(SHELLY_METER.ip);
+    await expect(editor.locator('[data-device="grid-meter-off-0"]')).toContainText("192.168.50.2");
+  });
+
+  test("a second connection keeps the one it leaves switched off, and switching that on moves the inverter back", async ({ page, seedAdminScenario, seedDiscoveryState }) => {
+    test.setTimeout(120_000);
+    await quietNetwork(page);
+    await openModern(page);
+    await seedAdminScenario("mixed_transports");
+    await seedDiscoveryState({ local_api_devices: [apiInverter("LOCAL-MQTT-SERIAL", "192.168.50.31")] });
+    await page.goto("/#/settings/devices");
+    await page.reload();
+    await page.getByTestId("discovery-start").click();
+    await expect(page.getByTestId("discovery-outcome")).toContainText("The search finished");
+    const found = page.getByTestId("discovery-items").locator("li").filter({ hasText: "192.168.50.31" });
+    await found.getByRole("button", { name: /Use this connection|Replace the control connection/ }).click();
+    const ask = page.getByRole("dialog", { name: "Use this connection?" });
+    await ask.getByTestId("confirm").click();
+    const editor = page.getByTestId("devices-editor");
+    await expect(editor.getByTestId("device-note")).toContainText("the connection it leaves stays beside it, switched off");
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8"));
+    const paths = written.devices.filter((device: { name: string }) => device.name.startsWith("Local MQTT inverter"));
+    expect(paths.map((device: { name: string; type?: string; enabled: boolean }) => [device.name, device.type ?? "local_api", device.enabled])).toEqual([
+      ["Local MQTT inverter", "local_api", true],
+      ["Local MQTT inverter (MQTT)", "zendure_mqtt", false],
+    ]);
+
+    await page.reload();
+    const keptCard = editor.locator("[data-device]").filter({ hasText: "Another connection of Local MQTT inverter, switched off" });
+    await expect(keptCard).toHaveClass(/\boff\b/);
+    await keptCard.getByRole("switch").click();
+    await expect(editor.locator("[data-device]").filter({ hasText: "Another connection of Local MQTT inverter, switched off" })).toContainText("192.168.50.31");
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
   });
 
   test("an inverter an OpenDTU reads is found, added read only with its serial, saved and found in the settings", async ({ page, seedAdminScenario, seedDiscoveryState }) => {

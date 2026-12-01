@@ -4675,6 +4675,17 @@ def normalize_influxdb_config(config):
     }
 
 
+GRID_METER_ALTERNATIVES = "grid_meter_alternatives"
+"""The switched-off grid meters a config keeps beside ``grid_meter``: complete meter blocks the EMS never reads, one of which the Admin console can switch on in place of the active meter."""
+
+
+def stored_grid_meter_alternatives(config):
+    """The switched-off grid meters of ``config`` (``GRID_METER_ALTERNATIVES``), each a meter block."""
+
+    items = config.get(GRID_METER_ALTERNATIVES) if isinstance(config, dict) else None
+    return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+
 def resolve_influxdb_config(config):
     """The ``influxdb`` block of a whole config as the EMS runs it.
 
