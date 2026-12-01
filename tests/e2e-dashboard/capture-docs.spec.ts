@@ -260,6 +260,20 @@ test.describe("EMS Dashboard documentation captures @docs", () => {
     await shoot(page, "dashboard-analytics");
   });
 
+  test("dashboard-forecast", async ({ page, baseURL }) => {
+    await open(page, baseURL, "#/forecast", { viewport: { width: DESKTOP.width, height: 1150 }, prefs: { "ems-modern.forecastView": "today" } });
+    await expect(page.getByTestId("forecast-power").locator("canvas").first()).toBeVisible();
+    await expect(page.getByTestId("forecast-flows").locator("svg g.hour").first()).toBeVisible();
+    await shoot(page, "dashboard-forecast");
+  });
+
+  test("dashboard-forecast-plant", async ({ page, baseURL }) => {
+    await open(page, baseURL, "#/forecast", { prefs: { "ems-modern.forecastView": "plant" } });
+    await expect(page.getByTestId("forecast-plant").locator("path.cell").first()).toBeVisible();
+    await expect(page.getByTestId("forecast-strings")).toContainText("Below its curve");
+    await shoot(page, "dashboard-forecast-plant");
+  });
+
   test("dashboard-analytics-batteries", async ({ page, baseURL }) => {
     await open(page, baseURL, "#/analytics", { scenario: "ac-charging", viewport: { width: DESKTOP.width, height: 1150 } });
     await waitForChart(page);

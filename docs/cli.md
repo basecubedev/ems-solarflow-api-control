@@ -663,6 +663,29 @@ python3 emsctl.py --config /etc/ems/config.json completion bash
 python3 emsctl.py --config /etc/ems/config.json completion zsh
 ```
 
+## Forecast Command
+
+Read-only: the forecast the running EMS issued last, from `forecast-status.json`
+beside the runtime state ([Forecast](user/dashboard/forecast.md)).
+
+```bash
+python3 emsctl.py forecast          # today, tomorrow and the week
+python3 emsctl.py forecast --json   # the status file as it is
+```
+
+```text
+Forecast: ok, issued 2026-06-15 09:00, weather 2026-06-15 09:00
+Today 2026-06-15: PV 8.2 kWh (7.0-9.1), load 7.5 kWh (6.0-9.0), level excellent
+  battery full 12:00 (chance 92 %), surplus window 11:00-16:00, export window -
+Tomorrow 2026-06-16: PV 2.0 kWh (1.0-3.0), load -, level poor
+  ...
+2026-06-17 (rough): PV 4.0 kWh (3.0-6.0), sky mixed, level fair
+Weather data by Open-Meteo.com, CC BY 4.0, processed by the EMS
+```
+
+Without a status yet, or with a problem, the first lines say so
+(`Forecast: location_missing`, `problem: forecast_weather_failed (weather_timeout)`).
+
 ## Schedule Commands
 
 `emsctl schedule` lists, adds, changes and previews schedule rules; the running

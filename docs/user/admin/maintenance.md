@@ -35,7 +35,8 @@ clean reinstall.
 | **System** | Files, device telemetry, an older MQTT setup, unfinished workflows, the guided setup | This page, [MQTT](mqtt.md) and [Diagnostics and recovery](diagnostics-recovery.md) |
 
 Every page has its own address and can be bookmarked, a single settings tab
-included (`#/settings/safety`). Reading and changing are separate: the Overview
+included (`#/settings/safety`), and a feature's section of it, opened and
+scrolled to (`#/settings/features/forecast`). Reading and changing are separate: the Overview
 and Diagnostics never edit anything; the System page changes something only
 through a button you confirm (moving the settings file to its new place,
 applying the MQTT migration, cancelling or clearing an unfinished workflow); and

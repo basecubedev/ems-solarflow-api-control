@@ -702,6 +702,37 @@ false jumps after restarts or downtime. Intervals above this value are skipped.
 statistics and period lookups such as Today and Yesterday. It defaults to
 `Europe/Berlin`.
 
+## Forecast
+
+`forecast` switches on the PV, consumption and battery forecast and says where
+the installation stands ([user guide](../user/dashboard/forecast.md),
+[internals](forecast.md)). It needs InfluxDB. Every key is an installation
+setting: a change takes effect when the EMS restarts. The forecast never
+changes the control.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `forecast.enabled` | `false` | Learn, fetch the weather and forecast |
+| `forecast.latitude`, `forecast.longitude` | `null` | The place in decimal degrees, north and east positive; sent rounded to 0.02°. Without both the forecast stays idle (`forecast_location_missing`) |
+| `forecast.place_name` | `null` | The place's name as the Admin's place search picked it (up to 128 characters), shown beside the coordinates; never sent, never served by the dashboard or written to its log, redacted by diagnose. A write that moves a coordinate without naming the place clears it |
+| `forecast.history_days` | `365` | How far back it learns from (30–3650) |
+| `forecast.level_full_probability` | `0.6` | Chance of a full battery from which a day counts as good (level 2) |
+| `forecast.level_unlikely_probability` | `0.2` | Chance below which a day counts as poor (level 0); must stay below the one above, else both fall back to their defaults |
+| `forecast.level_surplus_kwh` | `2.0` | Surplus after a full battery from which a good day counts as excellent (level 3) |
+| `forecast.surplus_window_w` | `500` | PV beyond the consumption from which a time counts into the surplus window |
+| `forecast.publish.enabled` | `false` | Publish the values over MQTT under `ems-forecast/` |
+| `forecast.publish.broker` | `null` | The broker profile of `zendure_mqtt.brokers` to publish to, the built-in broker's included; a Zendure cloud broker is refused |
+| `forecast.publish.interval_seconds` | `300` | How often every value is sent again (30–3600) |
+| `forecast.apikey` | `""` | Only for commercial use: an Open-Meteo key, which switches the forecast's requests to its customer service; set it here, the Admin console does not show it |
+| `forecast.nominatim_enabled` | `true` | The Admin's place search looks a postal code up at a Nominatim server; `false` sends a postal code to Open-Meteo like a name. Read at each search, no restart |
+| `forecast.nominatim_url` | `"https://nominatim.openstreetmap.org/search"` | The Nominatim server it asks; another http(s) address switches it, an empty or unreadable value means OpenStreetMap's. Read at each search, no restart |
+
+Numbers outside their range are taken at the nearest bound; a coordinate that
+is not a number on the globe reads as missing. Two InfluxDB retention keys
+belong to it: `influxdb.retention.thirty_minute_days` and
+`influxdb.retention.forecast_days`, ten years each
+([InfluxDB](influxdb.md#the-forecasts-buckets)).
+
 ## Output Control
 
 `system.output_control` is advanced tuning for fast control loops. Most users

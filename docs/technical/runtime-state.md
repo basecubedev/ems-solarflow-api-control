@@ -19,6 +19,10 @@ data/live/control-status.json
 = live control snapshot the running EMS rewrites after every cycle; read by
   diagnose, never by the EMS (storage.live_dir, may be RAM: storage.md)
 
+data/live/forecast-status.json
+= the forecast's last snapshot and state, with the forecast switched on; read
+  by the dashboard, emsctl forecast and diagnose (storage.live_dir)
+
 data/schedules.json
 = schedule rules and the switch point last applied to each runtime value;
   see scheduler.md

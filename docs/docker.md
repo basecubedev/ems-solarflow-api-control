@@ -207,6 +207,7 @@ docker compose exec ems python3 emsctl.py --config /app/config/config.json statu
 ./config/config.json                 user configuration
 ./data/runtime-state.json            operating settings (control, targets, per-device switches)
 ./data/live/control-status.json      live control snapshot read by diagnose and the Admin console (may be RAM, see technical/storage.md)
+./data/live/forecast-status.json     the forecast's last snapshot, with the forecast switched on (may be RAM)
 ./data/ems_dashboard.sqlite          dashboard statistics database
 ./data/ems_dashboard.sqlite-wal      normal SQLite WAL file
 ./data/ems_dashboard.sqlite-shm      normal SQLite SHM file

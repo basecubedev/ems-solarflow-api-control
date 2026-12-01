@@ -305,3 +305,15 @@ def test_on_the_built_in_broker_the_ems_account_may_write_the_forecast_and_no_ac
     assert "topic write ems-forecast/#" in ems[: ems.index("")]
     assert topic_prefix_problem("ems-forecast") == "This prefix belongs to a protected tree."
     assert topic_prefix_problem("ems-forecast/today") == "This prefix belongs to a protected tree."
+
+
+def test_the_user_guide_names_every_topic_with_its_meaning_and_no_other():
+    """Two lists that must agree: the publisher's contract and the guide a home automation is built from."""
+
+    from pathlib import Path
+    import re
+
+    guide = (Path(__file__).resolve().parents[1] / "docs" / "user" / "dashboard" / "forecast.md").read_text(encoding="utf-8")
+    documented = {topic: text for topic, text in re.findall(r"^\| `ems-forecast/([^`]+)` \| (.+?) \|$", guide, re.MULTILINE)}
+
+    assert documented == {topic: text for topic, text in publish.TOPICS}
