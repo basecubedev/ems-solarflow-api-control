@@ -1,6 +1,21 @@
 {
   "builds": [
     {
+      "admin_digest": "sha256:b92a924133fef3cb1239a5da62be92ac1f1bfb28aa1d4c80af39e0abf1374c6a",
+      "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-pv-forecast-a8d916a3a5-5748b15-46761939448-1",
+      "build_id": "dev-feat-pv-forecast-a8d916a3a5-5748b15-46761939448-1",
+      "channel": "development",
+      "created_at": "2026-12-01T23:13:24Z",
+      "display_name": "Feature feat-pv-forecast",
+      "ems_digest": "sha256:51d8de8d08000b24ba074137aad2afe2d5f9b71329561fc814deef823780cd4a",
+      "ems_image": "ghcr.io/basecubedev/ems-solarflow-api-control:dev-feat-pv-forecast-a8d916a3a5-5748b15-46761939448-1",
+      "installable": true,
+      "revision": "5748b159466bd3a464e77a41e248293e69c74c97",
+      "run_attempt": 1,
+      "run_id": "46761939448",
+      "tag": "dev-feat-pv-forecast-a8d916a3a5-5748b15-46761939448-1"
+    },
+    {
       "admin_digest": "sha256:eadd1b37331be46f67dc9fe10877ae456ec137ff9e2e4baae43d6d64546bc429",
       "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-pv-forecast-a8d916a3a5-86a7d27-46745086316-1",
       "build_id": "dev-feat-pv-forecast-a8d916a3a5-86a7d27-46745086316-1",
