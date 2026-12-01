@@ -205,6 +205,17 @@ def diagnose_forecast(checks, config_data, runtime_path, now=None):
     problems = payload.get("problems") or {}
     for event, reason in sorted(problems.items()):
         diagnose_add(checks, "data", "warning", "forecast_problem", f"Forecast: {event} ({reason})", event=event, reason=reason)
+    publishing = payload.get("publish")
+    if isinstance(publishing, dict) and publishing.get("error"):
+        diagnose_add(
+            checks, "data", "warning", "forecast_publish_failed",
+            (
+                f"The forecast cannot publish to the broker {publishing['broker']!r}: {publishing['error']}."
+                if publishing.get("broker") else f"The forecast cannot publish: {publishing['error']}."
+            ),
+            broker=publishing.get("broker"), reason=publishing["error"],
+            hint="Check the forecast's broker (forecast.publish.broker) under Settings > Features > Forecast, and that the broker runs.",
+        )
     snapshot = payload.get("snapshot")
     issued = snapshot.get("issued_at") if isinstance(snapshot, dict) else None
     if payload.get("state") == "weather_stale":

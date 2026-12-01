@@ -68,6 +68,16 @@ def test_the_terminal_view_says_why_there_is_nothing_yet():
     assert text.splitlines() == ["Forecast: location_missing", "  problem: forecast_weather_failed (weather_timeout)"]
 
 
+def test_the_terminal_view_says_where_publishing_failed():
+    status = {**_status(issued_at=1781506800), "publish": {"broker": "garage", "connected": False, "last_publish_at": None, "error": "forecast_publish_broker_unknown"}}
+
+    assert cli.render_text(status).splitlines()[1] == "  MQTT publishing to 'garage' failed: forecast_publish_broker_unknown"
+    status["publish"] = {"broker": None, "connected": False, "last_publish_at": None, "error": "forecast_publish_broker_missing"}
+    assert cli.render_text(status).splitlines()[1] == "  MQTT publishing failed: forecast_publish_broker_missing"
+    status["publish"] = {"broker": "ems-mqtt", "connected": True, "last_publish_at": 1781506800, "error": None}
+    assert "MQTT" not in cli.render_text(status)
+
+
 def test_emsctl_forecast_reads_the_status_file_in_the_live_directory(tmp_path):
     runtime = tmp_path / "runtime-state.json"
     atomic_write_bytes(resolve_forecast_status_path(runtime), json.dumps(_status(issued_at=1781506800)).encode("utf-8"))
@@ -115,6 +125,10 @@ def test_diagnose_reads_the_status_file(tmp_path):
 
     path.write_text(json.dumps(_status(state="learning")), encoding="utf-8")
     assert _checks(config, runtime, now=now) == [("warning", "forecast_not_ready")]
+
+    failed = {"broker": "garage", "connected": False, "last_publish_at": None, "error": "refused_5"}
+    path.write_text(json.dumps({**_status(issued_at=now - 600), "publish": failed}), encoding="utf-8")
+    assert _checks(config, runtime, now=now) == [("warning", "forecast_publish_failed"), ("ok", "forecast_ok")]
 
 
 def test_the_control_never_imports_the_forecast():

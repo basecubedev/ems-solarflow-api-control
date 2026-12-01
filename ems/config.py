@@ -1556,6 +1556,68 @@ def _zendure_mqtt_broker_connection(config, broker_ref):
     }
 
 
+FORECAST_PUBLISH_REFUSALS = (
+    "forecast_publish_broker_missing",
+    "forecast_publish_broker_unknown",
+    "forecast_publish_broker_invalid",
+    "forecast_publish_broker_is_cloud",
+    "forecast_publish_broker_off",
+    "forecast_publish_broker_unused",
+)
+
+
+def forecast_publish_refusal(config, broker_ref):
+    """Why the forecast cannot publish to the broker profile ``broker_ref``, or None (``FORECAST_PUBLISH_REFUSALS``).
+
+    ``forecast_publish_broker_missing`` without a name,
+    ``forecast_publish_broker_unknown`` for a name no broker profile with an
+    address answers, ``forecast_publish_broker_invalid`` for a profile whose
+    connection settings (TLS, port) the EMS refuses,
+    ``forecast_publish_broker_is_cloud`` for a Zendure cloud
+    broker, ``forecast_publish_broker_off`` for a profile switched off, and
+    ``forecast_publish_broker_unused`` for one whose stored account the EMS
+    does not keep: an account is kept while a device or the grid meter reads
+    from the broker, and the built-in broker's own account always
+    (``ems.mqtt_credentials.collect_mqtt_credential_consumers``).
+    The publisher (``ems.forecast.publish.resolve_target``) and the Admin's
+    choice and save check ask the same question here.
+    """
+
+    from ems.mqtt_credentials import collect_mqtt_credential_consumers
+    from ems.zendure_mqtt.config_entries import DEFAULT_BROKER_REF, SOURCE_ZENDURE_CLOUD_MQTT
+
+    if not broker_ref:
+        return "forecast_publish_broker_missing"
+    try:
+        connection = _zendure_mqtt_broker_connection(config, broker_ref)
+    except ValueError:
+        return "forecast_publish_broker_invalid"
+    if connection is None or not connection.get("host"):
+        return "forecast_publish_broker_unknown"
+    if connection.get("source") == SOURCE_ZENDURE_CLOUD_MQTT:
+        return "forecast_publish_broker_is_cloud"
+    if not connection.get("enabled"):
+        return "forecast_publish_broker_off"
+    if connection.get("credentials_ref"):
+        path = "zendure_mqtt.credentials_ref" if broker_ref == DEFAULT_BROKER_REF else f"zendure_mqtt.brokers.{broker_ref}.credentials_ref"
+        if path not in {consumer.config_path for consumer in collect_mqtt_credential_consumers(config)}:
+            return "forecast_publish_broker_unused"
+    return None
+
+
+def forecast_publish_targets(config):
+    """The broker profiles the forecast can publish to, in the config's order: ``[{ref, host, port}]`` (``forecast_publish_refusal``)."""
+
+    from ems.zendure_mqtt.config_entries import iter_effective_mqtt_broker_profiles
+
+    targets = []
+    for profile in iter_effective_mqtt_broker_profiles(config):
+        if forecast_publish_refusal(config, profile.broker_ref) is None:
+            connection = _zendure_mqtt_broker_connection(config, profile.broker_ref)
+            targets.append({"ref": profile.broker_ref, "host": connection["host"], "port": connection["port"]})
+    return targets
+
+
 def resolve_grid_meter_mqtt_settings(config):
     """Resolve the MQTT grid-meter connection, honoring a named broker profile.
 

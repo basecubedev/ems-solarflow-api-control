@@ -435,6 +435,32 @@ def test_the_status_file_is_not_rewritten_on_ticks_that_changed_nothing(tmp_path
     assert first
 
 
+def test_a_publish_error_reaches_the_status_file_with_the_next_tick(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    instance, clock, _store, _weather = _worker(tmp_path, now)
+    publishing = {"broker": "garage", "connected": False, "last_publish_at": None, "error": None}
+
+    class _Publisher:
+        def status(self):
+            return dict(publishing)
+
+        def publish(self, snapshot, now, changed=False):
+            return None
+
+        def close(self, say_offline=True):
+            return None
+
+    instance.publisher = _Publisher()
+    instance.tick()
+    path = tmp_path / "forecast-status.json"
+    publishing.update(error="refused_5")
+
+    clock["now"] = now + 60
+    instance.tick()
+
+    assert json.loads(path.read_text(encoding="utf-8"))["publish"]["error"] == "refused_5"
+
+
 def test_devices_come_from_the_enabled_entries_of_the_configuration():
     config = {
         "devices": [

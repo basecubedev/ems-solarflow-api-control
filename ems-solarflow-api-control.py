@@ -554,6 +554,7 @@ def main():
             log_event(logging.WARNING, "influx_schema_keeper_start_failed", error=e)
         if cfg.FORECAST_CONFIG.get("enabled"):
             try:
+                from ems.forecast.publish import build_publisher
                 from ems.forecast.worker import ForecastWorker, devices_from_config
 
                 forecast_worker = ForecastWorker(
@@ -562,6 +563,7 @@ def main():
                     devices_from_config(cfg.CONFIG),
                     schedule_zone,
                     paths.resolve_forecast_status_path(cfg.runtime_state_path()),
+                    publisher=build_publisher(cfg.FORECAST_CONFIG, cfg.CONFIG),
                 )
                 forecast_worker.start()
             except Exception as e:

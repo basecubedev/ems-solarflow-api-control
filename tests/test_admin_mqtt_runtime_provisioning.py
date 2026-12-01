@@ -22,6 +22,7 @@ from admin.credential_store import (
     MqttCredentialsRefInvalidError,
 )
 from admin.mqtt_runtime_provisioning import (
+    runtime_credential_requirements,
     stage_runtime_credentials_for_config,
     stage_setup_runtime_credentials,
     validate_all_runtime_credentials,
@@ -1819,3 +1820,29 @@ def test_maintenance_apply_reuses_valid_cloud_credential_without_refetch(
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def _builtin_only_config():
+    return {
+        "devices": [],
+        "zendure_mqtt": {"brokers": {"ems-mqtt": {"enabled": True, "source": "local_mqtt", "host": "192.168.1.110", "port": 1883, "credentials_ref": "ems-mqtt"}}},
+    }
+
+
+def test_the_built_in_broker_s_account_is_staged_for_the_forecast_without_a_device(tmp_path):
+    store = _store(tmp_path)
+    store.save_mqtt_discovery_secret("ems-mqtt", "ems", SECRET)
+
+    stage_runtime_credentials_for_config(_builtin_only_config(), credential_store=store, cloud_discovery=_cloud_discovery(store, _CloudFetch()))
+
+    resolved = FileMqttCredentialResolver(store.secrets_dir).resolve("ems-mqtt")
+    assert (resolved.username, resolved.password) == ("ems", SECRET)
+
+
+def test_a_built_in_account_that_cannot_be_staged_never_blocks_an_apply(tmp_path):
+    store = _store(tmp_path)
+
+    changes = stage_runtime_credentials_for_config(_builtin_only_config(), credential_store=store, cloud_discovery=_cloud_discovery(store, _CloudFetch()))
+
+    assert changes == []
+    assert runtime_credential_requirements(_builtin_only_config()) == {"cloud": set(), "local": set()}

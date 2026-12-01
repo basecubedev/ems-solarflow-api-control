@@ -286,6 +286,30 @@ def test_disabled_or_unreferenced_broker_profile_is_not_a_consumer():
     assert collect_mqtt_credential_consumers(disabled) == ()
 
 
+@pytest.mark.parametrize("ref", ["ems-mqtt", "home-bridge"])
+def test_the_built_in_broker_s_account_is_kept_without_a_device_but_never_required(ref):
+    config = {
+        "devices": [],
+        "zendure_mqtt": {"brokers": {ref: {"enabled": True, "source": "local_mqtt", "host": "192.168.1.110", "port": 1883, "credentials_ref": "ems-mqtt"}}},
+    }
+
+    consumers = collect_mqtt_credential_consumers(config)
+    assert [(consumer.config_path, consumer.required) for consumer in consumers] == [(f"zendure_mqtt.brokers.{ref}.credentials_ref", False)]
+
+    config["devices"] = [{"type": "zendure_mqtt", "enabled": True, "sn": "SN1", "mqtt": {"broker_ref": ref}}]
+    assert [consumer.required for consumer in collect_mqtt_credential_consumers(config)] == [True]
+
+    config["devices"] = []
+    config["zendure_mqtt"]["brokers"][ref]["enabled"] = False
+    assert collect_mqtt_credential_consumers(config) == ()
+
+
+def test_a_profile_named_like_the_built_in_broker_with_another_account_is_not_kept():
+    config = {"devices": [], "zendure_mqtt": {"brokers": {"ems-mqtt": {"enabled": True, "source": "local_mqtt", "host": "10.0.0.5", "port": 1883, "credentials_ref": "home"}}}}
+
+    assert collect_mqtt_credential_consumers(config) == ()
+
+
 # --- legacy top-level (implicit ``default``) broker is a consumer -----------
 # A legacy single-broker install configures its broker directly under
 # ``zendure_mqtt`` (no ``brokers`` block); the scanner must recognize that

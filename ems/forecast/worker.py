@@ -628,7 +628,8 @@ class ForecastWorker:
         }
 
     def _write_status(self, now, force=False):
-        marker = (self.state, tuple(sorted(self.problems.items())), id(self.snapshot))
+        publishing = self.publisher.status() if self.publisher is not None else {}
+        marker = (self.state, tuple(sorted(self.problems.items())), id(self.snapshot), publishing.get("error"), publishing.get("connected"))
         if not force and marker == self._written:
             return
         try:

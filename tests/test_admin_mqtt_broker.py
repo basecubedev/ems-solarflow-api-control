@@ -224,6 +224,7 @@ def test_the_acl_protects_what_the_regulation_reads_in_every_mode():
         "topic read /#",
         "topic write iot/+/+/properties/write",
         "topic write iot/+/+/function/invoke",
+        "topic write ems-forecast/#",
         "",
     ]
     assert acl[acl.index("user ems-mapping") : acl.index("user ems-admin")] == [

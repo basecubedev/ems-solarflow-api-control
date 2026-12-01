@@ -11,7 +11,9 @@ rendered from those into ``<install>/mqtt/`` and started as the compose project
 What the regulation reads is protected in every mode: the mapping's outputs
 under ``ems-solarflow/`` and ``ems-consumer/``, the Zendure trees and the topic of an MQTT grid meter
 on this broker. Anonymous clients and accounts without the matching option can
-neither read nor write there; Mosquitto checks ``deny`` before any grant.
+neither read nor write there; Mosquitto checks ``deny`` before any grant. The
+EMS's own account may write the forecast under ``ems-forecast/``, which no
+account can claim as its prefix; the EMS never reads it back.
 """
 
 import base64
@@ -33,6 +35,7 @@ from ems.zendure_mqtt.builtin_broker import (
     BUILTIN_CREDENTIALS_REF,
     BUILTIN_PROFILE_REF,
     EMS_COMMAND_TOPICS,
+    FORECAST_TOPIC_ROOT,
     MAPPING_STATUS_PARTS,
     NATIVE_TOPIC_ROOTS,
     NATIVE_TOPIC_TREES,
@@ -73,6 +76,7 @@ THIS_HOST_NAMES = ("127.0.0.1", "localhost", "::1", "host.docker.internal")
 RESERVED_PREFIX_ROOTS = (
     *(entry.prefix for entry in EXTERNAL_TOPIC_FAMILIES.values()),
     *(root for root in NATIVE_TOPIC_ROOTS if root),
+    FORECAST_TOPIC_ROOT,
 )
 PASSWORD_ITERATIONS = 101
 PASSWORD_SALT_BYTES = 12
@@ -448,7 +452,7 @@ def render_acl(settings: BrokerSettings, *, grid_topic=None) -> str:
     lines += [f"topic read {tree}" for tree in ZENDURE_TREES]
     if grid_topic:
         lines.append(f"topic read {grid_topic}")
-    lines += [*(f"topic write {topic}" for topic in EMS_COMMAND_TOPICS), ""]
+    lines += [*(f"topic write {topic}" for topic in EMS_COMMAND_TOPICS), f"topic write {FORECAST_TOPIC_ROOT}/#", ""]
     lines += [f"user {MAPPING_ACCOUNT}", "topic read #", *(f"topic write {tree}" for tree in OUTPUT_TREES), ""]
     lines += [f"user {ADMIN_ACCOUNT}", "topic read #", "topic read $SYS/#", ""]
     return "\n".join(lines)

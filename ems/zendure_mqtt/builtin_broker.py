@@ -28,6 +28,7 @@ BUILTIN_BROKER_STATES = ("off", "on", "connected", "not_connected", "unknown")
 NATIVE_TOPIC_ROOTS = ("iot", "Zendure", "")
 NATIVE_TOPIC_TREES = tuple(f"{root}/#" for root in NATIVE_TOPIC_ROOTS)
 EMS_COMMAND_TOPICS = ("iot/+/+/properties/write", "iot/+/+/function/invoke")
+FORECAST_TOPIC_ROOT = "ems-forecast"
 _UNREADABLE = object()
 
 

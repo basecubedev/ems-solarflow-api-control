@@ -77,6 +77,10 @@ def render_text(status):
     problems = status.get("problems") or {}
     for event, reason in sorted(problems.items()):
         lines.append(f"  problem: {event} ({reason})")
+    publishing = status.get("publish")
+    if isinstance(publishing, dict) and publishing.get("error"):
+        target = f" to {publishing['broker']!r}" if publishing.get("broker") else ""
+        lines.append(f"  MQTT publishing{target} failed: {publishing['error']}")
     if not snapshot:
         return "\n".join(lines)
     zone = _zone(snapshot.get("zone"))
