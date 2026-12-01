@@ -11,6 +11,7 @@ export const PAGES = Object.freeze([
   { id: "consumers", icon: "plug-zap", group: "main" },
   { id: "energy", icon: "chart-column", group: "main" },
   { id: "analytics", icon: "chart-spline", group: "main" },
+  { id: "forecast", icon: "cloud-sun", group: "main" },
   { id: "control", icon: "sliders-horizontal", group: "main" },
   { id: "schedule", icon: "calendar-clock", group: "main", operator: true },
   { id: "diagnose", icon: "stethoscope", group: "system", operator: true },

@@ -305,6 +305,16 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 self._history_series(parse_qs(parsed.query), source="influxdb")
             )
             return
+        if path == "/api/forecast":
+            from forecast_preview_data import forecast_status
+
+            self._send_json(forecast_status())
+            return
+        if path == "/api/forecast/series":
+            from forecast_preview_data import forecast_series
+
+            self._send_json(forecast_series(parse_qs(parsed.query)))
+            return
         if path == "/api/runtime":
             self._send_json(self._scenario()["runtime"])
             return

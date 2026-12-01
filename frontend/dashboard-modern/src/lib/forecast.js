@@ -1,0 +1,381 @@
+// SPDX-FileCopyrightText: 2026 basecubedev
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { ENERGY, CHART, UNIT_TOKENS } from "./palette.js";
+
+/**
+ * What the Forecast page draws from the EMS's forecast snapshot (``/api/forecast``)
+ * and its series (``/api/forecast/series``): which views it has, which series each
+ * chart shows in which colour, and the small reductions a view needs.
+ * Pure functions; the page only lays them out.
+ */
+
+export const FORECAST_VIEWS = Object.freeze([
+  { id: "today", icon: "sun" },
+  { id: "tomorrow", icon: "sunrise" },
+  { id: "week", icon: "calendar-days" },
+  { id: "weather", icon: "cloud-sun" },
+  { id: "accuracy", icon: "target" },
+  { id: "plant", icon: "compass" },
+]);
+
+export const WEATHER_RANGES = Object.freeze(["24h", "48h", "7d"]);
+export const ACCURACY_RANGES = Object.freeze(["7d", "30d", "90d", "365d"]);
+export const LEVELS = Object.freeze([0, 1, 2, 3]);
+export const SKY_ICONS = Object.freeze({ clear: "sun", mixed: "cloud-sun", overcast: "cloud" });
+
+/** The parts the hourly bars stack: what the PV feeds above the axis, what the house draws from elsewhere below it. */
+export const FLOW_PARTS = Object.freeze([
+  { id: "home_from_pv", token: ENERGY.home, side: "up" },
+  { id: "battery_charge", token: ENERGY.battery, side: "up" },
+  { id: "surplus", token: ENERGY.pv, side: "up", hatch: true },
+  { id: "battery_discharge", token: ENERGY.battery, side: "down", hatch: true },
+  { id: "import", token: ENERGY.grid, side: "down" },
+]);
+
+/** A forecast's line: dashed, in every chart of the page. */
+export const FORECAST_DASH = Object.freeze([6, 4]);
+/** A line drawn for comparison -- this morning's forecast, the cloudless sky: dotted, in grey rather than an energy's colour. */
+export const REFERENCE_DASH = Object.freeze([2, 4]);
+
+/**
+ * One rule for the page's charts: the energy's colour says what is drawn, the
+ * line how it is known -- dashed the forecast, solid or filled what was
+ * measured, the shaded band the forecast's range (its two bounds read as one
+ * legend entry), dotted grey this morning's forecast.
+ */
+export const POWER_SERIES = Object.freeze({
+  pv: { token: ENERGY.pv, fill: false, dash: FORECAST_DASH },
+  pv_p10: { token: ENERGY.pv, edge: true, fill: false },
+  pv_p90: { token: ENERGY.pv, edge: true, fill: false },
+  pv_actual: { token: ENERGY.pv },
+  pv_morning: { token: CHART.muted, fill: false, dash: REFERENCE_DASH },
+  load: { token: ENERGY.home, fill: false, dash: FORECAST_DASH },
+  load_actual: { token: ENERGY.home, fill: false },
+});
+
+export const SOC_SERIES = Object.freeze({
+  soc: { token: ENERGY.soc, fill: false, dash: FORECAST_DASH },
+  soc_p10: { token: ENERGY.soc, edge: true, fill: false },
+  soc_p90: { token: ENERGY.soc, edge: true, fill: false },
+  soc_actual: { token: ENERGY.soc, fill: false },
+});
+
+/** The weather's own lines: no energy wears them, so they borrow no energy's colour. */
+export const CONDITION_TOKENS = Object.freeze({ temperature: UNIT_TOKENS[0], cloud_cover: CHART.muted });
+
+export const WEATHER_SERIES = Object.freeze({
+  clear_sky: { token: CHART.muted, fill: false, dash: REFERENCE_DASH },
+  ghi_forecast: { token: ENERGY.pv, fill: false, dash: FORECAST_DASH },
+  ghi_actual: { token: ENERGY.pv },
+});
+
+/** The level as a word key and as filled steps of a four-step meter. */
+export function levelView(level) {
+  if (!LEVELS.includes(level)) return { key: "forecast.level.none", filled: 0 };
+  return { key: `forecast.level.${level}`, filled: level + 1 };
+}
+
+export function skyIcon(sky) {
+  return SKY_ICONS[sky] || "cloud";
+}
+
+/** The day the view shows: today is the snapshot's first day, tomorrow its second. */
+export function viewDay(snapshot, view) {
+  const days = snapshot?.days || [];
+  if (view === "today") return days[0] || null;
+  if (view === "tomorrow") return days[1] || null;
+  return null;
+}
+
+/** The time axis of a day: today from its midnight, where the series says when that was, else from the forecast's first step. */
+export function dayRange(day, view, series) {
+  if (!day) return null;
+  if (view === "today" && Number.isFinite(series?.start) && Number.isFinite(series?.end)) return [series.start, series.end];
+  return [day.start, day.end];
+}
+
+/** Indexes of the snapshot curve's steps that fall inside one day. */
+export function stepsOf(curve, day) {
+  if (!curve?.times || !day) return [];
+  const result = [];
+  curve.times.forEach((time, index) => {
+    if (time >= day.start && time < day.end) result.push(index);
+  });
+  return result;
+}
+
+const pick = (list, indexes) => indexes.map((index) => (list ? (list[index] ?? null) : null));
+
+/**
+ * The power chart of one day: the forecast's middle and range, and for today
+ * what came so far and what the morning's forecast said, on one time axis.
+ * ``device`` narrows the forecast to one device's PV.
+ */
+export function powerChart(snapshot, view, series, device = "") {
+  const day = viewDay(snapshot, view);
+  const curve = snapshot?.curve;
+  const indexes = stepsOf(curve, day);
+  const forecastTimes = pick(curve?.times, indexes);
+  const values = {};
+  const byTime = new Map();
+  const put = (id, times, list) => {
+    times.forEach((time, position) => {
+      if (!byTime.has(time)) byTime.set(time, {});
+      byTime.get(time)[id] = list[position];
+    });
+  };
+  if (device) {
+    put("pv", forecastTimes, pick(curve?.devices?.[device]?.pv_w, indexes));
+  } else {
+    put("pv", forecastTimes, pick(curve?.pv_w?.p50, indexes));
+    put("pv_p10", forecastTimes, pick(curve?.pv_w?.p10, indexes));
+    put("pv_p90", forecastTimes, pick(curve?.pv_w?.p90, indexes));
+    if (curve?.load_w) put("load", forecastTimes, pick(curve.load_w.p50, indexes));
+  }
+  if (view === "today" && series?.time) {
+    put("pv_actual", series.time, series.actual?.pv || []);
+    if (!device && series.actual?.load) put("load_actual", series.time, series.actual.load);
+    if (!device && series.issued?.intraday?.pv) put("pv_morning", series.time, series.issued.intraday.pv);
+  }
+  const time = [...byTime.keys()].sort((a, b) => a - b);
+  const ids = new Set();
+  byTime.forEach((entry) => Object.keys(entry).forEach((id) => ids.add(id)));
+  ids.forEach((id) => {
+    values[id] = time.map((stamp) => byTime.get(stamp)[id] ?? null);
+  });
+  const shown = Object.keys(POWER_SERIES).filter((id) => ids.has(id) && values[id].some((value) => value !== null));
+  return { time, values, ids: shown, range: dayRange(day, view, series) };
+}
+
+/** The charge chart of one day: the forecast's middle and range, today's actual charge beside it. */
+export function socChart(snapshot, view, series, device = "") {
+  const day = viewDay(snapshot, view);
+  const curve = snapshot?.curve;
+  const indexes = stepsOf(curve, day);
+  const forecastTimes = pick(curve?.times, indexes);
+  const byTime = new Map();
+  const put = (id, times, list) => {
+    times.forEach((time, position) => {
+      if (!byTime.has(time)) byTime.set(time, {});
+      byTime.get(time)[id] = list[position];
+    });
+  };
+  if (device) {
+    put("soc", forecastTimes, pick(curve?.devices?.[device]?.soc, indexes));
+  } else {
+    put("soc", forecastTimes, pick(curve?.soc?.p50, indexes));
+    put("soc_p10", forecastTimes, pick(curve?.soc?.p10, indexes));
+    put("soc_p90", forecastTimes, pick(curve?.soc?.p90, indexes));
+  }
+  if (view === "today" && series?.time) put("soc_actual", series.time, series.actual?.soc || []);
+  const time = [...byTime.keys()].sort((a, b) => a - b);
+  const values = {};
+  const ids = Object.keys(SOC_SERIES).filter((id) => [...byTime.values()].some((entry) => entry[id] !== undefined && entry[id] !== null));
+  ids.forEach((id) => {
+    values[id] = time.map((stamp) => byTime.get(stamp)[id] ?? null);
+  });
+  return { time, values, ids, range: dayRange(day, view, series) };
+}
+
+/** The day's hours with the energy of each flow part in kWh, from the quarter-hour flows. */
+export function hourlyFlows(snapshot, view) {
+  const day = viewDay(snapshot, view);
+  const curve = snapshot?.curve;
+  const indexes = stepsOf(curve, day);
+  const flows = curve?.flows_w;
+  if (!flows || !indexes.length) return [];
+  const hours = new Map();
+  const quarter = (curve.step_seconds || 900) / 3600;
+  indexes.forEach((index) => {
+    const time = curve.times[index];
+    const hour = time - (time % 3600);
+    if (!hours.has(hour)) hours.set(hour, Object.fromEntries(FLOW_PARTS.map((part) => [part.id, 0])));
+    const entry = hours.get(hour);
+    FLOW_PARTS.forEach((part) => {
+      entry[part.id] += ((flows[part.id]?.[index] || 0) * quarter) / 1000;
+    });
+  });
+  return [...hours.entries()].sort((a, b) => a[0] - b[0]).map(([start, values]) => ({ start, values }));
+}
+
+/** A window ``{start, end}`` as two times, or null. */
+export function windowTimes(window) {
+  if (!window || window.start === null || window.end === null) return null;
+  return [window.start, window.end];
+}
+
+/** The week's days as bars: PV and load with their ranges, the level and the sky. */
+export function weekBars(snapshot) {
+  return (snapshot?.days || []).map((day) => ({
+    date: day.date,
+    start: day.start,
+    coarse: Boolean(day.coarse),
+    sky: day.sky,
+    level: day.level,
+    full: day.battery_full_probability,
+    pv: day.pv_kwh || null,
+    load: day.load_kwh || null,
+  }));
+}
+
+/** What the page names while the forecast is switched off: four things it does, each in its own colour. */
+export const INTRO_FEATURES = Object.freeze([
+  { id: "pv", icon: "sun", tone: "c-pv", title: "forecast.intro.pv", text: "forecast.intro.pvText" },
+  { id: "full", icon: "battery-full", tone: "c-bat", title: "forecast.intro.full", text: "forecast.intro.fullText" },
+  { id: "window", icon: "washing-machine", tone: "c-out", title: "forecast.intro.window", text: "forecast.intro.windowText" },
+  { id: "learns", icon: "graduation-cap", tone: "c-acc", title: "forecast.intro.learns", text: "forecast.intro.learnsText" },
+]);
+
+/** And what it needs and what it leaves alone: the internet, InfluxDB, the control. */
+export const INTRO_FACTS = Object.freeze([
+  { id: "online", icon: "globe", title: "forecast.intro.online", text: "forecast.intro.onlineText" },
+  { id: "influx", icon: "database", title: "forecast.intro.influx", text: "forecast.intro.influxText" },
+  { id: "display", icon: "shield-check", title: "forecast.intro.display", text: "forecast.intro.displayText" },
+]);
+
+const EXAMPLE_WEEK = Object.freeze([
+  ["mixed", 2, 0.8],
+  ["clear", 3, 0.95],
+  ["overcast", 0, 0.1],
+  ["mixed", 1, 0.45],
+  ["clear", 3, 0.95],
+  ["clear", 2, 0.85],
+  ["mixed", 1, 0.3],
+]);
+const EXAMPLE_PV_KWH = Object.freeze([null, 31.5, 9.8, 19.6, 33.1, 29.4, 16.2]);
+
+const bump = (hour, middle, width) => Math.exp(-(((hour - middle) / width) ** 2));
+
+/** The local midnight ``days`` calendar days after the one given: 23 or 25 hours on, across a clock change. */
+function localMidnight(midnight, days) {
+  const date = new Date(midnight * 1000);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days).getTime() / 1000;
+}
+
+function localDate(epoch) {
+  const date = new Date(epoch * 1000);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * A made-up summer day and week in the snapshot's shape, from the local
+ * midnight given, for the page to draw while the forecast is switched off:
+ * a PV day with a passing cloud in the afternoon and a household's morning,
+ * noon and evening, then six days, one per calendar day. Never an
+ * installation's figures.
+ */
+export function exampleSnapshot(midnight) {
+  const times = [];
+  const pv = { p10: [], p50: [], p90: [] };
+  const load = [];
+  for (let step = 0; step < 96; step += 1) {
+    const hour = step / 4;
+    const sun = hour > 6 && hour < 20.5 ? Math.sin((Math.PI * (hour - 6)) / 14.5) ** 1.6 : 0;
+    const middle = Math.round(4200 * sun * (1 - 0.3 * bump(hour, 15.5, 0.7)));
+    times.push(midnight + step * 900);
+    pv.p10.push(Math.round(middle * 0.7));
+    pv.p50.push(middle);
+    pv.p90.push(Math.round(middle * 1.15));
+    load.push(Math.round(260 + 550 * bump(hour, 7.25, 0.8) + 650 * bump(hour, 12.5, 1) + 700 * bump(hour, 18.75, 1.3)));
+  }
+  const energy = (list) => Math.round(list.reduce((total, value) => total + value, 0) / 400) / 10;
+  const today = energy(pv.p50);
+  const house = energy(load);
+  const days = EXAMPLE_WEEK.map(([sky, level, full], index) => {
+    const start = localMidnight(midnight, index);
+    const middle = EXAMPLE_PV_KWH[index] ?? today;
+    return {
+      date: localDate(start),
+      start,
+      end: localMidnight(midnight, index + 1),
+      coarse: index > 1,
+      sky,
+      level,
+      battery_full_probability: full,
+      pv_kwh: { p10: Math.round(middle * 7) / 10, p50: middle, p90: Math.round(middle * 11.5) / 10 },
+      load_kwh: { p10: Math.round(house * 8.5) / 10, p50: house, p90: Math.round(house * 11.5) / 10 },
+    };
+  });
+  return { days, curve: { times, pv_w: pv, load_w: { p50: load } } };
+}
+
+/** The highest value a chart of the week reaches, rounded up to a clean figure. */
+export function niceMax(values, floor = 1) {
+  const max = Math.max(floor, ...values.filter((value) => Number.isFinite(value)));
+  const magnitude = 10 ** Math.floor(Math.log10(max));
+  const steps = [1, 2, 2.5, 5, 10];
+  return steps.map((step) => step * magnitude).find((value) => value >= max) || max;
+}
+
+export const SUN_SCALE_QUANTILE = 0.9;
+
+/**
+ * Cells of the learned table for one sky class, each with its share of the
+ * strong end of the scale: the ``SUN_SCALE_QUANTILE`` of the cells' values,
+ * so a lone cell at the horizon, where a little irradiance makes a large
+ * factor, does not pale everything else. A cell above it counts as full.
+ */
+export function sunCells(plant, sky) {
+  const cells = (plant?.cells || []).filter((cell) => cell.sky === sky);
+  const values = cells.map((cell) => cell.k).sort((a, b) => a - b);
+  let strong = 0;
+  if (values.length) {
+    const position = (values.length - 1) * SUN_SCALE_QUANTILE;
+    const low = Math.floor(position);
+    const high = Math.min(low + 1, values.length - 1);
+    strong = values[low] + (values[high] - values[low]) * (position - low);
+  }
+  return cells.map((cell) => ({ ...cell, share: strong > 0 ? Math.min(1, cell.k / strong) : 0 }));
+}
+
+/** A sun position as a point of the polar map: the zenith in the middle, the horizon at ``radius``, north up. */
+export function polarPoint(azimuth, elevation, radius) {
+  const distance = ((90 - Math.max(0, Math.min(90, elevation))) / 90) * radius;
+  const angle = (azimuth * Math.PI) / 180;
+  return { x: distance * Math.sin(angle), y: -distance * Math.cos(angle) };
+}
+
+/** The outline of a bin (azimuth from ``az`` for 10°, elevation from ``el`` for 5°) as an SVG path on the polar map. */
+export function binPath(az, el, radius, azStep = 10, elStep = 5) {
+  const corners = [
+    polarPoint(az, el, radius),
+    polarPoint(az + azStep, el, radius),
+    polarPoint(az + azStep, el + elStep, radius),
+    polarPoint(az, el + elStep, radius),
+  ];
+  const outer = ((90 - el) / 90) * radius;
+  const inner = ((90 - Math.min(90, el + elStep)) / 90) * radius;
+  const [a, b, c, d] = corners.map((point) => `${point.x.toFixed(2)} ${point.y.toFixed(2)}`);
+  return `M ${a} A ${outer.toFixed(2)} ${outer.toFixed(2)} 0 0 1 ${b} L ${c} A ${inner.toFixed(2)} ${inner.toFixed(2)} 0 0 0 ${d} Z`;
+}
+
+/** The accuracy rows in the order the table lists them: newest first. */
+export function accuracyRows(series) {
+  return [...(series?.days || [])].reverse();
+}
+
+const PUBLISH_REASONS = Object.freeze({
+  forecast_publish_broker_missing: "missing",
+  forecast_publish_broker_unknown: "unknown",
+  forecast_publish_broker_invalid: "invalid",
+  forecast_publish_broker_is_cloud: "cloud",
+  forecast_publish_broker_off: "off",
+  forecast_publish_broker_unused: "unused",
+  forecast_publish_credentials_unresolved: "credentials",
+  unreachable: "unreachable",
+});
+
+export const PUBLISH_REASON_KEYS = Object.freeze([...Object.values(PUBLISH_REASONS), "refused"]);
+
+/**
+ * Why the forecast's MQTT publishing does not run, from its status:
+ * ``{broker, reason, code}``, the reason a key of ``forecast.publish.reason``
+ * (null for a code it has no words for), or null while it runs or is off.
+ */
+export function publishProblem(status) {
+  const publish = status?.publish;
+  if (!publish || typeof publish !== "object" || !publish.error) return null;
+  const code = String(publish.error);
+  const reason = PUBLISH_REASONS[code] || (code.startsWith("refused_") ? "refused" : null);
+  return { broker: publish.broker ? String(publish.broker) : "", reason, code };
+}

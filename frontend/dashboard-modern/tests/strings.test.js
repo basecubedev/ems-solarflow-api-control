@@ -12,11 +12,13 @@ import { PAGES } from "../src/app/pages.js";
 import { PERIODS } from "../src/lib/energy.js";
 import { AC_SWITCHES, AC_SWITCH_VALUES, RULES } from "../src/lib/status.js";
 import { ANALYTICS_VIEWS, ANALYTICS_RANGES, ANALYTICS_OVERLAYS, KPIS } from "../src/lib/analytics.js";
+import { PUBLISH_REASON_KEYS } from "../src/lib/forecast.js";
 import { CONTROL_CODES, DECISION_SENTENCES, LIMIT_REASONS, EXPLAIN_NOTES } from "../src/lib/control.js";
 import { FIRMWARE_ENUMS } from "../src/lib/devices.js";
 import { PRESET_ORDER, WEEKDAYS, STATUSES } from "../src/lib/schedule.js";
 import { KNOWN_ERRORS } from "../src/lib/errors.js";
 import { batteryReading } from "../src/lib/history.js";
+import { ACCURACY_RANGES as FORECAST_ACCURACY_RANGES, FLOW_PARTS, FORECAST_VIEWS, INTRO_FACTS, INTRO_FEATURES, LEVELS, POWER_SERIES, SKY_ICONS, SOC_SERIES, WEATHER_RANGES, WEATHER_SERIES } from "../src/lib/forecast.js";
 
 const LANGS = ["en", "de", "nl", "fr"];
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
@@ -101,6 +103,19 @@ test("every generated key family is complete", () => {
     ...["discharge", "charge"].flatMap((phase) => ["import", "export"].map((way) => `gridTarget.meaning.${phase}.${way}`)),
     batteryReading(-1).key,
     batteryReading(1).key,
+    ...FORECAST_VIEWS.map((view) => `forecast.view.${view.id}`),
+    ...[...LEVELS, "none"].map((level) => `forecast.level.${level}`),
+    ...FLOW_PARTS.map((part) => `forecast.flow.${part.id}`),
+    ...[...Object.keys(POWER_SERIES), ...Object.keys(SOC_SERIES), ...Object.keys(WEATHER_SERIES), "temperature", "cloud_cover"].map((id) => `forecast.series.${id}`),
+    ...[...WEATHER_RANGES, ...FORECAST_ACCURACY_RANGES].map((range) => `forecast.range.${range}`),
+    ...Object.keys(SKY_ICONS).map((sky) => `forecast.sky.${sky}`),
+    ...["total", "solar1", "solar2", "solar3", "solar4"].map((input) => `forecast.input.${input}`),
+    ...["starting", "location_missing", "influx_unavailable", "learning", "ok", "weather_stale"].map((state) => `forecast.state.${state}`),
+    ...["disabled", "not_configured", "unreachable", "unknown_view"].map((reason) => `forecast.unavailable.${reason}`),
+    ...["pv", "load", "full", "level", "import", "surplus", "selfSufficiency", "peak"].map((id) => `forecast.kpi.${id}`),
+    ...["pv_dayahead", "pv_intraday", "load_dayahead"].map((id) => `forecast.accuracy.${id}`),
+    ...PUBLISH_REASON_KEYS.map((reason) => `forecast.publish.reason.${reason}`),
+    ...[...INTRO_FEATURES, ...INTRO_FACTS].flatMap((entry) => [entry.title, entry.text]),
   ];
   const missing = [...new Set(required)].filter((key) => !STRINGS[key] && !SHARED_STRINGS[key]);
   assert.deepEqual(missing, []);
@@ -115,6 +130,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "schedule.status.", "schedule.group.", "schedule.action.", "schedule.choice.", "runtime.offgrid.", "runtime.role.", "runtime.bound.",
     "runtime.warn.", "setting.", "settingValue.", "control.write.", "control.stage.", "control.deviceStage.", "status.", "transport.",
     "flow.", "assist.", "consumers.order.", "consumers.periodSub.", "error.", "schedule.monthly.", "schedule.ends.", "energy.periodSub.", "energy.context.", "limit.reason.", "note.", "gridTarget.meaning.", "lanes.source.", "lanes.sourceTitle.",
+    "forecast.publish.reason.", "forecast.view.", "forecast.level.", "forecast.flow.", "forecast.series.", "forecast.range.", "forecast.sky.", "forecast.input.", "forecast.state.", "forecast.unavailable.", "forecast.kpi.", "forecast.accuracy.",
   ];
   const orphans = Object.keys(STRINGS).filter((key) => !APP_KEYS.includes(key) && !text.includes(`"${key}"`) && !families.some((prefix) => key.startsWith(prefix)));
   assert.deepEqual(orphans, []);

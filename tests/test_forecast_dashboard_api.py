@@ -1,0 +1,227 @@
+# SPDX-FileCopyrightText: 2026 basecubedev
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""What the dashboard's Forecast page reads: the status file, and the series of its views.
+
+A fake InfluxDB answers each Flux query by what it asks for, so the tests can
+say which bucket and measurement a view reads and how the answer becomes the
+page's series. Nothing here writes.
+"""
+
+import calendar
+import json
+
+import pytest
+
+from dashboard import forecast_api
+from ems.forecast import pv_model
+from ems.file_io import atomic_write_bytes
+from ems.paths import resolve_forecast_status_path
+
+pytestmark = pytest.mark.unit
+
+NOW = calendar.timegm((2026, 6, 15, 10, 0, 0))
+
+
+def _config(tmp_path, **forecast):
+    path = tmp_path / "config.json"
+    section = {"enabled": True, "latitude": 52.5, "longitude": 13.4, **forecast}
+    path.write_text(json.dumps({"forecast": section, "devices": [{"name": "a", "battery_kwh": 2.0}, {"name": "b", "battery_kwh": 1.0}]}), encoding="utf-8")
+    return str(path)
+
+
+def _status(tmp_path, snapshot=None):
+    runtime = tmp_path / "runtime-state.json"
+    atomic_write_bytes(resolve_forecast_status_path(runtime), json.dumps({"state": "ok", "snapshot": snapshot or {"zone": "Europe/Berlin", "issued_at": NOW}}).encode("utf-8"))
+    return str(runtime)
+
+
+class Client:
+    def __init__(self, answers):
+        self.answers = answers
+        self.queries = []
+
+    def query_csv(self, flux):
+        self.queries.append(flux)
+        for marker, answer in self.answers:
+            if marker in flux:
+                return answer
+        return ""
+
+
+class Provider:
+    def __init__(self, client):
+        self._client = client
+        self.config = {"bucket_prefix": "ems"}
+
+    def client(self):
+        return self._client
+
+
+def test_the_status_says_whether_the_forecast_is_on_and_placed_and_carries_the_file(tmp_path):
+    runtime = _status(tmp_path)
+
+    payload = forecast_api.status_payload(_config(tmp_path), runtime)
+
+    assert payload["enabled"] is True and payload["placed"] is True
+    assert payload["status"]["state"] == "ok"
+    assert forecast_api.status_payload(_config(tmp_path, enabled=False, latitude=None), str(tmp_path / "elsewhere" / "runtime-state.json")) == {"enabled": False, "placed": False, "status": None}
+
+
+def test_the_forecast_page_has_words_for_every_reason_a_broker_is_refused():
+    from pathlib import Path
+
+    from ems.config import FORECAST_PUBLISH_REFUSALS
+    from ems.forecast.publish import PUBLISH_ERRORS
+
+    source = (Path(__file__).resolve().parents[1] / "frontend" / "dashboard-modern" / "src" / "lib" / "forecast.js").read_text(encoding="utf-8")
+    reasons = source[source.index("const PUBLISH_REASONS"):]
+    reasons = reasons[: reasons.index("});")]
+
+    assert [code for code in (*FORECAST_PUBLISH_REFUSALS, *PUBLISH_ERRORS) if f"{code}:" not in reasons] == []
+
+
+def test_the_weather_shown_is_the_weather_of_the_place_the_forecast_runs_for(tmp_path):
+    client = Client([])
+    settings = forecast_api.forecast_settings({"forecast": {"enabled": True, "latitude": 48.14, "longitude": 11.58}})
+
+    forecast_api.weather_series(forecast_api.ForecastStore(client, {"bucket_prefix": "ems"}), settings, "48h", NOW)
+
+    assert len(client.queries) == 3
+    assert all('r["place"] == "48.14_11.58"' in flux for flux in client.queries)
+
+
+def test_the_cloudless_sky_and_the_suns_paths_served_signed_out_come_from_the_place_on_its_grid():
+    """Fitted back, they would give the place to a few metres; on the 0.02° grid they give no more than Open-Meteo gets."""
+
+    store = forecast_api.ForecastStore(Client([]), {"bucket_prefix": "ems"})
+    exact = forecast_api.forecast_settings({"forecast": {"enabled": True, "latitude": 52.51234, "longitude": 13.41234}})
+    grid = forecast_api.forecast_settings({"forecast": {"enabled": True, "latitude": 52.52, "longitude": 13.42}})
+
+    served = forecast_api.weather_series(store, exact, "48h", NOW)
+
+    assert max(value for value in served["clear_sky"] if value is not None) > 500
+    assert served["clear_sky"] == forecast_api.weather_series(store, grid, "48h", NOW)["clear_sky"]
+    assert forecast_api._sun_path(exact, NOW - NOW % 86400) == forecast_api._sun_path(grid, NOW - NOW % 86400)
+
+
+def test_a_switched_off_forecast_or_a_missing_influxdb_has_no_series(tmp_path):
+    runtime = _status(tmp_path)
+
+    assert forecast_api.series_payload(Provider(Client([])), _config(tmp_path, enabled=False), runtime, {}) == {"available": False, "reason": "disabled"}
+    assert forecast_api.series_payload(None, _config(tmp_path), runtime, {}) == {"available": False, "reason": "not_configured"}
+    assert forecast_api.series_payload(Provider(Client([])), _config(tmp_path), runtime, {"view": ["nope"]})["reason"] == "unknown_view"
+
+
+def test_today_sums_the_devices_pv_weighs_their_charge_by_battery_size_and_keeps_what_was_forecast_and_when(tmp_path):
+    actual = (
+        ",result,table,_time,_field,_value,device\n"
+        ",_result,0,2026-06-14T22:00:00Z,solar,100,a\n"
+        ",_result,0,2026-06-14T22:00:00Z,solar,50,b\n"
+        ",_result,1,2026-06-14T22:00:00Z,soc,60,a\n"
+        ",_result,1,2026-06-14T22:00:00Z,soc,30,b\n"
+        ",_result,2,2026-06-14T22:00:00Z,house_load,400,\n"
+    )
+    issued = ",result,table,_time,pv_p50,load_p50\n,_result,0,2026-06-14T22:15:00Z,120,350\n"
+    made = ",result,table,_value,issued\n,_result,0,1781415900,intraday\n,_result,1,1781373600,dayahead\n"
+    client = Client([("union(tables", actual), ('r._measurement == "forecast_day" and r._field == "issued_at")\n  |> last()', made), ('r.issued == "intraday"', issued)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["today"]}, now=NOW)
+
+    assert data["start"] == calendar.timegm((2026, 6, 14, 22, 0, 0))
+    assert data["time"][0] == data["start"] and len(data["time"]) == 96
+    assert data["actual"]["pv"][0] == 150.0
+    assert data["actual"]["soc"][0] == 50.0
+    assert data["actual"]["load"][0] == 400.0
+    assert data["issued"]["intraday"]["pv"][1] == 120.0
+    assert data["issued"]["intraday"]["issued_at"] == 1781415900
+    assert data["issued"]["dayahead"]["issued_at"] == 1781373600
+    assert 'from(bucket: "ems_1m")' in client.queries[0]
+
+
+def test_the_weather_places_forecast_seen_and_cloudless_irradiance_on_one_grid(tmp_path):
+    fine = ",result,table,_time,ghi,seconds\n,_result,0,2026-06-15T09:00:00Z,500,900\n"
+    hours = ",result,table,_time,ghi,temperature,cloud_cover,precipitation,snowfall,seconds\n,_result,0,2026-06-15T09:00:00Z,480,18,20,0.4,0,3600\n"
+    seen = ",result,table,_time,ghi,seconds\n,_result,0,2026-06-15T09:00:00Z,450,1800\n"
+    client = Client([('r["model"] == "icon_d2"', fine), ('r["model"] == "best_match"', hours), ("weather_actual", seen)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["weather"], "range": ["24h"]}, now=NOW)
+
+    index = data["time"].index(calendar.timegm((2026, 6, 15, 9, 0, 0)))
+    assert data["ghi_forecast"][index] == 500.0
+    assert data["ghi_forecast"][index + 1] == 480.0
+    assert data["ghi_actual"][index] == 450.0
+    assert data["temperature"][index] == 18.0
+    assert data["precipitation"][index] == pytest.approx(0.1)
+    assert data["clear_sky"][index] > 700
+
+
+def test_accuracy_lists_each_day_with_both_forecasts_and_leaves_excluded_days_out_of_the_means(tmp_path):
+    rows = (
+        ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,dayahead,clear,10,11,10,false\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,intraday,clear,10.5,11,4.8,false\n"
+        ",_result,0,2026-06-12T22:00:00Z,2026-06-13,pv,dayahead,clear,10,1,-90,true\n"
+        ",_result,0,2026-06-11T22:00:00Z,2026-06-12,pv,dayahead,mixed,8,6,-25,false\n"
+    )
+    data = forecast_api.series_payload(Provider(Client([("forecast_accuracy", rows)])), _config(tmp_path), _status(tmp_path), {"view": ["accuracy"], "range": ["7d"]}, now=NOW)
+
+    assert [row["date"] for row in data["days"]] == ["2026-06-12", "2026-06-13", "2026-06-14"]
+    assert data["days"][1]["excluded"] is True
+    assert data["summary"]["pv_dayahead"] == {"days": 2, "mean_absolute_percent": 17.5, "bias_percent": -7.5}
+    assert data["summary"]["pv_intraday"]["days"] == 1
+
+
+def test_the_plant_view_gives_one_inputs_learned_cells_and_the_suns_paths(tmp_path):
+    meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "sky_k": {}, "max_power": {"a|total": 900.0}, "kwp": {}, "inputs": {"a": ["solar1", "total"]}, "excluded_days": {}, "samples": 400})
+    fitted = NOW - 3600
+    meta_row = ",result,table,_time,fitted_at,model\n" + f',_result,0,2026-06-15T09:00:00Z,{fitted},"{meta.replace(chr(34), chr(34) * 2)}"\n'
+    cells = ",result,table,_time,device,input,az,el,sky,k,n,spread\n,_result,0,2026-06-15T09:00:00Z,a,total,100,30,clear,1.1,5,0.05\n,_result,0,2026-06-15T09:00:00Z,a,total,110,30,clear,0.9,2,0.05\n"
+    client = Client([("forecast_meta", meta_row), ('r._measurement == "pv_model"', cells)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["plant"]}, now=NOW)
+
+    assert data["device"] == "a" and data["input"] == pv_model.TOTAL
+    assert data["cells"] == [{"az": 100, "el": 30, "sky": "clear", "k": 1.1, "n": 5}]
+    assert data["max_power_w"] == 900.0
+    assert set(data["paths"]) == {"summer", "winter", "today"}
+    assert max(elevation for _azimuth, elevation in data["paths"]["summer"]) > 55
+    assert data["model"] == {"fitted_at": fitted, "samples": 400}
+    weather = [flux for flux in client.queries if "weather_actual" in flux]
+    assert weather and all('r["place"] == "52.50_13.40"' in flux for flux in weather)
+
+
+def test_the_plant_view_leaves_out_an_input_without_a_panel(tmp_path):
+    peaks = {"a|total": 900.0, "a|solar1": 0.0, "a|solar2": 450.0}
+    meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "sky_k": {}, "max_power": peaks, "kwp": {}, "inputs": {"a": ["solar1", "solar2", "total"]}, "excluded_days": {}, "samples": 400})
+    meta_row = ",result,table,_time,fitted_at,model\n" + f',_result,0,2026-06-15T09:00:00Z,{NOW - 3600},"{meta.replace(chr(34), chr(34) * 2)}"\n'
+    client = Client([("forecast_meta", meta_row)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["plant"], "input": ["solar1"]}, now=NOW)
+
+    assert data["inputs"] == ["solar2", pv_model.TOTAL]
+    assert data["input"] == pv_model.TOTAL
+    assert [entry["input"] for entry in data["strings"]] == ["solar2", pv_model.TOTAL]
+
+
+def test_the_dashboard_answers_both_forecast_paths():
+    from dashboard.api_paths import is_ems_api_path
+
+    assert is_ems_api_path("/api/forecast")
+    assert is_ems_api_path("/api/forecast/series")
+
+
+def test_a_device_the_installation_does_not_have_never_reaches_the_query(tmp_path):
+    """The page is readable signed out; a device name is checked against the configuration before Flux sees it."""
+
+    client = Client([])
+    hostile = 'a" or true) |> to(bucket: "ems_raw'
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["today"], "device": [hostile]}, now=NOW)
+
+    assert data["available"] is True
+    assert all(hostile not in flux and "r.device ==" not in flux for flux in client.queries)
+    assert data["actual"]["load"] is not None
+
+
+def test_a_known_device_is_quoted_into_the_query():
+    assert forecast_api.flux_string('a"b\\c${x}') == 'a\\"b\\\\c\\${x}'
