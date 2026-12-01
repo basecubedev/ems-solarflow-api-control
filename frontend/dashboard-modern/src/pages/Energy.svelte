@@ -7,6 +7,7 @@
   import ConsumerEnergy from "../widgets/ConsumerEnergy.svelte";
   import EnergyHead from "../widgets/EnergyHead.svelte";
   import ContextChips from "../widgets/ContextChips.svelte";
+  import EfficiencyCard from "../widgets/EfficiencyCard.svelte";
   import Empty from "../../../shared/ui/Empty.svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { live } from "../state/live.svelte.js";
@@ -56,4 +57,5 @@
   {#if consumers}<ConsumerEnergy {stats} />{/if}
   <MonthBars {stats} {expert} />
   <YearsLifetime {stats} {expert} />
+  <EfficiencyCard {expert} />
 {/if}

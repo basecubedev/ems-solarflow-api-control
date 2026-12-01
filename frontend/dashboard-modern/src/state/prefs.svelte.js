@@ -56,7 +56,7 @@ export function setAnalyticsDetail(value) {
   writeStored(ANALYTICS_DETAIL_KEY, value);
 }
 
-export const FORECAST_VIEW_IDS = Object.freeze(["today", "tomorrow", "week", "weather", "accuracy", "plant"]);
+export const FORECAST_VIEW_IDS = Object.freeze(["today", "tomorrow", "week", "weather", "accuracy", "plant", "unused"]);
 const FORECAST_VIEW_KEY = "ems-modern.forecastView";
 
 class ForecastViewPref {

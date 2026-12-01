@@ -242,3 +242,89 @@ test("the Overview's tile shows today and tomorrow and leads to the Forecast pag
   await expect(page).toHaveURL(/#\/forecast/);
   await expect(page.getByTestId("forecast-controls")).toBeVisible();
 });
+
+test("the unused view shows the year's unused sun by month and a calculator that answers a size, a price and a second device", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Unused solar" }).click();
+
+  await expect(page.getByTestId("unused-kpi-offered")).toContainText("kWh");
+  await expect(page.getByTestId("unused-months").locator("svg g.hour")).toHaveCount(13);
+  await expect(page.getByTestId("unused-months").locator(".legend")).toContainText("Unused, modelled");
+  const legend = page.getByTestId("unused-months").locator(".legend li");
+  await expect(legend.filter({ hasText: "Sent to the grid" })).toHaveAttribute("data-side", "up");
+  await expect(legend.filter({ hasText: "Sent to the grid" }).locator(".swatch")).toHaveClass(/\blight\b/);
+  await expect(legend.filter({ hasText: /^Bought from the grid$/ })).toHaveAttribute("data-side", "down");
+  await expect(legend.filter({ hasText: /^Bought from the grid$/ }).locator(".swatch")).not.toHaveClass(/\blight\b/);
+  await expect(legend.filter({ hasText: "Sent to the grid" }).locator("svg use")).toHaveAttribute("href", "#i-arrow-up");
+  await expect(page.getByTestId("unused-kpi-export").locator("svg use")).toHaveAttribute("href", "#i-arrow-up-from-line");
+  await expect(page.getByTestId("unused-kpi-import").locator("svg use")).toHaveAttribute("href", "#i-arrow-down-to-line");
+  await expect(page.getByTestId("unused-months").locator("rect.part.hatched").first()).toHaveAttribute("style", /fill: url\("?#flow-hatch-[^)"]*-(surplus|import_modelled)"?\)/);
+  await expect(page.getByTestId("unused-months").locator("pattern").first()).toHaveAttribute("style", /--c: var\(--(pv|grid)\)/);
+  await expect(page.getByTestId("unused-coverage")).toContainText(/\d+ days measured, \d+ days modelled/);
+
+  const calculator = page.getByTestId("battery-calculator");
+  const net = calculator.getByTestId("calc-result-net");
+  await expect(net).toContainText("kWh");
+  await expect(calculator.getByTestId("calc-measured")).toContainText("Measured on your devices");
+  await expect(calculator.getByTestId("calc-curve").locator("svg g.hour")).toHaveCount(12);
+  await expect(calculator.getByTestId("calc-curve").locator(".legend svg")).toHaveCount(0);
+  await expect(calculator.getByTestId("calc-knee")).toContainText("kWh");
+  await expect(calculator.getByTestId("calc-months").locator("li")).toHaveCount(13);
+  await expect(calculator.getByTestId("calc-result-payback")).toContainText("enter the battery's price");
+
+  const before = await net.textContent();
+  await calculator.getByTestId("calc-capacity_kwh").fill("0.5");
+  await calculator.getByTestId("calc-capacity_kwh").press("Tab");
+  await expect(net).not.toHaveText(before || "");
+
+  await calculator.getByTestId("calc-battery_price").fill("900");
+  await calculator.getByTestId("calc-battery_price").press("Tab");
+  await expect(calculator.getByTestId("calc-result-payback")).toContainText("years");
+  await expect(calculator.getByTestId("calc-verdict")).toContainText("over the battery's life");
+
+  await calculator.getByRole("button", { name: "Second device (AC)" }).click();
+  await expect(net).toContainText(/after [\d.,]+\s?(k?Wh) standby/);
+
+  await calculator.getByTestId("calc-efficiency").fill("");
+  await calculator.getByTestId("calc-efficiency").press("Tab");
+  await expect(calculator.getByTestId("calc-efficiency")).toHaveValue("90");
+  await calculator.getByTestId("calc-capacity_kwh").fill("80");
+  await calculator.getByTestId("calc-capacity_kwh").press("Tab");
+  await expect(calculator.getByTestId("calc-capacity_kwh")).toHaveValue("50");
+  await calculator.getByTestId("calc-capacity_kwh").fill("0.5");
+  await calculator.getByTestId("calc-capacity_kwh").press("Tab");
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("battery-calculator").getByTestId("calc-capacity_kwh")).toHaveValue("0.5");
+  await expect(page.getByTestId("battery-calculator").getByRole("button", { name: "Second device (AC)" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the Energy page lists each device's measured efficiencies and switches the range", async ({ page }) => {
+  await page.goto("/#/energy", { waitUntil: "domcontentloaded" });
+  const card = page.getByTestId("energy-efficiency");
+
+  await expect(card.getByTestId("efficiency-row-Roof East")).toContainText("%");
+  await expect(card.getByTestId("efficiency-row-all")).toContainText("All devices");
+  await expect(card.locator("thead")).toContainText("PV → house");
+  await expect(card.locator("thead")).not.toContainText("Grid via battery");
+  const answer = page.waitForResponse((response) => response.url().includes("view=efficiency") && response.url().includes("range=90d"));
+  await card.getByRole("button", { name: "90 days" }).click();
+  await answer;
+  await expect(card.getByTestId("efficiency-row-all")).toContainText("W while running");
+});
+
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the unused view and its calculator fit the width", async ({ page }) => {
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Unused solar" }).click();
+    await expect(page.getByTestId("calc-months").locator("li").first()).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const months = await page.getByTestId("calc-months").evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(months).toBeLessThanOrEqual(0);
+  });
+});

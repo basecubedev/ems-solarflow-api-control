@@ -10,6 +10,7 @@
   import WeekChart from "../widgets/WeekChart.svelte";
   import SunMap from "../widgets/SunMap.svelte";
   import ForecastIntro from "../widgets/ForecastIntro.svelte";
+  import BatteryCalculator from "../widgets/BatteryCalculator.svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { getJson, query } from "../../../shared/lib/api.js";
   import { ENERGY } from "../lib/palette.js";
@@ -19,6 +20,7 @@
     FORECAST_VIEWS,
     POWER_SERIES,
     SOC_SERIES,
+    UNUSED_PARTS,
     WEATHER_RANGES,
     WEATHER_SERIES,
     accuracyRows,
@@ -28,6 +30,7 @@
     publishProblem,
     skyIcon,
     socChart,
+    unusedMonths,
     viewDay,
     weekBars,
   } from "../lib/forecast.js";
@@ -70,6 +73,7 @@
     if (viewId === "weather") return { view: "weather", range: weatherRange };
     if (viewId === "accuracy") return { view: "accuracy", range: accuracyRange };
     if (viewId === "plant") return { view: "plant", device: plantDevice, input: plantInput };
+    if (viewId === "unused") return { view: "unused" };
     return null;
   }
 
@@ -180,6 +184,25 @@
   const accuracySummary = $derived(viewId === "accuracy" ? ready?.summary || {} : {});
   const accuracyDays = $derived(viewId === "accuracy" ? accuracyRows(ready) : []);
   const plant = $derived(viewId === "plant" && ready?.model ? ready : null);
+  const unusedYear = $derived(viewId === "unused" && ready?.months ? ready : null);
+  const unusedBars = $derived(unusedMonths(unusedYear));
+  const unusedKpis = $derived.by(() => {
+    if (!unusedYear) return [];
+    const totals = unusedYear.totals || {};
+    const offered = (totals.unused_full_kwh || 0) + (totals.export_kwh || 0) + (totals.surplus_kwh || 0);
+    return [
+      { id: "offered", tone: "c-pv", icon: "sun-medium", value: f.energy(offered) },
+      { id: "full", tone: "c-bat", icon: "battery-full", value: f.energy(totals.unused_full_kwh) },
+      { id: "limit", tone: "c-inv", icon: "gauge", value: f.energy(totals.unused_limit_kwh) },
+      { id: "export", tone: "c-grid", icon: "arrow-up-from-line", value: f.energy(totals.export_kwh) },
+      { id: "import", tone: "c-grid", icon: "arrow-down-to-line", value: f.energy(totals.import_kwh) },
+    ];
+  });
+  const monthLabel = (start) => {
+    const date = new Date(start * 1000);
+    return f.month(date.getUTCMonth() + 1);
+  };
+  const monthSpan = (bar) => `${f.monthYear(bar.year, bar.month)}${bar.modelled >= 0.5 ? ` · ${t("forecast.unused.modelled")}` : ""}`;
 </script>
 
 {#snippet publishNote()}
@@ -417,6 +440,37 @@
       </Card>
     {:else}
       <Card icon="compass" tone="c-pv" title={t("forecast.chart.plant")} span="span-12"><Empty icon={loading ? "loader" : "graduation-cap"} text={t(loading ? "chart.loading" : "forecast.plant.empty")} /></Card>
+    {/if}
+  {:else if viewId === "unused"}
+    {#if unusedYear && unusedYear.coverage.days > 0}
+      <div class="kpis span-12" data-testid="unused-kpis">
+        {#each unusedKpis as kpi (kpi.id)}
+          <div class="card kpi {kpi.tone}" data-testid={`unused-kpi-${kpi.id}`}>
+            <div class="kpi-head"><span class="icon-tile sm {kpi.tone}" aria-hidden="true"><Icon name={kpi.icon} /></span><span class="kpi-label">{t(`forecast.unused.kpi.${kpi.id}`)}</span></div>
+            <div class="kpi-value num">{kpi.value}</div>
+            <div class="kpi-sub muted">{t(`forecast.unused.kpiSub.${kpi.id}`)}</div>
+          </div>
+        {/each}
+      </div>
+      <Card icon="sun-medium" tone="c-pv" title={t("forecast.unused.months")} subtitle={t("forecast.unused.monthsSub")} span="span-12" testid="unused-months">
+        <FlowBars
+          hours={unusedBars}
+          label={t("forecast.unused.months")}
+          parts={UNUSED_PARTS}
+          partLabel={(id) => t(`forecast.unused.part.${id}`)}
+          stepLabel={monthLabel}
+          spanLabel={monthSpan}
+          labelEvery={1}
+        />
+        <p class="note" data-testid="unused-coverage">
+          <Icon name="info" />
+          <span>{t("forecast.unused.coverage", { measured: f.number(unusedYear.coverage.measured_days, 0), modelled: f.number(unusedYear.coverage.modelled_days, 0) })}</span>
+        </p>
+        <p class="muted small">{t("forecast.unused.estimate")}</p>
+      </Card>
+      <BatteryCalculator defaults={unusedYear.defaults} currency={unusedYear.defaults?.currency || "EUR"} />
+    {:else}
+      <Card icon="battery-charging" tone="c-bat" title={t("forecast.unused.months")} span="span-12" testid="unused-empty"><Empty icon={loading ? "loader" : "graduation-cap"} text={t(loading ? "chart.loading" : "forecast.unused.empty")} /></Card>
     {/if}
   {/if}
   {@render attribution()}

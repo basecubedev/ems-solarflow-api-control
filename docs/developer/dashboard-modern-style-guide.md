@@ -161,6 +161,12 @@ the violet one. A series, a flow line and a tile that are about the grid wear
 `--grid`; nothing else does. Text never wears an energy colour -- a small mark
 beside the text, a dot or an icon, carries the identity.
 
+A bar chart that draws one energy on both sides of its axis -- the battery
+charged above and discharged below, the grid fed above and bought below --
+tells the two apart by more than the side: one of them is hatched or drawn
+light (a pale fill in a full outline), never in a second colour, and the
+legend's arrow names the side each lies on.
+
 Three identity colours sit beside them, for marks that are about a thing
 rather than an energy flow: `--inverter` (blue) wherever an inverter is shown
 -- the flow's inverter node, a device card, a decision per device, an Admin

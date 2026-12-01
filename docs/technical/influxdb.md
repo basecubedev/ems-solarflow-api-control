@@ -646,7 +646,9 @@ buckets, which the [forecast](forecast.md) uses:
   source still covers, so an installation that already has a year of 5-minute
   data starts with a year of half-hours.
 - `<prefix>_forecast` holds the weather, the learned model, the issued
-  forecasts and their accuracy. Only the EMS writes to it, and only while the
+  forecasts and their accuracy, and the past year's unused sun, grid energy
+  and the devices' daily efficiency sums, which the forecast reads from the
+  five-minute bucket once a night. Only the EMS writes to it, and only while the
   forecast is switched on.
 
 `influxdb.retention.thirty_minute_days` and `influxdb.retention.forecast_days`

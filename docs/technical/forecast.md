@@ -48,6 +48,9 @@ and what it sends where. The user's view is in
 | `battery.py` | The batteries run through the EMS's rules |
 | `scenarios.py` | The error model and the seeded runs |
 | `assemble.py` | One forecast: steps, curves, day summaries, the snapshot (`SCHEMA_VERSION` 1) |
+| `unused.py` | The past half-hours: held-back PV, grid energy, modelled days |
+| `efficiency.py` | The devices' efficiencies from their five-minute windows |
+| `calculator.py` | One more battery replayed over the past year |
 | `store.py` | InfluxDB reads and writes |
 | `worker.py` | The schedule |
 | `publish.py` | MQTT |
@@ -118,7 +121,8 @@ half-hour bucket and the satellite irradiance of the same half-hour:
 Left out before learning (`learnable`): a device that was not available; a full
 battery (SoC within one point of its maximum, or `soc_limit` 1) that was not
 allowed to export (`grid_reverse` other than 1 and no surplus export); a battery
-charging at 97 % of the most it ever took. Left out afterwards: a day whose
+charging at 97 % of the most it ever took (`pack_out`, the device's charge;
+`pack_in` is what the battery gives back). Left out afterwards: a day whose
 clear and mixed half-hours delivered less than a quarter of what the first
 fit expects (snow, a fault) — reported per device as `excluded_days`.
 
@@ -181,6 +185,7 @@ PV and irradiance) and the status.
 | Day-ahead capture (days after today) | the first forecast from 20:00 local, once a day: a capture stored before a restart counts |
 | Intraday capture (today) | the first forecast from 06:00 local, once a day: a capture stored before a restart counts |
 | Scoring yesterday | once a day, after the night's PV model has been learned |
+| The past year: held-back PV, grid energy, efficiencies | once a night, started between 03:00 and 06:00 local once the models and the learning's history are in: every local day of the last 365 not yet held, and the last two again, a week per minute; then the days without readings modelled anew; satellite irradiance for days before the learning's history fetched as it goes, a day asked at most once a day |
 
 ## Storage
 
@@ -196,6 +201,9 @@ half-hours the model learns from. `<prefix>_forecast`:
 | `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour |
 | `forecast_day` | `issued`, `date` | `pv_kwh_p…`, `load_kwh_p…`, `import_kwh_p…`, `surplus_kwh_p…`, `full_probability`, `level`, `sky`, `issued_at` |
 | `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded` |
+| `forecast_flow` | `source` (`measured`, `modelled`) | per half-hour, at its start, in Wh: `unused_full_wh`, `unused_limit_wh`, `export_wh`, `import_wh`, `output_wh`, `charge_wh`, `ac_charge_wh`, `surplus_wh` (modelled only) |
+| `forecast_efficiency` | `device` | per local day, at its midnight: the sums of each path's line (`direct_…`, `discharge_…`: `n`, `sx`, `sy`, `sxx`, `sxy`), each ratio (`pv_charge_…`, `ac_charge_…`: `n`, `given`, `got`) and the idle draw (`idle_n`, `idle_sum`) |
+| `forecast_history_day` | — | per local day, at its midnight: `kind` (`measured`; `provisional`, a day on which a device charged while the model knew no charge ceiling for it, read again the next night; `empty`) |
 
 On start the worker reads the last model back if it is younger than 36 hours,
 so a restart does not relearn. While InfluxDB does not answer yet it asks again
@@ -214,13 +222,77 @@ written when the forecast or the state changes, not every minute. A publish
 or the exception's name) is shown on the
 Forecast page, by `emsctl forecast` and by diagnose as `forecast_publish_failed`.
 
+## The past year
+
+`unused.py`, `efficiency.py` and `calculator.py`; read by the dashboard's
+Forecast page (view `unused`), its Energy page (view `efficiency`) and the
+battery calculator.
+
+**Measured half-hours.** A half-hour counts where the grid meter's
+five-minute means cover four fifths of it; they are split by sign, so a
+half-hour that both exported and imported keeps both. Held-back PV is counted
+only in the half-hours `learnable` leaves out as `battery_full` or
+`charge_limit`, the latter against the charge ceilings the model learned
+over its whole history (`PvModel.charge_ceilings`, kept with the model): the
+PV model's power for the satellite irradiance minus what the device gave,
+the part above 110 % of it (`NOISE_SHARE`). The devices'
+output, battery charge (`pack_out`) and grid charge (`grid_input`) are kept
+beside them.
+
+**Modelled days.** A local day with no measured half-hour is run through
+`battery.project` from the PV model, the load model and today's batteries,
+starting at their minimum; a night half-hour needs no irradiance. Its
+`surplus_wh` is export and held-back PV together.
+
+**Efficiencies.** Five-minute windows of each device, with the battery power
+its BMS measures (`battery_pack.flow_w`, summed over the packs), are sorted
+into PV straight to the house (battery quiet below 5 W), the battery to the
+house (no PV, no grid input), PV into the battery (no output), the grid into
+the battery, and rest. A window whose output over input lies outside 0.3 to
+1.05 is left out. A least-squares line input = slope × output + loss gives a
+path's proportional efficiency (1 / slope) and its loss while running; a
+ratio path is its energy out over in; a path needs 24 windows. The device's
+own `pack_in` and `pack_out` equal its output or its grid input to the watt,
+so without the BMS only the direct path is told, from windows in which the
+device reports its battery idle. A day keeps the sums, so any range is their
+sum.
+
+**Calculator.** The year's half-hours are replayed in order with an extra
+battery that starts empty. It is offered `unused_full_wh + export_wh +
+surplus_wh`, never `unused_limit_wh`, and gives to `import_wh` less
+`ac_charge_wh`, the grid energy the devices charged with. A pack is
+offered its share of that and charges within its device's charge limit
+less its share of the devices' charge, and gives within its discharge
+limit less its share of their output, the share being one over the
+devices with a battery; a second device works within its own powers. The
+round trip's efficiency is split evenly between charging and giving; the
+running loss is drawn per half-hour in which it gives, for a pack only
+where the devices gave nothing; the standby counts every half-hour. A
+history shorter than 365 days is scaled to one. The cost per stored kWh is
+the battery's price over what it delivers in its lifetime. The knee is the
+largest of the sizes 0.5 to 6 kWh up to which every added half kWh still
+delivered at least half of what the first did, the energy delivered counted
+before the standby, which is the same at every size. The dashboard keeps the
+year's half-hours ten minutes and a curve per set of inputs other than the
+size.
+
 ## Interfaces
 
 - `GET /api/forecast` (dashboard, forwarded by the console):
   `{enabled, placed, status}` with the status file.
-- `GET /api/forecast/series?view=today|weather|accuracy|plant` with `device`,
-  `range` (`24h`, `48h`, `7d`; `7d`, `30d`, `90d`, `365d`) and `input`: the
-  views' series from InfluxDB, or `{available: false, reason}`. Today's
+- `GET /api/forecast/series?view=today|weather|accuracy|plant|unused|efficiency`
+  with `device`, `range` (`24h`, `48h`, `7d`; `7d`, `30d`, `90d`, `365d`;
+  `30d`, `90d`, `365d`) and `input`: the views' series from InfluxDB, or
+  `{available: false, reason}`. `unused` carries the calculator's defaults:
+  each scenario's, the measured efficiencies of the last 90 days, the bounds
+  and the Energy page's price.
+- `GET /api/forecast/calculator` with `scenario` (`pack`, `device`) and any of
+  `capacity_kwh`, `efficiency`, `running_loss_w`, `standby_w`, `charge_w`,
+  `discharge_w`, `price_per_kwh`, `feed_in_per_kwh`, `battery_price`,
+  `lifetime_years` (clamped to `calculator.BOUNDS`), `curve=0` to leave the
+  capacity curve out: `{year, months, curve, knee_kwh, scenario, prices,
+  currency}`, or `{available: false, reason}` (`no_history` before the first
+  night). Today's
   `issued.intraday` and `issued.dayahead` carry the `issued_at` of the
   captured forecast; the page names this morning's line by the intraday one.
 - `POST /api/admin/forecast/places` (Admin, session and CSRF): `{name,
@@ -249,12 +321,14 @@ Forecast page, by `emsctl forecast` and by diagnose as `forecast_publish_failed`
 
 `forecast_started`, `forecast_weather_fetched`, `forecast_backfill`,
 `forecast_backfill_done`, `forecast_model_fitted`, `forecast_load_fitted`,
+`forecast_history_done`,
 `forecast_snapshot`, `forecast_publish_connected`, `forecast_settings_changed`,
 `forecast_stopped` (info);
 `forecast_weather_failed`, `forecast_actuals_failed`,
-`forecast_backfill_failed` (Open-Meteo refused or did not answer),
+`forecast_backfill_failed`, `forecast_history_weather_failed` (Open-Meteo
+refused or did not answer),
 `forecast_<job>_error` for any other failure of a job (`weather`, `actual`,
-`backfill`, `fit`, `load`, `score`, `snapshot`; InfluxDB, mostly), each retried
+`backfill`, `fit`, `load`, `score`, `history`, `snapshot`; InfluxDB, mostly), each retried
 after the growing pause, and `forecast_publish_unavailable`,
 `forecast_publish_failed`, `forecast_status_unwritten`, `forecast_failed`,
 `forecast_start_failed`, `forecast_settings_unreadable` (warning, once per

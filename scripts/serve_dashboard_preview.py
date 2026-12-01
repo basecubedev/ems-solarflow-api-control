@@ -315,6 +315,11 @@ class PreviewHandler(BaseHTTPRequestHandler):
 
             self._send_json(forecast_series(parse_qs(parsed.query)))
             return
+        if path == "/api/forecast/calculator":
+            from forecast_preview_data import forecast_calculator
+
+            self._send_json(forecast_calculator(parse_qs(parsed.query)))
+            return
         if path == "/api/runtime":
             self._send_json(self._scenario()["runtime"])
             return

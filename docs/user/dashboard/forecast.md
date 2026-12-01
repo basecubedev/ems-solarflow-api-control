@@ -119,7 +119,7 @@ name.
 
 ## The page
 
-**Dashboard → Forecast** has six views, chosen at the top; the page opens with
+**Dashboard → Forecast** has seven views, chosen at the top; the page opens with
 the one you chose last. Every chart of the page follows one rule: the colour
 says what a line shows (yellow the PV, blue the consumption, violet the
 charge), its stroke how it is known: dashed a forecast, solid or filled what
@@ -192,6 +192,67 @@ that stays well below its own curve while the others do not is marked
 **Below its curve**: soiling, a shadow that is new, or a fault worth a look.
 An input without a panel, or one connected only days ago, is neither listed
 nor offered on the map.
+
+### Unused solar
+
+What the sun offered over the past twelve months that nobody took, and what
+the house bought from the grid, month by month:
+
+- **Held back, battery full**: PV a device did not take because its battery
+  was full and it was not allowed to export. A device reports what it gave,
+  not what it held back, so this is an estimate: what the PV model says the
+  panels could have given at that half-hour's irradiance, minus what they gave,
+  counting only the part above a tenth more than they gave.
+- **Held back, charge limit**: PV held back while a battery charged as fast as
+  it ever did. A larger battery does not lift this; more charge power does.
+- **Sent to the grid** (above the line, drawn light) and **Bought from the
+  grid** (below it, solid): what the grid meter counted. The legend's arrows
+  say which side each lies on.
+- Months before the EMS kept a history, or without readings, are modelled from
+  the satellite irradiance, the learned PV and load models and today's
+  batteries, and drawn hatched; a modelled month cannot tell export from
+  held-back PV.
+
+The first figures appear after the forecast's first night with the models and
+the weather history in place, between 03:00 and 06:00; from then on every
+night.
+
+### Battery calculator
+
+What one more battery would have done over the same twelve months. It is not
+a yearly sum divided by days: the extra battery starts empty and lives through
+every half-hour in order, filled only by what nobody took and emptied only
+into what the house bought, leaving out what the devices themselves charged
+from the grid. A summer that fills it every noon and a winter
+that never does come out as they were, and so does a night the existing
+battery already covers.
+
+- **Battery on a device**: an extra pack on a device you have (DC). It charges
+  within what the device's charge limit leaves beside its own battery, and
+  gives within what its output limit leaves. No standby of its own.
+- **Second device (AC)**: a second storage device charging from the house
+  side, with its own charge and output power and its standby around the
+  clock.
+
+The inputs: usable capacity, round-trip efficiency, the battery's price and
+lifetime, the electricity price (the Energy page's, `energy_savings.price_per_kwh`),
+and a feed-in tariff for the export the battery would have stored instead.
+**Advanced** holds the loss while running (drawn whenever the extra battery
+gives while the device would otherwise rest), the standby and the powers.
+Defaults: a pack 92 % with 18 W while running; a second device 90 %, 18 W and
+4 W standby, the powers of an 800 W device. Where the history measured your
+devices' efficiency, **Measured on your devices** offers it with **Use**. The
+inputs stay in this browser.
+
+The answer: the energy the house would have used from it per year (after the
+standby), the savings, its full cycles and on how many days it was full, the
+payback time and what each stored kWh costs over the battery's lifetime. When
+that cost is above the electricity price, much of the capacity would stay
+empty. The bars below show the same year for sizes from 0.5 to 6 kWh; up to the
+**knee** every added half kWh still delivers at least half of what the
+first did. The months show what the extra battery gave each month and
+on what share of the days it got full. A history shorter than a year is
+scaled to one, and the page says so.
 
 ## Day levels
 

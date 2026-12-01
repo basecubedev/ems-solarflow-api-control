@@ -131,6 +131,8 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "runtime.warn.", "setting.", "settingValue.", "control.write.", "control.stage.", "control.deviceStage.", "status.", "transport.",
     "flow.", "assist.", "consumers.order.", "consumers.periodSub.", "error.", "schedule.monthly.", "schedule.ends.", "energy.periodSub.", "energy.context.", "limit.reason.", "note.", "gridTarget.meaning.", "lanes.source.", "lanes.sourceTitle.",
     "forecast.publish.reason.", "forecast.view.", "forecast.level.", "forecast.flow.", "forecast.series.", "forecast.range.", "forecast.sky.", "forecast.input.", "forecast.state.", "forecast.unavailable.", "forecast.kpi.", "forecast.accuracy.",
+    "forecast.unused.kpi.", "forecast.unused.kpiSub.", "forecast.unused.part.", "forecast.calculator.scenario.", "forecast.calculator.scenarioText.",
+    "forecast.calculator.field.", "forecast.calculator.verdict.", "energy.efficiency.path.",
   ];
   const orphans = Object.keys(STRINGS).filter((key) => !APP_KEYS.includes(key) && !text.includes(`"${key}"`) && !families.some((prefix) => key.startsWith(prefix)));
   assert.deepEqual(orphans, []);

@@ -16,6 +16,7 @@ export const FORECAST_VIEWS = Object.freeze([
   { id: "weather", icon: "cloud-sun" },
   { id: "accuracy", icon: "target" },
   { id: "plant", icon: "compass" },
+  { id: "unused", icon: "battery-charging" },
 ]);
 
 export const WEATHER_RANGES = Object.freeze(["24h", "48h", "7d"]);
@@ -31,6 +32,154 @@ export const FLOW_PARTS = Object.freeze([
   { id: "battery_discharge", token: ENERGY.battery, side: "down", hatch: true },
   { id: "import", token: ENERGY.grid, side: "down" },
 ]);
+
+/**
+ * The past year's month bars: above the axis the sun's energy nobody took --
+ * held back with the battery full, held back at the charge limit, sent to the
+ * grid, and for a modelled stretch both together, hatched -- below it what the
+ * house bought, hatched where modelled.
+ */
+export const UNUSED_PARTS = Object.freeze([
+  { id: "unused_full", token: ENERGY.pv, side: "up" },
+  { id: "unused_limit", token: ENERGY.inverter, side: "up" },
+  { id: "export", token: ENERGY.grid, side: "up", light: true },
+  { id: "surplus", token: ENERGY.pv, side: "up", hatch: true },
+  { id: "import", token: ENERGY.grid, side: "down" },
+  { id: "import_modelled", token: ENERGY.grid, side: "down", hatch: true },
+]);
+
+/** The battery calculator's capacity bars: what each size would have given the house in a year. */
+export const CAPACITY_PARTS = Object.freeze([{ id: "net", token: ENERGY.battery, side: "up" }]);
+
+/** The calculator's inputs: the scenario's own, shown or under "Advanced", and the prices. */
+export const CALCULATOR_FIELDS = Object.freeze([
+  { id: "capacity_kwh", unit: "kWh", step: 0.01, digits: 2 },
+  { id: "efficiency", unit: "%", step: 1, digits: 0, percent: true },
+  { id: "battery_price", unit: "money", step: 10, digits: 0 },
+  { id: "lifetime_years", unit: "years", step: 1, digits: 0 },
+  { id: "price_per_kwh", unit: "money/kWh", step: 0.01, digits: 2 },
+  { id: "feed_in_per_kwh", unit: "money/kWh", step: 0.01, digits: 2 },
+  { id: "running_loss_w", unit: "W", step: 1, digits: 0, advanced: true },
+  { id: "standby_w", unit: "W", step: 0.5, digits: 1, advanced: true },
+  { id: "charge_w", unit: "W", step: 50, digits: 0, advanced: true },
+  { id: "discharge_w", unit: "W", step: 50, digits: 0, advanced: true },
+]);
+
+export const CALCULATOR_SCENARIOS = Object.freeze(["pack", "device"]);
+export const SCENARIO_FIELDS = Object.freeze(["capacity_kwh", "efficiency", "running_loss_w", "standby_w", "charge_w", "discharge_w"]);
+
+/** The month bars of the ``unused`` view: one per month, keyed by the epoch of its first day. */
+export function unusedMonths(series) {
+  return (series?.months || []).map((row) => {
+    const [year, month] = String(row.month).split("-").map(Number);
+    const modelledImport = row.import_modelled_kwh || 0;
+    return {
+      start: Date.UTC(year, month - 1, 1) / 1000,
+      year,
+      month,
+      modelled: row.half_hours ? row.modelled / row.half_hours : 0,
+      values: {
+        unused_full: row.unused_full_kwh || 0,
+        unused_limit: row.unused_limit_kwh || 0,
+        export: row.export_kwh || 0,
+        surplus: row.surplus_kwh || 0,
+        import: Math.max(0, (row.import_kwh || 0) - modelledImport),
+        import_modelled: modelledImport,
+      },
+    };
+  });
+}
+
+/**
+ * The inputs a scenario starts from: its defaults, the measured efficiency
+ * where the history has one and ``useMeasured`` asks for it, the price of the
+ * Energy page.
+ */
+export function calculatorStart(defaults, scenario, useMeasured = false) {
+  const base = { ...(defaults?.scenarios?.[scenario] || {}) };
+  const measured = defaults?.measured?.[scenario];
+  if (useMeasured && measured) {
+    for (const key of ["efficiency", "running_loss_w", "standby_w"]) {
+      if (Number.isFinite(measured[key])) base[key] = measured[key];
+    }
+  }
+  return {
+    ...base,
+    price_per_kwh: defaults?.price_per_kwh ?? 0,
+    feed_in_per_kwh: 0,
+    battery_price: 0,
+    lifetime_years: 15,
+  };
+}
+
+/** The query of one calculation: the scenario and every finite input; ``curve`` only when a size-independent input changed. */
+export function calculatorQuery(scenario, values, withCurve = true) {
+  const query = { scenario };
+  for (const field of CALCULATOR_FIELDS) {
+    const value = Number(values?.[field.id]);
+    if (Number.isFinite(value)) query[field.id] = value;
+  }
+  if (!withCurve) query.curve = 0;
+  return query;
+}
+
+/** The key of what the capacity curve depends on: everything but the size. */
+export function curveKey(scenario, values) {
+  const query = calculatorQuery(scenario, values);
+  delete query.capacity_kwh;
+  return JSON.stringify(query);
+}
+
+/** The capacity bars, the chosen size and the knee marked by index. */
+export function capacityBars(answer, capacity) {
+  const rows = answer?.curve || [];
+  const bars = rows.map((row, index) => ({ start: index + 1, capacity: row.capacity_kwh, values: { net: Math.max(0, row.net_kwh) } }));
+  let marked = null;
+  let best = Infinity;
+  rows.forEach((row, index) => {
+    const distance = Math.abs(row.capacity_kwh - Number(capacity));
+    if (distance < best) {
+      best = distance;
+      marked = index;
+    }
+  });
+  const knee = rows.findIndex((row) => row.capacity_kwh === answer?.knee_kwh);
+  return { bars, marked, knee: knee >= 0 ? knee : null };
+}
+
+
+/** The efficiency table's ranges and paths, in the order the Energy page shows them. */
+export const EFFICIENCY_RANGES = Object.freeze(["30d", "90d", "365d"]);
+export const EFFICIENCY_PATHS = Object.freeze(["direct", "pv_charge", "discharge", "battery_path", "ac_round_trip"]);
+
+/**
+ * One row per device and one for all of them: each path's efficiency at its
+ * typical power, with the fitted curve (best efficiency and the loss while it
+ * runs) where the path has one, and the idle draw. A row with nothing
+ * measured is left out.
+ */
+export function efficiencyRows(answer) {
+  if (!answer?.available) return [];
+  const row = (key, summary, all = false) => {
+    if (!summary) return null;
+    const line = (figures) => (figures ? { value: figures.typical, max: figures.efficiency, loss: figures.running_loss_w } : null);
+    const ratio = (figures) => (figures ? { value: figures.efficiency } : null);
+    const scalar = (value) => (value === null || value === undefined ? null : { value });
+    const paths = {
+      direct: line(summary.direct),
+      pv_charge: ratio(summary.pv_charge),
+      discharge: line(summary.discharge),
+      battery_path: scalar(summary.battery_path),
+      ac_round_trip: scalar(summary.ac_round_trip),
+    };
+    const idle = summary.idle_w ?? null;
+    if (!Object.values(paths).some(Boolean) && idle === null) return null;
+    return { key, all, paths, idle };
+  };
+  const devices = Object.entries(answer.devices || {}).map(([name, summary]) => row(name, summary)).filter(Boolean);
+  const total = devices.length > 1 ? row("all", answer.all, true) : null;
+  return total ? [...devices, total] : devices;
+}
 
 /** A forecast's line: dashed, in every chart of the page. */
 export const FORECAST_DASH = Object.freeze([6, 4]);

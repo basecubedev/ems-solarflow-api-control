@@ -22,6 +22,7 @@ EMS_API_PATHS = frozenset(
         "/api/energy-stats",
         "/api/events",
         "/api/forecast",
+        "/api/forecast/calculator",
         "/api/forecast/series",
         "/api/history/series",
         "/api/live",

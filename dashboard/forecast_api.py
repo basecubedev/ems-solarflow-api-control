@@ -6,26 +6,36 @@
 ``/api/forecast/series`` reads InfluxDB for the views the snapshot does not
 carry: today's actual PV, load and charge beside what was forecast for it,
 the weather (forecast, what the satellites saw, the cloudless sky), the
-forecast's accuracy per day, and the learned model of one PV input with the
-sun's paths. Read-only; nothing here writes.
+forecast's accuracy per day, the learned model of one PV input with the
+sun's paths, the past year's held-back PV and grid energy by month, and the
+devices' measured efficiencies. ``/api/forecast/calculator`` replays that
+year with one more battery (``ems.forecast.calculator``). Read-only; nothing
+here writes.
 
 Import-side-effect-free.
 """
 
 import json
+import math
 import os
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from ems.forecast import pv_model, sun
+from ems.forecast import calculator, efficiency, pv_model, sun, unused
 from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ForecastStore, epoch_of, flux_time, number_or_none
 from ems.forecast.weather import on_grid, place_tag
-from ems.forecast.worker import half_hour_irradiance
+from ems.forecast.worker import HISTORY_DAYS, devices_from_config, half_hour_irradiance
 from ems.paths import BASE_DIR, configured_forecast_status_path
 
-VIEWS = ("today", "weather", "accuracy", "plant")
+VIEWS = ("today", "weather", "accuracy", "plant", "unused", "efficiency")
+EFFICIENCY_RANGES = {"30d": 30, "90d": 90, "365d": 365}
+MEASURED_EFFICIENCY_DAYS = 90
+STEPS_CACHE_SECONDS = 600
+CURVE_CACHE_SIZE = 32
+_STEPS_CACHE = {}
+_CURVE_CACHE = {}
 WEATHER_RANGES = {"24h": (12 * 3600, 12 * 3600, 900), "48h": (24 * 3600, 24 * 3600, 900), "7d": (24 * 3600, 6 * 86400, 3600)}
 ACCURACY_RANGES = {"7d": 7, "30d": 30, "90d": 90, "365d": 365}
 STEP_SECONDS = 900
@@ -397,6 +407,166 @@ def series_payload(provider, config_path, runtime_state_path, query, now=None):
         data = weather_series(store, settings, (query.get("range") or ["48h"])[0], now)
     elif view == "accuracy":
         data = accuracy_series(store, (query.get("range") or ["30d"])[0], now)
-    else:
+    elif view == "plant":
         data = plant_series(store, settings, device, (query.get("input") or [""])[0] or None, now)
+    elif view == "unused":
+        data = unused_series(store, config, status, now)
+    else:
+        data = efficiency_series(store, config, status, (query.get("range") or ["30d"])[0], now)
     return {"available": True, "view": view, **data}
+
+
+def _local_keys(zone):
+    def day_of(epoch):
+        return datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(zone).strftime("%Y-%m-%d")
+
+    def month_of(epoch):
+        return datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(zone).strftime("%Y-%m")
+
+    return day_of, month_of
+
+
+def _year(zone, now):
+    return _midnight(now, zone, -HISTORY_DAYS), _midnight(now, zone)
+
+
+def _configured(config):
+    return devices_from_config(config or {})
+
+
+def _efficiency_summaries(store, config, start, stop):
+    names = {device.name for device in _configured(config)}
+    stats = [item for item in store.efficiency(start, stop) if item.device in names]
+    by_device = defaultdict(list)
+    for item in stats:
+        by_device[item.device].append(item)
+    return {name: efficiency.summarize(items) for name, items in sorted(by_device.items())}, efficiency.summarize(stats)
+
+
+def _prices(config):
+    savings = (config or {}).get("energy_savings") or {}
+    price = number_or_none(str(savings.get("price_per_kwh"))) if savings.get("price_per_kwh") is not None else None
+    return {"price_per_kwh": max(0.0, price or 0.0), "currency": str(savings.get("currency") or "EUR")}
+
+
+def calculator_defaults(store, config, now):
+    """What the calculator starts from: each scenario's defaults, the devices' limits, the measured efficiencies and the price."""
+
+    devices = [device for device in _configured(config) if device.battery_kwh > 0] or _configured(config)
+    pack_limits = max(((device.charge_limit_w, device.discharge_limit_w) for device in devices), default=(1000.0, 800.0))
+    _per_device, overall = _efficiency_summaries(store, config, now - MEASURED_EFFICIENCY_DAYS * 86400, now)
+    return {
+        "scenarios": {kind: {**values, **({"charge_w": pack_limits[0], "discharge_w": pack_limits[1]} if kind == "pack" else {})} for kind, values in calculator.DEFAULTS.items()},
+        "measured": efficiency.measured_battery(overall),
+        "bounds": {name: list(bounds) for name, bounds in calculator.BOUNDS.items()},
+        **_prices(config),
+    }
+
+
+def unused_series(store, config, status, now):
+    """The past year by month: held-back PV, export, import and how much of it is modelled; with the calculator's defaults."""
+
+    zone = _zone(status)
+    start, stop = _year(zone, now)
+    half_hours = store.flows(start, stop)
+    _day_of, month_of = _local_keys(zone)
+    months = unused.month_totals(half_hours, month_of)
+    rows = [{"month": month, **{key: round(value, 2) if isinstance(value, float) else value for key, value in entry.items()}} for month, entry in sorted(months.items())]
+    totals = {unused.kwh_name(name): round(sum(half_hour.energies()[name] for half_hour in half_hours) / 1000.0, 1) for name in unused.ENERGY_FIELDS}
+    modelled = sum(1 for half_hour in half_hours if half_hour.modelled)
+    return {
+        "range": "365d",
+        "start": start,
+        "stop": stop,
+        "months": rows,
+        "totals": totals,
+        "coverage": {"days": round(len(half_hours) / 48.0, 1), "measured_days": round((len(half_hours) - modelled) / 48.0, 1), "modelled_days": round(modelled / 48.0, 1), "year_days": HISTORY_DAYS},
+        "defaults": calculator_defaults(store, config, now),
+    }
+
+
+def efficiency_series(store, config, status, range_name, now):
+    """Each configured device's measured efficiencies over the range, and all devices together."""
+
+    days = EFFICIENCY_RANGES.get(range_name, EFFICIENCY_RANGES["30d"])
+    zone = _zone(status)
+    stop = _midnight(now, zone)
+    per_device, overall = _efficiency_summaries(store, config, _midnight(now, zone, -days), stop)
+    return {"range": range_name if range_name in EFFICIENCY_RANGES else "30d", "devices": per_device, "all": overall}
+
+
+def _number(query, name):
+    values = query.get(name) or []
+    if not values:
+        return None
+    try:
+        number = float(values[0])
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _steps(store, zone, now):
+    start, stop = _year(zone, now)
+    key = (store.forecast_bucket, start, stop, str(zone))
+    cached = _STEPS_CACHE.get(key)
+    if cached is not None and now - cached[0] < STEPS_CACHE_SECONDS:
+        return cached[1]
+    day_of, month_of = _local_keys(zone)
+    steps = calculator.prepare(store.flows(start, stop), day_of, month_of)
+    _STEPS_CACHE.clear()
+    _CURVE_CACHE.clear()
+    _STEPS_CACHE[key] = (now, steps)
+    return steps
+
+
+def calculator_payload(provider, config_path, runtime_state_path, query, now=None):
+    """One more battery replayed over the past year: the request's scenario and prices, or why there is no answer."""
+
+    now = int(now if now is not None else time.time())
+    config = read_config(config_path)
+    settings = forecast_settings(config, read_runtime(runtime_state_path))
+    if not settings["enabled"]:
+        return {"available": False, "reason": "disabled"}
+    if provider is None:
+        return {"available": False, "reason": "not_configured"}
+    store = ForecastStore(provider.client(), provider.config)
+    zone = _zone(status_payload(config_path, runtime_state_path)["status"])
+    return calculator_answer(store, config, zone, query, now)
+
+
+def calculator_answer(store, config, zone, query, now):
+    """The calculator's answer from a store of the past year's half-hours."""
+
+    steps = _steps(store, zone, now)
+    if not steps:
+        return {"available": False, "reason": "no_history"}
+    devices = [device for device in _configured(config) if device.battery_kwh > 0] or _configured(config)
+    limits = max(((device.charge_limit_w, device.discharge_limit_w) for device in devices), default=(1000.0, 800.0))
+    kind = (query.get("scenario") or ["pack"])[0]
+    names = ("capacity_kwh", "efficiency", "running_loss_w", "standby_w", "charge_w", "discharge_w")
+    scenario = calculator.scenario_from(kind, {name: _number(query, name) for name in names}, limits, share=1.0 / max(1, len(devices)))
+    configured_prices = _prices(config)
+
+    def priced(name, default):
+        value = _number(query, name)
+        return calculator.clamp(name, value) if value is not None else default
+
+    prices = calculator.Prices(
+        price_per_kwh=priced("price_per_kwh", configured_prices["price_per_kwh"]),
+        feed_in_per_kwh=priced("feed_in_per_kwh", 0.0),
+        battery_price=priced("battery_price", 0.0),
+        lifetime_years=priced("lifetime_years", 15.0),
+    )
+    with_curve = (query.get("curve") or ["1"])[0] != "0"
+    result = calculator.calculate(steps, scenario, prices, with_curve=False)
+    if with_curve:
+        key = (id(steps), tuple(sorted({**scenario.__dict__, "capacity_kwh": 0}.items())), tuple(sorted(prices.__dict__.items())))
+        cached = _CURVE_CACHE.get(key)
+        if cached is None:
+            cached = calculator.curve(steps, scenario, prices)
+            if len(_CURVE_CACHE) >= CURVE_CACHE_SIZE:
+                _CURVE_CACHE.clear()
+            _CURVE_CACHE[key] = cached
+        result["curve"], result["knee_kwh"] = cached
+    return {"available": True, "currency": configured_prices["currency"], **result}

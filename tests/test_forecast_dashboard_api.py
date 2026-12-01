@@ -252,6 +252,127 @@ def test_a_known_device_is_quoted_into_the_query():
     assert forecast_api.flux_string('a"b\\c${x}') == 'a\\"b\\\\c\\${x}'
 
 
+def _flows_answer(days=30, export_wh=900.0, import_wh=600.0):
+    """A month of days: a noon half-hour that exported, an evening one that imported, as the forecast bucket keeps them."""
+
+    rows = [",result,table,_time,source,export_wh,import_wh,unused_full_wh,surplus_wh"]
+    start = NOW - NOW % 86400 - days * 86400
+    for day in range(days):
+        base = start + day * 86400
+        rows.append(f",_result,0,{_iso(base + 11 * 3600)},measured,{export_wh},0,100,0")
+        rows.append(f",_result,0,{_iso(base + 19 * 3600)},measured,0,{import_wh},0,0")
+    return "\n".join(rows) + "\n"
+
+
+def _iso(epoch):
+    from datetime import datetime, timezone
+
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _priced_config(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4},
+                "devices": [{"name": "a", "battery_kwh": 2.0, "max_charge_power_w": 1200, "max_power": 800}, {"name": "b", "battery_kwh": 1.0}],
+                "energy_savings": {"price_per_kwh": 0.31, "currency": "CHF"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_calculator_caches():
+    forecast_api._STEPS_CACHE.clear()
+    forecast_api._CURVE_CACHE.clear()
+    yield
+    forecast_api._STEPS_CACHE.clear()
+    forecast_api._CURVE_CACHE.clear()
+
+
+def test_the_calculator_replays_the_stored_year_with_the_energy_page_s_price(tmp_path):
+    client = Client([("forecast_flow", _flows_answer())])
+
+    answer = forecast_api.calculator_payload(Provider(client), _priced_config(tmp_path), _status(tmp_path), {"scenario": ["pack"], "capacity_kwh": ["1"]}, now=NOW)
+
+    assert answer["available"] and answer["currency"] == "CHF"
+    assert answer["prices"]["price_per_kwh"] == 0.31
+    assert answer["scenario"]["charge_w"] == 1200.0 and answer["scenario"]["share"] == 0.5
+    assert answer["year"]["scaled"] and answer["year"]["delivered_kwh"] > 0
+    assert len(answer["curve"]) == forecast_api.calculator.CURVE_POINTS
+    assert '"forecast_flow"' in client.queries[0] and 'from(bucket: "ems_forecast")' in client.queries[0]
+
+
+def test_the_curve_is_left_out_when_asked_and_reused_while_only_the_size_changes(tmp_path):
+    client = Client([("forecast_flow", _flows_answer())])
+    config, runtime = _priced_config(tmp_path), _status(tmp_path)
+    first = forecast_api.calculator_payload(Provider(client), config, runtime, {"scenario": ["device"], "capacity_kwh": ["1"]}, now=NOW)
+
+    sized = forecast_api.calculator_payload(Provider(client), config, runtime, {"scenario": ["device"], "capacity_kwh": ["3"]}, now=NOW + 1)
+    without = forecast_api.calculator_payload(Provider(client), config, runtime, {"scenario": ["device"], "capacity_kwh": ["3"], "curve": ["0"]}, now=NOW + 2)
+
+    assert sized["curve"] is first["curve"]
+    assert without["curve"] is None and without["year"] == sized["year"]
+    assert len(client.queries) == 1
+
+
+def test_a_number_that_is_not_one_falls_back_to_its_default(tmp_path):
+    client = Client([("forecast_flow", _flows_answer())])
+    query = {"scenario": ["device"], "price_per_kwh": ["nan"], "lifetime_years": ["inf"], "efficiency": ["NaN"]}
+
+    answer = forecast_api.calculator_payload(Provider(client), _priced_config(tmp_path), _status(tmp_path), query, now=NOW)
+
+    assert answer["prices"]["price_per_kwh"] == 0.31 and answer["prices"]["lifetime_years"] == 15.0
+    assert answer["scenario"]["efficiency"] == forecast_api.calculator.DEFAULTS["device"]["efficiency"]
+
+
+def test_the_calculator_says_why_it_has_no_answer(tmp_path):
+    runtime = _status(tmp_path)
+
+    assert forecast_api.calculator_payload(None, _config(tmp_path, enabled=False), runtime, {}) == {"available": False, "reason": "disabled"}
+    assert forecast_api.calculator_payload(None, _config(tmp_path), runtime, {}) == {"available": False, "reason": "not_configured"}
+    assert forecast_api.calculator_payload(Provider(Client([])), _config(tmp_path), runtime, {}, now=NOW) == {"available": False, "reason": "no_history"}
+
+
+def test_the_unused_view_sums_the_year_by_month_and_carries_what_the_calculator_starts_from(tmp_path):
+    client = Client([("forecast_flow", _flows_answer(days=3)), ("forecast_efficiency", "")])
+
+    payload = forecast_api.series_payload(Provider(client), _priced_config(tmp_path), _status(tmp_path), {"view": ["unused"]}, now=NOW)
+
+    assert payload["available"] and payload["view"] == "unused"
+    assert payload["totals"]["export_kwh"] == pytest.approx(2.7) and payload["totals"]["unused_full_kwh"] == pytest.approx(0.3)
+    assert payload["coverage"]["measured_days"] == pytest.approx(6 / 48, abs=0.05) and payload["coverage"]["modelled_days"] == 0
+    assert payload["months"] and sum(row["export_kwh"] for row in payload["months"]) == pytest.approx(2.7)
+    defaults = payload["defaults"]
+    assert defaults["price_per_kwh"] == 0.31 and defaults["currency"] == "CHF"
+    assert defaults["scenarios"]["pack"]["charge_w"] == 1200.0 and defaults["scenarios"]["device"]["standby_w"] == 4.0
+    assert defaults["measured"] == {"pack": None, "device": None}
+
+
+def test_the_efficiency_view_shows_configured_devices_only(tmp_path):
+    rows = [",result,table,_time,device,direct_n,direct_sx,direct_sy,direct_sxx,direct_sxy,idle_n,idle_sum"]
+    for device in ("a", "gone"):
+        rows.append(f",_result,0,{_iso(NOW - 2 * 86400)},{device},30,6000,6840,1300000,1488000,30,90")
+    client = Client([("forecast_efficiency", "\n".join(rows) + "\n")])
+
+    payload = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["efficiency"], "range": ["bogus"]}, now=NOW)
+
+    assert payload["range"] == "30d"
+    assert list(payload["devices"]) == ["a"]
+    assert payload["devices"]["a"]["idle_w"] == 3.0
+    assert payload["all"]["days"] == 1
+
+
+def test_the_dashboard_answers_the_calculator_path():
+    from dashboard.api_paths import is_ems_api_path
+
+    assert is_ems_api_path("/api/forecast/calculator")
+
+
 def test_the_plant_view_s_string_check_leaves_out_a_half_hour_at_the_charge_ceiling_the_model_learned(tmp_path):
     meta = json.dumps(
         {

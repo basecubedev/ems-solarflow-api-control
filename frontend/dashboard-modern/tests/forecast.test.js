@@ -2,7 +2,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { INTRO_FEATURES, accuracyRows, binPath, exampleSnapshot, hourlyFlows, levelView, niceMax, polarPoint, powerChart, skyIcon, socChart, stepsOf, sunCells, viewDay, weekBars, windowTimes } from "../src/lib/forecast.js";
+import {
+  CALCULATOR_FIELDS,
+  FLOW_PARTS,
+  INTRO_FEATURES,
+  UNUSED_PARTS,
+  accuracyRows,
+  binPath,
+  calculatorQuery,
+  calculatorStart,
+  capacityBars,
+  curveKey,
+  efficiencyRows,
+  exampleSnapshot,
+  hourlyFlows,
+  levelView,
+  niceMax,
+  polarPoint,
+  powerChart,
+  skyIcon,
+  socChart,
+  stepsOf,
+  sunCells,
+  unusedMonths,
+  viewDay,
+  weekBars,
+  windowTimes,
+} from "../src/lib/forecast.js";
+import { readFileSync } from "node:fs";
+import { FORECAST_VIEWS } from "../src/lib/forecast.js";
 
 const DAY = 86400;
 const START = 1781474400;
@@ -195,4 +223,78 @@ test("the example week counts calendar days, so a clock change neither repeats n
     if (zone === undefined) delete process.env.TZ;
     else process.env.TZ = zone;
   }
+});
+
+
+test("the views the page offers are the ones a remembered choice may name", () => {
+  const prefs = readFileSync(new URL("../src/state/prefs.svelte.js", import.meta.url), "utf8");
+  const remembered = [...prefs.match(/FORECAST_VIEW_IDS = Object\.freeze\(\[([^\]]*)\]/)[1].matchAll(/"([a-z]+)"/g)].map((match) => match[1]);
+
+  assert.deepEqual(FORECAST_VIEWS.map((view) => view.id), remembered);
+});
+
+test("a month bar splits the modelled import from the measured one and keys the month by its first day", () => {
+  const [bar] = unusedMonths({ months: [{ month: "2026-03", unused_full_kwh: 4, unused_limit_kwh: 1, export_kwh: 2, surplus_kwh: 3, import_kwh: 10, import_modelled_kwh: 6, half_hours: 100, modelled: 60 }] });
+
+  assert.equal(bar.start, Date.UTC(2026, 2, 1) / 1000);
+  assert.deepEqual(bar.values, { unused_full: 4, unused_limit: 1, export: 2, surplus: 3, import: 4, import_modelled: 6 });
+  assert.equal(bar.modelled, 0.6);
+  assert.deepEqual(Object.keys(bar.values), UNUSED_PARTS.map((part) => part.id));
+});
+
+test("the calculator starts from the scenario's defaults and the Energy page's price, the measured efficiency only when asked", () => {
+  const defaults = { scenarios: { pack: { capacity_kwh: 1.92, efficiency: 0.92, running_loss_w: 18 } }, measured: { pack: { efficiency: 0.88, running_loss_w: 17, standby_w: 0 } }, price_per_kwh: 0.31 };
+
+  const start = calculatorStart(defaults, "pack");
+  const measured = calculatorStart(defaults, "pack", true);
+
+  assert.equal(start.efficiency, 0.92);
+  assert.equal(start.price_per_kwh, 0.31);
+  assert.equal(start.feed_in_per_kwh, 0);
+  assert.equal(measured.efficiency, 0.88);
+  assert.equal(measured.running_loss_w, 17);
+});
+
+test("a calculation asks for finite inputs only, and for the curve only when more than the size changed", () => {
+  const values = { capacity_kwh: 2, efficiency: 0.9, battery_price: Number.NaN, standby_w: "4" };
+
+  assert.deepEqual(calculatorQuery("device", values), { scenario: "device", capacity_kwh: 2, efficiency: 0.9, standby_w: 4 });
+  assert.equal(calculatorQuery("device", values, false).curve, 0);
+  assert.equal(curveKey("device", values), curveKey("device", { ...values, capacity_kwh: 5 }));
+  assert.notEqual(curveKey("device", values), curveKey("device", { ...values, efficiency: 0.8 }));
+  assert.ok(CALCULATOR_FIELDS.every((field) => field.id in calculatorQuery("pack", Object.fromEntries(CALCULATOR_FIELDS.map((item) => [item.id, 1])))));
+});
+
+test("the capacity bars mark the size nearest the chosen one and find the knee", () => {
+  const answer = { curve: [{ capacity_kwh: 0.5, net_kwh: 90 }, { capacity_kwh: 1, net_kwh: 160 }, { capacity_kwh: 1.5, net_kwh: -1 }], knee_kwh: 1 };
+
+  const { bars, marked, knee } = capacityBars(answer, 1.3);
+
+  assert.equal(marked, 2);
+  assert.equal(knee, 1);
+  assert.deepEqual(bars.map((bar) => bar.values.net), [90, 160, 0]);
+  assert.equal(capacityBars({ curve: [] }, 2).marked, null);
+});
+
+test("the efficiency table has a row per device with something measured, and one for all only with several", () => {
+  const line = { typical: 0.85, efficiency: 0.95, running_loss_w: 18 };
+  const answer = { available: true, devices: { a: { direct: line, discharge: null, pv_charge: { efficiency: 0.96 }, battery_path: 0.8, idle_w: 3 }, b: { direct: null, discharge: null, idle_w: null } }, all: { direct: line } };
+
+  const rows = efficiencyRows(answer);
+
+  assert.deepEqual(rows.map((row) => row.key), ["a"]);
+  assert.deepEqual(rows[0].paths.direct, { value: 0.85, max: 0.95, loss: 18 });
+  assert.deepEqual(rows[0].paths.pv_charge, { value: 0.96 });
+  assert.equal(rows[0].paths.discharge, null);
+  assert.equal(rows[0].idle, 3);
+  assert.deepEqual(efficiencyRows({ available: true, devices: { a: answer.devices.a, c: answer.devices.a }, all: answer.all }).map((row) => row.key), ["a", "c", "all"]);
+  assert.deepEqual(efficiencyRows({ available: false }), []);
+});
+
+test("no two parts of a bar chart look alike, so what lies above the line reads apart from what lies below", () => {
+  for (const parts of [FLOW_PARTS, UNUSED_PARTS]) {
+    const looks = parts.map((part) => `${part.token}|${Boolean(part.hatch)}|${Boolean(part.light)}`);
+    assert.equal(new Set(looks).size, looks.length, looks.join(" "));
+  }
+  assert.deepEqual(UNUSED_PARTS.filter((part) => part.token === UNUSED_PARTS.find((item) => item.id === "export").token).map((part) => [part.id, part.side]), [["export", "up"], ["import", "down"], ["import_modelled", "down"]]);
 });

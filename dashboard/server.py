@@ -843,6 +843,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self._handle_forecast_series(parse_qs(parsed.query))
             return
 
+        if parsed.path == "/api/forecast/calculator":
+            self._handle_forecast_calculator(parse_qs(parsed.query))
+            return
+
         if parsed.path == "/api/energy-stats":
             self._send_json(
                 _external_mqtt_status_payload(
@@ -1301,6 +1305,17 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             payload = series_payload(provider, self.server.config_path, self.server.runtime_state_path, query)
         except Exception as exc:
             logging.warning("forecast_series_failed error=%s", type(exc).__name__)
+            payload = {"available": False, "reason": "unreachable", "hint": ANALYTICS_UNREACHABLE_HINT}
+        self._send_json(payload)
+
+    def _handle_forecast_calculator(self, query):
+        from dashboard.forecast_api import calculator_payload
+
+        provider = self.server.analytics_provider()
+        try:
+            payload = calculator_payload(provider, self.server.config_path, self.server.runtime_state_path, query)
+        except Exception as exc:
+            logging.warning("forecast_calculator_failed error=%s", type(exc).__name__)
             payload = {"available": False, "reason": "unreachable", "hint": ANALYTICS_UNREACHABLE_HINT}
         self._send_json(payload)
 

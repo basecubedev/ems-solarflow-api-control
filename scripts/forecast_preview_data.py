@@ -5,16 +5,20 @@
 A south-east facing installation of two devices at an invented place is
 learned from forty synthetic days and forecast for a week of invented
 weather, so the Forecast page shows what a running EMS would show without
-InfluxDB, Open-Meteo or a device. Deterministic: unless asked otherwise the
-preview shows the morning of 18 May 2026.
+InfluxDB, Open-Meteo or a device. Its past year of held-back PV and grid
+energy, its oldest four months modelled, and its devices' efficiencies are
+invented the same way and answered by the dashboard's own code, the battery
+calculator included. Deterministic: unless asked otherwise the preview shows
+the morning of 18 May 2026.
 """
 
 import calendar
 import math
+import time
 from datetime import timezone
 
 from ems.config import normalize_forecast_config
-from ems.forecast import assemble, battery, load_model, pv_model, scenarios, sun
+from ems.forecast import assemble, battery, efficiency, load_model, pv_model, scenarios, sun, unused
 from ems.forecast.weather import Sample
 
 LATITUDE, LONGITUDE = 51.3, 9.5
@@ -23,6 +27,12 @@ DEVICES = (("Roof East", 1.6, 1.92, 95.0), ("Roof South", 1.2, 1.92, 135.0))
 STEP = 900
 DAY = 86400
 PREVIEW_NOW = calendar.timegm((2026, 5, 18, 7, 40, 0))
+MODELLED_DAYS = 120
+EFFICIENCY_DAYS = 90
+PREVIEW_CONFIG = {
+    "devices": [{"name": name, "battery_kwh": kwh, "pv_kwp": kwp, "max_power": 800, "max_charge_power_w": 1000} for name, kwp, kwh, _facing in DEVICES],
+    "energy_savings": {"price_per_kwh": 0.32, "currency": "EUR"},
+}
 
 
 def _zone():
@@ -151,6 +161,8 @@ def forecast_series(query, now=None):
     answers = forecast_answers(now)
     now = answers["now"]
     view = (query.get("view") or ["today"])[0]
+    if view in ("unused", "efficiency"):
+        return history_series(view, query, now)
     snapshot = answers["status"]["snapshot"]
     if view == "today":
         day = dict(snapshot["days"][0])
@@ -277,3 +289,112 @@ def _iso_date(epoch):
     from datetime import datetime
 
     return datetime.fromtimestamp(epoch, tz=timezone.utc).date().isoformat()
+
+
+class PreviewHistoryStore:
+    """The two reads the dashboard's history views make, answered from invented half-hours and days."""
+
+    forecast_bucket = "preview_forecast"
+
+    def __init__(self, half_hours, stats):
+        self.half_hours = half_hours
+        self.stats = stats
+
+    def flows(self, start, stop):
+        return [half_hour for half_hour in self.half_hours if start <= half_hour.start < stop]
+
+    def efficiency(self, start, stop):
+        return [item for item in self.stats if start <= int(item.day) < stop]
+
+
+def _year_half_hours(stop):
+    """A year of half-hours before ``stop``: a sunny summer that fills the batteries by noon and exports, a winter that imports."""
+
+    half_hours = []
+    start = stop - 365 * DAY
+    for slot_start in range(start, stop, 1800):
+        day_index = (slot_start - start) // DAY
+        summer = 0.5 + 0.5 * math.cos((time.gmtime(slot_start).tm_yday - 172) / 365.0 * 2 * math.pi)
+        hour = ((slot_start + 3600) % DAY) / 3600.0
+        sun_shape = max(0.0, math.sin((hour - 6.0) / 14.0 * math.pi)) if 6.0 <= hour <= 20.0 else 0.0
+        sky = _sky(slot_start)
+        surplus = max(0.0, 900.0 * summer * sun_shape * (0.4 + 0.6 * sky) - 250.0) * 0.5 if 11.0 <= hour <= 17.0 else 0.0
+        night = 0.0 if 7.0 <= hour <= 19.0 else (140.0 + 90.0 * (1.0 - summer)) * 0.5
+        evening = 160.0 * 0.5 if 19.0 <= hour <= 23.0 else 0.0
+        modelled = day_index < MODELLED_DAYS
+        common = {"import_wh": night + evening * (1.0 - summer), "output_wh": 180.0 * sun_shape * 0.5, "charge_wh": 300.0 * sun_shape * (1.0 - summer) * 0.5}
+        if modelled:
+            half_hours.append(unused.HalfHour(start=slot_start, surplus_wh=surplus, modelled=True, **common))
+        else:
+            half_hours.append(unused.HalfHour(start=slot_start, unused_full_wh=surplus * 0.6, export_wh=surplus * 0.4, unused_limit_wh=surplus * 0.1 * summer, **common))
+    return half_hours
+
+
+def _efficiency_stats(stop, zone):
+    """``DayStats`` of two devices over ``EFFICIENCY_DAYS``, from windows of a device that needs 1.05 W in and 18 W besides per W out."""
+
+    from datetime import datetime
+
+    windows = []
+    for index, (name, _kwp, _kwh, _facing) in enumerate(DEVICES):
+        for start in range(stop - EFFICIENCY_DAYS * DAY, stop, 1800):
+            hour = ((start + 3600) % DAY) / 3600.0
+            wobble = 1.0 + 0.04 * math.sin(start / 7919.0 + index)
+            if 9.0 <= hour < 16.0:
+                out = 120.0 + 420.0 * abs(math.sin(start / 3600.0))
+                windows.append(efficiency.Window(start=start, device=name, solar=(1.05 * out + 18.0) * wobble, output=out, grid_input=0.0, flow=0.0))
+            elif 7.0 <= hour < 9.0:
+                solar = 150.0 + 300.0 * abs(math.sin(start / 5400.0))
+                windows.append(efficiency.Window(start=start, device=name, solar=solar, output=0.0, grid_input=0.0, flow=0.955 * solar / wobble))
+            elif 19.0 <= hour or hour < 1.0:
+                out = 90.0 + 260.0 * abs(math.sin(start / 4800.0))
+                windows.append(efficiency.Window(start=start, device=name, solar=0.0, output=out, grid_input=0.0, flow=-(1.04 * out + 17.0) * wobble))
+            else:
+                windows.append(efficiency.Window(start=start, device=name, solar=0.0, output=0.0, grid_input=0.0, flow=-3.2))
+
+    def day_of(epoch):
+        local = datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(zone)
+        return str(int(datetime(local.year, local.month, local.day, tzinfo=zone).timestamp()))
+
+    return list(efficiency.day_stats(windows, day_of).values())
+
+
+_HISTORY_CACHE = {}
+
+
+def history_store(now=None):
+    """The invented history up to the preview day's midnight, cached per day."""
+
+    from datetime import datetime
+
+    now = int(now if now is not None else PREVIEW_NOW)
+    zone = _zone()
+    local = datetime.fromtimestamp(now, tz=timezone.utc).astimezone(zone)
+    stop = int(datetime(local.year, local.month, local.day, tzinfo=zone).timestamp())
+    if stop not in _HISTORY_CACHE:
+        _HISTORY_CACHE.clear()
+        _HISTORY_CACHE[stop] = PreviewHistoryStore(_year_half_hours(stop), _efficiency_stats(stop, zone))
+    return _HISTORY_CACHE[stop]
+
+
+def history_series(view, query, now=None):
+    """The preview's ``unused`` and ``efficiency`` views, from the dashboard's own code."""
+
+    from dashboard.forecast_api import efficiency_series, unused_series
+
+    answers = forecast_answers(now)
+    store = history_store(answers["now"])
+    status = answers["status"]
+    if view == "unused":
+        return {"available": True, "view": view, **unused_series(store, PREVIEW_CONFIG, status, answers["now"])}
+    return {"available": True, "view": view, **efficiency_series(store, PREVIEW_CONFIG, status, (query.get("range") or ["30d"])[0], answers["now"])}
+
+
+def forecast_calculator(query, now=None):
+    """The preview's ``/api/forecast/calculator`` answer, from the dashboard's own code."""
+
+    from dashboard.forecast_api import _zone as status_zone
+    from dashboard.forecast_api import calculator_answer
+
+    answers = forecast_answers(now)
+    return calculator_answer(history_store(answers["now"]), PREVIEW_CONFIG, status_zone(answers["status"]), query, answers["now"])
