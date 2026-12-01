@@ -31,6 +31,7 @@ from ems.paths import (
     resolve_schedules_path,
 )
 from ems import schedule_cli
+from ems import settings_cli
 from ems.schedule_store import ScheduleStore
 from ems.scheduler import local_zone
 
@@ -54,6 +55,9 @@ from ems.cli_privilege import PrivilegeDropError, maybe_drop_privileges
 
 TOP_LEVEL_COMMANDS = (
     "status",
+    "settings",
+    "get",
+    "set",
     "system",
     "device",
     "winter",
@@ -112,6 +116,7 @@ RUNTIME_EDIT_COMMANDS = frozenset(
         "battery-care",
         "full-charge-assist",
         "schedule",
+        "set",
         "interactive",
         "menu",
     }
@@ -126,6 +131,9 @@ GLOBAL_VALUE_OPTIONS = ("--config", "--runtime-state", "--dashboard-auth")
 TOP_LEVEL_EPILOG = """\
 Command overview:
   status                         Show runtime-state.json
+  settings [prefix]              List every operating value: value, range, default
+  get <name>                     Show one setting and the file that holds it
+  set <name> <value>             Change one operating value, taken at once
   system <action> [value]         Enable/disable EMS and tune global limits
   device <name> <action> [value]  Enable/disable devices and tune device values
   winter enable|disable|status    Toggle or inspect winter mode
@@ -193,6 +201,12 @@ Diagnostics:
   Use --json for machine-readable output.
   Use --output <path> together with --support-bundle.
 
+Settings by name (no need to know which file holds them):
+  python3 emsctl.py settings
+  python3 emsctl.py settings system.output_control
+  python3 emsctl.py get winter.months
+  python3 emsctl.py set system.output_control.ramp_up_w_per_cycle 400
+
 Runtime control:
   python3 emsctl.py system disable
   python3 emsctl.py system max-power 1200
@@ -226,6 +240,18 @@ Interactive mode:
 
 Status:
   python3 emsctl.py status
+
+Settings by name:
+  python3 emsctl.py settings
+  python3 emsctl.py settings winter
+  python3 emsctl.py settings devices.WR1 --json
+  python3 emsctl.py get system.deadband
+  python3 emsctl.py get grid_meter.ip
+  python3 emsctl.py set winter.months 11,12,1,2
+  python3 emsctl.py set system.output_control.ramp_up_w_per_cycle 400
+  python3 emsctl.py set ac_charge_control.charge_start_w 200
+  python3 emsctl.py set battery_full_charge_assist.force_time 13:30
+  python3 emsctl.py set devices.WR1.ac_charge_enabled off
 
 System runtime control:
   python3 emsctl.py system enable
@@ -351,6 +377,73 @@ Examples:
 """,
         formatter_class=EMSHelpFormatter,
     )
+
+    settings = subparsers.add_parser(
+        "settings",
+        help="List every operating value with its value, range and default.",
+        description=(
+            "List every operating value the runtime state holds, by the name get and set take: "
+            "its current value, what set accepts and the shipped default. Installation values "
+            "live in config.json; get reads one."
+        ),
+        epilog="""\
+Examples:
+  python3 emsctl.py settings
+  python3 emsctl.py settings winter
+  python3 emsctl.py settings system.output_control
+  python3 emsctl.py settings devices.WR1 --json
+""",
+        formatter_class=EMSHelpFormatter,
+    )
+    settings.add_argument(
+        "prefix",
+        nargs="?",
+        default="",
+        help="Only the values whose name starts with it, such as winter or devices.WR1.",
+    )
+    settings.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+
+    get_setting = subparsers.add_parser(
+        "get",
+        help="Show one setting and the file that holds it.",
+        description=(
+            "Show one setting by name, from whichever file holds it: an operating value from "
+            "runtime-state.json, an installation value from config.json. Secrets are redacted."
+        ),
+        epilog="""\
+Examples:
+  python3 emsctl.py get system.deadband
+  python3 emsctl.py get devices.WR1.max_power
+  python3 emsctl.py get grid_meter.ip
+""",
+        formatter_class=EMSHelpFormatter,
+    )
+    get_setting.add_argument("name", help="Setting name, such as winter.months or grid_meter.ip.")
+    get_setting.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+
+    set_setting = subparsers.add_parser(
+        "set",
+        help="Change one operating value by name; taken at the next cycle.",
+        description=(
+            "Change one operating value by name through the same checks as the dashboard and the "
+            "Admin console; the running EMS takes it at its next cycle. An installation value is "
+            "refused with the place in config.json that holds it, since it takes effect only at "
+            "the next start."
+        ),
+        epilog="""\
+Values:
+  on/off for a switch, a number, months as 11,12,1,2, a time as HH:MM,
+  max for a device's AC charge power, unmanaged for a device setting.
+
+Examples:
+  python3 emsctl.py set system.output_control.ramp_up_w_per_cycle 400
+  python3 emsctl.py set winter.months 11,12,1,2
+  python3 emsctl.py set devices.WR1.ac_charge_enabled off
+""",
+        formatter_class=EMSHelpFormatter,
+    )
+    set_setting.add_argument("name", help="Setting name, such as system.deadband.")
+    set_setting.add_argument("value", help="The new value.")
 
     system = subparsers.add_parser(
         "system",
@@ -1434,8 +1527,40 @@ def device_value_words():
     return words
 
 
+def completion_setting_words(config):
+    """The words emsctl settings, get and set complete: groups, names and each value's fixed words.
+
+    The operating values are named for the devices a fresh runtime state
+    holds (config_device_defaults), the installation values for every device
+    the config names.
+    """
+
+    try:
+        devices = list(config_device_defaults(config))
+    except ValueError:
+        devices = []
+    names = settings_cli.setting_names(devices)
+    return {
+        "groups": safe_completion_words(settings_cli.group_names(devices)),
+        "set": safe_completion_words(names),
+        "get": safe_completion_words(dict.fromkeys([*names, *settings_cli.installation_names(config)])),
+        "values": [
+            (safe_completion_words(value_names), safe_completion_words(words))
+            for words, value_names in settings_cli.value_words(devices).items()
+            if safe_completion_words(value_names)
+        ],
+    }
+
+
 def completion_script_bash(config):
     value_options = "|".join(GLOBAL_VALUE_OPTIONS)
+    setting_words = completion_setting_words(config)
+    set_values = "".join(
+        f"          {'|'.join(names)})\n"
+        f'            COMPREPLY=( $(compgen -W "{" ".join(words)}" -- "$cur") )\n'
+        "            ;;\n"
+        for names, words in setting_words["values"]
+    )
     commands = completion_word_list(TOP_LEVEL_COMMANDS)
     command_case = "|".join(safe_completion_words(TOP_LEVEL_COMMANDS))
     device_actions = completion_word_list(DEVICE_ACTIONS)
@@ -1471,6 +1596,9 @@ _emsctl_py_completion()
   local commands="{commands}"
   local device_actions="{device_actions}"
   local devices="{devices}"
+  local setting_groups="{" ".join(setting_words["groups"])}"
+  local setting_names="{" ".join(setting_words["set"])}"
+  local readable_names="{" ".join(setting_words["get"])}"
 
   if [[ "$cur" == --* ]]; then
     COMPREPLY=( $(compgen -W "{" ".join(GLOBAL_VALUE_OPTIONS)} --help" -- "$cur") )
@@ -1516,6 +1644,24 @@ _emsctl_py_completion()
 {device_values}        esac
       fi
       ;;
+    settings)
+      if ((position == 1)); then
+        COMPREPLY=( $(compgen -W "$setting_groups" -- "$cur") )
+      fi
+      ;;
+    get)
+      if ((position == 1)); then
+        COMPREPLY=( $(compgen -W "$readable_names" -- "$cur") )
+      fi
+      ;;
+    set)
+      if ((position == 1)); then
+        COMPREPLY=( $(compgen -W "$setting_names" -- "$cur") )
+      elif ((position == 2)); then
+        case "${{COMP_WORDS[command_index + 1]}}" in
+{set_values}        esac
+      fi
+      ;;
 {command_arms}  esac
 }}
 
@@ -1530,6 +1676,13 @@ def zsh_array(words):
 
 def completion_script_zsh(config):
     value_options = "|".join(GLOBAL_VALUE_OPTIONS)
+    setting_words = completion_setting_words(config)
+    set_values = "".join(
+        f"          {'|'.join(names)})\n"
+        f"            _values 'value' {' '.join(words)}\n"
+        "            ;;\n"
+        for names, words in setting_words["values"]
+    )
     commands = zsh_array(TOP_LEVEL_COMMANDS)
     command_case = "|".join(safe_completion_words(TOP_LEVEL_COMMANDS))
     device_actions = zsh_array(DEVICE_ACTIONS)
@@ -1557,11 +1710,14 @@ def completion_script_zsh(config):
 
 _emsctl_py()
 {{
-  local -a commands device_actions devices
+  local -a commands device_actions devices setting_groups setting_names readable_names
   local -i i command_index=0 position
   commands=({commands})
   device_actions=({device_actions})
   devices=({devices})
+  setting_groups=({" ".join(setting_words["groups"])})
+  setting_names=({" ".join(setting_words["set"])})
+  readable_names=({" ".join(setting_words["get"])})
 
   case "${{words[CURRENT - 1]}}" in
     {value_options})
@@ -1597,6 +1753,24 @@ _emsctl_py()
       elif (( position == 3 )); then
         case "${{words[command_index + 2]}}" in
 {device_values}        esac
+      fi
+      ;;
+    settings)
+      if (( position == 1 )); then
+        _describe 'setting group' setting_groups
+      fi
+      ;;
+    get)
+      if (( position == 1 )); then
+        _describe 'setting' readable_names
+      fi
+      ;;
+    set)
+      if (( position == 1 )); then
+        _describe 'setting' setting_names
+      elif (( position == 2 )); then
+        case "${{words[command_index + 1]}}" in
+{set_values}        esac
       fi
       ;;
 {command_arms}  esac
@@ -1827,6 +2001,90 @@ def handle_schedule_command(args, config):
         )
     except schedule_cli.ScheduleCommandError as exc:
         raise ValueError(f"schedule {args.schedule_command}: {exc}") from exc
+
+
+def handle_settings_command(args, config):
+    """emsctl settings, get and set: every setting by its name (ems.settings_cli)."""
+
+    runtime_path = resolve_runtime_path(args, config)
+    runtime_state, _created = open_runtime_state(runtime_path, config)
+    context = runtime_limits(config)
+    data = runtime_state.snapshot()
+    if args.command == "settings":
+        rows = settings_cli.settings_rows(data, context, args.prefix, config)
+        if args.json:
+            print(json.dumps({
+                "runtime_state_path": runtime_path,
+                "config_path": args.config,
+                "settings": [settings_cli_json(row) for row in rows],
+            }, indent=2))
+        else:
+            print_settings(rows, runtime_path, args.config)
+        return 0
+    if args.command == "get":
+        row = settings_cli.describe(args.name, data, config, context)
+        where = runtime_path if row["kind"] == settings_cli.OPERATION else args.config
+        if args.json:
+            print(json.dumps({**settings_cli_json(row), "file": where}, indent=2))
+            return 0
+        print(f"{row['name']} = {row['shown']}")
+        if row["kind"] == settings_cli.OPERATION:
+            print(f"  operating value in {where}; a change takes effect at the running EMS's next cycle")
+            print(f"  allowed {row['allowed']}, default {row['default_shown']}")
+            if "limit" in row:
+                print(f"  limit {row['limit']} from {args.config}, changed only there")
+            if row.get("device_active") is False:
+                print(f"  {DEVICE_SWITCHED_OFF_NOTE.format(config=args.config)}")
+        else:
+            print(f"  installation value in {where}; a change takes effect at the next EMS start")
+            if row["default_shown"] != "-":
+                print(f"  default {row['default_shown']}")
+        return 0
+    result = settings_cli.set_value(
+        runtime_state, config, args.name, args.value, context, config_path=args.config
+    )
+    print(f"{result['name']}: {result['before']} -> {result['after']} in {runtime_path}")
+    print("The running EMS takes it at its next cycle.")
+    if result["dropped"]:
+        print(
+            "Note: this value does not last. A fresh setup's reset is pending, or this runtime state was "
+            "written while config.json still held template placeholders, so the EMS builds it afresh from "
+            "config.json at its next start (for a placeholder seed, its first start without them) and drops "
+            "the value. Set it again after that start.",
+            file=sys.stderr,
+        )
+    if not result["device_active"]:
+        print(f"Note: {DEVICE_SWITCHED_OFF_NOTE.format(config=args.config)}", file=sys.stderr)
+    return 0
+
+
+DEVICE_SWITCHED_OFF_NOTE = (
+    "{config} switches this device off (devices[].enabled): the EMS does not read, show or "
+    "control it, whatever its runtime values say"
+)
+
+
+def settings_cli_json(row):
+    return {key: value for key, value in row.items() if key not in ("shown", "default_shown")}
+
+
+def print_settings(rows, runtime_path, config_path):
+    print(f"Operating values in {runtime_path}; a change takes effect at the running EMS's next cycle.")
+    print()
+    headers = ("NAME", "VALUE", "ALLOWED", "DEFAULT")
+    table = [(row["name"], row["shown"], row["allowed"], row["default_shown"]) for row in rows]
+    widths = [max(len(str(line[column])) for line in (headers, *table)) for column in range(3)]
+    for line in (headers, *table):
+        print("  ".join(str(cell).ljust(width) for cell, width in zip(line[:3], widths)) + "  " + str(line[3]))
+    switched_off = list(dict.fromkeys(row["device"] for row in rows if row.get("device_active") is False))
+    if switched_off:
+        print()
+        print(f"{', '.join(switched_off)}: {DEVICE_SWITCHED_OFF_NOTE.format(config=config_path)}.")
+    print()
+    print(
+        f"Installation values (meter, devices, connections, write gates, power limits, ports) live in "
+        f"{config_path} and take effect at the next start: emsctl get <name> reads one."
+    )
 
 
 def run_runtime_command(runtime_state, config, command, action, value=None, device=None):
@@ -4491,6 +4749,9 @@ def main(argv=None):
 
         if args.command == "schedule":
             return handle_schedule_command(args, config)
+
+        if args.command in ("settings", "get", "set"):
+            return handle_settings_command(args, config)
 
         runtime_path = resolve_runtime_path(args, config)
         runtime_state, created = open_runtime_state(runtime_path, config)

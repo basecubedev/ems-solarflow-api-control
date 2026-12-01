@@ -16,6 +16,7 @@ from ems import config as cfg
 from ems import config_init as config_init_mod
 from ems import device_settings
 from ems import runtime_commands
+from ems import settings_cli
 from ems.retired_defaults import DEFAULTS_REVISION
 
 from _emsctl_test_helpers import (
@@ -372,7 +373,7 @@ def test_emsctl_completion_bash_contains_commands_and_configured_device(tmp_path
     result = run_emsctl(tmp_path, "completion", "bash")
 
     assert result.returncode == 0, result.stderr
-    assert "status system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
+    assert "status settings get set system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
     assert "set-password change-password disable-auth auth-status" in result.stdout
     assert "off eco standard" in result.stdout
     assert "output input" in result.stdout
@@ -396,8 +397,8 @@ COMMAND_FIRST_WORDS = emsctl.command_completion_words(emsctl.build_parser())
 DEVICE_VALUE_WORDS = emsctl.device_value_words()
 SHELLS = ("bash", "zsh")
 ZSH_STUBS = """\
-_values() { print -rl -- "${@[2,-1]}" }
-_describe() { print -rl -- "${(@P)2}" }
+_values() { print -rl -- ${(M)@[2,-1]:#${words[CURRENT]}*} }
+_describe() { print -rl -- ${(M)${(@P)2}:#${words[CURRENT]}*} }
 _files() { print -rl -- ${words[CURRENT]}*(N) }
 compdef() { : }
 """
@@ -514,6 +515,67 @@ def test_each_command_completes_what_it_takes_first(shell, command):
     assert offered(shell, command, "") == set(COMMAND_FIRST_WORDS[command])
 
 
+COMPLETION_CONFIG = {
+    "devices": [{"name": "WR1", "ip": "192.0.2.20", "sn": "SN-TEST-0001"}],
+    "grid_meter": {"type": "shelly", "ip": "192.0.2.10"},
+}
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_set_completes_every_operating_value_by_name(shell):
+    assert offered(shell, "set", "", config=COMPLETION_CONFIG) == set(settings_cli.setting_names(["WR1"]))
+    assert offered(shell, "set", "system.output_control.ramp_u", config=COMPLETION_CONFIG) == {
+        "system.output_control.ramp_up_w_per_cycle",
+    }
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_get_completes_operating_and_installation_names(shell):
+    words = offered(shell, "get", "", config=COMPLETION_CONFIG)
+
+    assert set(settings_cli.setting_names(["WR1"])) <= words
+    assert {"grid_meter.ip", "devices.WR1.ip", "dashboard.enabled"} <= words
+    assert not [word for word in words if "_comment" in word or "devices[]" in word]
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_settings_completes_its_groups(shell):
+    assert offered(shell, "settings", "", config=COMPLETION_CONFIG) == {
+        "system", *runtime_commands.SECTION_FIELDS, "devices", "devices.WR1",
+    }
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+@pytest.mark.parametrize(
+    ("name", "words"),
+    [
+        ("system.enabled", {"on", "off"}),
+        ("system.output_control.filter_method", {"median_ema"}),
+        ("devices.WR1.fan", set(DEVICE_VALUE_WORDS["fan"])),
+        ("devices.WR1.ac_charge_power_w", {"max"}),
+        ("system.deadband", set()),
+        ("winter.months", set()),
+    ],
+)
+def test_set_completes_the_fixed_words_a_value_takes(shell, name, words):
+    assert offered(shell, "set", name, "", config=COMPLETION_CONFIG) == words
+
+
+def test_every_value_word_the_completion_offers_is_one_set_accepts():
+    runtime = {"devices": {"WR1": {}}}
+    for words, names in settings_cli.value_words(["WR1"]).items():
+        for name in names:
+            setting = settings_cli.find_setting(name, runtime)
+            for word in words:
+                payload = {setting.key: settings_cli.parsed(setting, word)}
+                if setting.scope == "system":
+                    runtime_commands.validate_system_values(payload)
+                elif setting.scope == "devices":
+                    runtime_commands.validate_device_values(setting.device, payload)
+                else:
+                    runtime_commands.validate_section_values(setting.scope, payload)
+
+
 @pytest.mark.parametrize("shell", SHELLS)
 def test_the_command_is_found_after_the_global_options_and_their_values(shell):
     assert offered(shell, "--config", "config", "ac-charge", "") == {"enable", "disable", "status"}
@@ -609,7 +671,7 @@ def test_emsctl_completion_zsh_contains_commands_and_configured_device(tmp_path)
     result = run_emsctl(tmp_path, "completion", "zsh")
 
     assert result.returncode == 0, result.stderr
-    assert "commands=(status system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
+    assert "commands=(status settings get set system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
     assert "devices=(WR1)" in result.stdout
     assert not (tmp_path / "runtime-state.json").exists()
 

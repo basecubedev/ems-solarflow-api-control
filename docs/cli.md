@@ -42,6 +42,16 @@ python3 emsctl.py dashboard auth-status
 python3 emsctl.py diagnose
 ```
 
+Every operating value also has a name, the same in every file and tool, so you
+need not know which file holds a setting
+([Settings by name](#settings-by-name)):
+
+```bash
+python3 emsctl.py settings
+python3 emsctl.py get winter.months
+python3 emsctl.py set system.output_control.ramp_up_w_per_cycle 400
+```
+
 ## Diagnose
 
 `diagnose` is designed for local support/debug output. Normal diagnose is
@@ -593,7 +603,13 @@ The generated completion covers top-level commands, the word each command takes
 first (its action or subcommand, read from the same parser that runs the
 command), the values of the device actions that take one of a fixed set
 (`offgrid`, `ac-mode`, `ac-charge` and the device settings), and configured
-device names when `config.json` is readable. Where a number or a name is
+device names when `config.json` is readable. For
+[settings by name](#settings-by-name) it completes the groups `settings` takes,
+every operating value's name after `set`, those and the installation values'
+names from the settings catalogue after `get`, and after `set <name>` the fixed
+words that value takes (`on`/`off`, a choice's choices, `max`, a device
+setting's words). The operating names are those of the devices a fresh runtime
+state holds: every active device the EMS can control. Where a number or a name is
 typed, it offers nothing, and after `--config`, `--runtime-state` or
 `--dashboard-auth` given as a word of its own (`--config FILE`) it offers file
 names. A device name with a space or a character outside ASCII letters, digits
@@ -648,6 +664,68 @@ not at all where the copy cannot be read
 [settings](technical/runtime-state.md#device-settings) as the EMS last saw
 them: `reported` on the inverter, `desired` as set.
 
+## Settings by name
+
+Every setting lives in one of two files
+([settings-operation-store.md](developer/settings-operation-store.md)):
+`config.json` holds the installation (meter, devices and their connections,
+credentials, write gates, the power limits, ports and paths) and is read at the
+next EMS start; `runtime-state.json` holds the operation, every value you change
+while the EMS runs, taken at its next cycle. `settings`, `get` and `set` take a
+setting by its name and know which file holds it:
+
+```bash
+python3 emsctl.py settings
+python3 emsctl.py settings winter
+python3 emsctl.py settings devices.WR1 --json
+python3 emsctl.py get system.deadband
+python3 emsctl.py get grid_meter.ip
+python3 emsctl.py set winter.months 11,12,1,2
+python3 emsctl.py set system.output_control.ramp_up_w_per_cycle 400
+python3 emsctl.py set ac_charge_control.charge_start_w 200
+python3 emsctl.py set battery_full_charge_assist.force_time 13:30
+python3 emsctl.py set devices.WR1.ac_charge_enabled off
+```
+
+A name follows the file that holds the value: `system.<name>`,
+`system.output_control.<name>`, `winter.<name>`, `ac_charge_control.<name>`,
+`battery_care.<name>`, `battery_full_charge_assist.<name>` and
+`devices.<device>.<name>` for operating values, the path in `config.json` for an
+installation value (`grid_meter.ip`, `devices.WR1.ip`, `dashboard.port`).
+
+- `settings [prefix]` lists every operating value, or those whose name starts
+  with `prefix`: its value, what `set` accepts and the shipped default. The list
+  is the writer's whitelist itself (`ems/runtime_commands.py`), so a setting
+  added there appears here without a second list. `--json` prints it for a
+  script.
+- `get <name>` shows one setting and the file that holds it, an operating value
+  from the runtime state and an installation value from `config.json`. Secrets
+  are redacted. For the total and a device's power it also names the limit
+  above the operating value, which only `config.json` sets.
+- `set <name> <value>` changes one operating value through the same command
+  path and checks as the dashboard, the Admin console and the scheduler; the
+  running EMS takes it at its next cycle. A switch takes `on` or `off`, months
+  `11,12,1,2`, a time `HH:MM`, a device's AC charge power `max`, a device
+  setting `unmanaged`. A refused value changes nothing.
+- `set` refuses an installation value and names the place in `config.json`
+  that holds it: it takes effect only at the next start, so it is changed in
+  that file or in the Admin console. A name that is neither is refused with the
+  names close to it.
+
+`settings` and `get` write nothing. `set` writes the runtime state the way the
+other runtime commands do and creates it where it is missing. Two cases drop
+the value, and `set` says so: a fresh setup's reset is pending, or the runtime
+state was first written while `config.json` still held the template's
+placeholders. The next EMS start, for a placeholder seed the first one without
+placeholders, then builds the runtime state afresh from `config.json`; set the
+value again after that start.
+
+A device's runtime switch `devices.<device>.enabled` turns its control on or
+off; `devices[].enabled` in `config.json` is a different setting, the device's
+activation. A device switched off there is not read, shown or controlled,
+whatever its runtime values say; `settings`, `get` and `set` name such a
+device.
+
 ## System Commands
 
 ```bash
@@ -699,7 +777,9 @@ python3 emsctl.py full-charge-assist disable
 
 The switch of the [full-charge assist](battery-full-charge-assist.md), taken in
 the EMS's next cycle; its plan (interval, window, start charge, AC charge time,
-power and mode) is set in the Admin console under **Features**.
+power and mode) is set in the Admin console under **Features**, or by name:
+`emsctl set battery_full_charge_assist.interval_days 21`
+([Settings by name](#settings-by-name)).
 
 ## Removed HA Commands
 
@@ -717,8 +797,11 @@ python3 emsctl.py winter enable
 python3 emsctl.py winter disable
 ```
 
-This only toggles winter mode at runtime. Winter SOC targets, months and ramp
-timing remain static `config.json` settings.
+This toggles winter mode at runtime. The months, both reserves, the step and the
+step hour are operating values too, taken at once: set them by name, for example
+`emsctl set winter.months 11,12,1,2` or `emsctl set winter.winter_min_soc 40`
+([Settings by name](#settings-by-name)). Only the per-class `winter.policies`
+stay in `config.json`.
 
 ## Device Commands
 
