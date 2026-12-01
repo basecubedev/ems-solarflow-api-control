@@ -6,8 +6,13 @@ import copy
 import getpass
 import json
 import os
+import sys
+from dataclasses import dataclass
+
+import requests
 
 from ems import config as config_mod
+from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.runtime_commands import OPERATION_DEVICE_KEYS
 from ems.config_catalog import grid_meter_port_carries_over, grid_meter_variant_field_spec
 from ems.read_only_devices import (
@@ -809,6 +814,87 @@ def pair_homewizard_p1(host, *, port=None, name=None):
     return {"serial": api.connected_serial, "token": token, "pairing_name": name}
 
 
+DEVICE_PROBE_TIMEOUT_SECONDS = 3.0
+
+
+class DeviceProbeError(Exception):
+    """A device that did not answer as a Zendure local API."""
+
+
+@dataclass(frozen=True)
+class DeviceIdentity:
+    """What a device's own report names: its serial number, its product and the catalogue model that product is."""
+
+    serial: str | None
+    product: str | None
+    model: str | None
+
+
+def at_terminal():
+    """Whether a person answers at a terminal.
+
+    Only then does the assistant read the devices it is told about, offer a
+    connection test and ask for the dashboard password; answers piped in, as
+    a script or a test gives them, get none of that.
+    """
+
+    return sys.stdin.isatty()
+
+
+def read_device_identity(host, *, timeout=DEVICE_PROBE_TIMEOUT_SECONDS):
+    """One read of a Zendure device's ``/properties/report``: the serial number and product it reports.
+
+    Read only. Raises DeviceProbeError with the reason where the address
+    answers nothing, or nothing a Zendure local API answers.
+    """
+
+    try:
+        response = requests.get(f"http://{host}/properties/report", timeout=timeout)
+    except requests.RequestException as exc:
+        raise DeviceProbeError(f"no answer ({exc.__class__.__name__})") from exc
+    if response.status_code != 200:
+        raise DeviceProbeError(f"HTTP {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise DeviceProbeError("the answer is no JSON") from exc
+    properties = data.get("properties") if isinstance(data, dict) else None
+    if not isinstance(properties, dict):
+        raise DeviceProbeError("the answer is no Zendure device report")
+    serial = _first_text(data.get("sn"), properties.get("sn"))
+    product = _first_text(data.get("product"), properties.get("product"))
+    profile = resolve_hardware_profile(product) if product else None
+    return DeviceIdentity(serial, product, profile.display_label if profile else None)
+
+
+def identity_text(identity):
+    """A device's identity as one line: its catalogue model, else the product the catalogue does not list."""
+
+    if identity.model:
+        text = identity.model
+    elif identity.product:
+        text = f"product {identity.product!r}, which the hardware catalogue does not list (docs/user/supported-setups.md)"
+    else:
+        text = "a Zendure device that names no product"
+    return f"{text}, serial {identity.serial}" if identity.serial else f"{text}, no serial number reported"
+
+
+def probe_device(host):
+    """Read a device's identity for the assistant and say what was found; None where it did not answer."""
+
+    try:
+        identity = read_device_identity(host)
+    except DeviceProbeError as exc:
+        print(f"  Could not read the device at {host}: {exc}. Enter its serial number by hand.")
+        return None
+    print(f"  Found {identity_text(identity)}.")
+    return identity
+
+
+def _first_text(*values):
+    return next((str(value).strip() for value in values if isinstance(value, str) and value.strip()), None)
+
+
 def _device_defaults(template_config):
     devices = template_config.get("devices")
     if isinstance(devices, list) and devices and isinstance(devices[0], dict):
@@ -834,6 +920,7 @@ def ask_devices(
     noninteractive=False,
     allow_placeholder_defaults=False,
     installed=False,
+    probe=False,
 ):
     existing_devices = [
         item for item in existing_devices
@@ -878,9 +965,15 @@ def ask_devices(
             noninteractive=noninteractive,
             allow_placeholder_default=allow_placeholder_defaults,
         )
+        serial = current.get("sn") or ""
+        identity = probe_device(current["ip"]) if probe else None
+        if identity is not None and identity.serial:
+            if serial and serial != identity.serial and not config_mod.is_template_placeholder_value(serial):
+                print(f"  The config holds serial {serial}; the device reports {identity.serial}.")
+            serial = identity.serial
         current["sn"] = ask_text(
             f"Device {display} serial number",
-            current.get("sn") or "",
+            serial,
             required=True,
             noninteractive=noninteractive,
             allow_placeholder_default=allow_placeholder_defaults,
@@ -970,13 +1063,18 @@ def ask_read_only_devices(existing, grid_meter, *, noninteractive=False):
     return [device]
 
 
-def _asks(installed, block, key):
-    """Whether config init asks for an operating value: on a fresh config, or where the installed one still holds it."""
+def _asks(installed, block, key, operation_in_runtime=False):
+    """Whether config init asks for an operating value.
 
-    return not installed or key in block
+    On a fresh config, or where the installed one still holds it; never once
+    a runtime state holds the operating values, which the EMS then runs
+    instead of anything config.json says.
+    """
+
+    return not operation_in_runtime and (not installed or key in block)
 
 
-def apply_system_basics(config, *, noninteractive=False, installed=False):
+def apply_system_basics(config, *, noninteractive=False, installed=False, operation_in_runtime=False):
     system = config.setdefault("system", {})
     dashboard = config.setdefault("dashboard", {})
     winter = config.setdefault("winter", {})
@@ -989,14 +1087,14 @@ def apply_system_basics(config, *, noninteractive=False, installed=False):
         minimum=0,
         noninteractive=noninteractive,
     )
-    if _asks(installed, system, "min_output_limit"):
+    if _asks(installed, system, "min_output_limit", operation_in_runtime):
         system["min_output_limit"] = ask_int(
             "Minimum output limit",
-            system.get("min_output_limit", 35),
+            system.get("min_output_limit", config_mod.SYSTEM_DEFAULTS["min_output_limit"]),
             minimum=0,
             noninteractive=noninteractive,
         )
-    if _asks(installed, system, "enabled"):
+    if _asks(installed, system, "enabled", operation_in_runtime):
         system["enabled"] = ask_confirm(
             "EMS control enabled on startup?",
             bool(system.get("enabled", True)),
@@ -1007,26 +1105,26 @@ def apply_system_basics(config, *, noninteractive=False, installed=False):
         bool(dashboard.get("enabled", True)),
         noninteractive=noninteractive,
     )
-    if _asks(installed, winter, "enabled"):
+    if _asks(installed, winter, "enabled", operation_in_runtime):
         winter["enabled"] = ask_confirm(
             "Winter mode enabled?",
             bool(winter.get("enabled", config_mod.WINTER_DEFAULTS["enabled"])),
             noninteractive=noninteractive,
         )
-    if _asks(installed, assist, "enabled"):
+    if _asks(installed, assist, "enabled", operation_in_runtime):
         assist["enabled"] = ask_confirm(
             "Battery full-charge assist enabled?",
             bool(assist.get("enabled", False)),
             noninteractive=noninteractive,
         )
-    if installed and not all(
-        _asks(installed, block, key)
+    if not all(
+        _asks(installed, block, key, operation_in_runtime)
         for block, key in ((system, "enabled"), (system, "min_output_limit"), (winter, "enabled"), (assist, "enabled"))
     ):
         print("Control on or off, the minimum output limit, winter mode and the full-charge assist run from runtime-state.json;")
         print(
-            "change them on the dashboard or with emsctl (system enable|disable, system min-output-limit, "
-            "winter enable|disable, full-charge-assist enable|disable)."
+            "change them on the dashboard or with emsctl (emsctl settings lists them, emsctl set changes one, "
+            "for example: emsctl set system.min_output_limit 10)."
         )
     influxdb["enabled"] = ask_confirm(
         "InfluxDB analytics enabled?",
@@ -1059,12 +1157,17 @@ def apply_answers(
     allow_placeholder_defaults=False,
     analytics=False,
     installed=False,
+    probe=False,
+    operation_in_runtime=False,
 ):
     """The config the answers make of ``base_config``.
 
     For an ``installed`` config the operating values it no longer holds live
     in the runtime state (docs/developer/settings-operation-store.md): neither
-    asked nor seeded here, since the next start keeps the running ones.
+    asked nor seeded here, since the next start keeps the running ones. Where
+    a runtime state already holds them (``operation_in_runtime``) none is
+    asked: the next start keeps the running ones over the config's. With
+    ``probe`` each device's serial number is read from the device itself.
     """
 
     updated = copy.deepcopy(base_config)
@@ -1081,12 +1184,15 @@ def apply_answers(
         noninteractive=noninteractive,
         allow_placeholder_defaults=allow_placeholder_defaults,
         installed=installed,
+        probe=probe,
     ) + ask_read_only_devices(
         [item for item in existing if is_read_only_device_config(item)],
         updated["grid_meter"],
         noninteractive=noninteractive,
     )
-    apply_system_basics(updated, noninteractive=noninteractive, installed=installed)
+    apply_system_basics(
+        updated, noninteractive=noninteractive, installed=installed, operation_in_runtime=operation_in_runtime
+    )
     if analytics:
         apply_analytics(updated)
     return updated
@@ -1226,6 +1332,24 @@ def print_next_steps():
     else:
         print("  python3 emsctl.py diagnose")
         print("  python3 emsctl.py diagnose --hardware")
+        print("  python3 -B ems-solarflow-api-control.py --dry-run --once")
+        print("  python3 emsctl.py settings")
+
+
+def print_value_homes(config_path, runtime_path, *, operation_in_runtime):
+    """Which file now holds which answers, and where each is changed from now on."""
+
+    print()
+    print("Where the answers live:")
+    print(f"  {config_path}: the grid meter, the devices, the power limit, the dashboard and analytics.")
+    print("    These are installation values, read at the next EMS start; edit the file or run config init again.")
+    if operation_in_runtime:
+        print(f"  {runtime_path}: control on or off, the minimum output limit, winter mode, the full-charge assist")
+        print("    and every other operating value, taken at once. emsctl settings lists them, emsctl set changes one.")
+    else:
+        print("  Control on or off, the minimum output limit, winter mode and the full-charge assist are starting")
+        print(f"    values in the config: the first live EMS start moves them to {runtime_path}.")
+        print("    From then on emsctl settings lists them and emsctl set changes one, taken at once.")
 
 
 def build_plan(config, config_exists, config_path, base_dir):
@@ -1277,6 +1401,7 @@ def run_config_init(
     dry_run=False,
     yes=False,
     analytics=False,
+    operation_in_runtime=False,
 ):
     plan = build_plan(config, config_exists, config_path, base_dir)
     print_intro(plan)
@@ -1301,6 +1426,8 @@ def run_config_init(
         allow_placeholder_defaults=allow_placeholder_defaults,
         analytics=analytics,
         installed=plan["kind"] == "edited",
+        probe=prompt_enabled and at_terminal(),
+        operation_in_runtime=operation_in_runtime,
     )
     print_summary(updated, config_path)
 

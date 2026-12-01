@@ -17,7 +17,12 @@ from datetime import datetime, timezone
 from dashboard import auth as dashboard_auth
 from ems import device_settings
 from ems import runtime_commands
-from ems.runtime_state import RuntimeState, last_good_runtime_state_path, read_last_good_runtime_state
+from ems.runtime_state import (
+    RuntimeState,
+    kept_runtime_state,
+    last_good_runtime_state_path,
+    read_last_good_runtime_state,
+)
 
 
 from ems.zendure_mqtt.builtin_broker import builtin_broker_view
@@ -32,6 +37,8 @@ from ems.paths import (
 )
 from ems import schedule_cli
 from ems import settings_cli
+from ems.read_only_devices import is_read_only_device_config
+from ems.zendure_mqtt.config_entries import is_zendure_mqtt_device_config
 from ems.schedule_store import ScheduleStore
 from ems.scheduler import local_zone
 
@@ -4482,6 +4489,7 @@ def handle_config_init_command(args, config):
                 "non-interactive config init requires --backup or --no-backup for edited configs",
                 code=2,
             )
+    operation_in_runtime = runtime_state_holds_operation(args, config)
     try:
         updated, plan = config_init_mod.run_config_init(
             config=config,
@@ -4491,6 +4499,7 @@ def handle_config_init_command(args, config):
             dry_run=args.dry_run,
             yes=args.yes,
             analytics=getattr(args, "analytics", False),
+            operation_in_runtime=operation_in_runtime,
         )
     except config_mod.ConfigUpgradeError as exc:
         return fail(str(exc), code=2)
@@ -4527,8 +4536,90 @@ def handle_config_init_command(args, config):
         layout=plan.get("layout"),
     )
     print("Config updated.")
-    config_init_mod.print_next_steps()
+    config_init_follow_up(args, updated, operation_in_runtime=operation_in_runtime)
     return 0
+
+
+def runtime_state_holds_operation(args, config):
+    """Whether a runtime state the EMS keeps already holds the operating values.
+
+    Then the next start runs its values, not the config's: the file, or its
+    last good copy, which that start puts back. A state the next start builds
+    afresh from the config does not count (ems.runtime_state.kept_runtime_state).
+    """
+
+    return kept_runtime_state(resolve_runtime_path(args, config), args.config) is not None
+
+
+def config_init_follow_up(args, written, *, operation_in_runtime):
+    """After config init wrote the config: where the answers live; at a terminal and without --yes, a read-only test and the dashboard password."""
+
+    config_init_mod.print_value_homes(
+        args.config, resolve_runtime_path(args, written), operation_in_runtime=operation_in_runtime
+    )
+    if config_init_mod.at_terminal() and not getattr(args, "yes", False):
+        print()
+        try:
+            if config_init_mod.ask_confirm("Test the grid meter and the devices now? It only reads from them.", True):
+                check_setup_connections(args, written)
+            offer_dashboard_password(args, written)
+        except (EOFError, config_init_mod.ConfigInitError):
+            print()
+            print("Input ended; the config is written.")
+    config_init_mod.print_next_steps()
+
+
+def check_setup_connections(args, written):
+    """Read the grid meter for a few seconds and each local-API device once, as config init wrote them."""
+
+    print()
+    handle_grid_meter_command(
+        argparse.Namespace(**{**vars(args), "action": "test", "duration": 5, "interval": 1.0}), written
+    )
+    for device in written.get("devices") or []:
+        if (
+            not isinstance(device, dict)
+            or not device.get("ip")
+            or is_read_only_device_config(device)
+            or is_zendure_mqtt_device_config(device)
+        ):
+            continue
+        name, host = device.get("name", "(unnamed)"), device["ip"]
+        try:
+            identity = config_init_mod.read_device_identity(host)
+        except config_init_mod.DeviceProbeError as exc:
+            print(f"Device {name} at {host}: not reached, {exc}")
+            continue
+        print(f"Device {name} at {host}: {config_init_mod.identity_text(identity)}")
+        if identity.serial and device.get("sn") != identity.serial:
+            print(
+                f"  config.json holds serial {device.get('sn')}; every write carries the serial, "
+                f"so it must be the device's own: {identity.serial}"
+            )
+
+
+def offer_dashboard_password(args, written):
+    """Offer the dashboard password where the dashboard is on and has none, since it accepts no change before a login."""
+
+    dashboard = written.get("dashboard") if isinstance(written.get("dashboard"), dict) else {}
+    if not config_mod.safe_bool(dashboard.get("enabled"), False):
+        return
+    auth_path = resolve_dashboard_auth_path(args, written)
+    if dashboard_auth.auth_configured(auth_path):
+        return
+    later = "Set it later with: python3 emsctl.py dashboard set-password"
+    if not config_init_mod.ask_confirm(
+        "The dashboard accepts changes only after a login. Set its password now?", True
+    ):
+        print(later)
+        return
+    try:
+        password = prompt_new_password(argparse.Namespace())
+        dashboard_auth.write_password_file(auth_path, password)
+    except (ValueError, OSError) as exc:
+        print(f"{exc}. {later}")
+        return
+    print(f"dashboard auth configured: {auth_path}")
 
 
 def handle_config_migrate_zendure_command(args, config):

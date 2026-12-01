@@ -3,10 +3,12 @@
 `emsctl.py` safely edits the configured runtime-state file.
 
 Runtime-state edits and an ordinary `diagnose` contact no hardware and no Home
-Assistant. Two commands do reach the network, read-only and with short
+Assistant. Three commands do reach the network, read-only and with short
 timeouts: `diagnose --hardware` probes configured grid meters and Zendure read
-endpoints, and `grid-meter test` reads the configured meter. Neither writes
-device state.
+endpoints, `grid-meter test` reads the configured meter, and `config init` at a
+terminal reads each device it is told about once and, if you say yes, tests the
+meter and the devices ([Config Commands](#config-commands)). None writes device
+state.
 
 ## Quickstart
 
@@ -451,6 +453,34 @@ comes from the selected config unless `--runtime-state` is passed explicitly.
 
 `config init` is the optional first setup assistant. It helps fill common
 settings and does not blindly replace edited configs.
+
+It asks for the grid meter, the Zendure devices (address, serial number, power,
+PV and battery size, SoC limits), an E3/DC meter as a read-only device, the
+total power, the dashboard and analytics, and, on a fresh config or where the
+config still holds them, the starting operating values: control on or off, the
+minimum output limit, winter mode and the full-charge assist. Once a runtime state holds the operating values it asks none of them,
+since the EMS runs the runtime state's: it names them and `emsctl set` instead.
+
+At a terminal, with answers typed rather than piped in, it does three more
+things, all read-only towards the hardware:
+
+- After a device's address it reads the device's report once
+  (`/properties/report`) and offers the serial number it names as the answer,
+  with the model the hardware catalogue knows it as. A device that does not
+  answer leaves the serial number to type, the one the config holds as the
+  default; a serial the config holds otherwise than the device reports is
+  named.
+- After writing it offers a connection test: the grid meter is read for five
+  seconds (`grid-meter test`) and each local-API device once.
+- Where the dashboard is on and has no password, it offers to set one
+  (`dashboard set-password`), since the dashboard accepts changes only after a
+  login. Input that ends there leaves the written config as it is.
+
+At the end it says which file holds which answers and lists the next steps.
+`--yes`, `--dry-run` and answers piped in skip the three terminal steps and
+reach no device. A runtime state counts as holding the operating values where
+the next EMS start keeps it: the file or its last good copy, unless a fresh
+setup's reset is pending or the template's placeholders seeded it.
 
 Native Python:
 

@@ -158,6 +158,12 @@ def test_every_grid_meter_variant_has_a_model_name_and_a_setup_assistant_entry(g
     assert grid_type in SUPPORTED_GRID_METER_TYPES
 
 
+def test_every_setup_assistant_meter_type_is_a_catalogue_variant():
+    from ems.config_init import SUPPORTED_GRID_METER_TYPES
+
+    assert set(SUPPORTED_GRID_METER_TYPES) <= set(get_config_catalog()["grid_meter_variants"])
+
+
 def test_grid_meter_variant_field_spec_zendure_d0_http():
     # The HTTP D0 shares the flat http ip/port key surface (no mqtt block),
     # exactly like the 3CT and generic Zendure local-HTTP meters.
