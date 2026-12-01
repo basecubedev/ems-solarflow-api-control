@@ -373,7 +373,7 @@ def test_emsctl_completion_bash_contains_commands_and_configured_device(tmp_path
     result = run_emsctl(tmp_path, "completion", "bash")
 
     assert result.returncode == 0, result.stderr
-    assert "status settings get set system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
+    assert "status settings get set system device winter ac-charge battery-care full-charge-assist schedule forecast dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
     assert "set-password change-password disable-auth auth-status" in result.stdout
     assert "off eco standard" in result.stdout
     assert "output input" in result.stdout
@@ -671,7 +671,7 @@ def test_emsctl_completion_zsh_contains_commands_and_configured_device(tmp_path)
     result = run_emsctl(tmp_path, "completion", "zsh")
 
     assert result.returncode == 0, result.stderr
-    assert "commands=(status settings get set system device winter ac-charge battery-care full-charge-assist schedule dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
+    assert "commands=(status settings get set system device winter ac-charge battery-care full-charge-assist schedule forecast dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
     assert "devices=(WR1)" in result.stdout
     assert not (tmp_path / "runtime-state.json").exists()
 

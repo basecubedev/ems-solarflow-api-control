@@ -40,6 +40,7 @@ from ems.paths import (
 )
 from ems import schedule_cli
 from ems import settings_cli
+from ems.forecast import cli as forecast_cli
 from ems.read_only_devices import is_read_only_device_config
 from ems.zendure_mqtt.config_entries import is_zendure_mqtt_device_config
 from ems.schedule_store import ScheduleStore
@@ -76,6 +77,7 @@ TOP_LEVEL_COMMANDS = (
     "battery-care",
     "full-charge-assist",
     "schedule",
+    "forecast",
     "dashboard",
     "influx",
     "diagnose",
@@ -581,6 +583,7 @@ Examples:
     full_charge_assist.add_argument("value", nargs="?", help=argparse.SUPPRESS)
 
     schedule_cli.add_schedule_parser(subparsers, EMSHelpFormatter)
+    forecast_cli.add_forecast_parser(subparsers, EMSHelpFormatter)
 
     winter = subparsers.add_parser(
         "winter",
@@ -4856,6 +4859,9 @@ def main(argv=None):
 
         if args.command in ("settings", "get", "set"):
             return handle_settings_command(args, config)
+
+        if args.command == "forecast":
+            return forecast_cli.handle_forecast_command(args, resolve_runtime_path(args, config))
 
         runtime_path = resolve_runtime_path(args, config)
         runtime_state, created = open_runtime_state(runtime_path, config)

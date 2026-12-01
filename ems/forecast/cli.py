@@ -1,0 +1,118 @@
+# SPDX-FileCopyrightText: 2026 basecubedev
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""``emsctl forecast``: the running EMS's last forecast, read from its status file.
+
+Read-only: it reads ``forecast-status.json`` beside the runtime state and
+changes nothing.
+
+Import-side-effect-free.
+"""
+
+import json
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from ems.paths import resolve_forecast_status_path
+
+LEVEL_WORDS = {0: "poor", 1: "fair", 2: "good", 3: "excellent"}
+
+
+def add_forecast_parser(subparsers, formatter_class):
+    parser = subparsers.add_parser(
+        "forecast",
+        help="Show the last PV, consumption and battery forecast.",
+        description=(
+            "Read-only view of the forecast the running EMS issued last: today, tomorrow and "
+            "the week, with the chance of a full battery and the day level."
+        ),
+        epilog="""\
+Examples:
+  python3 emsctl.py forecast
+  python3 emsctl.py forecast --json
+""",
+        formatter_class=formatter_class,
+    )
+    parser.add_argument("--json", action="store_true", help="Print the status file as JSON.")
+    return parser
+
+
+def _zone(name):
+    try:
+        return ZoneInfo(name) if name else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone.utc
+
+
+def _clock(epoch, zone):
+    if epoch is None:
+        return "-"
+    return datetime.fromtimestamp(int(epoch), tz=timezone.utc).astimezone(zone).strftime("%H:%M")
+
+
+def _when(epoch, zone):
+    if epoch is None:
+        return "-"
+    return datetime.fromtimestamp(int(epoch), tz=timezone.utc).astimezone(zone).strftime("%Y-%m-%d %H:%M")
+
+
+def _kwh(values):
+    if not values or values.get("p50") is None:
+        return "-"
+    return f"{values['p50']:.1f} kWh ({values['p10']:.1f}-{values['p90']:.1f})"
+
+
+def _window(window, zone):
+    if not window:
+        return "-"
+    return f"{_clock(window['start'], zone)}-{_clock(window['end'], zone)}"
+
+
+def render_text(status):
+    """The status as lines for a terminal."""
+
+    if not isinstance(status, dict):
+        return "Forecast: no status yet (the EMS writes one once the forecast runs)."
+    snapshot = status.get("snapshot")
+    lines = [f"Forecast: {status.get('state', 'unknown')}"]
+    problems = status.get("problems") or {}
+    for event, reason in sorted(problems.items()):
+        lines.append(f"  problem: {event} ({reason})")
+    if not snapshot:
+        return "\n".join(lines)
+    zone = _zone(snapshot.get("zone"))
+    weather_at = (snapshot.get("status") or {}).get("weather_at")
+    lines[0] += f", issued {_when(snapshot.get('issued_at'), zone)}, weather {_when(weather_at, zone)}"
+    for index, day in enumerate(snapshot.get("days") or []):
+        name = "Today" if index == 0 else ("Tomorrow" if index == 1 else day["date"])
+        coarse = " (rough)" if day.get("coarse") else ""
+        level = LEVEL_WORDS.get(day.get("level"), "-")
+        if index >= 2:
+            lines.append(f"{name}{coarse}: PV {_kwh(day.get('pv_kwh'))}, sky {day.get('sky') or '-'}, level {level}")
+            continue
+        lines.append(f"{name} {day['date']}: PV {_kwh(day.get('pv_kwh'))}, load {_kwh(day.get('load_kwh'))}, level {level}")
+        full = day.get("battery_full_at") or {}
+        probability = day.get("battery_full_probability")
+        chance = "-" if probability is None else f"{round(probability * 100)} %"
+        lines.append(
+            f"  battery full {_clock(full.get('p50'), zone)} (chance {chance}), "
+            f"surplus window {_window(day.get('surplus_window'), zone)}, export window {_window(day.get('export_window'), zone)}"
+        )
+    lines.append(snapshot.get("attribution", ""))
+    return "\n".join(line for line in lines if line)
+
+
+def read_status(runtime_path):
+    path = resolve_forecast_status_path(runtime_path)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def handle_forecast_command(args, runtime_path, out=print):
+    status = read_status(runtime_path)
+    if getattr(args, "json", False):
+        out(json.dumps(status, indent=2, sort_keys=True))
+    else:
+        out(render_text(status))
+    return 0

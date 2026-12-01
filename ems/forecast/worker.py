@@ -1,0 +1,656 @@
+# SPDX-FileCopyrightText: 2026 basecubedev
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The forecast's background thread: fetch the weather, learn, forecast, keep score, publish.
+
+Started by the entry script when the forecast and InfluxDB are switched on,
+outside simulation and replay. It reads only InfluxDB and the configuration
+and writes only its own bucket, its status file in the live directory and,
+when asked, MQTT; the control loop never waits on it and never reads it.
+
+Each tick (``TICK_SECONDS``) does what is due and nothing else:
+
+- the weather forecast every hour (ICON-D2 quarter hours and a week of hours);
+- what the satellites saw over the last two days, every hour;
+- the history's weather, one run of missing days (``BACKFILL_CHUNK_DAYS`` at
+  most) per tick, for every UTC day of ``history_days`` from the oldest
+  half-hour on whose daylight the satellites' values do not cover, and again
+  when an hourly look finds such days (half-hours the schema keeper writes
+  after an upgrade, a gap after an outage); a day the archive did not answer
+  for is asked again a day later;
+- the models, once a night and when there is none yet;
+- the forecast, every ``SNAPSHOT_SECONDS`` and after new weather, kept as
+  issued at the first forecast after 20:00 (for the next days) and after
+  06:00 (for today) so its accuracy can be scored;
+- yesterday's accuracy, once a day.
+
+A failure is logged once per reason and retried later; nothing raises out of
+the thread. The status file is written when the forecast or the state
+changes, not on every tick, to spare the storage of small boards.
+
+Import-side-effect-free.
+"""
+
+import json
+import logging
+import os
+import threading
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from ems.file_io import atomic_write_bytes
+from ems.forecast import assemble, load_model, pv_model, scenarios, sun
+from ems.forecast import battery as battery_module
+from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST, ForecastStore
+from ems.forecast.weather import HISTORY_MODEL, RECENT_MODEL, OpenMeteoClient, WeatherError, on_grid, place_tag
+from ems.logging_utils import log_event
+
+STATUS_SCHEMA_VERSION = 1
+TICK_SECONDS = 60
+WEATHER_SECONDS = 3600
+ACTUAL_SECONDS = 3600
+SNAPSHOT_SECONDS = 900
+BACKFILL_CHUNK_DAYS = 14
+SATELLITE_DELAY_DAYS = 3
+BACKFILL_RECHECK_SECONDS = 3600
+COVERED_DAYLIGHT_SHARE = 0.8
+BACKFILL_RETRY_SECONDS = 86400
+HISTORY_SOURCE = "sarah3"
+FIT_LOCAL_HOUR = 2
+DAYAHEAD_LOCAL_HOUR = 20
+INTRADAY_LOCAL_HOUR = 6
+ACCURACY_LOCAL_HOUR = 1
+LOAD_TEMPERATURE_DAYS = 56
+ERROR_HISTORY_DAYS = 60
+RETRY_SECONDS = (60, 300, 900, 1800, 3600)
+FIT_CHUNK_DAYS = 30
+STORED_MODEL_SECONDS = 36 * 3600
+DEFAULT_CHARGE_LIMIT_W = 1000.0
+DEFAULT_DISCHARGE_LIMIT_W = 800.0
+
+STATE_STARTING = "starting"
+STATE_LOCATION_MISSING = "location_missing"
+STATE_INFLUX_UNAVAILABLE = "influx_unavailable"
+STATE_LEARNING = "learning"
+STATE_OK = "ok"
+STATE_WEATHER_STALE = "weather_stale"
+
+
+@dataclass(frozen=True)
+class ForecastDevice:
+    """What the forecast knows of a device from the configuration."""
+
+    name: str
+    battery_kwh: float
+    pv_kwp: float
+    charge_limit_w: float = DEFAULT_CHARGE_LIMIT_W
+    discharge_limit_w: float = DEFAULT_DISCHARGE_LIMIT_W
+
+
+def _positive(value, default=0.0):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number > 0 else default
+
+
+def devices_from_config(config):
+    """The enabled devices of ``config.json`` as the forecast needs them."""
+
+    from ems.zendure_mqtt.config_entries import config_entry_enabled
+
+    result = []
+    for entry in config.get("devices") or []:
+        if not isinstance(entry, dict) or not config_entry_enabled(entry) or not entry.get("name"):
+            continue
+        result.append(
+            ForecastDevice(
+                name=str(entry["name"]),
+                battery_kwh=_positive(entry.get("battery_kwh")),
+                pv_kwp=_positive(entry.get("pv_kwp")),
+                charge_limit_w=_positive(entry.get("max_charge_power_w"), DEFAULT_CHARGE_LIMIT_W),
+                discharge_limit_w=_positive(entry.get("max_power"), DEFAULT_DISCHARGE_LIMIT_W),
+            )
+        )
+    return result
+
+
+def _local(epoch, zone):
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(zone)
+
+
+def _midnight(epoch, zone, days=0):
+    local = _local(epoch, zone)
+    return int((datetime(local.year, local.month, local.day, tzinfo=zone) + timedelta(days=days)).timestamp())
+
+
+def _utc_day(epoch):
+    return int(epoch) - int(epoch) % 86400
+
+
+def _chunks(days, size):
+    """Days (UTC day starts, newest first) as ``(first, last)`` runs of consecutive days, ``size`` at most."""
+
+    runs = []
+    for day in days:
+        if runs and runs[-1][0] - 86400 == day and (runs[-1][1] - day) // 86400 < size:
+            runs[-1] = (day, runs[-1][1])
+        else:
+            runs.append((day, day))
+    return runs
+
+
+def half_hour_irradiance(samples):
+    """``{half-hour start: mean GHI}`` from weather samples of any step up to half an hour."""
+
+    sums = defaultdict(float)
+    weights = defaultdict(float)
+    for sample in samples:
+        if sample.ghi is None or sample.seconds <= 0 or sample.seconds > 1800:
+            continue
+        slot = sample.start - sample.start % 1800
+        sums[slot] += sample.ghi * sample.seconds
+        weights[slot] += sample.seconds
+    return {slot: sums[slot] / weights[slot] for slot in sums if weights[slot] >= 1800 * 0.66}
+
+
+class ForecastWorker:
+    """One background thread per EMS; see the module docstring."""
+
+    def __init__(
+        self,
+        settings,
+        influx_config,
+        devices,
+        zone,
+        status_path,
+        *,
+        client_factory=None,
+        weather_factory=None,
+        publisher=None,
+        clock=time.time,
+    ):
+        self.settings = on_grid(settings)
+        self.place = place_tag(settings.get("latitude"), settings.get("longitude"))
+        self.influx_config = influx_config
+        self.devices = list(devices)
+        self.zone = zone or timezone.utc
+        self.status_path = status_path
+        self._client_factory = client_factory
+        self._weather_factory = weather_factory
+        self.publisher = publisher
+        self._clock = clock
+        self._stop = threading.Event()
+        self._thread = None
+        self._store = None
+        self._weather = None
+        self.pv_model = None
+        self.load_model = None
+        self.errors = scenarios.ErrorModel()
+        self.quarter_weather = []
+        self.hourly_weather = []
+        self.snapshot = None
+        self.state = STATE_STARTING
+        self.problems = {}
+        self._due = {}
+        self._failures = defaultdict(int)
+        self._backfill_done = False
+        self._backfill_queue = None
+        self._backfill_tried = {}
+        self._backfill_known = {}
+        self._daylight = {}
+        self._fitted_day = None
+        self._stored_read = False
+        self._refit = False
+        self._backfill_fetched = False
+        self._load_day = None
+        self._captured = set()
+        self._scored_day = None
+        self._weather_changed = False
+        self._written = None
+        self.weather_at = None
+
+    def start(self):
+        if self._thread is not None:
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="forecast", daemon=True)
+        self._thread.start()
+        log_event(logging.INFO, "forecast_started", devices=len(self.devices))
+
+    def stop(self, timeout=2.0):
+        self._stop.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout=timeout)
+            self._thread = None
+        if self.publisher is not None:
+            self.publisher.close()
+
+    def _run(self):
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+        except (AttributeError, OSError):
+            pass
+        while not self._stop.is_set():
+            try:
+                self.tick()
+                self._solved("forecast_failed")
+            except Exception as exc:
+                self._problem("forecast_failed", type(exc).__name__, str(exc)[:200])
+            self._stop.wait(TICK_SECONDS)
+
+    def _problem(self, event, reason, detail=""):
+        first = self.problems.get(event) != reason
+        self.problems[event] = reason
+        if first:
+            log_event(logging.WARNING, event, reason=reason, detail=detail)
+
+    def _solved(self, event):
+        self.problems.pop(event, None)
+
+    def _is_due(self, key, now):
+        return now >= self._due.get(key, 0)
+
+    def _retry(self, key, now):
+        self._failures[key] += 1
+        delay = RETRY_SECONDS[min(len(RETRY_SECONDS) - 1, self._failures[key] - 1)]
+        self._due[key] = now + delay
+
+    def _done(self, key, now, interval):
+        self._failures.pop(key, None)
+        self._solved(f"forecast_{key}_error")
+        self._due[key] = now + interval
+
+    def _store_or_none(self):
+        if self._store is None:
+            client = self._build_client()
+            if client is not None:
+                self._store = ForecastStore(client, self.influx_config)
+        return self._store
+
+    def _build_client(self):
+        if self._client_factory is not None:
+            return self._client_factory()
+        from ems.history.influx_client import HistoryInfluxClient
+        from ems.influx_setup import runtime_influx_token, runtime_influx_url
+
+        url = runtime_influx_url(self.influx_config)
+        token = runtime_influx_token(self.influx_config)
+        if not url or not token:
+            return None
+        return HistoryInfluxClient(url, self.influx_config["org"], token)
+
+    def _weather_client(self):
+        if self._weather is None:
+            factory = self._weather_factory or (
+                lambda: OpenMeteoClient(self.settings["latitude"], self.settings["longitude"], api_key=self.settings.get("apikey", ""))
+            )
+            self._weather = factory()
+        return self._weather
+
+    def tick(self):
+        now = int(self._clock())
+        if self.place is None:
+            self._set_state(STATE_LOCATION_MISSING, now)
+            return
+        store = self._store_or_none()
+        if store is None:
+            self._set_state(STATE_INFLUX_UNAVAILABLE, now)
+            return
+        self._guarded("weather", self._fetch_forecast, store, now)
+        self._guarded("actual", self._fetch_actuals, store, now)
+        self._guarded("backfill", self._backfill, store, now)
+        self._fit(store, now)
+        self._guarded("score", self._score, store, now)
+        built = bool(self._guarded("snapshot", self._forecast, store, now))
+        if self.publisher is not None and self.snapshot is not None:
+            self.publisher.publish(self.snapshot, now, changed=built)
+        self._write_status(now, force=built)
+
+    def _guarded(self, key, job, store, now):
+        """``job(store, now)``, or ``None`` when it raised: logged once, and the job asked again after a pause."""
+
+        try:
+            result = job(store, now)
+        except Exception as exc:
+            self._problem(f"forecast_{key}_error", type(exc).__name__, str(exc)[:200])
+            self._retry(key, now)
+            return None
+        return result
+
+    def _set_state(self, state, now):
+        changed = state != self.state
+        self.state = state
+        if changed:
+            self._write_status(now, force=True)
+
+    def _fetch_forecast(self, store, now):
+        if not self._is_due("weather", now):
+            return
+        try:
+            client = self._weather_client()
+            quarter = client.forecast_quarter_hours(past_days=1, forecast_days=2)
+            hourly = client.forecast_hours(past_days=1, forecast_days=assemble.DAYS)
+        except WeatherError as exc:
+            self._problem("forecast_weather_failed", exc.reason)
+            self._retry("weather", now)
+            return
+        self.quarter_weather = quarter
+        self.hourly_weather = hourly
+        self.weather_at = now
+        self._weather_changed = True
+        self._solved("forecast_weather_failed")
+        store.write_weather("weather_forecast", quarter, {"model": "icon_d2", "place": self.place})
+        store.write_weather("weather_forecast", hourly, {"model": "best_match", "place": self.place})
+        log_event(logging.INFO, "forecast_weather_fetched", quarter_hours=len(quarter), hours=len(hourly))
+        self._done("weather", now, WEATHER_SECONDS)
+
+    def _fetch_actuals(self, store, now):
+        if not self._is_due("actual", now):
+            return
+        today = _local(now, timezone.utc).date()
+        try:
+            samples = self._weather_client().satellite(today - timedelta(days=2), today, model=RECENT_MODEL)
+        except WeatherError as exc:
+            self._problem("forecast_actuals_failed", exc.reason)
+            self._retry("actual", now)
+            return
+        self._solved("forecast_actuals_failed")
+        store.write_weather("weather_actual", samples, {"source": "msg", "place": self.place})
+        self._done("actual", now, ACTUAL_SECONDS)
+
+    def _backfill(self, store, now):
+        if not self._is_due("backfill", now):
+            return
+        span = int(self.settings["history_days"]) * 86400
+        oldest_data = store.oldest_half_hour(span)
+        if oldest_data is None:
+            self._done("backfill", now, BACKFILL_RECHECK_SECONDS)
+            return
+        first_day = _utc_day(max(now - span, oldest_data))
+        if self._backfill_queue is None:
+            last_day = _utc_day(now - SATELLITE_DELAY_DAYS * 86400)
+            missing = []
+            if first_day <= last_day:
+                seconds = store.weather_daylight_seconds(first_day, last_day + 86400, self.place)
+                missing = [
+                    day
+                    for day in range(last_day, first_day - 1, -86400)
+                    if not self._covered(day, seconds.get(day, {}))
+                    and now - self._backfill_tried.get(day, now - BACKFILL_RETRY_SECONDS) >= BACKFILL_RETRY_SECONDS
+                ]
+                self._backfill_known = {day: seconds.get(day, {}).get(HISTORY_SOURCE, 0) for day in missing}
+            self._backfill_queue = _chunks(missing, BACKFILL_CHUNK_DAYS)
+        if not self._backfill_queue:
+            self._backfill_queue = None
+            if not self._backfill_done:
+                self._backfill_done = True
+                self._refit = self._backfill_fetched
+                log_event(logging.INFO, "forecast_backfill_done", since=first_day)
+            self._done("backfill", now, BACKFILL_RECHECK_SECONDS)
+            return
+        first, last = self._backfill_queue[0]
+        start_day = datetime.fromtimestamp(first, timezone.utc).date()
+        stop_day = datetime.fromtimestamp(last, timezone.utc).date()
+        try:
+            samples = self._weather_client().satellite(start_day, stop_day, model=HISTORY_MODEL)
+        except WeatherError as exc:
+            self._problem("forecast_backfill_failed", exc.reason)
+            self._retry("backfill", now)
+            return
+        self._solved("forecast_backfill_failed")
+        store.write_weather("weather_actual", samples, {"source": HISTORY_SOURCE, "place": self.place})
+        self._backfill_queue.pop(0)
+        self._backfill_tried.update((day, now) for day in range(first, last + 1, 86400))
+        fetched = defaultdict(int)
+        for sample in samples:
+            if (sample.ghi or 0.0) > 0.0:
+                fetched[_utc_day(sample.start)] += int(sample.seconds)
+        if any(seconds > self._backfill_known.get(day, 0) for day, seconds in fetched.items()):
+            self._backfill_done = False
+            self._backfill_fetched = True
+        log_event(logging.INFO, "forecast_backfill", start=start_day.isoformat(), stop=stop_day.isoformat(), samples=len(samples))
+        self._done("backfill", now, 0)
+
+    def _covered(self, day, seconds):
+        """Whether one source's irradiance above zero covers ``COVERED_DAYLIGHT_SHARE`` of the UTC day's daylight."""
+
+        daylight = self._daylight.get(day)
+        if daylight is None:
+            latitude, longitude = self.settings["latitude"], self.settings["longitude"]
+            daylight = sum(
+                1800 for start in range(day, day + 86400, 1800) if sun.solar_position(start + 900, latitude, longitude).elevation > 0
+            )
+            self._daylight[day] = daylight
+        seen = max(seconds.values(), default=0)
+        return seen >= COVERED_DAYLIGHT_SHARE * daylight
+
+    def _fit(self, store, now):
+        local = _local(now, self.zone)
+        today = local.date()
+        if self.pv_model is None and not self._stored_read and self._is_due("fit", now):
+            try:
+                stored = store.read_model()
+                self._stored_read = True
+                self._failures.pop("fit", None)
+                self._solved("forecast_fit_error")
+            except Exception as exc:
+                self._problem("forecast_fit_error", type(exc).__name__, str(exc)[:200])
+                stored = None
+            if stored is not None and now - (stored.fitted_at or 0) < STORED_MODEL_SECONDS and place_tag(stored.latitude, stored.longitude) == self.place:
+                self.pv_model = stored
+                self._fitted_day = _local(stored.fitted_at, self.zone).date()
+        due = self.pv_model is None or self._refit or (self._fitted_day != today and local.hour >= FIT_LOCAL_HOUR)
+        if due and self._is_due("fit", now) and self._guarded("fit", self._fit_pv, store, now):
+            self._fitted_day = today
+            self._refit = False
+            self._done("fit", now, 600)
+        if self.load_model is None or (self._load_day != today and local.hour >= FIT_LOCAL_HOUR):
+            if self._is_due("load", now) and self._guarded("load", self._fit_load, store, now):
+                self._load_day = today
+                self._done("load", now, 600)
+
+    def _fit_pv(self, store, now):
+        start = now - int(self.settings["history_days"]) * 86400
+        configured = {device.name for device in self.devices}
+        slots = []
+        samples = []
+        cursor = start
+        while cursor < now:
+            stop = min(now, cursor + FIT_CHUNK_DAYS * 86400)
+            slots.extend(slot for slot in store.device_slots(cursor, stop) if slot.device in configured)
+            samples.extend(store.weather("weather_actual", cursor, stop, {"place": self.place}))
+            cursor = stop
+        irradiance = half_hour_irradiance(samples)
+        kwp = {device.name: device.pv_kwp for device in self.devices if device.pv_kwp > 0}
+        model = pv_model.fit(
+            slots, irradiance, latitude=self.settings["latitude"], longitude=self.settings["longitude"], now=now, kwp=kwp
+        )
+        store.write_model(model)
+        self.pv_model = model
+        excluded = sum(len(days) for days in model.excluded_days.values())
+        log_event(logging.INFO, "forecast_model_fitted", samples=model.samples, devices=len(model.devices()), excluded_days=excluded)
+        return True
+
+    def _fit_load(self, store, now):
+        samples = store.house_load(now - load_model.WINDOW_DAYS * 86400, now)
+        temperatures = None
+        try:
+            hours = self._weather_client().forecast_hours(past_days=LOAD_TEMPERATURE_DAYS, forecast_days=0)
+            daily = defaultdict(list)
+            for sample in hours:
+                if sample.temperature is not None:
+                    daily[_local(sample.start + 1800, self.zone).date()].append(sample.temperature)
+            temperatures = {day: sum(values) / len(values) for day, values in daily.items() if len(values) >= 20}
+        except WeatherError as exc:
+            self._problem("forecast_weather_failed", exc.reason)
+        self.load_model = load_model.fit(samples, zone=self.zone, now=now, daily_temperatures=temperatures)
+        try:
+            history = store.accuracy(ERROR_HISTORY_DAYS * 86400, self.place)
+        except Exception:
+            history = []
+        self.errors = scenarios.ErrorModel.from_history(history, load_spread=self.load_model.relative_spread)
+        log_event(
+            logging.INFO,
+            "forecast_load_fitted",
+            days=self.load_model.days,
+            follows_temperature=self.load_model.follows_temperature,
+        )
+        return True
+
+    def _batteries(self, store):
+        states = store.latest_states()
+        result = []
+        for device in self.devices:
+            state = states.get(device.name) or {}
+            if device.battery_kwh <= 0 or state.get("soc") is None:
+                continue
+            result.append(
+                battery_module.Battery(
+                    name=device.name,
+                    soc=state["soc"],
+                    capacity_kwh=device.battery_kwh,
+                    min_soc=state.get("min_soc") if state.get("min_soc") is not None else 10.0,
+                    max_soc=state.get("max_soc") if state.get("max_soc") else 100.0,
+                    charge_limit_w=device.charge_limit_w,
+                    discharge_limit_w=device.discharge_limit_w,
+                )
+            )
+        return result
+
+    def _forecast(self, store, now):
+        if self.pv_model is None or self.load_model is None or not self.hourly_weather:
+            if self.state not in (STATE_LEARNING,):
+                self._set_state(STATE_LEARNING, now)
+            return False
+        fresh_weather = self._weather_changed and not self._failures.get("snapshot")
+        if not (fresh_weather or self._is_due("snapshot", now)):
+            return False
+        today_start = _midnight(now, self.zone)
+        status = {
+            "weather_at": self.weather_at,
+            "model_fitted_at": self.pv_model.fitted_at,
+            "model_samples": self.pv_model.samples,
+            "backfill_done": self._backfill_done,
+            "load_days": self.load_model.days,
+            "load_follows_temperature": self.load_model.follows_temperature,
+            "excluded_days": {device: sorted(days) for device, days in self.pv_model.excluded_days.items()},
+        }
+        inputs = assemble.Inputs(
+            now=now,
+            zone=self.zone,
+            latitude=self.settings["latitude"],
+            longitude=self.settings["longitude"],
+            pv_model=self.pv_model,
+            load_model=self.load_model,
+            quarter_weather=self.quarter_weather,
+            hourly_weather=self.hourly_weather,
+            batteries=self._batteries(store),
+            devices=[device.name for device in self.devices],
+            settings=self.settings,
+            errors=self.errors,
+            today_actual=store.energy_since(today_start, now),
+            status=status,
+        )
+        snapshot = assemble.build(inputs)
+        self.snapshot = snapshot
+        self._weather_changed = False
+        store.write_snapshot(snapshot, ISSUED_LATEST)
+        self._capture(store, snapshot, now)
+        self._done("snapshot", now, SNAPSHOT_SECONDS)
+        stale = self.weather_at is None or now - self.weather_at > 6 * 3600
+        self.state = STATE_WEATHER_STALE if stale else STATE_OK
+        log_event(logging.INFO, "forecast_snapshot", day_level=snapshot["now"]["level"], days=len(snapshot["days"]))
+        return True
+
+    def _capture(self, store, snapshot, now):
+        local = _local(now, self.zone)
+        today = local.date().isoformat()
+        if local.hour >= DAYAHEAD_LOCAL_HOUR and not self._captured_today(store, ISSUED_DAYAHEAD, now, DAYAHEAD_LOCAL_HOUR, 1):
+            dates = {day["date"] for day in snapshot["days"] if day["date"] > today}
+            store.write_snapshot(_only_dates(snapshot, dates), ISSUED_DAYAHEAD, self.place)
+            self._captured.add((ISSUED_DAYAHEAD, today))
+        if local.hour >= INTRADAY_LOCAL_HOUR and not self._captured_today(store, ISSUED_INTRADAY, now, INTRADAY_LOCAL_HOUR, 0):
+            store.write_snapshot(_only_dates(snapshot, {today}), ISSUED_INTRADAY, self.place)
+            self._captured.add((ISSUED_INTRADAY, today))
+
+    def _captured_today(self, store, issued, now, hour, days):
+        """Whether today's ``issued`` capture is written: in this run, or before a restart, as the stored day ``days`` ahead shows by an ``issued_at`` from the capture hour on, made for this place. Today's day starts at the quarter hour it was captured, so the whole local day is searched."""
+
+        local = _local(now, self.zone)
+        today = local.date().isoformat()
+        if (issued, today) in self._captured:
+            return True
+        target = (local.date() + timedelta(days=days)).isoformat()
+        since = datetime(local.year, local.month, local.day, hour, tzinfo=self.zone).timestamp()
+        stored = store.day_forecasts(_midnight(now, self.zone, days), _midnight(now, self.zone, days + 1), issued).get(target) or {}
+        if (stored.get("issued_at") or 0) >= since and stored.get("place") == self.place:
+            self._captured.add((issued, today))
+            return True
+        return False
+
+    def _score(self, store, now):
+        local = _local(now, self.zone)
+        today = local.date()
+        if self._scored_day == today or self._fitted_day != today or local.hour < ACCURACY_LOCAL_HOUR or not self._is_due("score", now):
+            return
+        start = _midnight(now, self.zone, -1)
+        stop = _midnight(now, self.zone)
+        actual = store.energy_since(start, stop)
+        yesterday = (today - timedelta(days=1)).isoformat()
+        noon = start + 43200
+        utc_day = noon - noon % 86400
+        excluded = any(utc_day in days for days in (self.pv_model.excluded_days.values() if self.pv_model else []))
+        for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
+            forecasts = store.day_forecasts(start, stop, issued)
+            day = forecasts.get(yesterday)
+            if not day:
+                continue
+            if day.get("pv_kwh_p50") is not None and actual.get("pv_kwh") is not None:
+                store.write_accuracy(yesterday, start, issued, day.get("sky"), day["pv_kwh_p50"], actual["pv_kwh"], kind="pv", excluded=excluded, place=day.get("place"))
+            if day.get("load_kwh_p50") is not None and actual.get("load_kwh") is not None:
+                store.write_accuracy(yesterday, start, issued, day.get("sky"), day["load_kwh_p50"], actual["load_kwh"], kind="load", place=day.get("place"))
+        self._scored_day = today
+        self._done("score", now, 3600)
+
+    def status(self, now=None):
+        return {
+            "schema_version": STATUS_SCHEMA_VERSION,
+            "state": self.state,
+            "updated_at": int(now if now is not None else self._clock()),
+            "problems": dict(self.problems),
+            "backfill_done": self._backfill_done,
+            "publish": self.publisher.status() if self.publisher is not None else None,
+            "snapshot": self.snapshot,
+        }
+
+    def _write_status(self, now, force=False):
+        marker = (self.state, tuple(sorted(self.problems.items())), id(self.snapshot))
+        if not force and marker == self._written:
+            return
+        try:
+            atomic_write_bytes(self.status_path, json.dumps(self.status(now), separators=(",", ":")).encode("utf-8"))
+            self._written = marker
+            self._solved("forecast_status_unwritten")
+        except OSError as exc:
+            self._problem("forecast_status_unwritten", type(exc).__name__)
+
+
+def _only_dates(snapshot, dates):
+    days = [day for day in snapshot["days"] if day["date"] in dates]
+    if not days:
+        return {**snapshot, "days": [], "curve": {}}
+    start = min(day["start"] for day in days)
+    end = max(day["end"] for day in days)
+    curve = dict(snapshot.get("curve") or {})
+    times = curve.get("times") or []
+    keep = [index for index, value in enumerate(times) if start <= value < end]
+    trimmed = {"times": [times[index] for index in keep]}
+    for series in ("pv_w", "load_w", "soc"):
+        values = curve.get(series)
+        if values:
+            trimmed[series] = {key: [values[key][index] for index in keep] for key in values}
+    return {**snapshot, "days": days, "curve": trimmed}

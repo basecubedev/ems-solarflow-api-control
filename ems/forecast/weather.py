@@ -97,6 +97,31 @@ def rounded(value):
     return round(round(float(value) / ROUND_DEGREES) * ROUND_DEGREES, 2)
 
 
+def on_grid(settings):
+    """``settings`` with the place on the ``ROUND_DEGREES`` grid, the place the forecast is computed for.
+
+    The one it sends to Open-Meteo: nothing the forecast shows or stores
+    gives back more of the installation's place. Settings without a valid
+    place are returned as they are.
+    """
+
+    if not valid_coordinates(settings.get("latitude"), settings.get("longitude")):
+        return settings
+    return {**settings, "latitude": rounded(settings["latitude"]), "longitude": rounded(settings["longitude"])}
+
+
+def place_tag(latitude, longitude):
+    """The place weather is stored under: both coordinates on the ``ROUND_DEGREES`` grid, the place it was fetched for.
+
+    ``None`` without a place. Weather of another place is never read as this
+    one's, so a corrected place fetches and learns its own.
+    """
+
+    if not valid_coordinates(latitude, longitude):
+        return None
+    return f"{rounded(latitude):.2f}_{rounded(longitude):.2f}"
+
+
 def valid_coordinates(latitude, longitude):
     """Whether both are finite numbers on the globe."""
 

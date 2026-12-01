@@ -524,6 +524,7 @@ def main():
     # writer's data flows into, and keeps asking until InfluxDB accepts them.
     influx_writer = None
     influx_schema_keeper = None
+    forecast_worker = None
     if not cfg.SIMULATION_MODE and not getattr(args, "replay", None):
         try:
             from ems.history.schema_keeper import drop_replaced_confirmations
@@ -551,6 +552,21 @@ def main():
             influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG)
         except Exception as e:
             log_event(logging.WARNING, "influx_schema_keeper_start_failed", error=e)
+        if cfg.FORECAST_CONFIG.get("enabled"):
+            try:
+                from ems.forecast.worker import ForecastWorker, devices_from_config
+
+                forecast_worker = ForecastWorker(
+                    cfg.FORECAST_CONFIG,
+                    cfg.INFLUXDB_CONFIG,
+                    devices_from_config(cfg.CONFIG),
+                    schedule_zone,
+                    paths.resolve_forecast_status_path(cfg.runtime_state_path()),
+                )
+                forecast_worker.start()
+            except Exception as e:
+                log_event(logging.WARNING, "forecast_start_failed", error=e)
+                forecast_worker = None
 
     # Zendure MQTT telemetry runtime. It reads snapshots and drives no writes;
     # any control device shares its broker service so a broker used by both keeps
@@ -730,6 +746,8 @@ def main():
             influx_writer.stop()
         if influx_schema_keeper is not None:
             influx_schema_keeper.stop()
+        if forecast_worker is not None:
+            forecast_worker.stop()
         if zendure_mqtt_runtime is not None:
             zendure_mqtt_runtime.stop()
         if zendure_mqtt_control_runtime is not None:

@@ -301,6 +301,29 @@ def readable_live_file(live_dir, legacy_dir, name):
     return legacy if newer else current
 
 
+FORECAST_STATUS_FILENAME = "forecast-status.json"
+
+
+def resolve_forecast_status_path(runtime_state_path, live_dir=None):
+    """The forecast's last snapshot and state, a live file like the control snapshot.
+
+    In the live directory (``storage.live_dir``, ems.storage.live_dir), by
+    default ``live/`` beside the runtime-state file; the forecast writes it
+    again once it runs, so RAM loses nothing of it.
+    """
+
+    directory = Path(live_dir) if live_dir else Path(runtime_state_path).parent / LIVE_DIR_NAME
+    return directory / FORECAST_STATUS_FILENAME
+
+
+def configured_forecast_status_path(config, runtime_state_path, install_root):
+    """resolve_forecast_status_path for a reader that knows the runtime-state path and the config (ems.storage.live_dir)."""
+
+    return resolve_forecast_status_path(
+        runtime_state_path, storage_live_dir(config if isinstance(config, dict) else {}, runtime_state_path, install_root)
+    )
+
+
 PV_INPUT_WATCH_FILENAME = "pv-input-watch.json"
 
 

@@ -49,6 +49,7 @@ from ems.paths import (
     readable_live_file,
     resolve_config_path,
     resolve_control_status_path,
+    resolve_forecast_status_path,
     resolve_data_dir,
     resolve_project_path,
     resolve_runtime_path,
@@ -96,6 +97,8 @@ DIAGNOSE_REDACT_KEYWORDS = (
     "username",
     "hash",
     "serial",
+    "latitude",
+    "longitude",
     "identity",
     "sn",
     "bearer",
@@ -160,6 +163,62 @@ def diagnose_add(checks, section, level, code, message, hint=None, docs=None, **
     if docs:
         check["docs"] = docs
     checks.append(check)
+
+
+FORECAST_STALE_SECONDS = 2 * 3600
+
+
+def diagnose_forecast(checks, config_data, runtime_path, now=None):
+    """The forecast's checks: what it needs, and what its status file says.
+
+    Read-only. Nothing is said while the forecast is switched off.
+    """
+
+    section = config_data.get("forecast") if isinstance(config_data, dict) else None
+    if not isinstance(section, dict) or section.get("enabled") is not True:
+        return
+    if not config_mod.resolve_influxdb_config(config_data)["enabled"]:
+        diagnose_add(
+            checks, "data", "warning", "forecast_influx_required",
+            "The forecast is switched on but InfluxDB is not; it learns from InfluxDB and stays idle without it.",
+            hint="Switch on InfluxDB, or switch the forecast off.",
+        )
+        return
+    if section.get("latitude") in (None, "") or section.get("longitude") in (None, ""):
+        diagnose_add(
+            checks, "data", "warning", "forecast_location_missing",
+            "The forecast is switched on but has no place; set forecast.latitude and forecast.longitude.",
+            hint="Enter the installation's place under Settings > Features > Forecast.",
+        )
+        return
+    if not runtime_path:
+        return
+    path = resolve_forecast_status_path(runtime_path)
+    payload, error = diagnose_json_file(str(path))
+    if error == "missing":
+        diagnose_add(checks, "data", "warning", "forecast_status_missing", "The forecast has written no status yet; it does once the EMS runs with it switched on.", path=str(path))
+        return
+    if error or not isinstance(payload, dict):
+        diagnose_add(checks, "data", "warning", "forecast_status_unreadable", f"The forecast status is unreadable: {error}", path=str(path))
+        return
+    now = time.time() if now is None else now
+    problems = payload.get("problems") or {}
+    for event, reason in sorted(problems.items()):
+        diagnose_add(checks, "data", "warning", "forecast_problem", f"Forecast: {event} ({reason})", event=event, reason=reason)
+    snapshot = payload.get("snapshot")
+    issued = snapshot.get("issued_at") if isinstance(snapshot, dict) else None
+    if payload.get("state") == "weather_stale":
+        diagnose_add(checks, "data", "warning", "forecast_weather_stale", "The forecast has had no new weather for more than six hours.", hint="Check the internet connection of the EMS host.")
+    if issued is None:
+        diagnose_add(checks, "data", "warning", "forecast_not_ready", f"The forecast has issued nothing yet (state {payload.get('state')}).", state=payload.get("state"))
+        return
+    age = now - float(issued)
+    if age > FORECAST_STALE_SECONDS:
+        diagnose_add(checks, "data", "warning", "forecast_stale", f"The last forecast is {round(age / 3600, 1)} h old.", age_seconds=round(age))
+        return
+    days = snapshot.get("days") or []
+    level = days[0].get("level") if days else None
+    diagnose_add(checks, "data", "ok", "forecast_ok", f"The forecast is current (today's level {level}).", day_level=level)
 
 
 def diagnose_section_title(section_id):
@@ -4669,6 +4728,7 @@ def diagnose_collect(args):
 
     runtime_path = resolve_runtime_path(args, config_data)
     diagnose_config_plausibility(checks, args, config_data, diagnose_control_load_runtime(runtime_path)[0])
+    diagnose_forecast(checks, config_data, runtime_path)
 
     diagnose_parent_path(checks, "project", "runtime_state", runtime_path, "runtime-state path", check_write=True, missing_level="warning")
     battery_full_charge_report = diagnose_battery_full_charge_assist_report(
