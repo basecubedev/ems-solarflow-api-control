@@ -4882,6 +4882,8 @@ def main(argv=None):
                     config,
                     os.path.dirname(os.path.abspath(args.config)),
                     os.path.dirname(os.path.abspath(runtime_path)),
+                    install_root=BASE_DIR,
+                    runtime_path=runtime_path,
                 ),
             )
             return 0

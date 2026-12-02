@@ -361,7 +361,9 @@ def diagnose_builtin_mqtt(checks, config_data, config_path, runtime_path):
 
     config_dir = os.path.dirname(os.path.abspath(str(config_path or resolve_config_path())))
     data_dir = os.path.dirname(os.path.abspath(str(runtime_path)))
-    causes = builtin_broker_root_causes(config_data, config_dir, data_dir)
+    causes = builtin_broker_root_causes(
+        config_data, config_dir, data_dir, install_root=BASE_DIR, runtime_path=str(runtime_path) if runtime_path else None
+    )
     for cause in causes:
         diagnose_add(
             checks,
@@ -374,7 +376,9 @@ def diagnose_builtin_mqtt(checks, config_data, config_path, runtime_path):
         )
     return {
         "enabled": broker_enabled(config_dir),
-        "profile_users": builtin_profile_users(config_data, config_dir),
+        "profile_users": builtin_profile_users(
+            config_data, config_dir, install_root=BASE_DIR, runtime_path=str(runtime_path) if runtime_path else None
+        ),
         "root_causes": causes,
     }
 
