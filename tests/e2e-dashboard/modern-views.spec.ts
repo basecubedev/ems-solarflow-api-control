@@ -147,12 +147,43 @@ test.describe("Modern dashboard views: AC switches on the Overview @smoke", () =
 
     await expect(switches.locator('[data-switch="charge"]')).toBeVisible();
     await expect(switches.locator('[data-switch="charge"]')).toContainText("AC charging");
-    await expect(switches.locator('[data-switch="charge"] .switch-state')).toHaveText("On · WR1");
+    await expect(switches.locator('[data-switch="charge"]').getByTestId("switch-state")).toHaveText("On · WR1");
     await expect(switches.locator('[data-switch="discharge"]')).toContainText("AC discharging");
-    await expect(switches.locator('[data-switch="discharge"] .switch-state')).toHaveText("On");
+    await expect(switches.locator('[data-switch="discharge"]').getByTestId("switch-state")).toHaveText("On");
 
     await switches.locator('[data-switch="charge"]').click();
     await expect(page).toHaveURL(/#\/control$/);
+  });
+
+  test("an AC switch reads like the rules below it: its name on one line, its state and devices underneath", async ({ page }) => {
+    const devices = ["SolarFlow 800 Pro 2", "Hyper 2000", "SolarFlow 2400 AC"];
+    await shapeLive(page, (body) => {
+      body.ac_switches = { devices, charge: { enabled: true, devices: devices.slice(0, 2) }, discharge: { devices } };
+    });
+    await openModern(page, "#/overview");
+    const card = page.getByRole("region", { name: "Active rules" });
+    const rule = card.getByTestId("active-rules").locator("li.rule").filter({ has: page.locator(".rule-reason") }).first();
+    const ruleRow = await rule.boundingBox();
+    const ruleName = await rule.locator(".rule-name").boundingBox();
+    const looks = (locator) => locator.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { fontSize: style.fontSize, fontWeight: style.fontWeight, color: style.color };
+    });
+    const ruleReason = await looks(rule.locator(".rule-reason"));
+
+    for (const key of ["charge", "discharge"]) {
+      const item = card.getByTestId("ac-switches").locator(`[data-switch="${key}"]`);
+      const row = await item.boundingBox();
+      const name = await item.locator(".rule-name").boundingBox();
+      const state = await item.getByTestId("switch-state").boundingBox();
+      expect(row.width).toBe(ruleRow.width);
+      expect(name.height).toBe(ruleName.height);
+      expect(name.x).toBe(ruleName.x);
+      expect(state.x).toBe(name.x);
+      expect(state.y).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(await looks(item.getByTestId("switch-state"))).toEqual(ruleReason);
+    }
+    await expect(card.locator('[data-switch="charge"]').getByTestId("switch-state")).toHaveText("On · SolarFlow 800 Pro 2, Hyper 2000");
   });
 
   test("AC charging switched off reads Off, whatever the devices' own switches say", async ({ page }) => {
@@ -162,8 +193,8 @@ test.describe("Modern dashboard views: AC switches on the Overview @smoke", () =
     await openModern(page, "#/overview");
     const switches = page.getByTestId("ac-switches");
 
-    await expect(switches.locator('[data-switch="charge"] .switch-state')).toHaveText("Off");
-    await expect(switches.locator('[data-switch="discharge"] .switch-state')).toHaveText("Off");
+    await expect(switches.locator('[data-switch="charge"]').getByTestId("switch-state")).toHaveText("Off");
+    await expect(switches.locator('[data-switch="discharge"]').getByTestId("switch-state")).toHaveText("Off");
     await expect(switches.locator('[data-switch="charge"]')).toHaveAttribute("data-state", "off");
   });
 });
