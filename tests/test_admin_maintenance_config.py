@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Maintenance config draft, preview and explicit apply tests."""
 
+import copy
 import hashlib
 import json
 import threading
@@ -3278,3 +3279,392 @@ def test_a_name_the_running_ems_read_twice_runs_when_one_of_them_was_switched_on
     monkeypatch.setattr(states, "read_snapshot", lambda context, config: {"fingerprints": fingerprints, "reason": None, "started_at": None})
 
     assert _running_devices(detect_install_context(base_dir=str(tmp_path)), _config()) == {"WR1": True}
+
+
+def _forecast_preview(tmp_path, influx, forecast, edits):
+    data = _config()
+    data["influxdb"] = {"enabled": influx}
+    _write_config(tmp_path, data)
+    (tmp_path / "runtime-state.json").write_text(json.dumps({"forecast": {"enabled": forecast}}), encoding="utf-8")
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    draft["features"].update(edits)
+    preview = preview_maintenance_config(draft, base_dir=str(tmp_path))
+    refused = [e["message"] for e in preview["validation"]["errors"] if e["code"] == "section_needs_section"]
+    live = {c["path"]: c.get("applies_live") for c in preview["diff"]["changes"]}
+    return refused, live
+
+
+def test_the_forecast_is_switched_on_only_with_influxdb_and_takes_effect_at_once(tmp_path):
+    refused, _live = _forecast_preview(tmp_path, False, False, {"forecast.enabled": True})
+    assert refused == ["forecast.enabled: forecast needs influxdb; switch influxdb on, or forecast off"]
+
+    refused, live = _forecast_preview(tmp_path, False, False, {"forecast.enabled": True, "influxdb.enabled": True})
+    assert refused == []
+    assert live["forecast.enabled"] is True and live["influxdb.enabled"] is False
+
+    refused, live = _forecast_preview(tmp_path, True, False, {"forecast.enabled": True, "forecast.latitude": 52.52, "forecast.longitude": 13.4})
+    assert refused == []
+    assert live == {"forecast.enabled": True, "forecast.latitude": True, "forecast.longitude": True}
+
+
+def test_another_place_of_the_same_name_keeps_its_name_through_the_apply(tmp_path):
+    """The runtime service clears the name of a place a coordinate write moves, so the apply names it again even when it reads the same."""
+
+    from admin.install_context import detect_install_context
+    from admin.operation_settings import operation_changes, write_operation_changes
+
+    data = _config()
+    data["influxdb"] = {"enabled": True}
+    _write_config(tmp_path, data)
+    runtime_path = tmp_path / "runtime-state.json"
+    runtime_path.write_text(json.dumps({"forecast": {"enabled": True, "latitude": 49.0, "longitude": 11.0, "place_name": "Hausen, Bayern, DE"}}), encoding="utf-8")
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    draft["features"].update({"forecast.latitude": 50.1, "forecast.longitude": 10.2, "forecast.place_name": "Hausen, Bayern, DE"})
+    context = detect_install_context(base_dir=str(tmp_path))
+
+    _changes, targets, issues = operation_changes(context, data, draft)
+    write_operation_changes(context, data, targets)
+
+    assert issues == []
+    forecast = json.loads(runtime_path.read_text(encoding="utf-8"))["forecast"]
+    assert (forecast["latitude"], forecast["longitude"], forecast["place_name"]) == (50.1, 10.2, "Hausen, Bayern, DE")
+
+
+def test_influxdb_is_switched_off_only_once_the_forecast_is(tmp_path):
+    refused, _live = _forecast_preview(tmp_path, True, True, {"influxdb.enabled": False})
+    assert len(refused) == 1
+
+    refused, _live = _forecast_preview(tmp_path, True, True, {"influxdb.enabled": False, "forecast.enabled": False})
+    assert refused == []
+
+
+def test_a_save_that_touches_neither_switch_is_not_refused_for_a_pair_written_apart_by_hand(tmp_path):
+    refused, _live = _forecast_preview(tmp_path, False, True, {"system.loop_interval": 4})
+    assert refused == []
+
+
+PUBLISH_BROKERS = {
+    "home": {"enabled": True, "source": "local_mqtt", "host": "home.local", "port": 1883, "tls": False},
+    "garage": {"enabled": True, "source": "local_mqtt", "host": "192.168.1.10", "port": 1883, "tls": False},
+    "cloud": {"enabled": True, "source": "zendure_cloud_mqtt", "host": "mqtt.zen-iot.com", "port": 1883, "tls": False},
+}
+
+
+def _publish_preview(tmp_path, held, edits, brokers=PUBLISH_BROKERS, config_held=False):
+    from ems.runtime_state import PLACEHOLDER_SEEDED_KEY
+
+    data = _config()
+    data["zendure_mqtt"] = {"brokers": copy.deepcopy(brokers)}
+    runtime = {"forecast": {"publish": held}}
+    if config_held:
+        data["forecast"] = {"publish": held}
+        runtime = {PLACEHOLDER_SEEDED_KEY: True}
+    _write_config(tmp_path, data)
+    (tmp_path / "runtime-state.json").write_text(json.dumps(runtime), encoding="utf-8")
+    loaded = load_maintenance_config(base_dir=str(tmp_path))
+    draft = loaded["draft"]
+    draft["features"].update(edits)
+    preview = preview_maintenance_config(draft, base_dir=str(tmp_path))
+    refused = [e["message"] for e in preview["validation"]["errors"] if e["code"] == "forecast_publish_broker_unusable"]
+    return loaded, refused
+
+
+def test_the_forecast_offers_the_brokers_it_can_publish_to_without_the_cloud(tmp_path):
+    loaded, _refused = _publish_preview(tmp_path, {}, {})
+
+    assert loaded["forecast_brokers"] == [
+        {"ref": "home", "address": "home.local:1883", "builtin": False},
+        {"ref": "garage", "address": "192.168.1.10:1883", "builtin": False},
+    ]
+
+
+@pytest.mark.parametrize(("edits", "reason"), [
+    ({"forecast.publish.enabled": True, "forecast.publish.broker": "elsewhere"}, "no broker 'elsewhere' with an address is set up"),
+    ({"forecast.publish.enabled": True, "forecast.publish.broker": "cloud"}, "'cloud' is a Zendure cloud broker, which the forecast does not publish to"),
+    ({"forecast.publish.enabled": True}, "publishing needs a broker"),
+])
+def test_publishing_to_a_broker_the_forecast_cannot_use_is_refused_by_the_save(tmp_path, edits, reason):
+    _loaded, refused = _publish_preview(tmp_path, {}, edits)
+
+    assert refused == [f"forecast.publish.broker: {reason}; choose one of the brokers the EMS knows, or switch publishing off"]
+
+
+def test_publishing_to_a_broker_the_ems_knows_is_saved(tmp_path):
+    _loaded, refused = _publish_preview(tmp_path, {}, {"forecast.publish.enabled": True, "forecast.publish.broker": "garage"})
+    assert refused == []
+
+    _loaded, refused = _publish_preview(tmp_path, {"enabled": True, "broker": "elsewhere"}, {"forecast.publish.enabled": False})
+    assert refused == []
+
+
+def test_a_new_broker_for_publishing_already_on_is_checked_too(tmp_path):
+    _loaded, refused = _publish_preview(tmp_path, {"enabled": True, "broker": "garage"}, {"forecast.publish.broker": "elsewhere"})
+
+    assert len(refused) == 1
+
+
+@pytest.mark.parametrize(("held", "edits", "refused"), [
+    ({}, {"forecast.publish.enabled": True, "forecast.publish.broker": "elsewhere"}, True),
+    ({}, {"forecast.publish.enabled": True, "forecast.publish.broker": "garage"}, False),
+    ({"enabled": True, "broker": "elsewhere"}, {"system.loop_interval": 4}, False),
+])
+def test_publishing_is_checked_while_the_config_holds_every_operating_value(tmp_path, held, edits, refused):
+    _loaded, messages = _publish_preview(tmp_path, held, edits, config_held=True)
+
+    assert bool(messages) is refused
+
+
+def _builtin_broker(tmp_path, enabled=True, port=1884):
+    (tmp_path / "config" / "mqtt").mkdir(parents=True, exist_ok=True)
+    account = {"name": "homeassistant", "credentials_ref": "mqtt-broker-homeassistant", "topic_prefix": None, "bridge": False, "zendure": False}
+    document = {"schema_version": 1, "enabled": enabled, "port": port, "anonymous": False, "accounts": [account], "grid_meter_account": None}
+    (tmp_path / "config" / "mqtt" / "broker.json").write_text(json.dumps(document), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("enabled", "offered"), [(True, True), (False, False)])
+def test_the_built_in_broker_is_offered_while_it_is_on_without_a_device_on_it(tmp_path, enabled, offered):
+    data = _config()
+    _write_config(tmp_path, data)
+    _builtin_broker(tmp_path, enabled=enabled)
+
+    loaded = load_maintenance_config(base_dir=str(tmp_path))
+
+    assert ({"ref": "ems-mqtt", "address": ":1884", "builtin": True} in loaded["forecast_brokers"]) is offered
+    assert loaded["builtin_broker"] == {"on": enabled, "refs": ["ems-mqtt"]}
+
+
+def test_choosing_the_built_in_broker_gives_the_config_its_profile_and_the_ems_its_account(tmp_path, monkeypatch):
+    import admin.mqtt_broker as mqtt_broker
+    from ems.mqtt_credentials import collect_mqtt_credential_consumers
+
+    monkeypatch.setattr(mqtt_broker, "host_address", lambda detect=None: "192.168.1.110")
+    data = _config()
+    _write_config(tmp_path, data)
+    _builtin_broker(tmp_path)
+    (tmp_path / "runtime-state.json").write_text(json.dumps({"forecast": {"publish": {}}}), encoding="utf-8")
+    loaded = load_maintenance_config(base_dir=str(tmp_path))
+    loaded["draft"]["features"].update({"forecast.publish.enabled": True, "forecast.publish.broker": "ems-mqtt"})
+
+    preview = preview_maintenance_config(loaded["draft"], base_dir=str(tmp_path))
+    prepared = prepare_maintenance_config_apply(loaded["draft"], loaded["revision"], base_dir=str(tmp_path))
+
+    assert [e for e in preview["validation"]["errors"] if e["code"].startswith("forecast_publish")] == []
+    written = json.loads(prepared["payload"])
+    assert written["zendure_mqtt"]["brokers"]["ems-mqtt"] == {"enabled": True, "source": "local_mqtt", "host": "192.168.1.110", "port": 1884, "tls": False, "credentials_ref": "ems-mqtt"}
+    assert "zendure_mqtt.brokers.ems-mqtt.credentials_ref" in {consumer.config_path for consumer in collect_mqtt_credential_consumers(written)}
+
+
+def test_the_built_in_broker_switched_off_or_without_an_address_is_refused(tmp_path, monkeypatch):
+    import admin.mqtt_broker as mqtt_broker
+
+    monkeypatch.setattr(mqtt_broker, "host_address", lambda detect=None: None)
+    data = _config()
+    _write_config(tmp_path, data)
+    (tmp_path / "runtime-state.json").write_text(json.dumps({"forecast": {"publish": {}}}), encoding="utf-8")
+    edits = {"forecast.publish.enabled": True, "forecast.publish.broker": "ems-mqtt"}
+
+    def codes():
+        loaded = load_maintenance_config(base_dir=str(tmp_path))
+        loaded["draft"]["features"].update(edits)
+        preview = preview_maintenance_config(loaded["draft"], base_dir=str(tmp_path))
+        return sorted({e["code"] for e in preview["validation"]["errors"] if e["code"].startswith("forecast_publish")})
+
+    _builtin_broker(tmp_path, enabled=False)
+    assert codes() == ["forecast_publish_builtin_off"]
+    _builtin_broker(tmp_path, enabled=True)
+    assert codes() == ["forecast_publish_builtin_address_unknown"]
+    edits["forecast.publish.enabled"] = False
+    assert codes() == []
+
+
+def _publish_save(tmp_path, held, edits, *, config_held=False, address="192.168.1.110", brokers=None):
+    import admin.mqtt_broker as mqtt_broker
+    from ems.runtime_state import PLACEHOLDER_SEEDED_KEY
+
+    data = _config()
+    if brokers is not None:
+        data["zendure_mqtt"] = {"brokers": copy.deepcopy(brokers)}
+    runtime = {"forecast": {"publish": held}}
+    if config_held:
+        data["forecast"] = {"publish": held}
+        runtime = {PLACEHOLDER_SEEDED_KEY: True}
+    _write_config(tmp_path, data)
+    (tmp_path / "runtime-state.json").write_text(json.dumps(runtime), encoding="utf-8")
+    original = mqtt_broker.host_address
+    mqtt_broker.host_address = lambda detect=None: address
+    try:
+        loaded = load_maintenance_config(base_dir=str(tmp_path))
+        loaded["draft"]["features"].update(edits)
+        prepared = prepare_maintenance_config_apply(loaded["draft"], loaded["revision"], base_dir=str(tmp_path))
+    finally:
+        mqtt_broker.host_address = original
+    errors = sorted({e["code"] for e in prepared["validation"]["errors"] if e["code"].startswith("forecast_publish")})
+    written = json.loads(prepared["payload"]) if "payload" in prepared else None
+    return loaded, errors, written
+
+
+def test_a_save_that_leaves_publishing_as_it_was_refuses_nothing_and_only_puts_back_a_missing_built_in_profile(tmp_path):
+    _builtin_broker(tmp_path)
+    unrelated = {"system.loop_interval": 4}
+
+    _loaded, errors, written = _publish_save(tmp_path, {"enabled": False, "broker": "ems-mqtt"}, unrelated)
+    assert errors == [] and "zendure_mqtt" not in written
+
+    _loaded, errors, written = _publish_save(tmp_path, {"enabled": True, "broker": "ems-mqtt"}, unrelated, address=None)
+    assert errors == [] and "zendure_mqtt" not in written
+
+    _loaded, errors, written = _publish_save(tmp_path, {"enabled": True, "broker": "ems-mqtt"}, unrelated)
+    assert errors == []
+    assert written["zendure_mqtt"]["brokers"]["ems-mqtt"]["credentials_ref"] == "ems-mqtt"
+
+    _builtin_broker(tmp_path, enabled=False)
+    _loaded, errors, written = _publish_save(tmp_path, {"enabled": True, "broker": "ems-mqtt"}, unrelated)
+    assert errors == [] and "zendure_mqtt" not in written
+
+
+def test_the_built_in_broker_is_provisioned_while_the_config_holds_every_operating_value(tmp_path):
+    _builtin_broker(tmp_path)
+
+    _loaded, errors, written = _publish_save(tmp_path, {}, {"forecast.publish.enabled": True, "forecast.publish.broker": "ems-mqtt"}, config_held=True)
+
+    assert errors == []
+    assert written["zendure_mqtt"]["brokers"]["ems-mqtt"]["credentials_ref"] == "ems-mqtt"
+
+
+def test_another_profile_with_the_built_in_name_keeps_it_and_the_built_in_broker_gets_a_name_of_its_own(tmp_path):
+    _builtin_broker(tmp_path)
+    own = {"ems-mqtt": {"enabled": True, "source": "local_mqtt", "host": "10.0.0.5", "port": 1883, "username": "me", "password": "pw"}}
+
+    loaded, errors, written = _publish_save(tmp_path, {}, {"forecast.publish.enabled": True, "forecast.publish.broker": "ems-mqtt-2"}, brokers=own)
+
+    assert loaded["forecast_brokers"][0] == {"ref": "ems-mqtt-2", "address": ":1884", "builtin": True}
+    assert {"ref": "ems-mqtt", "address": "10.0.0.5:1883", "builtin": False} in loaded["forecast_brokers"]
+    assert errors == []
+    assert written["zendure_mqtt"]["brokers"]["ems-mqtt"] == own["ems-mqtt"]
+    assert written["zendure_mqtt"]["brokers"]["ems-mqtt-2"]["credentials_ref"] == "ems-mqtt"
+
+
+def test_a_profile_named_like_the_built_in_broker_without_an_account_of_its_own_is_the_built_in_one(tmp_path):
+    _builtin_broker(tmp_path)
+    reserved = {"ems-mqtt": {"enabled": True, "source": "local_mqtt", "host": "192.168.1.110", "port": 1884}}
+
+    loaded, _errors, _written = _publish_save(tmp_path, {}, {}, brokers=reserved)
+
+    assert [item for item in loaded["forecast_brokers"] if item["builtin"]] == [{"ref": "ems-mqtt", "address": "192.168.1.110:1884", "builtin": True}]
+
+
+def test_a_switched_off_built_in_profile_neither_hides_the_broker_nor_is_offered_twice(tmp_path):
+    _builtin_broker(tmp_path)
+    off = {"ems-mqtt": {"enabled": False, "source": "local_mqtt", "host": "192.168.1.110", "port": 1884, "credentials_ref": "ems-mqtt"}}
+    on = {"ems-mqtt": {**off["ems-mqtt"], "enabled": True}}
+
+    loaded, _errors, _written = _publish_save(tmp_path, {}, {}, brokers=off)
+    assert [item for item in loaded["forecast_brokers"] if item["builtin"]] == [{"ref": "ems-mqtt-2", "address": ":1884", "builtin": True}]
+
+    loaded, _errors, _written = _publish_save(tmp_path, {}, {}, brokers=on)
+    assert [item for item in loaded["forecast_brokers"] if item["builtin"]] == [{"ref": "ems-mqtt", "address": "192.168.1.110:1884", "builtin": True}]
+
+
+def test_a_built_in_profile_is_not_chosen_while_the_broker_is_switched_off(tmp_path):
+    _builtin_broker(tmp_path, enabled=False)
+    profile = {"ems-mqtt": {"enabled": True, "source": "local_mqtt", "host": "192.168.1.110", "port": 1884, "credentials_ref": "ems-mqtt"}}
+
+    loaded, errors, _written = _publish_save(tmp_path, {}, {"forecast.publish.enabled": True, "forecast.publish.broker": "ems-mqtt"}, brokers=profile)
+
+    assert loaded["forecast_brokers"] == []
+    assert errors == ["forecast_publish_builtin_off"]
+
+
+def test_the_refusals_the_save_names_are_the_ones_the_forecast_knows():
+    from admin.operation_settings import PUBLISH_REFUSALS
+    from ems.config import FORECAST_PUBLISH_REFUSALS
+
+    assert set(PUBLISH_REFUSALS) == set(FORECAST_PUBLISH_REFUSALS)
+
+
+def test_a_broker_reaching_the_built_in_one_by_its_account_is_named_so(tmp_path):
+    data = _config()
+    data["devices"].append({"type": "zendure_mqtt", "enabled": True, "name": "MQTT1", "sn": "SN-MQTT1", "mqtt": {"broker_ref": "local-bridge"}})
+    data["zendure_mqtt"] = {"brokers": {"local-bridge": {"enabled": True, "source": "local_mqtt", "host": "ems-mqtt", "port": 1883, "credentials_ref": "ems-mqtt"}}}
+    _write_config(tmp_path, data)
+    _builtin_broker(tmp_path)
+
+    loaded = load_maintenance_config(base_dir=str(tmp_path))
+
+    assert loaded["forecast_brokers"] == [{"ref": "local-bridge", "address": "ems-mqtt:1883", "builtin": True}]
+
+    _builtin_broker(tmp_path, enabled=False)
+    assert load_maintenance_config(base_dir=str(tmp_path))["forecast_brokers"] == []
+
+
+def test_a_save_that_leaves_publishing_alone_is_not_refused_for_a_broker_written_by_hand(tmp_path):
+    _loaded, refused = _publish_preview(tmp_path, {"enabled": True, "broker": "elsewhere"}, {"system.loop_interval": 4})
+
+    assert refused == []
+
+
+def test_a_save_that_takes_away_the_broker_publishing_uses_is_refused():
+    from admin.operation_settings import publish_broker_issues
+
+    features = {"forecast.publish.enabled": True, "forecast.publish.broker": "garage"}
+    current = {"zendure_mqtt": {"brokers": copy.deepcopy(PUBLISH_BROKERS)}}
+    after = {"zendure_mqtt": {"brokers": {key: value for key, value in PUBLISH_BROKERS.items() if key != "garage"}}}
+
+    assert publish_broker_issues(features, [], current, current) == []
+    assert [issue["code"] for issue in publish_broker_issues(features, [], after, current)] == ["forecast_publish_broker_unusable"]
+
+
+def _levels(tmp_path, held, edits, runtime_extra=None):
+    data = _config()
+    _write_config(tmp_path, data)
+    (tmp_path / "runtime-state.json").write_text(json.dumps({"forecast": held, **(runtime_extra or {})}), encoding="utf-8")
+    draft = load_maintenance_config(base_dir=str(tmp_path))["draft"]
+    draft["features"].update(edits)
+    preview = preview_maintenance_config(draft, base_dir=str(tmp_path))
+    return preview
+
+
+def test_day_level_chances_that_would_cross_are_refused_by_the_save(tmp_path):
+    preview = _levels(tmp_path, {"level_full_probability": 0.6, "level_unlikely_probability": 0.2}, {"forecast.level_unlikely_probability": 0.7})
+    assert [e["code"] for e in preview["validation"]["errors"] if e["code"] == "forecast_levels_crossed"] == ["forecast_levels_crossed"]
+
+
+@pytest.mark.parametrize(("held", "wanted", "first"), [
+    ((0.2, 0.6), (0.1, 0.15), "forecast.level_unlikely_probability"),
+    ((0.2, 0.6), (0.7, 0.95), "forecast.level_full_probability"),
+])
+def test_both_chances_moved_past_each_other_are_written_in_an_order_that_never_crosses(tmp_path, held, wanted, first):
+    from admin.operation_settings import operation_changes, write_operation_changes
+    from admin.install_context import detect_install_context
+    from ems.runtime_state import RuntimeState
+
+    data = _config()
+    _write_config(tmp_path, data)
+    runtime = tmp_path / "runtime-state.json"
+    runtime.write_text(json.dumps({"forecast": {"level_unlikely_probability": held[0], "level_full_probability": held[1]}}), encoding="utf-8")
+    loaded = load_maintenance_config(base_dir=str(tmp_path))
+    draft = loaded["draft"]
+    draft["features"].update({"forecast.level_unlikely_probability": wanted[0], "forecast.level_full_probability": wanted[1]})
+    context = detect_install_context(base_dir=str(tmp_path))
+    current = json.loads((tmp_path / "config" / "config.json").read_text(encoding="utf-8"))
+
+    _changes, targets, issues = operation_changes(context, current, draft, merged=current)
+    result = write_operation_changes(context, current, targets)
+
+    assert issues == []
+    assert [target[0] for target in targets if target[0].startswith("forecast.level_")][0] == first
+    assert result["skipped"] == []
+    state = RuntimeState(str(runtime), {"devices": {}})
+    state.load_if_changed(force=True)
+    assert (state.data["forecast"]["level_unlikely_probability"], state.data["forecast"]["level_full_probability"]) == wanted
+
+
+@pytest.mark.parametrize(("unlikely", "refused"), [(0.7, True), (0.3, False)])
+def test_day_level_chances_are_checked_while_the_config_holds_every_operating_value(tmp_path, unlikely, refused):
+    """A runtime state seeded from placeholders: the save writes the chances into config.json, and checks them there."""
+
+    from ems.runtime_state import PLACEHOLDER_SEEDED_KEY
+
+    preview = _levels(tmp_path, {"level_full_probability": 0.6, "level_unlikely_probability": 0.2}, {"forecast.level_unlikely_probability": unlikely}, runtime_extra={PLACEHOLDER_SEEDED_KEY: True})
+
+    assert ("forecast_levels_crossed" in [e["code"] for e in preview["validation"]["errors"]]) is refused

@@ -138,7 +138,13 @@ Basic/Expert switch as on the dashboard: everyday settings are on
 settings** and **Expert settings**. A bar at the foot of the page counts your
 unsaved changes; **Check changes** shows what would change, **Save and apply**
 writes it after a backup. The **Devices** tab holds the grid meter, the broker,
-every device and **Search my network**. See
+every device and **Search my network**. The **Forecast** feature starts with a
+search that finds the installation's place by town or postcode; switched on
+without a place, it opens on that search and its head says **Place missing**
+([Forecast](dashboard/forecast.md#switch-it-on)). It runs only with
+**Analytics**: while Analytics is off its switch is held off (**Needs
+Analytics**), and while it is on, Analytics' switch is held on (**In use by
+Forecast**); each section names why and links to the other. See
 [Maintenance](admin/maintenance.md#3--change-settings) and
 [Device management](admin/device-management.md).
 

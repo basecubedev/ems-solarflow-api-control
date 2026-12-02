@@ -103,13 +103,14 @@ INFLUX_DISABLED_HINT = (
 # Admin diagnostics and the guided-upgrade health gate can spend.
 #
 # The request count comes from the operator's `influxdb.downsampling`, not from
-# this file: one lookup per planned bucket, the task list and the query for the
-# newest raw point, so a chain of L levels costs L+3. Nine covers six levels,
-# twice what the template ships. A
+# this file: one lookup per planned bucket -- the chain's, the forecast's
+# half-hour and forecast buckets -- the task list and the query for the newest
+# raw point, so a chain of L levels costs L+5. Eleven covers six levels, twice
+# what the template ships. A
 # test counts the template's and asserts the room on top, because a check killed
 # by its own ceiling is reported as a hard failure -- the opposite of the
 # warning this check is marked for.
-INFLUX_STATUS_CHECK_REQUEST_ALLOWANCE = 9
+INFLUX_STATUS_CHECK_REQUEST_ALLOWANCE = 11
 INFLUX_STATUS_CHECK_TIMEOUT_SECONDS = (
     INFLUX_PROBE_READY_TIMEOUT_SECONDS
     + INFLUX_STATUS_CHECK_REQUEST_ALLOWANCE * 2 * INFLUX_PROBE_REQUEST_TIMEOUT_SECONDS

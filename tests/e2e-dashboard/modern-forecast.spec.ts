@@ -1,0 +1,330 @@
+// SPDX-FileCopyrightText: 2026 basecubedev
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Forecast page as a reader moves through it, against the preview server,
+// whose forecast is the real forecast code run over invented history and
+// weather: the day's figures and charts, the week, the weather, the accuracy
+// table and the learned map of the sky, and the Overview's tile that leads
+// there. Where the preview's forecast is switched on, a test that needs it off
+// shapes the answer itself.
+//
+// Never `waitUntil: "networkidle"`: /api/events stays open.
+import { expect, test } from "@playwright/test";
+import { DOCS_ZONE } from "./pin-the-day";
+
+async function openForecast(page) {
+  await page.goto("/#/forecast", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("forecast-controls")).toBeVisible();
+}
+
+test("today shows the day's figures, the power with its range, where the energy goes and the charge", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+
+  await expect(page.getByTestId("forecast-kpi-pv")).toContainText("kWh");
+  for (const id of ["pv", "load", "import"]) await expect(page.getByTestId(`forecast-kpi-${id}`)).toContainText("so far");
+  await expect(page.getByTestId("forecast-kpi-surplus")).toContainText("exported so far");
+  await expect(page.getByTestId("forecast-kpi-full")).toContainText("chance");
+  await expect(page.getByTestId("forecast-kpi-level")).toContainText(/Poor|Fair|Good|Excellent/);
+  await expect(page.getByTestId("forecast-power").locator("canvas").first()).toBeVisible();
+  await expect(page.getByTestId("forecast-power")).toContainText("Surplus window");
+  await expect(page.getByTestId("forecast-flows").locator("svg g.hour").first()).toBeVisible();
+  await expect(page.getByTestId("forecast-soc").locator("canvas").first()).toBeVisible();
+  await expect(page.getByText("Weather data by")).toBeVisible();
+  await expect(page.getByTestId("forecast-privacy")).toHaveText("For the weather only the place goes to Open-Meteo, rounded to about 2 km: no name, serial number or measured value.");
+});
+
+test.describe("in the preview's own zone, where this morning comes before now", () => {
+  test.use({ timezoneId: DOCS_ZONE });
+
+  test("the charts name forecast, range, measured and this morning's forecast once each, with the time each forecast was made, told apart by their line", async ({ page }) => {
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+
+    const power = page.getByTestId("forecast-power").locator(".legend .legend-item");
+    await expect(power).toHaveText([/^PV forecast \(current, \d{1,2}:\d\d\)/, /^PV range/, /^PV measured/, /^PV forecast \(this morning, \d{1,2}:\d\d\)/, /^Consumption forecast/, /^Consumption measured/]);
+    await expect(power.nth(0).locator("i")).toHaveClass(/\bdash\b/);
+    await expect(power.nth(1).locator("i")).toHaveClass(/\bband\b/);
+    await expect(power.nth(1)).toContainText(" – ");
+    await expect(power.nth(2).locator("i")).not.toHaveClass(/\b(dash|dot|band)\b/);
+    await expect(power.nth(3).locator("i")).toHaveClass(/\bdot\b/);
+    await expect(power.nth(4).locator("i")).toHaveClass(/\bdash\b/);
+    await expect(power.nth(5).locator("i")).not.toHaveClass(/\b(dash|dot|band)\b/);
+    const minutes = async (item) => {
+      const [hours, mins] = ((await item.textContent()) || "").match(/\((?:current|this morning), (\d{1,2}):(\d\d)\)/).slice(1).map(Number);
+      return hours * 60 + mins;
+    };
+    expect(await minutes(power.nth(3))).toBeLessThan(await minutes(power.nth(0)));
+
+    const charge = page.getByTestId("forecast-soc").locator(".legend .legend-item");
+    await expect(charge).toHaveText([/^Charge forecast/, /^Charge range/, /^Charge measured/]);
+    await expect(charge.nth(0).locator("i")).toHaveClass(/\bdash\b/);
+    await expect(charge.nth(1).locator("i")).toHaveClass(/\bband\b/);
+    await expect(charge.nth(1).locator("b")).toHaveText(/^\d+% – \d+%$/);
+    const [low, high] = ((await charge.nth(1).locator("b").textContent()) || "").match(/\d+/g).map(Number);
+    expect(low).toBeLessThan(high);
+  });
+});
+
+test("an hour of the bars names where its energy goes, by pointer and by keyboard", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+  const hour = page.getByTestId("forecast-flows").locator("svg g.hour").nth(2);
+
+  await hour.hover();
+  await expect(page.getByTestId("forecast-flows").getByRole("status")).toContainText("kWh");
+
+  await hour.focus();
+  await expect(page.getByTestId("forecast-flows").getByRole("status")).toBeVisible();
+});
+
+test("one device narrows the power chart to that device", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Tomorrow" }).click();
+  await page.getByTestId("forecast-device").selectOption({ index: 1 });
+
+  await expect(page.getByTestId("forecast-flows")).toHaveCount(0);
+  await expect(page.getByTestId("forecast-soc")).toBeVisible();
+});
+
+test("the week lists seven days, rough after tomorrow, and a click on tomorrow opens it", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Week" }).click();
+
+  const days = page.getByTestId("forecast-week-day");
+  await expect(days).toHaveCount(7);
+  await expect(page.getByTestId("forecast-week")).toContainText("rough");
+  await days.nth(1).getByRole("button").click();
+
+  await expect(page.getByTestId("forecast-controls").getByRole("button", { name: "Tomorrow" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("forecast-kpi-pv")).toBeVisible();
+});
+
+test("the weather view draws irradiance, temperature and cloud cover for the chosen range", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Weather" }).click();
+  const answer = page.waitForResponse((response) => response.url().includes("/api/forecast/series") && response.url().includes("range=7d"));
+  await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "7 days" }).click();
+  await answer;
+
+  await expect(page.getByTestId("forecast-irradiance").locator("canvas").first()).toBeVisible();
+  await expect(page.getByTestId("forecast-temperature").locator("canvas").first()).toBeVisible();
+  await expect(page.getByTestId("forecast-cloud")).toContainText("Rain, next 24 h");
+});
+
+test("the accuracy view lists the scored days and marks a left-out day", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+
+  await expect(page.getByTestId("forecast-accuracy-kpis")).toContainText("±");
+  await expect(page.getByTestId("forecast-accuracy").locator("tbody tr")).toHaveCount(30);
+  await expect(page.getByTestId("forecast-accuracy")).toContainText("left out");
+});
+
+test("the plant view maps the learned sky and flags an input below its curve", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
+
+  const cells = page.getByTestId("forecast-plant").locator("path.cell");
+  await expect(cells.first()).toBeVisible();
+  await cells.first().focus();
+  await expect(page.getByTestId("forecast-plant").getByRole("status")).toContainText("W per W/m²");
+  await expect(page.getByTestId("forecast-strings")).toContainText("Below its curve");
+});
+
+test("the view chosen last opens again", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+
+  await expect(page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a publishing that does not run says why, beside the forecast and while it learns", async ({ page }) => {
+  let publish = { broker: "garage", connected: false, last_publish_at: null, error: "forecast_publish_broker_unknown" };
+  let learning = false;
+  await page.route("**/api/forecast", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const status = learning ? { state: "learning", problems: {}, publish } : { ...body.status, publish };
+    await route.fulfill({ response, json: { ...body, status } });
+  });
+  await openForecast(page);
+  await expect(page.getByTestId("forecast-controls").getByTestId("forecast-publish-problem")).toHaveText(
+    "MQTT publishing to “garage” does not run: the EMS knows no such broker. Check the broker in the forecast's settings.",
+  );
+
+  publish = { ...publish, broker: "ems-mqtt", error: "refused_5" };
+  learning = true;
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("forecast-learning").getByTestId("forecast-publish-problem")).toHaveText(
+    "MQTT publishing to “ems-mqtt” does not run: the broker refused the connection. Check the broker in the forecast's settings.",
+  );
+
+  publish = { broker: null, connected: false, last_publish_at: null, error: "forecast_publish_broker_missing" };
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("forecast-publish-problem")).toHaveText(
+    "MQTT publishing does not run: no broker is chosen. Check the broker in the forecast's settings.",
+  );
+});
+
+test("a forecast that is switched off says so first, then what it does, that it goes online and an example, and the Overview shows no tile", async ({ page }) => {
+  await page.route("**/api/forecast", (route) => route.fulfill({ json: { enabled: false, placed: false, status: null } }));
+  await page.goto("/#/forecast", { waitUntil: "domcontentloaded" });
+
+  const gate = page.getByTestId("forecast-off");
+  await expect(gate.getByRole("heading", { name: "The forecast is switched off" })).toBeVisible();
+  await expect(page.locator("section.card").first()).toHaveAttribute("data-testid", "forecast-off");
+  await expect(page.getByTestId("forecast-gate-path")).toContainText(/Admin\s*Settings\s*Features\s*Forecast/);
+  await expect(page.getByTestId("forecast-gate-open")).toHaveCount(0);
+
+  const intro = page.getByTestId("forecast-intro");
+  await expect(intro.getByRole("heading", { name: "Know in the morning what the day will bring" })).toBeVisible();
+  for (const [id, title] of [["pv", "PV ahead"], ["full", "Full battery"], ["window", "The right moment"], ["learns", "Learns your roof"]]) {
+    await expect(page.getByTestId(`forecast-intro-${id}`)).toContainText(title);
+  }
+  await expect(page.getByTestId("forecast-intro-online")).toContainText("Open-Meteo");
+  await expect(page.getByTestId("forecast-intro-online")).toContainText("about 2 km");
+  await expect(page.getByTestId("forecast-intro-influx")).toContainText("InfluxDB");
+  await expect(page.getByTestId("forecast-intro-display")).toContainText("never changes how the EMS controls");
+  const help = page.getByTestId("forecast-intro-help");
+  await expect(help).toHaveAttribute("href", /\/user\/dashboard\/forecast\.html$/);
+  await expect(help).toHaveAttribute("target", "_blank");
+
+  const preview = page.getByTestId("forecast-preview");
+  await expect(preview).toHaveAttribute("aria-hidden", "true");
+  await expect(preview).toHaveAttribute("inert", "");
+  await expect(preview.locator("canvas").first()).toBeVisible();
+  await expect(preview).toContainText("Example");
+  await expect(preview.locator(".preview-body")).toHaveCSS("filter", /blur/);
+  await expect(page.getByTestId("forecast-controls")).toHaveCount(0);
+
+  await page.goto("/#/overview", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("ems-state")).toBeVisible();
+  await expect(page.getByTestId("forecast-tile")).toHaveCount(0);
+});
+
+test("a forecast switched on without its place says that first, above the same introduction", async ({ page }) => {
+  await page.route("**/api/forecast", (route) => route.fulfill({ json: { enabled: true, placed: false, status: { state: "location_missing" } } }));
+  await page.goto("/#/forecast", { waitUntil: "domcontentloaded" });
+
+  await expect(page.getByTestId("forecast-unplaced").getByRole("heading", { name: "The forecast has no place yet" })).toBeVisible();
+  await expect(page.getByTestId("forecast-unplaced")).toContainText("switched on, but forecasts nothing");
+  await expect(page.locator("section.card").first()).toHaveAttribute("data-testid", "forecast-unplaced");
+  await expect(page.getByTestId("forecast-off")).toHaveCount(0);
+  await expect(page.getByTestId("forecast-intro")).toBeVisible();
+  await expect(page.getByTestId("forecast-controls")).toHaveCount(0);
+});
+
+test.describe("in a week with a clock change", () => {
+  test.use({ timezoneId: "Europe/Berlin" });
+
+  test("the switched-off page still draws its example week", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.clock.setFixedTime(new Date("2026-10-22T10:00:00+02:00"));
+    await page.route("**/api/forecast", (route) => route.fulfill({ json: { enabled: false, placed: false, status: null } }));
+    await page.goto("/#/forecast", { waitUntil: "domcontentloaded" });
+
+    await expect(page.getByTestId("forecast-off")).toBeVisible();
+    await expect(page.getByTestId("forecast-preview").locator("canvas").first()).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+test("the Overview's tile shows today and tomorrow and leads to the Forecast page", async ({ page }) => {
+  await page.goto("/#/overview", { waitUntil: "domcontentloaded" });
+  const tile = page.getByTestId("forecast-tile");
+
+  await expect(tile).toContainText("Today");
+  await expect(tile).toContainText("Tomorrow");
+  await tile.getByRole("link", { name: /Forecast/ }).click();
+
+  await expect(page).toHaveURL(/#\/forecast/);
+  await expect(page.getByTestId("forecast-controls")).toBeVisible();
+});
+
+test("the unused view shows the year's unused sun by month and a calculator that answers a size, a price and a second device", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Unused solar" }).click();
+
+  await expect(page.getByTestId("unused-kpi-offered")).toContainText("kWh");
+  await expect(page.getByTestId("unused-months").locator("svg g.hour")).toHaveCount(13);
+  await expect(page.getByTestId("unused-months").locator(".legend")).toContainText("Unused, modelled");
+  const legend = page.getByTestId("unused-months").locator(".legend li");
+  await expect(legend.filter({ hasText: "Sent to the grid" })).toHaveAttribute("data-side", "up");
+  await expect(legend.filter({ hasText: "Sent to the grid" }).locator(".swatch")).toHaveClass(/\blight\b/);
+  await expect(legend.filter({ hasText: /^Bought from the grid$/ })).toHaveAttribute("data-side", "down");
+  await expect(legend.filter({ hasText: /^Bought from the grid$/ }).locator(".swatch")).not.toHaveClass(/\blight\b/);
+  await expect(legend.filter({ hasText: "Sent to the grid" }).locator("svg use")).toHaveAttribute("href", "#i-arrow-up");
+  await expect(page.getByTestId("unused-kpi-export").locator("svg use")).toHaveAttribute("href", "#i-arrow-up-from-line");
+  await expect(page.getByTestId("unused-kpi-import").locator("svg use")).toHaveAttribute("href", "#i-arrow-down-to-line");
+  await expect(page.getByTestId("unused-months").locator("rect.part.hatched").first()).toHaveAttribute("style", /fill: url\("?#flow-hatch-[^)"]*-(surplus|import_modelled)"?\)/);
+  await expect(page.getByTestId("unused-months").locator("pattern").first()).toHaveAttribute("style", /--c: var\(--(pv|grid)\)/);
+  await expect(page.getByTestId("unused-coverage")).toContainText(/\d+ days measured, \d+ days modelled/);
+
+  const calculator = page.getByTestId("battery-calculator");
+  const net = calculator.getByTestId("calc-result-net");
+  await expect(net).toContainText("kWh");
+  await expect(calculator.getByTestId("calc-measured")).toContainText("Measured on your devices");
+  await expect(calculator.getByTestId("calc-curve").locator("svg g.hour")).toHaveCount(12);
+  await expect(calculator.getByTestId("calc-curve").locator(".legend svg")).toHaveCount(0);
+  await expect(calculator.getByTestId("calc-knee")).toContainText("kWh");
+  await expect(calculator.getByTestId("calc-months").locator("li")).toHaveCount(13);
+  await expect(calculator.getByTestId("calc-result-payback")).toContainText("enter the battery's price");
+
+  const before = await net.textContent();
+  await calculator.getByTestId("calc-capacity_kwh").fill("0.5");
+  await calculator.getByTestId("calc-capacity_kwh").press("Tab");
+  await expect(net).not.toHaveText(before || "");
+
+  await calculator.getByTestId("calc-battery_price").fill("900");
+  await calculator.getByTestId("calc-battery_price").press("Tab");
+  await expect(calculator.getByTestId("calc-result-payback")).toContainText("years");
+  await expect(calculator.getByTestId("calc-verdict")).toContainText("over the battery's life");
+
+  await calculator.getByRole("button", { name: "Second device (AC)" }).click();
+  await expect(net).toContainText(/after [\d.,]+\s?(k?Wh) standby/);
+
+  await calculator.getByTestId("calc-efficiency").fill("");
+  await calculator.getByTestId("calc-efficiency").press("Tab");
+  await expect(calculator.getByTestId("calc-efficiency")).toHaveValue("90");
+  await calculator.getByTestId("calc-capacity_kwh").fill("80");
+  await calculator.getByTestId("calc-capacity_kwh").press("Tab");
+  await expect(calculator.getByTestId("calc-capacity_kwh")).toHaveValue("50");
+  await calculator.getByTestId("calc-capacity_kwh").fill("0.5");
+  await calculator.getByTestId("calc-capacity_kwh").press("Tab");
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("battery-calculator").getByTestId("calc-capacity_kwh")).toHaveValue("0.5");
+  await expect(page.getByTestId("battery-calculator").getByRole("button", { name: "Second device (AC)" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the Energy page lists each device's measured efficiencies and switches the range", async ({ page }) => {
+  await page.goto("/#/energy", { waitUntil: "domcontentloaded" });
+  const card = page.getByTestId("energy-efficiency");
+
+  await expect(card.getByTestId("efficiency-row-Roof East")).toContainText("%");
+  await expect(card.getByTestId("efficiency-row-all")).toContainText("All devices");
+  await expect(card.locator("thead")).toContainText("PV → house");
+  await expect(card.locator("thead")).not.toContainText("Grid via battery");
+  const answer = page.waitForResponse((response) => response.url().includes("view=efficiency") && response.url().includes("range=90d"));
+  await card.getByRole("button", { name: "90 days" }).click();
+  await answer;
+  await expect(card.getByTestId("efficiency-row-all")).toContainText("W while running");
+});
+
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the unused view and its calculator fit the width", async ({ page }) => {
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Unused solar" }).click();
+    await expect(page.getByTestId("calc-months").locator("li").first()).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const months = await page.getByTestId("calc-months").evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(months).toBeLessThanOrEqual(0);
+  });
+});

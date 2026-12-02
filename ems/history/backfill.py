@@ -8,8 +8,9 @@ condition or the AC charging -- the coarser buckets hold the new fields from
 then on, while the raw bucket held them all along, and a chart that reads a
 coarser bucket shows them missing for the time before. The backfill closes that
 gap once: it runs each downsampling step's own Flux over the time the raw
-bucket still covers, one piece at a time with a pause in between, the first
-step first, so a later step reads what the earlier one just wrote.
+bucket still covers (the forecast's half-hour step, which is new, over the
+time its 5-minute source covers), one piece at a time with a pause in between,
+the first step first, so a later step reads what the earlier one just wrote.
 
 The EMS's schema keeper runs it after each sync round. A step is recomputed
 when the Flux it was last recomputed with is not the Flux the config asks for
@@ -33,7 +34,7 @@ import math
 import time
 from datetime import datetime, timezone
 
-from ems.config import influx_duration_seconds
+from ems.config import FORECAST_BOUNDS, influx_duration_seconds
 from ems.file_io import atomic_write_bytes
 from ems.history import schema
 from ems.history.confirmed_retention import target_of
@@ -43,6 +44,7 @@ from ems.paths import resolve_data_dir
 BACKFILL_FILENAME = "influx-backfill.json"
 FORMAT_VERSION = 1
 MAX_SPAN_SECONDS = 92 * 86400
+HALF_HOUR_MAX_SPAN_SECONDS = FORECAST_BOUNDS["history_days"][1] * 86400
 PIECE_WINDOWS = 60
 PIECE_MIN_SECONDS = 3600
 PAUSE_SECONDS = 1.0
@@ -130,11 +132,31 @@ def _save(path, record):
     atomic_write_bytes(path, (json.dumps(record, sort_keys=True, indent=2) + "\n").encode("utf-8"))
 
 
-def _span(influx_config, target):
-    """How far back a step is recomputed: as far as the raw bucket keeps, at most ``MAX_SPAN_SECONDS`` or the step's own retention."""
+def _origin(influx_config, entry):
+    """The bucket a step is recomputed back through.
 
-    spans = [MAX_SPAN_SECONDS]
-    for key in ("raw", target):
+    The operator's chain goes back as far as the raw bucket keeps, the only one
+    that held every field all along. The forecast's half-hour step is new and
+    reads the 5-minute bucket, which holds its fields for a year, so it goes
+    back as far as that one keeps.
+    """
+
+    if entry == schema.half_hour_step(influx_config):
+        return entry["source"]
+    return "raw"
+
+
+def _span(influx_config, entry):
+    """How far back a step is recomputed: as far as its origin and the step itself keep.
+
+    A step of the chain goes back ``MAX_SPAN_SECONDS`` at most; the half-hour
+    step as far as the 5-minute bucket keeps, a year by default, and never
+    further than the longest history the forecast learns from.
+    """
+
+    origin = _origin(influx_config, entry)
+    spans = [MAX_SPAN_SECONDS if origin == "raw" else HALF_HOUR_MAX_SPAN_SECONDS]
+    for key in (origin, entry["target"]):
         retention = schema.retention_seconds_for_bucket(influx_config, key)
         if retention:
             spans.append(retention)
@@ -152,7 +174,7 @@ def _earliest(influx_config, entry, now):
     """The first window of a step that the buckets still keep whole: no piece writes past a retention."""
 
     window = _window(entry)
-    return math.ceil((now - _span(influx_config, entry["target"])) / window) * window
+    return math.ceil((now - _span(influx_config, entry)) / window) * window
 
 
 def _piece(entry):
@@ -169,9 +191,9 @@ def _plan(client, influx_config, entry, now):
     """
 
     window = _window(entry)
-    span = _span(influx_config, entry["target"])
-    raw = schema.bucket_name(influx_config["bucket_prefix"], "raw")
-    oldest = client.oldest_point_time(raw, span, timeout=QUERY_TIMEOUT_SECONDS)
+    span = _span(influx_config, entry)
+    origin = schema.bucket_name(influx_config["bucket_prefix"], _origin(influx_config, entry))
+    oldest = client.oldest_point_time(origin, span, timeout=QUERY_TIMEOUT_SECONDS)
     if oldest is None:
         return None
     start = max(math.ceil(oldest / window) * window, _earliest(influx_config, entry, now))

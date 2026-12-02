@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, firefox } from "playwright";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const PAGES = ["overview", "devices", "consumers", "energy", "analytics", "control"];
+export const PAGES = ["overview", "devices", "consumers", "energy", "analytics", "forecast", "control"];
 const BROWSERS = { chromium, firefox };
 const SETTLE_MS = 3000;
 

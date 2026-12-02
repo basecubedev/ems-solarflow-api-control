@@ -56,8 +56,8 @@ TARGETS = (
         LIVE,
         None,
         (),
-        ("control-status.json", "zendure-mqtt-status.json"),
-        "nothing: the running EMS writes them again within a cycle",
+        ("control-status.json", "zendure-mqtt-status.json", "forecast-status.json"),
+        "nothing: the running EMS writes them again, the forecast's once it has issued one",
     ),
     StorageTarget(
         "runtime_state_path",

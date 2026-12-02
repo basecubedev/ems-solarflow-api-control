@@ -40,7 +40,7 @@
   const settings = $derived(view?.settings || null);
   const state = $derived(brokerState(view));
   const busy = $derived(Boolean(mqtt.busy));
-  const impact = $derived(view?.stop_impact || { external_devices: [], zendure_devices: [], grid_meter: false });
+  const impact = $derived(view?.stop_impact || { external_devices: [], zendure_devices: [], grid_meter: false, forecast: false });
   const issues = $derived([...(view?.issues || []), ...(mqtt.error?.payload?.issues || []), ...(mqtt.result?.answer?.issues || [])]);
   const failure = $derived(mqtt.error && !mqtt.error.payload?.issues?.length ? errorView(mqtt.error.error, t) : null);
   const address = $derived(view?.host_address ? `${view.host_address}:${settings?.port || mqttDefaultPort(false)}` : "");
@@ -99,6 +99,7 @@
         : t("mqtt.broker.stopZendureHeld", { name: device.name, watts: device.held_output_limit_w }),
     ),
     ...(impact.grid_meter ? [t("mqtt.broker.stopMeter")] : []),
+    ...(impact.forecast ? [t("mqtt.broker.stopForecast")] : []),
   ]);
 
   function accounts() {

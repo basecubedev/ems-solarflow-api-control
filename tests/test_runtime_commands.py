@@ -10,6 +10,8 @@ its write was lost, and its switches skipped the validators.
 
 import ast
 import json
+import threading
+import os
 import logging
 from pathlib import Path
 
@@ -93,7 +95,7 @@ def test_every_runtime_edit_emsctl_offers_is_a_command_of_the_one_path():
     assert set(emsctl.RUNTIME_COMMAND_SCOPES.values()) == {
         "system",
         "device",
-        *(set(runtime_commands.SECTION_FIELDS) - runtime_commands.SYSTEM_SUBSECTIONS),
+        *(set(runtime_commands.SECTION_FIELDS) - runtime_commands.SUBSECTIONS),
     }
 
 
@@ -106,7 +108,7 @@ def test_every_command_sets_a_whitelisted_key():
         for action, command in table.items():
             assert command.key in fields[scope], (scope, action)
     for section, section_fields in runtime_commands.SECTION_FIELDS.items():
-        if section in runtime_commands.SYSTEM_SUBSECTIONS:
+        if section in runtime_commands.SUBSECTIONS:
             continue
         for action, command in SECTION_COMMANDS.items():
             assert command.key in section_fields, (section, action)
@@ -446,11 +448,20 @@ def test_catalogue_runtime_defaults_leave_out_installation_values():
         ),
         "winter": ("summer_min_soc", "winter_min_soc", "ramp_step_percent", "adjust_hour"),
         "battery_full_charge_assist": ("interval_days", "assist_window_days", "assist_start_soc", "ac_charge_power"),
+        "forecast": (
+            "history_days",
+            "level_full_probability",
+            "level_unlikely_probability",
+            "level_surplus_kwh",
+            "surplus_window_w",
+        ),
+        "forecast.publish": ("interval_seconds",),
     }
     prefixes = {
         "system": "system", "devices": "devices[]", "battery_care": "battery_care", "winter": "winter",
         "battery_full_charge_assist": "battery_full_charge_assist",
         "system.output_control": "system.output_control", "ac_charge_control": "ac_charge_control",
+        "forecast": "forecast", "forecast.publish": "forecast.publish",
     }
     assert runtime_commands.catalogue_runtime_defaults() == {
         scope: {key: index[f"{prefixes[scope]}.{key}"]["default"] for key in keys}
@@ -643,3 +654,242 @@ def test_a_runtime_only_bar_names_a_runtime_number_no_catalogue_field_describes(
         value_type, (minimum, maximum) = rules[path]
         assert value_type in ("int", "float", "int_or_max"), path
         assert minimum <= low < high <= maximum, path
+
+
+def test_the_forecast_is_switched_on_only_where_influxdb_is_and_off_anywhere(tmp_path):
+    """Every writer's validation context says whether InfluxDB is on; one that does not say is refused."""
+
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+    without = runtime_commands.build_validation_context({"influxdb": {"enabled": False}})
+
+    with pytest.raises(runtime_commands.RuntimeWriteError, match="forecast needs influxdb"):
+        runtime_commands.apply_section_update(state, "forecast", {"enabled": True}, without, source="dashboard")
+    with pytest.raises(runtime_commands.RuntimeWriteError, match="forecast needs influxdb"):
+        runtime_commands.apply_section_update(state, "forecast", {"enabled": True}, None, source="dashboard")
+    runtime_commands.apply_section_update(state, "forecast", {"enabled": False, "latitude": 52.52}, without, source="dashboard")
+    runtime_commands.apply_section_update(
+        state, "forecast", {"enabled": True}, runtime_commands.build_validation_context({}), source="admin"
+    )
+
+    assert state.data["forecast"]["enabled"] is True
+    assert state.data["forecast"]["latitude"] == 52.52
+
+
+@pytest.mark.parametrize(("key", "value", "held"), [
+    ("latitude", "52.52", 52.52),
+    ("latitude", None, None),
+    ("latitude", "", None),
+    ("longitude", -122.4, -122.4),
+])
+def test_a_coordinate_is_a_number_on_the_globe_or_none(key, value, held):
+    assert runtime_commands.validate_section_values("forecast", {key: value}) == {key: held}
+
+
+@pytest.mark.parametrize(("key", "value"), [("latitude", 91), ("longitude", -180.5), ("latitude", True), ("latitude", "north")])
+def test_a_coordinate_off_the_globe_is_refused(key, value):
+    with pytest.raises(runtime_commands.RuntimeWriteError):
+        runtime_commands.validate_section_values("forecast", {key: value})
+
+
+def test_a_broker_name_keeps_its_case_and_an_empty_one_means_none():
+    assert runtime_commands.validate_section_values("forecast.publish", {"broker": " Home Broker "}) == {"broker": "Home Broker"}
+    assert runtime_commands.validate_section_values("forecast.publish", {"broker": ""}) == {"broker": None}
+    with pytest.raises(runtime_commands.RuntimeWriteError):
+        runtime_commands.validate_section_values("forecast.publish", {"broker": 7})
+
+
+def test_every_required_section_is_one_each_writer_and_the_console_can_tell_on_or_off():
+    """SECTION_REQUIRES is read by the runtime service, the Admin's save and the console's switches: walked here."""
+
+    from ems.config_catalog import SECTION_REQUIRES, get_config_feature_sections
+
+    sections = {section["id"]: section for section in get_config_feature_sections()}
+    assert SECTION_REQUIRES
+    for section, needed in SECTION_REQUIRES.items():
+        assert runtime_commands.SECTION_FIELDS[section]["enabled"] == ("bool", None)
+        assert sections[section]["requires"] == {"section": needed, "path": sections[needed]["enabled_path"]}
+        assert {"section": section, "path": sections[section]["enabled_path"]} in sections[needed]["required_by"]
+        assert needed in runtime_commands.build_validation_context({needed: {"enabled": True}})["sections_on"]
+        assert needed not in runtime_commands.build_validation_context({needed: {"enabled": False}})["sections_on"]
+
+
+def test_the_dashboard_tells_whether_influxdb_is_on_from_the_config_as_saved_now(tmp_path):
+    """Saved off in the Admin without a restart: the forecast is not switched on under it."""
+
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"influxdb": {"enabled": True}}), encoding="utf-8")
+    context = runtime_commands.LiveValidationContext(str(config_path), json.loads(config_path.read_text(encoding="utf-8")))
+    assert "influxdb" in context()["sections_on"]
+
+    config_path.write_text(json.dumps({"influxdb": {"enabled": False}, "system": {}}), encoding="utf-8")
+    os.utime(config_path, ns=(1, 1))
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+
+    assert "influxdb" not in context()["sections_on"]
+    with pytest.raises(runtime_commands.RuntimeWriteError, match="forecast needs influxdb"):
+        runtime_commands.apply_section_update(state, "forecast", {"enabled": True}, context(), source="dashboard")
+
+
+@pytest.mark.parametrize(("held", "payload"), [
+    ({"level_full_probability": 0.6}, {"level_unlikely_probability": 0.7}),
+    ({}, {"level_full_probability": 0.15}),
+    ({}, {"level_unlikely_probability": 0.6, "level_full_probability": 0.6}),
+])
+def test_day_level_chances_that_would_cross_are_refused(tmp_path, held, payload):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+    if held:
+        runtime_commands.apply_section_update(state, "forecast", held, source="admin")
+
+    with pytest.raises(runtime_commands.RuntimeWriteError, match="must stay below"):
+        runtime_commands.apply_section_update(state, "forecast", payload, source="dashboard")
+
+
+def test_the_served_runtime_leaves_out_only_the_place(tmp_path):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+    runtime_commands.apply_section_update(
+        state, "forecast", {"latitude": 52.52, "longitude": 13.4, "place_name": "Berlin, Land Berlin, DE", "history_days": 90}, source="admin"
+    )
+
+    served = runtime_commands.runtime_payload(state)
+
+    assert not {"latitude", "longitude", "place_name"} & set(served["forecast"])
+    assert served["forecast"]["history_days"] == 90
+    assert state.data["forecast"]["latitude"] == 52.52
+    assert state.data["forecast"]["place_name"] == "Berlin, Land Berlin, DE"
+
+
+@pytest.mark.parametrize(("given", "kept"), [(" https://nominatim.example.org/search ", "https://nominatim.example.org/search"), ("", None), (None, None)])
+def test_the_postal_code_search_takes_an_http_address_and_an_empty_one_means_openstreetmap_s(tmp_path, given, kept):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+
+    runtime_commands.apply_section_update(state, "forecast", {"nominatim_url": given, "nominatim_enabled": False}, source="admin")
+
+    assert state.data["forecast"]["nominatim_url"] == kept
+    assert state.data["forecast"]["nominatim_enabled"] is False
+
+
+@pytest.mark.parametrize("given", ["nominatim.example.org", "ftp://example.org", 42, "https://" + "a" * 260])
+def test_the_postal_code_search_refuses_anything_but_an_http_address(tmp_path, given):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+
+    with pytest.raises(runtime_commands.RuntimeWriteError):
+        runtime_commands.apply_section_update(state, "forecast", {"nominatim_url": given}, source="admin")
+
+
+@pytest.mark.parametrize(("given", "kept"), [(" Paris, Île-de-France, FR ", "Paris, Île-de-France, FR"), ("", None), (None, None)])
+def test_the_place_s_name_is_kept_trimmed_and_an_empty_one_clears_it(tmp_path, given, kept):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+
+    runtime_commands.apply_section_update(state, "forecast", {"place_name": given}, source="admin")
+
+    assert state.data["forecast"]["place_name"] == kept
+
+
+@pytest.mark.parametrize(
+    ("write", "kept"),
+    [
+        ({"latitude": 48.9}, None),
+        ({"longitude": 2.35}, None),
+        ({"latitude": 48.8534, "longitude": 2.3488}, "Paris, Île-de-France, FR"),
+        ({"latitude": 50.0, "place_name": "Frankfurt, Hessen, DE"}, "Frankfurt, Hessen, DE"),
+        ({"history_days": 90}, "Paris, Île-de-France, FR"),
+    ],
+)
+def test_a_coordinate_that_moves_the_place_clears_its_name_unless_the_write_names_it(tmp_path, write, kept):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+    runtime_commands.apply_section_update(
+        state, "forecast", {"latitude": 48.8534, "longitude": 2.3488, "place_name": "Paris, Île-de-France, FR"}, source="admin"
+    )
+
+    runtime_commands.apply_section_update(state, "forecast", write, source="emsctl")
+
+    assert state.data["forecast"]["place_name"] == kept
+
+
+def test_the_update_log_names_a_private_value_without_showing_it(tmp_path, caplog):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+
+    with caplog.at_level(logging.INFO):
+        runtime_commands.apply_section_update(
+            state, "forecast", {"latitude": 52.3989, "longitude": 13.0657, "place_name": "Potsdam, Brandenburg, DE", "history_days": 90}, source="admin"
+        )
+
+    line = next(record.getMessage() for record in caplog.records if "runtime_values_updated" in record.getMessage())
+    assert "history_days=90" in line
+    assert "place_name=" in line and "latitude=" in line
+    assert "Potsdam" not in line and "52.3989" not in line and "13.0657" not in line
+
+
+def test_a_place_name_longer_than_a_name_is_refused(tmp_path):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+
+    with pytest.raises(runtime_commands.RuntimeWriteError):
+        runtime_commands.apply_section_update(state, "forecast", {"place_name": "x" * 129}, source="admin")
+
+
+def test_a_day_level_chance_is_checked_against_the_other_as_it_stands(tmp_path):
+    state = RuntimeState(str(tmp_path / "runtime-state.json"), {"devices": {}})
+    state.load_if_changed(force=True)
+    runtime_commands.apply_section_update(state, "forecast", {"level_full_probability": 0.9}, source="admin")
+
+    runtime_commands.apply_section_update(state, "forecast", {"level_unlikely_probability": 0.7}, source="dashboard")
+
+    assert state.data["forecast"]["level_unlikely_probability"] == 0.7
+
+
+def test_a_coordinate_is_offered_with_the_globes_bounds():
+    forecast = runtime_commands.field_specs()["sections"]["forecast"]
+
+    assert forecast["latitude"] == {"type": "coordinate", "min": -90.0, "max": 90.0}
+    assert forecast["longitude"] == {"type": "coordinate", "min": -180.0, "max": 180.0}
+
+
+def test_a_day_level_chance_is_checked_against_the_other_as_it_stands_on_disk_not_as_a_writer_last_read_it(tmp_path):
+    """Interleaving: writer A reads the file, writer B lowers the good day's chance, A raises the poor day's past it."""
+
+    path = str(tmp_path / "runtime-state.json")
+    first = RuntimeState(path, {"devices": {}})
+    first.load_if_changed(force=True)
+    runtime_commands.apply_section_update(first, "forecast", {"level_unlikely_probability": 0.1, "level_full_probability": 0.6}, source="admin")
+    second = RuntimeState(path, {"devices": {}})
+    second.load_if_changed(force=True)
+    runtime_commands.apply_section_update(second, "forecast", {"level_full_probability": 0.15}, source="admin")
+    assert first.data["forecast"]["level_full_probability"] == 0.6
+
+    with pytest.raises(runtime_commands.RuntimeWriteError, match="must stay below"):
+        runtime_commands.apply_section_update(first, "forecast", {"level_unlikely_probability": 0.3}, source="dashboard")
+
+    stored = json.loads(open(path, encoding="utf-8").read())["forecast"]
+    assert (stored["level_unlikely_probability"], stored["level_full_probability"]) == (0.1, 0.15)
+
+
+def test_a_runtime_state_without_its_own_section_writer_is_checked_under_its_lock_too():
+    """The service's fallback for a state object that only offers ``data`` and ``lock``."""
+
+    class Held:
+        def __init__(self):
+            self.lock = threading.Lock()
+            self.data = {"forecast": {"level_full_probability": 0.4}}
+            self.saved = 0
+
+        def save_atomic(self):
+            self.saved += 1
+
+    state = Held()
+
+    with pytest.raises(runtime_commands.RuntimeWriteError, match="must stay below"):
+        runtime_commands.apply_section_update(state, "forecast", {"level_unlikely_probability": 0.5}, source="dashboard")
+
+    assert state.data["forecast"] == {"level_full_probability": 0.4}
+    runtime_commands.apply_section_update(state, "forecast", {"level_unlikely_probability": 0.3}, source="dashboard")
+    assert state.data["forecast"]["level_unlikely_probability"] == 0.3

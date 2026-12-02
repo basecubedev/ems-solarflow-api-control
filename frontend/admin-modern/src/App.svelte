@@ -40,6 +40,7 @@
     consumers: () => import("../../dashboard-modern/src/pages/Consumers.svelte"),
     energy: () => import("../../dashboard-modern/src/pages/Energy.svelte"),
     analytics: () => import("../../dashboard-modern/src/pages/Analytics.svelte"),
+    forecast: () => import("../../dashboard-modern/src/pages/Forecast.svelte"),
     control: () => import("../../dashboard-modern/src/pages/Control.svelte"),
     schedule: () => import("../../dashboard-modern/src/pages/Schedule.svelte"),
     logs: () => import("../../dashboard-modern/src/pages/Logs.svelte"),

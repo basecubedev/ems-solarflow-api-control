@@ -49,6 +49,7 @@ from ems.paths import (
     readable_live_file,
     resolve_config_path,
     resolve_control_status_path,
+    resolve_forecast_status_path,
     resolve_data_dir,
     resolve_project_path,
     resolve_runtime_path,
@@ -96,13 +97,15 @@ DIAGNOSE_REDACT_KEYWORDS = (
     "username",
     "hash",
     "serial",
+    "latitude",
+    "longitude",
     "identity",
     "sn",
     "bearer",
     "cookie",
     "session",
 )
-DIAGNOSE_REDACT_TOKEN_PAIRS = (("device", "id"),)
+DIAGNOSE_REDACT_TOKEN_PAIRS = (("device", "id"), ("place", "name"))
 
 DIAGNOSE_SCHEMA_VERSION = 1
 SUPPORT_BUNDLE_VERSION = 1
@@ -160,6 +163,91 @@ def diagnose_add(checks, section, level, code, message, hint=None, docs=None, **
     if docs:
         check["docs"] = docs
     checks.append(check)
+
+
+FORECAST_STALE_SECONDS = 2 * 3600
+
+
+def diagnose_forecast(checks, config_data, runtime_path, now=None):
+    """The forecast's checks: what it needs, and what its status file says.
+
+    Read-only. Nothing is said while the forecast is switched off. Its
+    settings are read as the EMS reads them, the runtime state's operating
+    values over the config's (``ems.config.forecast_over``).
+    """
+
+    from ems.runtime_state import read_runtime_data
+
+    runtime_data = read_runtime_data(str(runtime_path)) if runtime_path else None
+    section = config_mod.forecast_over(
+        config_data.get("forecast") if isinstance(config_data, dict) else None,
+        runtime_data if isinstance(runtime_data, dict) else None,
+    )
+    if section["enabled"] is not True:
+        return
+    crossed = config_mod.crossed_forecast_levels(
+        config_data.get("forecast") if isinstance(config_data, dict) else None,
+        runtime_data if isinstance(runtime_data, dict) else None,
+    )
+    if crossed is not None:
+        diagnose_add(
+            checks, "data", "warning", "forecast_levels_crossed",
+            f"The forecast's chance of a poor day ({crossed[0]}) is not below that of a good day ({crossed[1]}); it runs with both defaults.",
+            hint="Set the poor day's chance below the good day's under Settings > Features > Forecast > Day levels.",
+        )
+    if not config_mod.resolve_influxdb_config(config_data)["enabled"]:
+        diagnose_add(
+            checks, "data", "warning", "forecast_influx_required",
+            "The forecast is switched on but InfluxDB is not; it learns from InfluxDB and stays idle without it.",
+            hint="Switch on InfluxDB, or switch the forecast off.",
+        )
+        return
+    if section["latitude"] is None or section["longitude"] is None:
+        diagnose_add(
+            checks, "data", "warning", "forecast_location_missing",
+            "The forecast is switched on but has no place.",
+            hint="Enter the installation's place under Settings > Features > Forecast.",
+        )
+        return
+    if not runtime_path:
+        return
+    path = resolve_forecast_status_path(runtime_path, diagnose_live_dir(config_data, runtime_path))
+    payload, error = diagnose_json_file(str(path))
+    if error == "missing":
+        diagnose_add(checks, "data", "warning", "forecast_status_missing", "The forecast has written no status yet; it does once the EMS runs with it switched on.", path=str(path))
+        return
+    if error or not isinstance(payload, dict):
+        diagnose_add(checks, "data", "warning", "forecast_status_unreadable", f"The forecast status is unreadable: {error}", path=str(path))
+        return
+    now = time.time() if now is None else now
+    problems = payload.get("problems") or {}
+    for event, reason in sorted(problems.items()):
+        diagnose_add(checks, "data", "warning", "forecast_problem", f"Forecast: {event} ({reason})", event=event, reason=reason)
+    publishing = payload.get("publish")
+    if isinstance(publishing, dict) and publishing.get("error"):
+        diagnose_add(
+            checks, "data", "warning", "forecast_publish_failed",
+            (
+                f"The forecast cannot publish to the broker {publishing['broker']!r}: {publishing['error']}."
+                if publishing.get("broker") else f"The forecast cannot publish: {publishing['error']}."
+            ),
+            broker=publishing.get("broker"), reason=publishing["error"],
+            hint="Check the forecast's broker (forecast.publish.broker) under Settings > Features > Forecast, and that the broker runs.",
+        )
+    snapshot = payload.get("snapshot")
+    issued = snapshot.get("issued_at") if isinstance(snapshot, dict) else None
+    if payload.get("state") == "weather_stale":
+        diagnose_add(checks, "data", "warning", "forecast_weather_stale", "The forecast has had no new weather for more than six hours.", hint="Check the internet connection of the EMS host.")
+    if issued is None:
+        diagnose_add(checks, "data", "warning", "forecast_not_ready", f"The forecast has issued nothing yet (state {payload.get('state')}).", state=payload.get("state"))
+        return
+    age = now - float(issued)
+    if age > FORECAST_STALE_SECONDS:
+        diagnose_add(checks, "data", "warning", "forecast_stale", f"The last forecast is {round(age / 3600, 1)} h old.", age_seconds=round(age))
+        return
+    days = snapshot.get("days") or []
+    level = days[0].get("level") if days else None
+    diagnose_add(checks, "data", "ok", "forecast_ok", f"The forecast is current (today's level {level}).", day_level=level)
 
 
 def diagnose_section_title(section_id):
@@ -286,7 +374,7 @@ def diagnose_builtin_mqtt(checks, config_data, config_path, runtime_path):
         )
     return {
         "enabled": broker_enabled(config_dir),
-        "profile_users": builtin_profile_users(config_data),
+        "profile_users": builtin_profile_users(config_data, config_dir),
         "root_causes": causes,
     }
 
@@ -4669,6 +4757,7 @@ def diagnose_collect(args):
 
     runtime_path = resolve_runtime_path(args, config_data)
     diagnose_config_plausibility(checks, args, config_data, diagnose_control_load_runtime(runtime_path)[0])
+    diagnose_forecast(checks, config_data, runtime_path)
 
     diagnose_parent_path(checks, "project", "runtime_state", runtime_path, "runtime-state path", check_write=True, missing_level="warning")
     battery_full_charge_report = diagnose_battery_full_charge_assist_report(

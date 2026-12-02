@@ -587,6 +587,25 @@ def test_winter_feature_values_flow_into_preview():
     assert "setup_features_applied" in codes
 
 
+def test_a_new_installation_switches_the_forecast_on_only_with_influxdb():
+    def refused(features):
+        result = _feature_generator().generate([_device(1), _meter()], 1, features=features)
+        return [issue["code"] for issue in result["validation"]["errors"] if issue["code"] == "section_needs_section"]
+
+    assert refused({"forecast.enabled": True, "influxdb.enabled": False}) == ["section_needs_section"]
+    assert refused({"forecast.enabled": True, "influxdb.enabled": True}) == []
+    assert refused({"forecast.enabled": False, "influxdb.enabled": False}) == []
+
+
+def test_a_new_installation_refuses_day_level_chances_that_cross():
+    def codes(features):
+        result = _feature_generator().generate([_device(1), _meter()], 1, features=features)
+        return [issue["code"] for issue in result["validation"]["errors"] if issue["code"] == "forecast_levels_crossed"]
+
+    assert codes({"forecast.level_unlikely_probability": 0.7, "forecast.level_full_probability": 0.5}) == ["forecast_levels_crossed"]
+    assert codes({"forecast.level_unlikely_probability": 0.3, "forecast.level_full_probability": 0.5}) == []
+
+
 def test_dashboard_port_feature_changes_preview():
     result = _feature_generator().generate(
         [_device(1), _meter()], 1, features={"dashboard.port": "9099"}

@@ -256,6 +256,31 @@ for the SQLite vs InfluxDB split and the endpoints involved.
 
 ![Analytics page demo screenshot with the Grid view: grid, home and AC charging over 24 hours and the grid KPIs](assets/preview-analytics.jpg)
 
+## Forecast Page
+
+The **Forecast** page shows what today, tomorrow and the week will bring: PV
+with its range, consumption, when the batteries are full and how likely, the
+day level, where the energy goes per hour, the weather, the forecast's
+accuracy, the map of the sky the PV model learned, and the past year's unused
+sun with a battery calculator. It needs the forecast
+switched on (and with it InfluxDB); otherwise it says where to switch it on.
+The Overview shows today and tomorrow in one line while the forecast runs. See
+the [user guide](user/dashboard/forecast.md) and the
+[internals](technical/forecast.md).
+
+Endpoints:
+
+```text
+GET /api/forecast                       the status file: {enabled, placed, status}
+GET /api/forecast/series?view=today     today's measured PV, load and charge, and the forecasts issued for today
+GET /api/forecast/series?view=weather&range=24h|48h|7d
+GET /api/forecast/series?view=accuracy&range=7d|30d|90d|365d
+GET /api/forecast/series?view=plant&device=<name>&input=total|solar1..4
+GET /api/forecast/series?view=unused     the past year's unused sun by month and the calculator's defaults
+GET /api/forecast/series?view=efficiency&range=30d|90d|365d
+GET /api/forecast/calculator?scenario=pack|device&capacity_kwh=…   one more battery replayed over the past year
+```
+
 ## Zooming A Chart
 
 Every chart with a time axis — the Analytics chart and the power charts on

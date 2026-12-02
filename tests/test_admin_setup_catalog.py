@@ -61,6 +61,14 @@ def test_optional_features_stay_in_the_features_group():
         assert sections[feature]["kind"] == "feature"
 
 
+def test_guided_setup_leaves_the_forecast_s_publishing_for_once_its_brokers_exist():
+    forecast = [field["path"] for field in _sections()["forecast"]["fields"]]
+
+    assert "forecast.enabled" in forecast and "forecast.latitude" in forecast
+    assert [path for path in forecast if path.startswith("forecast.publish.")] == []
+    assert not [path for path in _setup_field_index() if path.startswith("forecast.publish.")]
+
+
 def test_system_section_is_grouped_as_advanced():
     assert _sections()["system"]["setup_group"] == "advanced"
 
@@ -95,6 +103,7 @@ def test_catalog_reports_setup_mode_and_expected_section_order():
         "energy_savings",
         "dashboard",
         "influxdb",
+        "forecast",
     ]
 
 

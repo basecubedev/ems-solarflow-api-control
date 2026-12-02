@@ -148,6 +148,7 @@ Architecture, internals and reference. You do not need this for a normal setup.
 | Troubleshooting reference | [technical/troubleshooting-reference.md](technical/troubleshooting-reference.md) | Command-level diagnostics, log events and deeper failure analysis. |
 | Backup/restore internals | [technical/backup-restore.md](technical/backup-restore.md) | CLI backup, dry-run restore checks, encrypted backups and full restore. |
 | Analytics / InfluxDB | [technical/influxdb.md](technical/influxdb.md) | Optional long-range analytics with bundled or external InfluxDB. |
+| Forecast internals | [technical/forecast.md](technical/forecast.md) | How the PV, load and battery forecast learns, what it fetches, stores and publishes. |
 | Dashboard performance | [technical/dashboard-performance.md](technical/dashboard-performance.md) | Live-path render gating, SSE recovery, static caching, and the measured cost of the flow animation. |
 | E3/DC Modbus interface | [technical/e3dc-modbus-interface.md](technical/e3dc-modbus-interface.md) | Measured read-only Modbus/TCP interface of an E3/DC system, and how the EMS reads it as grid meter and read-only device. |
 | CLI reference | [cli.md](cli.md) | Full `emsctl.py` reference for runtime-state, diagnostics, config and backups. |

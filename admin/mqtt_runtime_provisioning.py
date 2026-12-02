@@ -86,6 +86,8 @@ def runtime_credential_requirements(config):
 
     requirements = {"cloud": set(), "local": set()}
     for consumer in collect_mqtt_credential_consumers(config):
+        if not consumer.required:
+            continue
         if consumer.source == SOURCE_ZENDURE_CLOUD_MQTT:
             requirements["cloud"].add(consumer.credentials_ref)
         elif consumer.source == SOURCE_LOCAL_MQTT:
@@ -151,6 +153,7 @@ def stage_runtime_credentials_for_config(
             credential_store,
             trusted=trusted_local_credentials,
         )
+        _stage_kept_local_credentials(config, requirements["local"], changes, credential_store)
         for ref in sorted(requirements["cloud"]):
             _stage_cloud_runtime_credential(
                 ref, changes, credential_store, cloud_discovery
@@ -182,6 +185,25 @@ def stage_runtime_credentials_for_config(
             ) from exc
         raise
     return changes
+
+
+def _stage_kept_local_credentials(config, required, changes, credential_store):
+    """Stage the accounts the config keeps without requiring them (``required`` False), each only where its source can.
+
+    The built-in broker's account behind a profile no device reads from is
+    staged from the discovery pool when the pool holds a complete pair; one
+    it does not hold is left as it is, so its absence never blocks an apply.
+    """
+
+    kept = sorted({
+        consumer.credentials_ref
+        for consumer in collect_mqtt_credential_consumers(config)
+        if not consumer.required and consumer.source == SOURCE_LOCAL_MQTT and consumer.credentials_ref not in required
+    })
+    for ref in kept:
+        source = credential_store.load_mqtt_discovery_secret(credential_store.normalize_ref(ref))
+        if source is not None and source.username and source.password:
+            _stage_local_runtime_credentials([ref], changes, credential_store)
 
 
 def _stage_local_runtime_credentials(refs, changes, credential_store, trusted=None):

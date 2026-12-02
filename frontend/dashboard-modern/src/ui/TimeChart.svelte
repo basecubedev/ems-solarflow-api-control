@@ -53,6 +53,13 @@
    * drawn under it keeps its time axis; ``oncursor`` hears the moment under
    * the cursor, or null once it leaves. Neither is told when the chart goes:
    * the page knows when it has nothing to draw.
+   * ``bands`` ({ upper, lower, token, label }) shades the room between two series,
+   * a forecast's range around its middle; a series with ``edge`` is such a
+   * bound, drawn as a faint thin line. A band with a ``label`` stands in the
+   * legend for its two bounds, as one entry reading lower to upper. A dashed
+   * series' legend mark is a dashed line, a dotted one's (``dash`` of 2 or
+   * less) a dotted line. ``unit`` "W/m²" reads the axis as
+   * irradiance from zero.
    * ``roam`` (``[start, end]``, epoch seconds) lets the window travel and zoom
    * out across that whole stretch rather than only the range shown: the range
    * is a window into it, moved by a swipe, a sideways scroll or the Earlier and
@@ -80,6 +87,7 @@
     onframe = null,
     oncursor = null,
     roam = null,
+    bands = [],
   } = $props();
 
   let host = $state();
@@ -165,6 +173,12 @@
     };
   }
 
+  const IRRADIANCE = "W/m²";
+
+  function irradianceText(value) {
+    return `${f.number(Number(value), 0)} ${IRRADIANCE}`;
+  }
+
   function valueText(value, s) {
     if (value === null || value === undefined) return "—";
     if (s?.unit === "%" || unit === "%") return f.percent(value);
@@ -175,11 +189,19 @@
     }
     if (unit === "A") return ampText(value, f);
     if (unit === "°C" && s?.unit !== "%") return f.temperature(value);
+    if (unit === IRRADIANCE) return irradianceText(value);
     if (batteryPowerSeries(s?.id) && Number.isFinite(Number(value))) {
       const reading = batteryReading(value);
       return reading.key ? t(reading.key, { v: f.power(reading.watts) }) : f.power(0);
     }
     return f.power(value, { signed: Boolean(s?.signed) });
+  }
+
+  function shadedBands() {
+    return (bands || [])
+      .map((band) => ({ upper: series.findIndex((s) => s.id === band.upper), lower: series.findIndex((s) => s.id === band.lower), token: band.token }))
+      .filter((band) => band.upper >= 0 && band.lower >= 0)
+      .map((band) => ({ series: [band.upper + 1, band.lower + 1], fill: alpha(token(band.token), 0.16) }));
   }
 
   function onPercentScale(s) {
@@ -500,7 +522,7 @@
             time: true,
             range: (u, min, max) => (zoomWindow ? atLeastAMinute(zoomWindow.min, zoomWindow.max) : xRange ? [xRange[0], xRange[1]] : atLeastAMinute(min, max)),
           },
-          y: { range: (u, min, max) => (unit === "%" ? [0, 100] : unit === "V" ? voltRange(min, max) : unit === "A" ? ampRange(min, max) : unit === "°C" ? celsiusRange(min, max) : [Math.min(0, Math.floor((min || 0) / 500) * 500), Math.max(500, Math.ceil((max || 0) / 500) * 500)]) },
+          y: { range: (u, min, max) => (unit === "%" ? [0, 100] : unit === "V" ? voltRange(min, max) : unit === "A" ? ampRange(min, max) : unit === "°C" ? celsiusRange(min, max) : unit === IRRADIANCE ? [0, Math.max(200, Math.ceil((max || 0) / 200) * 200)] : [Math.min(0, Math.floor((min || 0) / 500) * 500), Math.max(500, Math.ceil((max || 0) / 500) * 500)]) },
           ...(percent ? { pct: { range: [0, 100] } } : {}),
         },
         axes: [
@@ -510,7 +532,7 @@
             space: (u, axis, min, max) => tickSpace(min, max),
             values: (u, splits, axis, space, step) => tickLabels(splits, step, f),
           },
-          { ...axis, size: 66, values: (u, splits) => splits.map((value) => (unit === "%" ? f.percent(value) : unit === "V" ? f.voltage(value) : unit === "A" ? ampText(value, f) : unit === "°C" ? celsiusTick(value, f) : axisPower(value, f))) },
+          { ...axis, size: 66, values: (u, splits) => splits.map((value) => (unit === "%" ? f.percent(value) : unit === "V" ? f.voltage(value) : unit === "A" ? ampText(value, f) : unit === "°C" ? celsiusTick(value, f) : unit === IRRADIANCE ? f.number(value, 0) : axisPower(value, f))) },
           ...(percent
             ? [{ ...axis, scale: "pct", side: 1, size: PERCENT_AXIS_PX, stroke: token(percent.ink || CHART.axis), grid: { show: false }, values: (u, splits) => splits.map((value) => f.percent(value)) }]
             : []),
@@ -522,16 +544,16 @@
             return {
               label: s.id,
               scale: onPercentScale(s) ? "pct" : "y",
-              stroke: color,
+              stroke: s.edge ? alpha(color, 0.45) : color,
               dash: s.dash,
-              width: 1.75,
-              fill: s.fill === false || (stacked && index > 0) ? undefined : areaFill(color),
+              width: s.edge ? 1 : 1.75,
+              fill: s.fill === false || s.edge || (stacked && index > 0) ? undefined : areaFill(color),
               points: { show: false },
               spanGaps: false,
             };
           }),
         ],
-        bands: stacked ? series.slice(1).map((s, index) => ({ series: [index + 2, index + 1], fill: alpha(token(s.token), 0.28) })) : [],
+        bands: stacked ? series.slice(1).map((s, index) => ({ series: [index + 2, index + 1], fill: alpha(token(s.token), 0.28) })) : shadedBands(),
         hooks: {
           setCursor: [(u) => (cursorIndex = u.cursor.idx ?? null), reportCursor],
           setSelect: [zoomToSelection],
@@ -549,7 +571,7 @@
   }
 
   $effect(() => {
-    const next = [series.map((s) => `${s.id}=${s.token}`).join(","), stacked, unit, prefs.theme, prefs.lang, height, alignPercent].join("|");
+    const next = [series.map((s) => `${s.id}=${s.token}`).join(","), stacked, unit, prefs.theme, prefs.lang, height, alignPercent, (bands || []).map((band) => `${band.upper}/${band.lower}`).join(",")].join("|");
     const reach = `${scope}|${xRange ? xRange.join("-") : ""}`;
     if (zoomScope !== null && reach !== zoomScope) {
       zoomWindow = null;
@@ -600,6 +622,40 @@
     return null;
   });
   const shownIndex = $derived(cursorIndex ?? lastIndex);
+
+  /** The legend's entries: each series, but a labelled band's two bounds as one entry where the first of them stands. */
+  const legendEntries = $derived.by(() => {
+    const banded = new Map();
+    for (const band of bands || []) {
+      if (!band.label) continue;
+      const upper = series.findIndex((s) => s.id === band.upper);
+      const lower = series.findIndex((s) => s.id === band.lower);
+      if (upper < 0 || lower < 0) continue;
+      const entry = { key: `band:${band.upper}/${band.lower}`, band, upper, lower };
+      banded.set(upper, entry);
+      banded.set(lower, entry);
+    }
+    const entries = [];
+    const placed = new Set();
+    series.forEach((s, index) => {
+      const entry = banded.get(index);
+      if (!entry) entries.push({ key: s.id, s, index });
+      else if (!placed.has(entry.key)) {
+        placed.add(entry.key);
+        entries.push(entry);
+      }
+    });
+    return entries;
+  });
+
+  function bandText(entry, at) {
+    const low = prepared.lists[entry.lower]?.[at];
+    const high = prepared.lists[entry.upper]?.[at];
+    if ((low === null || low === undefined) && (high === null || high === undefined)) return "—";
+    return `${valueText(low, series[entry.lower])} – ${valueText(high, series[entry.upper])}`;
+  }
+
+  const dotted = (dash) => Boolean(dash) && dash[0] <= 2;
 </script>
 
 {#snippet loadingPill()}
@@ -614,10 +670,16 @@
 {:else}
   <div class="legend" aria-live="off">
     <span class="legend-time num">{shownIndex !== null ? stampText(prepared.time[shownIndex]) : ""}</span>
-    {#each series as s, index (s.id)}
-      <span class="legend-item" style:--c={`var(${s.token})`}>
-        <i class:dash={Boolean(s.dash)}></i>{s.label}<b class="num">{shownIndex !== null ? valueText(prepared.lists[index][shownIndex], s) : "—"}</b>
-      </span>
+    {#each legendEntries as entry (entry.key)}
+      {#if entry.band}
+        <span class="legend-item" style:--c={`var(${entry.band.token})`} data-band={entry.key}>
+          <i class="band"></i>{entry.band.label}<b class="num">{shownIndex !== null ? bandText(entry, shownIndex) : "—"}</b>
+        </span>
+      {:else}
+        <span class="legend-item" style:--c={`var(${entry.s.token})`}>
+          <i class:dash={Boolean(entry.s.dash) && !dotted(entry.s.dash)} class:dot={dotted(entry.s.dash)}></i>{entry.s.label}<b class="num">{shownIndex !== null ? valueText(prepared.lists[entry.index][shownIndex], entry.s) : "—"}</b>
+        </span>
+      {/if}
     {/each}
     <span class="zoom">
       {#if zoomed}
@@ -672,7 +734,9 @@
   }
   .legend-item { display: inline-flex; align-items: center; gap: 7px; color: var(--m-muted); }
   .legend-item i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
-  .legend-item i.dash { width: 12px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--c); }
+  .legend-item i.dash, .legend-item i.dot { width: 16px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--c); }
+  .legend-item i.dot { border-top-style: dotted; }
+  .legend-item i.band { background: color-mix(in srgb, var(--c) 30%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 65%, transparent); }
   .legend-item b { color: var(--m-text); font-weight: 600; min-width: 54px; }
   .plot { position: relative; }
   .busy, .nothing { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); pointer-events: none; }

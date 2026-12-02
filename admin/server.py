@@ -575,6 +575,28 @@ SECURITY_HEADERS = {
 }
 
 
+FORECAST_PLACES_PATH = "/api/admin/forecast/places"
+FORECAST_PLACES_BODY_BYTES = 4096
+
+
+@functools.lru_cache(maxsize=1)
+def _forecast_place_cache():
+    """The place searches this Admin answered within a day (``ems.forecast.weather.PlaceCache``)."""
+
+    from ems.forecast.weather import PlaceCache
+
+    return PlaceCache()
+
+
+@functools.lru_cache(maxsize=1)
+def _forecast_place_gate():
+    """The one ``ems.forecast.weather.RequestGate`` all of this Admin's Nominatim requests pass."""
+
+    from ems.forecast.weather import RequestGate
+
+    return RequestGate()
+
+
 class ScanRegistry:
     """Thread-safe in-memory store of discovery scan state.
 
@@ -1920,6 +1942,9 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/maintenance/config/preview":
             self._handle_maintenance_config_preview()
+            return
+        if path == FORECAST_PLACES_PATH:
+            self._handle_forecast_places()
             return
         if path == "/api/admin/maintenance/config/apply":
             self._handle_maintenance_config_apply()
@@ -3420,6 +3445,58 @@ class AdminHandler(BaseHTTPRequestHandler):
             )
             return
         self._send_json(self._sanitize_external_mqtt_payload(result))
+
+    def _handle_forecast_places(self):
+        """Places matching a name, for the forecast's place; sends only the typed text, to Open-Meteo or, a postal code alone, to the Nominatim server the forecast's operating values name (``forecast.nominatim_enabled``, ``forecast.nominatim_url``), and answers a search repeated within a day from ``_forecast_place_cache``."""
+
+        from admin.install_context import detect_install_context
+        from admin.operation_settings import operating_values
+        from ems.config import FORECAST_DEFAULTS
+        from ems.forecast.weather import SOURCE_OPENSTREETMAP, WeatherError, search_places
+
+        body = self._read_json_body(FORECAST_PLACES_BODY_BYTES)
+        if body is None:
+            return
+        if not isinstance(body, dict):
+            self._send_json({"error": "expected a JSON object"}, status=400)
+            return
+        try:
+            config = self._installed_config()
+            features, _devices = operating_values(detect_install_context(), config if isinstance(config, dict) else {})
+            enabled = features.get("forecast.nominatim_enabled", FORECAST_DEFAULTS["nominatim_enabled"]) is not False
+            nominatim = features.get("forecast.nominatim_url") or FORECAST_DEFAULTS["nominatim_url"]
+            places = search_places(
+                body.get("name"),
+                count=5,
+                language=str(body.get("language") or "en"),
+                country=str(body.get("country") or ""),
+                nominatim_url=nominatim if enabled else "",
+                cache=_forecast_place_cache(),
+                gate=_forecast_place_gate(),
+            )
+        except WeatherError as exc:
+            status = 400 if exc.reason == "place_query_invalid" else 502
+            self._send_json({"error": exc.reason}, status=status)
+            return
+        self._send_json(
+            {
+                "places": [
+                    {
+                        "name": place.name,
+                        "region": place.region,
+                        "country_code": place.country_code,
+                        "latitude": round(place.latitude, 4),
+                        "longitude": round(place.longitude, 4),
+                    }
+                    for place in places
+                ],
+                **(
+                    {"attribution": "© OpenStreetMap contributors, ODbL", "attribution_url": "https://www.openstreetmap.org/copyright"}
+                    if any(place.source == SOURCE_OPENSTREETMAP for place in places)
+                    else {"attribution": "Place search by Open-Meteo.com, location data by GeoNames, CC BY 4.0", "attribution_url": "https://open-meteo.com/"}
+                ),
+            }
+        )
 
     def _handle_maintenance_config_preview(self):
         # Preview only: the merge never writes, and the config path is resolved

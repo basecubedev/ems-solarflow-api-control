@@ -224,6 +224,7 @@ def test_the_acl_protects_what_the_regulation_reads_in_every_mode():
         "topic read /#",
         "topic write iot/+/+/properties/write",
         "topic write iot/+/+/function/invoke",
+        "topic write ems-forecast/#",
         "",
     ]
     assert acl[acl.index("user ems-mapping") : acl.index("user ems-admin")] == [
@@ -457,6 +458,25 @@ def test_an_account_without_a_password_after_a_restore_blocks_the_start(install)
     assert broker.compose.calls == []
 
 
+def test_the_mapping_keeps_the_built_in_name_beside_someone_s_own_profile_of_that_name(install):
+    from admin.mqtt_broker import local_profile_endpoints
+
+    config = {"zendure_mqtt": {"brokers": {
+        BUILTIN_PROFILE_REF: {"source": "local_mqtt", "host": "10.0.0.5", "port": 1883, "username": "me", "password": "pw"},
+        "garage": {"source": "local_mqtt", "host": "192.168.1.10", "port": 1883},
+    }}}
+
+    assert set(local_profile_endpoints(config, CredentialStore(install / "config"))) == {"garage"}
+
+
+def test_stopping_says_when_the_forecast_publishes_there(install):
+    config = {"forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4, "publish": {"enabled": True, "broker": BUILTIN_PROFILE_REF}}}
+    broker = _broker(install, config=config)
+
+    assert broker.stop_impact()["forecast"] is True
+    assert broker.view()["profile_users"] == ["forecast"]
+
+
 def test_stopping_is_always_possible_and_says_who_is_affected(install):
     config = {
         "devices": [
@@ -477,6 +497,7 @@ def test_stopping_is_always_possible_and_says_who_is_affected(install):
         "external_devices": [{"name": "Balkon"}],
         "zendure_devices": [{"name": "Keller", "held_output_limit_w": 600}],
         "grid_meter": False,
+        "forecast": False,
     }
     assert result["ok"] and result["status"] == "stopped"
     assert broker.compose.calls == [("stop", (BROKER_SERVICE,))]

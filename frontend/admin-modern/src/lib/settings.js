@@ -12,13 +12,13 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
 export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "e3dc_modbus", "opendtu_http", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
-export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "influxdb"]);
+export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "influxdb", "forecast"]);
 
 /**
  * Each feature's mark, in the tone the dashboard gives the same thing: the
  * broker violet, winter cyan as on the Control page, battery care as its
  * runtime card, the battery green, AC charging the grid's, savings the money
- * tone, analytics violet. A section of the catalogue that is not a feature
+ * tone, analytics violet, the forecast the sun's. A section of the catalogue that is not a feature
  * wears the settings mark.
  */
 export const FEATURE_LOOKS = Object.freeze({
@@ -30,6 +30,7 @@ export const FEATURE_LOOKS = Object.freeze({
   energy_savings: { icon: "piggy-bank", tone: "c-money" },
   dashboard: { icon: "layout-dashboard", tone: "c-out" },
   influxdb: { icon: "chart-spline", tone: "c-soc" },
+  forecast: { icon: "cloud-sun", tone: "c-pv" },
 });
 export const SECTION_LOOK = Object.freeze({ icon: "settings-2", tone: "c-pv" });
 
@@ -74,6 +75,107 @@ export function switchedOn(section, values) {
   if (Object.hasOwn(mapping(values), path)) return Boolean(values[path]);
   const field = (section.fields || []).find((item) => item.path === path);
   return Boolean(field?.default);
+}
+
+/**
+ * What a feature cannot work without once it is on, and how its section says
+ * so: the forecast's place. Its section opens when it is switched on without
+ * one, and its head names what is missing.
+ */
+export const REQUIRED_WHEN_ON = Object.freeze({
+  forecast: Object.freeze({ paths: Object.freeze(["forecast.latitude", "forecast.longitude"]), name: "forecast.place_name", note: "forecast.place.needed", status: "forecast.place.missing", entry: ".place input" }),
+});
+
+export const PUBLISH_ENABLED_PATH = "forecast.publish.enabled";
+export const PUBLISH_BROKER_PATH = "forecast.publish.broker";
+
+/**
+ * The forecast's broker as a choice of the brokers it can publish to (the
+ * loaded config's ``forecast_brokers``): the built-in broker by
+ * ``labels.builtin``, another by its name and address. A saved ``value``
+ * none of them answers stays shown, named ``labels.unavailable``; with none
+ * to offer, the field is held. Any other field, or a draft without the list
+ * (Guided Setup), passes unchanged.
+ */
+export function brokerChoice(field, brokers, labels, value = null) {
+  if (field?.path !== PUBLISH_BROKER_PATH || !Array.isArray(brokers)) return field;
+  const builtins = brokers.filter((item) => item.builtin).length;
+  const labelOf = (item) => (!item.builtin ? `${item.ref} (${item.address})` : builtins > 1 ? `${labels.builtin} (${item.ref})` : labels.builtin);
+  const known = brokers.map((item) => item.ref);
+  const gone = typeof value === "string" && value && !known.includes(value) ? value : null;
+  return {
+    ...field,
+    options: gone ? [gone, ...known] : known,
+    optionLabels: { ...Object.fromEntries(brokers.map((item) => [item.ref, labelOf(item)])), ...(gone ? { [gone]: `${gone} (${labels.unavailable})` } : {}) },
+    held: brokers.length === 0,
+  };
+}
+
+/**
+ * What the publishing group has to say, ``{key, warn, addons}`` or null: the
+ * built-in broker it publishes to switched off, no broker set up, the saved
+ * one unknown, one to choose, or the built-in broker switched off beside the
+ * others. ``builtin`` is the loaded config's ``builtin_broker`` (``{on,
+ * refs}``, the profile names that reach the built-in broker or would), null
+ * where the page does not know; ``addons`` asks for the way to the Add-ons
+ * tab, where the built-in broker is switched on.
+ */
+export function publishNote(values, brokers, builtin = null) {
+  if (!Array.isArray(brokers)) return null;
+  const on = values?.[PUBLISH_ENABLED_PATH] === true;
+  const broker = values?.[PUBLISH_BROKER_PATH] || "";
+  const off = builtin?.on === false;
+  const builtinChosen = Boolean(broker) && ((builtin?.refs || []).includes(broker) || brokers.some((item) => item.ref === broker && item.builtin));
+  if (off && builtinChosen) return on ? { key: "forecast.publish.builtinOff", warn: true, addons: true } : { key: "forecast.publish.builtinOffChosen", warn: false, addons: true };
+  if (!brokers.length) return on || broker || off ? { key: "forecast.publish.none", warn: on || Boolean(broker), addons: off } : null;
+  if (broker && !brokers.some((item) => item.ref === broker)) return { key: "forecast.publish.unknown", warn: true, addons: false };
+  if (on && !broker) return { key: "forecast.publish.choose", warn: true, addons: off };
+  return off ? { key: "forecast.publish.builtinOffHint", warn: false, addons: true } : null;
+}
+
+/** The settings a section needs that these values leave empty, a field's default standing in for a value the draft does not hold. */
+export function missingRequired(section, values) {
+  const rule = REQUIRED_WHEN_ON[section?.id];
+  if (!rule) return [];
+  return rule.paths.filter((path) => {
+    const value = Object.hasOwn(mapping(values), path) ? values[path] : (section.fields || []).find((field) => field.path === path)?.default;
+    return value === null || value === undefined || String(value).trim() === "";
+  });
+}
+
+/**
+ * What holds a section's switch where it is (``SECTION_REQUIRES`` in the catalogue): off
+ * while the section it needs is off (``needs``), on while a section that needs it is on
+ * (``needed``). A switch the values do not hold stands at its default; ``null`` where
+ * nothing holds it, and a pair already apart can always be switched back together.
+ */
+export function switchLock(section, values) {
+  const held = mapping(values);
+  const on = switchedOn(section, values);
+  const needs = section?.requires;
+  if (needs?.path && on !== true && held[needs.path] === false) return { section: needs.section, kind: "needs" };
+  for (const other of section?.required_by || []) {
+    if (other?.path && on === true && held[other.path] === true) return { section: other.section, kind: "needed" };
+  }
+  return null;
+}
+
+/** Where a section lives on the settings page: ``<tab>/<section>``, as its address names it. */
+export function sectionAddress(config, id) {
+  return `${sectionTab(sections(config).find((section) => section.id === id))}/${id}`;
+}
+
+/**
+ * Where the focus lands when a section is opened by its address: its switch
+ * while it is off, or, while another section holds it off, the link to that
+ * section; else the field that supplies what it lacks (the forecast's place
+ * search), else its heading.
+ */
+export function arrivalFocus(section, values) {
+  if (switchedOn(section, values) === false) return switchLock(section, values) ? ".lock a" : '.head input[role="switch"]';
+  const missing = missingRequired(section, values);
+  if (missing.length) return REQUIRED_WHEN_ON[section.id].entry || `[data-path="${missing[0]}"] input`;
+  return ".summary";
 }
 
 export function isSafetyField(field) {

@@ -29,12 +29,12 @@
   const COMPONENTS = { overview: Overview, devices: Devices, consumers: Consumers, energy: Energy, schedule: Schedule, diagnose: Diagnose, logs: Logs, maintenance: Maintenance, about: About };
 
   /**
-   * Analytics, the largest page and one only InfluxDB fills, and Control, whose
+   * Analytics and Forecast, the largest pages and the ones only InfluxDB fills, and Control, whose
    * runtime cards carry the settings controls, load when first opened, as the
    * console loads its pages, so the dashboard's own file stays within what the
    * repository tracks unasked.
    */
-  const LAZY = { analytics: () => import("./pages/Analytics.svelte"), control: () => import("./pages/Control.svelte") };
+  const LAZY = { analytics: () => import("./pages/Analytics.svelte"), forecast: () => import("./pages/Forecast.svelte"), control: () => import("./pages/Control.svelte") };
   const loaded = $state({});
   let unloadable = $state("");
   const Page = $derived(COMPONENTS[router.page] || loaded[router.page] || (LAZY[router.page] ? null : Overview));

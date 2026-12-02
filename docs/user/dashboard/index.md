@@ -22,6 +22,7 @@ menu.
 | Read a single inverter's state | [Devices](devices.md) |
 | See where the house's power goes, and what each consumer cost | [Consumers](consumers.md) |
 | See how much energy was delivered, or look further back | [Energy and analytics](energy.md) |
+| See what today, tomorrow and the week will bring, or send it to your home automation | [Forecast](forecast.md) |
 | Understand *why* the EMS wrote that value | [Control pipeline](control.md) |
 | Change a live setting, or plan one with a schedule | [Runtime settings and schedules](runtime-settings.md) |
 | Collect evidence, read logs, back up | [Diagnostics and maintenance](diagnostics.md) |
@@ -33,13 +34,13 @@ In the app the side menu lists the dashboard's pages under **Dashboard**,
 above the **Admin** group (see [Admin console](../admin-console.md)):
 
 ```text
-Dashboard: Overview · Devices · Consumers · Energy · Analytics · Control · Schedule · Logs
+Dashboard: Overview · Devices · Consumers · Energy · Analytics · Forecast · Control · Schedule · Logs
 ```
 
 On port 8080 without an Admin Console the menu has its own two groups:
 
 ```text
-Overview · Devices · Consumers · Energy · Analytics · Control · Schedule
+Overview · Devices · Consumers · Energy · Analytics · Forecast · Control · Schedule
 System: Diagnose · Logs · Maintenance
 ```
 
@@ -50,6 +51,7 @@ System: Diagnose · Logs · Maintenance
 | **Consumers** | *Where the house's power goes, and what it costs*: each metered consumer now, stacked over time, and its energy, cost and share by period |
 | **Energy** | *Delivered energy and savings by period*: periods, months, years and the lifetime, in **Basic** or **Expert** |
 | **Analytics** | *Long-range history from InfluxDB*, when InfluxDB is set up |
+| **Forecast** | *PV, consumption and battery ahead*: today, tomorrow and the week, the weather, the forecast's accuracy and what it learned of the plant, when the forecast is switched on ([guide](forecast.md)) |
 | **Control** | *What the EMS is doing and why*: the current decision, the runtime settings, the six stages of the control pipeline and the decision per device |
 | **Schedule** | *Switch points the EMS applies by itself* |
 | **Logs** | *What the EMS has written to its log* |

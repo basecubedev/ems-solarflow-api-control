@@ -7,6 +7,7 @@
   import ActiveRules from "../widgets/ActiveRules.svelte";
   import TodayTiles from "../widgets/TodayTiles.svelte";
   import PowerChart from "../widgets/PowerChart.svelte";
+  import ForecastTile from "../widgets/ForecastTile.svelte";
   import { fetchSeries } from "../lib/historyApi.js";
   import { localDayStart } from "../lib/history.js";
   import { systemHardware } from "../state/derived.svelte.js";
@@ -52,6 +53,7 @@
   <ActiveRules />
 </div>
 <TodayTiles {history} />
+<ForecastTile />
 <PowerChart todayHistory={history} todayFailed={historyFailed} />
 
 <style>

@@ -348,6 +348,20 @@ def test_read_only_gets_remain_public_when_auth_is_configured(tmp_path):
     assert "_limits" in payload
 
 
+def test_the_runtime_served_signed_out_never_carries_the_installations_place(tmp_path):
+    auth_file = tmp_path / "dashboard-auth.json"
+    write_password_file(auth_file, "secret-password")
+    runtime_state = RuntimeStateStub()
+    runtime_state.data["forecast"] = {"enabled": True, "latitude": 52.51234, "longitude": 13.41234, "history_days": 365}
+
+    status, _headers, body = direct_handler("/api/runtime", auth_file=auth_file, runtime_state=runtime_state)
+
+    assert status == 200
+    forecast = json.loads(body.decode("utf-8"))["forecast"]
+    assert forecast == {"enabled": True, "history_days": 365}
+    assert runtime_state.data["forecast"]["latitude"] == 52.51234
+
+
 def test_runtime_patch_without_session_is_rejected_when_auth_is_configured(tmp_path):
     auth_file = tmp_path / "dashboard-auth.json"
     write_password_file(auth_file, "secret-password")
@@ -1973,6 +1987,27 @@ def test_an_idle_event_stream_sends_a_heartbeat_and_frees_a_dead_client(monkeypa
     assert len(stream.writes) == 1
     assert clock["now"] < server_module.SSE_HEARTBEAT_SECONDS + 2
     assert limiter.acquire("127.0.0.1") and limiter.acquire("127.0.0.1")
+
+
+def test_a_runtime_write_answers_without_the_installations_place(tmp_path):
+    auth_file = tmp_path / "auth.json"
+    write_password_file(auth_file, "secret-password")
+    runtime_state = RuntimeStateStub()
+    runtime_state.data["forecast"] = {"latitude": 52.52, "longitude": 13.4, "place_name": "Berlin, Land Berlin, DE"}
+    server, base_url = with_server(StoreStub(), runtime_state=runtime_state, auth_file=str(auth_file))
+    try:
+        _, login_headers, login = json_response(f"{base_url}/api/auth/login", method="POST", payload={"password": "secret-password"})
+        headers = {"Cookie": login_headers["Set-Cookie"], "X-CSRF-Token": login["csrf_token"]}
+
+        status, _, payload = json_response(f"{base_url}/api/runtime/forecast", method="PATCH", payload={"history_days": 90}, headers=headers)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert status == 200, payload
+    assert payload["forecast"]["history_days"] == 90
+    assert not {"latitude", "longitude", "place_name"} & set(payload["forecast"])
+    assert runtime_state.data["forecast"]["place_name"] == "Berlin, Land Berlin, DE"
 
 
 def test_every_whitelisted_runtime_section_is_reachable(tmp_path):

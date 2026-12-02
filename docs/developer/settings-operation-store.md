@@ -38,9 +38,10 @@ Owner decisions (2026-11-25):
   later, one by one, each with live reading in the EMS. Owner decision
   (2026-11-27): each such move makes the values editable in the Admin console
   first; the dashboard and `emsctl` get their fields later. Winter, the
-  full-charge assist and the control tuning have moved. `emsctl set`
-  reaches every operating value by name from the writer's whitelist, so the
-  CLI needs no field of its own for a moved setting
+  full-charge assist and the control tuning have moved. The forecast was
+  built as an operating feature from the start. `emsctl set` reaches every
+  operating value by name from the writer's whitelist, so the CLI needs no
+  field of its own for a moved setting
   ([cli.md](../cli.md#settings-by-name)).
 - Hard caps stay in `config.json` and change only in the Admin's Safety tab:
   the total (`system.max_total_power`, or `system.max_total_power_limit`
@@ -87,6 +88,14 @@ Into the operation store, out of `config.json`:
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
+- the forecast: `forecast.enabled`, `latitude`, `longitude`, `place_name`,
+  `nominatim_enabled`, `nominatim_url`, `history_days`, the three day-level
+  thresholds, `surplus_window_w`, and `forecast.publish.enabled`, `broker`,
+  `interval_seconds`; its Open-Meteo key `forecast.apikey` stays
+  installation. It is switched on only while
+  `influxdb.enabled` is (`ems.config_catalog.SECTION_REQUIRES`): the runtime
+  service refuses switching it on without, the Admin save switching InfluxDB
+  off under it
 - per device: `pv_priority_factor`, `ac_charge_enabled`,
   `ac_discharge_enabled`, `offgrid_socket_mode`
 

@@ -198,6 +198,35 @@ ENERGY_SAVINGS_DEFAULTS = {
     "timezone": "Europe/Berlin"
 }
 
+FORECAST_DEFAULTS = {
+    "enabled": False,
+    "latitude": None,
+    "longitude": None,
+    "place_name": None,
+    "history_days": 365,
+    "apikey": "",
+    "nominatim_enabled": True,
+    "nominatim_url": "https://nominatim.openstreetmap.org/search",
+    "level_full_probability": 0.6,
+    "level_unlikely_probability": 0.2,
+    "level_surplus_kwh": 2.0,
+    "surplus_window_w": 500,
+    "publish": {
+        "enabled": False,
+        "broker": None,
+        "interval_seconds": 300,
+    },
+}
+
+FORECAST_BOUNDS = {
+    "history_days": (30, 3650),
+    "level_full_probability": (0.05, 1.0),
+    "level_unlikely_probability": (0.0, 0.95),
+    "level_surplus_kwh": (0.0, 50.0),
+    "surplus_window_w": (50, 5000),
+    "publish.interval_seconds": (30, 3600),
+}
+
 BATTERY_FULL_CHARGE_ASSIST_DEFAULTS = {
     "enabled": True,
     "interval_days": 28,
@@ -286,6 +315,8 @@ INFLUXDB_DEFAULTS = {
         "one_minute_days": 90,
         "five_minute_days": 365,
         "one_hour_days": 1825,
+        "thirty_minute_days": 3650,
+        "forecast_days": 3650,
     },
     "downsampling": [
         {"source": "raw", "target": "1m", "window": "1m"},
@@ -307,6 +338,8 @@ INFLUXDB_RETENTION_KEY_BY_BUCKET = {
     "1m": "one_minute_days",
     "5m": "five_minute_days",
     "1h": "one_hour_days",
+    "30m": "thirty_minute_days",
+    "forecast": "forecast_days",
 }
 
 ZENDURE_SMARTMETER_D0_GRID_METER_TYPE = "zendure_smartmeter_d0"
@@ -1123,6 +1156,7 @@ def _default_config(system_overrides):
         ),
         "ac_charge_control": copy.deepcopy(AC_CHARGE_CONTROL_DEFAULTS),
         "battery_care": copy.deepcopy(BATTERY_CARE_DEFAULTS),
+        "forecast": copy.deepcopy(FORECAST_DEFAULTS),
         "config_upgrade": copy.deepcopy(CONFIG_UPGRADE_DEFAULTS),
         "influxdb": copy.deepcopy(INFLUXDB_DEFAULTS),
         "devices": [],
@@ -1520,6 +1554,68 @@ def _zendure_mqtt_broker_connection(config, broker_ref):
         "source": str(profile.get("source") or "local_mqtt").strip().lower(),
         "enabled": effective_broker_enabled(effective),
     }
+
+
+FORECAST_PUBLISH_REFUSALS = (
+    "forecast_publish_broker_missing",
+    "forecast_publish_broker_unknown",
+    "forecast_publish_broker_invalid",
+    "forecast_publish_broker_is_cloud",
+    "forecast_publish_broker_off",
+    "forecast_publish_broker_unused",
+)
+
+
+def forecast_publish_refusal(config, broker_ref):
+    """Why the forecast cannot publish to the broker profile ``broker_ref``, or None (``FORECAST_PUBLISH_REFUSALS``).
+
+    ``forecast_publish_broker_missing`` without a name,
+    ``forecast_publish_broker_unknown`` for a name no broker profile with an
+    address answers, ``forecast_publish_broker_invalid`` for a profile whose
+    connection settings (TLS, port) the EMS refuses,
+    ``forecast_publish_broker_is_cloud`` for a Zendure cloud
+    broker, ``forecast_publish_broker_off`` for a profile switched off, and
+    ``forecast_publish_broker_unused`` for one whose stored account the EMS
+    does not keep: an account is kept while a device or the grid meter reads
+    from the broker, and the built-in broker's own account always
+    (``ems.mqtt_credentials.collect_mqtt_credential_consumers``).
+    The publisher (``ems.forecast.publish.resolve_target``) and the Admin's
+    choice and save check ask the same question here.
+    """
+
+    from ems.mqtt_credentials import collect_mqtt_credential_consumers
+    from ems.zendure_mqtt.config_entries import DEFAULT_BROKER_REF, SOURCE_ZENDURE_CLOUD_MQTT
+
+    if not broker_ref:
+        return "forecast_publish_broker_missing"
+    try:
+        connection = _zendure_mqtt_broker_connection(config, broker_ref)
+    except ValueError:
+        return "forecast_publish_broker_invalid"
+    if connection is None or not connection.get("host"):
+        return "forecast_publish_broker_unknown"
+    if connection.get("source") == SOURCE_ZENDURE_CLOUD_MQTT:
+        return "forecast_publish_broker_is_cloud"
+    if not connection.get("enabled"):
+        return "forecast_publish_broker_off"
+    if connection.get("credentials_ref"):
+        path = "zendure_mqtt.credentials_ref" if broker_ref == DEFAULT_BROKER_REF else f"zendure_mqtt.brokers.{broker_ref}.credentials_ref"
+        if path not in {consumer.config_path for consumer in collect_mqtt_credential_consumers(config)}:
+            return "forecast_publish_broker_unused"
+    return None
+
+
+def forecast_publish_targets(config):
+    """The broker profiles the forecast can publish to, in the config's order: ``[{ref, host, port}]`` (``forecast_publish_refusal``)."""
+
+    from ems.zendure_mqtt.config_entries import iter_effective_mqtt_broker_profiles
+
+    targets = []
+    for profile in iter_effective_mqtt_broker_profiles(config):
+        if forecast_publish_refusal(config, profile.broker_ref) is None:
+            connection = _zendure_mqtt_broker_connection(config, profile.broker_ref)
+            targets.append({"ref": profile.broker_ref, "host": connection["host"], "port": connection["port"]})
+    return targets
 
 
 def resolve_grid_meter_mqtt_settings(config):
@@ -2643,6 +2739,12 @@ def _readable(value, field):
         return isinstance(value, (int, float)) and not isinstance(value, bool)
     if kind == "enum":
         return isinstance(value, str) and value in (field[1] or ())
+    if kind == "coordinate":
+        return value is None or (isinstance(value, (int, float)) and not isinstance(value, bool))
+    if kind == "name_or_none":
+        return value is None or isinstance(value, str)
+    if kind == "url_or_none":
+        return value is None or isinstance(value, str)
     if kind == "time":
         if not isinstance(value, str) or not value.strip():
             return False
@@ -2916,6 +3018,7 @@ WINTER_CONFIG = WINTER_DEFAULTS.copy()
 DASHBOARD_CONFIG = DASHBOARD_DEFAULTS.copy()
 INFLUXDB_CONFIG = None
 ENERGY_SAVINGS_CONFIG = ENERGY_SAVINGS_DEFAULTS.copy()
+FORECAST_CONFIG = copy.deepcopy(FORECAST_DEFAULTS)
 BATTERY_FULL_CHARGE_ASSIST_CONFIG = BATTERY_FULL_CHARGE_ASSIST_DEFAULTS.copy()
 AC_CHARGE_CONTROL_CONFIG = AC_CHARGE_CONTROL_DEFAULTS.copy()
 BATTERY_CARE_CONFIG = BATTERY_CARE_DEFAULTS.copy()
@@ -3267,7 +3370,7 @@ def initialize(args, base_dir):
     global RECONCILE_SMART_MODE, LOG_LEVEL
     global WINTER_CONFIG, DASHBOARD_CONFIG
     global INFLUXDB_CONFIG
-    global ENERGY_SAVINGS_CONFIG, BATTERY_FULL_CHARGE_ASSIST_CONFIG
+    global ENERGY_SAVINGS_CONFIG, BATTERY_FULL_CHARGE_ASSIST_CONFIG, FORECAST_CONFIG
     global BATTERY_CARE_CONFIG
     global ZENDURE_CONFIG, ZENDURE_MQTT_CONFIG, GRID_METER_CONFIG
 
@@ -3325,6 +3428,7 @@ def initialize(args, base_dir):
     BATTERY_FULL_CHARGE_ASSIST_CONFIG = normalize_battery_full_charge_assist_config(
         CONFIG.get("battery_full_charge_assist", {})
     )
+    FORECAST_CONFIG = normalize_forecast_config(CONFIG.get("forecast"))
     install_control_tuning(control_tuning(CONFIG["system"], CONFIG.get("ac_charge_control")))
     BATTERY_CARE_CONFIG = normalize_battery_care_config(CONFIG.get("battery_care"))
     ZENDURE_CONFIG = CONFIG["devices"]
@@ -4340,6 +4444,86 @@ def safe_float(value, default=0.0, minimum=None):
     return parsed
 
 
+def _bounded_number(value, default, bounds, *, integer=False):
+    low, high = bounds
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number) or isinstance(value, bool):
+        return default
+    number = min(max(number, low), high)
+    return int(round(number)) if integer else number
+
+
+def _coordinate(value, limit):
+    if isinstance(value, bool) or value is None or value == "":
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or abs(number) > limit:
+        return None
+    return number
+
+
+def _place_name(value):
+    if not isinstance(value, str) or len(value.strip()) > 128:
+        return None
+    return value.strip() or None
+
+
+def _service_url(value, default):
+    """An http(s) address as written, the default for anything else, an empty value included."""
+
+    if not isinstance(value, str):
+        return default
+    text = value.strip()
+    return text if text.startswith(("https://", "http://")) else default
+
+
+def normalize_forecast_config(raw):
+    """The ``forecast`` section as the forecast reads it: defaults filled, numbers bounded.
+
+    A coordinate that is not a number on the globe reads as missing, and the
+    forecast stays off without a place (``forecast_location_missing``) rather
+    than guessing one. ``publish.broker`` names a profile of
+    ``zendure_mqtt.brokers``; the secret it needs stays in that profile's store.
+    """
+
+    section = raw if isinstance(raw, dict) else {}
+    publish = section.get("publish") if isinstance(section.get("publish"), dict) else {}
+    defaults = FORECAST_DEFAULTS
+    result = {
+        "enabled": safe_bool(section.get("enabled"), defaults["enabled"]),
+        "latitude": _coordinate(section.get("latitude"), 90.0),
+        "longitude": _coordinate(section.get("longitude"), 180.0),
+        "place_name": _place_name(section.get("place_name")),
+        "apikey": str(section.get("apikey") or "").strip(),
+        "nominatim_enabled": safe_bool(section.get("nominatim_enabled"), defaults["nominatim_enabled"]),
+        "nominatim_url": _service_url(section.get("nominatim_url"), defaults["nominatim_url"]),
+        "publish": {
+            "enabled": safe_bool(publish.get("enabled"), defaults["publish"]["enabled"]),
+            "broker": str(publish.get("broker") or "").strip() or None,
+            "interval_seconds": _bounded_number(
+                publish.get("interval_seconds"),
+                defaults["publish"]["interval_seconds"],
+                FORECAST_BOUNDS["publish.interval_seconds"],
+                integer=True,
+            ),
+        },
+    }
+    for key in ("history_days", "surplus_window_w"):
+        result[key] = _bounded_number(section.get(key), defaults[key], FORECAST_BOUNDS[key], integer=True)
+    for key in ("level_full_probability", "level_unlikely_probability", "level_surplus_kwh"):
+        result[key] = _bounded_number(section.get(key), defaults[key], FORECAST_BOUNDS[key])
+    if result["level_unlikely_probability"] >= result["level_full_probability"]:
+        result["level_unlikely_probability"] = defaults["level_unlikely_probability"]
+        result["level_full_probability"] = defaults["level_full_probability"]
+    return result
+
+
 TRUE_WORDS = frozenset({"on", "true", "1", "yes", "enabled"})
 FALSE_WORDS = frozenset({"off", "false", "0", "no", "disabled"})
 
@@ -4942,6 +5126,74 @@ def full_charge_assist_over(settings, runtime_data):
     if not _readable(held.get("force_time"), ("time", None)):
         held.pop("force_time", None)
     return normalize_battery_full_charge_assist_config({**settings, **held})
+
+
+def forecast_settings(runtime_state=None):
+    """The forecast as it holds now: its runtime sections over the config's, as the forecast reads it.
+
+    Its operating values (``SECTION_FIELDS["forecast"]`` and
+    ``SECTION_FIELDS["forecast.publish"]`` in ``ems.runtime_commands``) are
+    read against whatever runtime state the caller holds; the API key stays
+    installation in the config.
+    """
+
+    return forecast_over(FORECAST_CONFIG, getattr(runtime_state, "data", None))
+
+
+FORECAST_SECTIONS = ("forecast", "forecast.publish")
+"""The forecast's operating sections, read by ``forecast_over`` value by value as the EMS reads them."""
+
+
+def forecast_over(settings, runtime_data):
+    """``settings``, a ``forecast`` section of the config, with ``runtime_data``'s operating values over it, normalized.
+
+    The one way the EMS, the dashboard and diagnose read the forecast: a value
+    held in a form the forecast cannot read gives way to the config's.
+    """
+
+    from ems.runtime_commands import SECTION_FIELDS
+
+    merged = normalize_forecast_config(settings)
+    for section in FORECAST_SECTIONS:
+        held = section_at(runtime_data, section) if isinstance(runtime_data, dict) else None
+        if not isinstance(held, dict):
+            continue
+        target = merged if section == "forecast" else merged["publish"]
+        for key, field in SECTION_FIELDS[section].items():
+            if key in held and _readable(held[key], field):
+                target[key] = copy.deepcopy(held[key])
+    return normalize_forecast_config(merged)
+
+
+def crossed_forecast_levels(settings, runtime_data):
+    """The day-level chances ``(unlikely, full)`` as configured and held, bounded, where the poor day's is not below the good day's; ``None`` where it is.
+
+    ``forecast_over`` runs both defaults then. ``settings`` is the config's
+    ``forecast`` section as written; a held chance the forecast cannot read
+    gives way to the config's, as there.
+    """
+
+    from ems.runtime_commands import SECTION_FIELDS
+
+    section = settings if isinstance(settings, dict) else {}
+    held = section_at(runtime_data, "forecast") if isinstance(runtime_data, dict) else None
+    held = held if isinstance(held, dict) else {}
+    chances = []
+    for key in ("level_unlikely_probability", "level_full_probability"):
+        raw = held[key] if key in held and _readable(held[key], SECTION_FIELDS["forecast"][key]) else section.get(key)
+        chances.append(_bounded_number(raw, FORECAST_DEFAULTS[key], FORECAST_BOUNDS[key]))
+    return tuple(chances) if chances[0] >= chances[1] else None
+
+
+def forecast_operating_values(settings):
+    """The operating values of a normalized ``forecast`` section, nested as the runtime state holds them."""
+
+    from ems.runtime_commands import SECTION_FIELDS
+
+    publish = settings.get("publish") if isinstance(settings.get("publish"), dict) else {}
+    values = {key: copy.deepcopy(settings.get(key)) for key in SECTION_FIELDS["forecast"]}
+    values["publish"] = {key: copy.deepcopy(publish.get(key)) for key in SECTION_FIELDS["forecast.publish"]}
+    return values
 
 
 def readable_time_of_day(value):

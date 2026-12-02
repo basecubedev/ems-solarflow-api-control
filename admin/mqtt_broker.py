@@ -11,7 +11,9 @@ rendered from those into ``<install>/mqtt/`` and started as the compose project
 What the regulation reads is protected in every mode: the mapping's outputs
 under ``ems-solarflow/`` and ``ems-consumer/``, the Zendure trees and the topic of an MQTT grid meter
 on this broker. Anonymous clients and accounts without the matching option can
-neither read nor write there; Mosquitto checks ``deny`` before any grant.
+neither read nor write there; Mosquitto checks ``deny`` before any grant. The
+EMS's own account may write the forecast under ``ems-forecast/``, which no
+account can claim as its prefix; the EMS never reads it back.
 """
 
 import base64
@@ -33,12 +35,14 @@ from ems.zendure_mqtt.builtin_broker import (
     BUILTIN_CREDENTIALS_REF,
     BUILTIN_PROFILE_REF,
     EMS_COMMAND_TOPICS,
+    FORECAST_TOPIC_ROOT,
     MAPPING_STATUS_PARTS,
     NATIVE_TOPIC_ROOTS,
     NATIVE_TOPIC_TREES,
     broker_settings_path,
-    builtin_profile_refs,
+    builtin_broker_refs,
     builtin_profile_users,
+    forecast_publishes_here,
     mapping_status_path,
     mappings_path,
 )
@@ -73,6 +77,7 @@ THIS_HOST_NAMES = ("127.0.0.1", "localhost", "::1", "host.docker.internal")
 RESERVED_PREFIX_ROOTS = (
     *(entry.prefix for entry in EXTERNAL_TOPIC_FAMILIES.values()),
     *(root for root in NATIVE_TOPIC_ROOTS if root),
+    FORECAST_TOPIC_ROOT,
 )
 PASSWORD_ITERATIONS = 101
 PASSWORD_SALT_BYTES = 12
@@ -347,7 +352,7 @@ def grid_meter_topic(config, *, port=DEFAULT_PORT, host_addresses=()) -> str | N
         section = config.get("zendure_mqtt") if isinstance(config.get("zendure_mqtt"), dict) else {}
         brokers = section.get("brokers") if isinstance(section.get("brokers"), dict) else {}
         profile = brokers.get(ref) if isinstance(brokers.get(ref), dict) else {}
-        on_this_broker = ref in builtin_profile_refs(config) | {BUILTIN_PROFILE_REF} or _reaches_this_broker(
+        on_this_broker = ref in builtin_broker_refs(config) or _reaches_this_broker(
             profile, port, host_addresses
         )
     else:
@@ -365,7 +370,7 @@ def grid_meter_reader(config, credential_store) -> str | None:
     ref = settings.get("broker_ref")
     source = settings
     if ref:
-        if ref in builtin_profile_refs(config) | {BUILTIN_PROFILE_REF}:
+        if ref in builtin_broker_refs(config):
             return EMS_ACCOUNT
         section = config.get("zendure_mqtt") if isinstance(config.get("zendure_mqtt"), dict) else {}
         brokers = section.get("brokers") if isinstance(section.get("brokers"), dict) else {}
@@ -448,7 +453,7 @@ def render_acl(settings: BrokerSettings, *, grid_topic=None) -> str:
     lines += [f"topic read {tree}" for tree in ZENDURE_TREES]
     if grid_topic:
         lines.append(f"topic read {grid_topic}")
-    lines += [*(f"topic write {topic}" for topic in EMS_COMMAND_TOPICS), ""]
+    lines += [*(f"topic write {topic}" for topic in EMS_COMMAND_TOPICS), f"topic write {FORECAST_TOPIC_ROOT}/#", ""]
     lines += [f"user {MAPPING_ACCOUNT}", "topic read #", *(f"topic write {tree}" for tree in OUTPUT_TREES), ""]
     lines += [f"user {ADMIN_ACCOUNT}", "topic read #", "topic read $SYS/#", ""]
     return "\n".join(lines)
@@ -541,11 +546,15 @@ def render_compose(*, port, admin_image, puid, pgid) -> str:
 
 
 def local_profile_endpoints(config, credential_store):
-    """Every enabled local MQTT profile other than the built-in one, as mapping endpoints."""
+    """Every enabled local MQTT profile other than the built-in one, as mapping endpoints.
+
+    In the mapping's names ``ems-mqtt`` is always the built-in broker, so a
+    profile of that name is never one of them, whoever's broker it reaches.
+    """
 
     section = config.get("zendure_mqtt") if isinstance(config, dict) else None
     brokers = section.get("brokers") if isinstance(section, dict) else None
-    builtin = builtin_profile_refs(config) | {BUILTIN_PROFILE_REF}
+    builtin = builtin_broker_refs(config) | {BUILTIN_PROFILE_REF}
     endpoints = {}
     for ref, profile in (brokers or {}).items():
         if ref in builtin or not isinstance(profile, dict):
@@ -773,7 +782,7 @@ class BuiltinBroker:
             },
             "running": states.get(BROKER_SERVICE) == "running",
             "profile_ref": BUILTIN_PROFILE_REF,
-            "profile_users": builtin_profile_users(config),
+            "profile_users": builtin_profile_users(config, self.config_dir),
             "grid_meter_topic": topic,
         }
 
@@ -1054,7 +1063,7 @@ class BuiltinBroker:
                 if isinstance(entry, dict) and entry.get("output_limit_w") is not None:
                     held[name] = entry["output_limit_w"]
         external, zendure = [], []
-        refs = builtin_profile_refs(config) | {BUILTIN_PROFILE_REF}
+        refs = builtin_broker_refs(config)
         for index, item in enumerate(config.get("devices") or []):
             if not isinstance(item, dict) or not config_entry_enabled(item):
                 continue
@@ -1071,6 +1080,7 @@ class BuiltinBroker:
             "external_devices": external,
             "zendure_devices": zendure,
             "grid_meter": self._grid_topic(config, settings) is not None,
+            "forecast": forecast_publishes_here(config, self.config_dir),
         }
 
     def stop(self):

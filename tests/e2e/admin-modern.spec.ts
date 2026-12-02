@@ -734,6 +734,202 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(care.locator("details.level")).toHaveCount(0);
   });
 
+  test("the forecast's place is found by name, and the place picked fills latitude and longitude for the save and stays named in the draft", async ({ page, seedAdminScenario }) => {
+    const asked: unknown[] = [];
+    await page.route("**/api/admin/forecast/places", async (route: Route) => {
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ json: { places: [
+        { name: "Potsdam", region: "Brandenburg", country_code: "DE", latitude: 52.3989, longitude: 13.0657 },
+        { name: "Potsdam", region: "New York", country_code: "US", latitude: 44.6698, longitude: -74.9813 },
+      ], attribution: "Place search by Open-Meteo.com, CC BY 4.0", attribution_url: "https://open-meteo.com/" } });
+    });
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const forecast = page.locator('[data-section="forecast"]');
+    await forecast.locator(".summary").click();
+    await expect(forecast.getByRole("searchbox")).toHaveClass(/\binput\b/);
+    await expect(forecast.locator(".privacy")).toContainText("a postal code goes instead to OpenStreetMap's Nominatim, with the language and the country (without one chosen, the countries of the language, then worldwide). Type only a town or a postal code, no street and no name.");
+    await forecast.getByRole("searchbox").fill("Potsdam");
+    await forecast.getByRole("button", { name: "Search", exact: true }).click();
+    const results = forecast.getByRole("list", { name: "Places found" });
+    await expect(results.getByRole("button")).toHaveCount(2);
+    await expect(forecast.getByText("Click your place to use it:")).toBeVisible();
+    await expect(results.getByRole("button", { name: /Brandenburg/ })).toContainText("Use");
+
+    await expect(forecast.getByTestId("place-country")).toHaveValue("");
+    await expect(forecast.getByTestId("place-attribution").getByRole("link")).toHaveText("Place search by Open-Meteo.com, CC BY 4.0");
+    await results.getByRole("button", { name: /Brandenburg/ }).click();
+
+    await expect(forecast.getByTestId("place-change")).toBeFocused();
+    await expect(forecast.locator('[data-path="forecast.latitude"] input')).toHaveValue("52.3989");
+    await expect(forecast.locator('[data-path="forecast.longitude"] input')).toHaveValue("13.0657");
+    await expect(results).toHaveCount(0);
+    await expect(forecast.getByTestId("place-current")).toContainText("Potsdam, Brandenburg, DE");
+    await expect(forecast.getByText("Click your place to use it:")).toHaveCount(0);
+    await expect(forecast.getByRole("searchbox")).toHaveCount(0);
+    await expect(forecast.getByTestId("place-manual")).not.toHaveAttribute("open", "");
+    expect(asked).toEqual([{ name: "Potsdam", language: "en" }]);
+
+    await forecast.getByTestId("place-change").click();
+    await expect(forecast.getByRole("searchbox")).toBeFocused();
+    await forecast.getByTestId("place-country").selectOption("DE");
+    await forecast.getByRole("searchbox").fill("14467");
+    await forecast.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(results.getByRole("button")).toHaveCount(2);
+    expect(asked[1]).toEqual({ name: "14467", language: "en", country: "DE" });
+    await page.reload();
+    await forecast.locator(".summary").click();
+    await expect(forecast.getByTestId("place-current")).toContainText("Potsdam, Brandenburg, DE");
+    await forecast.getByTestId("place-change").click();
+    await expect(forecast.getByTestId("place-country")).toHaveValue("DE");
+    await page.getByTestId("review").click();
+    const review = page.getByTestId("settings-review");
+    await expect(review).toContainText("Settings are valid");
+    await expect(review).toContainText("forecast.latitude");
+    await expect(review).toContainText("forecast.longitude");
+    await expect(review).toContainText("forecast.place_name");
+  });
+
+  test("a coordinate entered by hand clears the name of the place the search picked", async ({ page, seedAdminScenario }) => {
+    await page.route("**/api/admin/forecast/places", (route: Route) => route.fulfill({ json: { places: [
+      { name: "Paris", region: "Île-de-France", country_code: "FR", latitude: 48.8534, longitude: 2.3488 },
+    ] } }));
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const forecast = page.locator('[data-section="forecast"]');
+    await forecast.locator(".summary").click();
+    await forecast.getByRole("searchbox").fill("75001 Paris");
+    await forecast.getByRole("button", { name: "Search", exact: true }).click();
+    await forecast.getByRole("list", { name: "Places found" }).getByRole("button", { name: /Île-de-France/ }).click();
+    await expect(forecast.getByTestId("place-current")).toContainText("Paris, Île-de-France, FR");
+    await forecast.getByTestId("place-change").click();
+    await forecast.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(forecast.getByTestId("place-change")).toBeFocused();
+    await expect(forecast.getByRole("searchbox")).toHaveCount(0);
+
+    await forecast.getByTestId("place-manual").locator("summary").click();
+    const latitude = forecast.locator('[data-path="forecast.latitude"] input');
+    await latitude.click();
+    await latitude.press("ControlOrMeta+a");
+    await latitude.press("Backspace");
+    await expect(forecast.getByTestId("place-manual")).toHaveAttribute("open", "");
+    await expect(latitude).toBeFocused();
+    await latitude.pressSequentially("48.9");
+    await latitude.blur();
+
+    await expect(forecast.getByTestId("place-current")).not.toContainText("Paris");
+    await expect(forecast.getByTestId("place-current")).toContainText("Coordinates entered by hand");
+    await expect(forecast.getByTestId("place-current")).toContainText("48.9");
+    await expect(forecast.getByTestId("place-manual")).toHaveAttribute("open", "");
+  });
+
+  test("the forecast publishes to a broker chosen from the ones the EMS knows, and says when there is none", async ({ page, seedAdminScenario }) => {
+    let brokers = [
+      { ref: "ems-mqtt", address: "ems-mqtt:1883", builtin: true },
+      { ref: "garage", address: "192.168.1.10:1883", builtin: false },
+    ];
+    let builtin = { on: true, refs: ["ems-mqtt"] };
+    await page.route("**/api/admin/maintenance/config", async (route: Route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), forecast_brokers: brokers, builtin_broker: builtin } });
+    });
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const forecast = page.locator('[data-section="forecast"]');
+    await forecast.locator(".summary").click();
+    const broker = forecast.locator('[data-path="forecast.publish.broker"] select');
+    await expect(broker.locator("option")).toHaveText(["—", "Built-in MQTT broker", "garage (192.168.1.10:1883)"]);
+    await expect(forecast.getByTestId("forecast-publish-note")).toHaveCount(0);
+    await forecast.locator('[data-path="forecast.publish.enabled"]').getByRole("switch").click();
+    await expect(forecast.getByTestId("forecast-publish-note")).toHaveText("Choose the broker to publish to.");
+    await broker.selectOption("garage");
+    await expect(forecast.getByTestId("forecast-publish-note")).toHaveCount(0);
+    await expect(broker).toHaveValue("garage");
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("no broker 'garage' with an address is set up");
+
+    brokers = [];
+    builtin = { on: false, refs: ["ems-mqtt"] };
+    await page.reload();
+    await forecast.locator(".summary").click();
+    const held = forecast.locator('[data-path="forecast.publish.broker"] select');
+    await expect(held).toBeDisabled();
+    await expect(held.locator("option:checked")).toHaveText("garage (not available)");
+    await expect(forecast.getByTestId("forecast-publish-note")).toContainText("No broker the forecast can publish to is set up. Switch on the built-in MQTT broker under Add-ons, or use a broker that is switched on and that a device or the grid meter reads from, or one that needs no stored account.");
+    await forecast.getByTestId("forecast-publish-addons").click();
+    await expect(page).toHaveURL(/#\/settings\/addons$/);
+    await expect(page.getByRole("heading", { name: "Built-in MQTT broker" })).toBeVisible();
+  });
+
+  test("the forecast switched on without its place opens on the place, and names it missing until one is picked", async ({ page, seedAdminScenario }) => {
+    await page.route("**/api/admin/forecast/places", (route: Route) => route.fulfill({ json: { places: [
+      { name: "Potsdam", region: "Brandenburg", country_code: "DE", latitude: 52.3989, longitude: 13.0657 },
+    ] } }));
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const forecast = page.locator('[data-section="forecast"]');
+    await expect(forecast.locator(".summary")).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("section-missing-forecast")).toHaveCount(0);
+
+    await forecast.locator(".head").getByRole("switch").check();
+    await expect(forecast.locator(".summary")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("section-missing-forecast")).toHaveText("Place missing");
+    await expect(page.getByTestId("section-needs-forecast")).toContainText("needs the installation's place");
+
+    await forecast.getByRole("searchbox").fill("Potsdam");
+    await forecast.getByRole("button", { name: "Search", exact: true }).click();
+    await forecast.getByRole("list", { name: "Places found" }).getByRole("button", { name: /Brandenburg/ }).click();
+    await expect(page.getByTestId("section-missing-forecast")).toHaveCount(0);
+    await expect(page.getByTestId("section-needs-forecast")).toHaveCount(0);
+  });
+
+  test("the forecast and Analytics hold each other's switch, each naming why and the way to the other", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const forecast = page.locator('[data-section="forecast"]');
+    const influx = page.locator('[data-section="influxdb"]');
+    const forecastSwitch = forecast.locator(".head").getByRole("switch");
+    const influxSwitch = influx.locator(".head").getByRole("switch");
+    await expect(influxSwitch).toBeChecked();
+    await expect(influxSwitch).toBeEnabled();
+
+    await forecastSwitch.check();
+    await expect(influxSwitch).toBeDisabled();
+    await expect(page.getByTestId("section-lock-influxdb")).toHaveText("In use by Forecast");
+    await influx.locator(".summary").click();
+    await expect(page.getByTestId("section-locked-influxdb")).toContainText("Forecast runs only with Analytics: switch Forecast off first.");
+    await expect(influxSwitch).toHaveAccessibleDescription(/switch Forecast off first/);
+    await page.getByTestId("section-locked-influxdb").getByRole("link", { name: "Open Forecast" }).click();
+    await expect(page).toHaveURL(/#\/settings\/features\/forecast$/);
+    await expect(forecast.locator(".summary")).toHaveAttribute("aria-expanded", "true");
+
+    await forecastSwitch.uncheck();
+    await expect(influxSwitch).toBeEnabled();
+    await influxSwitch.uncheck();
+    await expect(forecastSwitch).toBeDisabled();
+    await expect(page.getByTestId("section-lock-forecast")).toHaveText("Needs Analytics");
+    await expect(page.getByTestId("section-locked-forecast")).toContainText("Forecast runs only with Analytics: switch on Analytics first.");
+
+    await page.evaluate(() => { location.hash = "#/settings/features/influxdb"; });
+    await page.evaluate(() => { location.hash = "#/settings/features/forecast"; });
+    await expect(page.getByTestId("section-locked-forecast").getByRole("link", { name: "Open Analytics" })).toBeFocused();
+  });
+
+  test("a section opened by its address is opened, scrolled to and focused again after a tab change, a folded one too", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/features/forecast");
+    const forecast = page.locator('[data-section="forecast"]');
+    await expect(forecast.locator(".head").getByRole("switch")).toBeFocused();
+
+    await page.getByRole("button", { name: "Expert", exact: true }).click();
+    await page.getByRole("button", { name: "Features", exact: true }).click();
+    await page.evaluate(() => { location.hash = "#/settings/features/influxdb"; });
+    const influx = page.locator('[data-section="influxdb"]');
+    await expect(influx.locator(".summary")).toHaveAttribute("aria-expanded", "true");
+    await expect(influx.locator(".summary")).toBeFocused();
+
+    await forecast.locator(".summary").click();
+    await forecast.locator(".summary").click();
+    await expect(forecast.locator(".summary")).toHaveAttribute("aria-expanded", "false");
+    await page.evaluate(() => { location.hash = "#/settings/features/forecast"; });
+    await expect(forecast.locator(".summary")).toHaveAttribute("aria-expanded", "true");
+    await expect(forecast.locator(".head").getByRole("switch")).toBeFocused();
+  });
+
   test("a value away from its default names the default beside it, and an emptied one names it grey in the field", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/safety");
     const minimum = page.locator('[data-path="system.min_output_limit"]');

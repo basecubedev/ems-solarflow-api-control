@@ -36,9 +36,9 @@ That is every runtime value the EMS has except `system.loop_interval`, a
 tuning value rather than a control target, the values of battery care and of
 the winter plan beside winter mode itself (months, reserves, step, step hour),
 which are set for the season rather than by the hour, the full-charge
-assist's, which picks its own days, and the control tuning and the AC charging
-thresholds, which are set for the installation; a test keeps the list
-complete. Values
+assist's, which picks its own days, the control tuning and the AC charging
+thresholds, which are set for the installation, and the forecast's, which only
+reads and never controls a device; a test keeps the list complete. Values
 are absolute, as with `emsctl`: "raise the power in the morning" is "06:00 set
 to 1000 W" and "09:00 set to 800 W".
 

@@ -102,6 +102,12 @@ BATTERY_DOWNSAMPLED = (
 )
 
 
+HALF_HOUR_KEY = "30m"
+HALF_HOUR_SOURCE_KEY = "5m"
+HALF_HOUR_STEP = {"source": HALF_HOUR_SOURCE_KEY, "target": HALF_HOUR_KEY, "window": "30m"}
+FORECAST_KEY = "forecast"
+
+
 def bucket_name(prefix, key):
     """Resolve a bucket key (raw/1m/5m/1h/...) to its full bucket name."""
     return f"{prefix}_{key}"
@@ -144,6 +150,27 @@ def _planned_tasks(influx_config):
         yield task_name(prefix, target), build_downsample_flux, entry
         yield cell_task_name(prefix, target), build_cell_downsample_flux, entry
         yield battery_task_name(prefix, target), build_battery_downsample_flux, entry
+    step = half_hour_step(influx_config)
+    if step is not None:
+        yield task_name(prefix, step["target"]), build_downsample_flux, step
+
+
+def half_hour_step(influx_config):
+    """The step that keeps half-hour means for the forecast, or ``None``.
+
+    The forecast learns from years of history, longer than the 5-minute bucket
+    keeps, so the schema carries a half-hour bucket of its own beside the
+    operator's downsampling chain, fed from its 5-minute bucket. Without a
+    5-minute bucket, or with a chain that already makes a half-hour bucket, it
+    adds nothing.
+    """
+
+    keys = set()
+    for entry in influx_config.get("downsampling", []):
+        keys.update(key for key in (entry.get("source"), entry.get("target")) if key)
+    if HALF_HOUR_SOURCE_KEY not in keys or HALF_HOUR_KEY in keys:
+        return None
+    return dict(HALF_HOUR_STEP)
 
 
 def retention_seconds_for_bucket(influx_config, key):
@@ -166,15 +193,20 @@ def unattended_sync_wanted(influx_config):
 def planned_buckets(influx_config):
     """Ordered {bucket_key: retention_seconds} derived from the config.
 
-    Always includes ``raw`` plus every downsampling source and target. Order
-    keeps ``raw`` first, then targets in pipeline order, so creation respects
-    the dependency chain.
+    Always includes ``raw`` plus every downsampling source and target, the
+    forecast's half-hour bucket (``half_hour_step``) and the bucket the forecast
+    writes its weather, model and forecasts to. Order keeps ``raw`` first, then
+    targets in pipeline order, so creation respects the dependency chain.
     """
     keys = ["raw"]
     for entry in influx_config.get("downsampling", []):
         for key in (entry.get("source"), entry.get("target")):
             if key and key not in keys:
                 keys.append(key)
+    step = half_hour_step(influx_config)
+    if step is not None:
+        keys.append(step["target"])
+    keys.append(FORECAST_KEY)
 
     return {key: retention_seconds_for_bucket(influx_config, key) for key in keys}
 
@@ -190,6 +222,18 @@ def planned_bucket_names(influx_config):
     prefix = influx_config["bucket_prefix"]
 
     return [bucket_name(prefix, key) for key in planned_buckets(influx_config)]
+
+
+def telemetry_bucket_names(influx_config):
+    """The planned buckets that hold the installation's telemetry: every one but the forecast's.
+
+    The forecast bucket holds weather the satellites saw long before the
+    installation recorded anything, so asking it how far the history reaches
+    would offer ranges with no device data in them.
+    """
+
+    prefix = influx_config["bucket_prefix"]
+    return [name for name in planned_bucket_names(influx_config) if name != bucket_name(prefix, FORECAST_KEY)]
 
 
 def query_profile_bucket_names(influx_config):

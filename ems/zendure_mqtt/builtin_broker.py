@@ -28,6 +28,7 @@ BUILTIN_BROKER_STATES = ("off", "on", "connected", "not_connected", "unknown")
 NATIVE_TOPIC_ROOTS = ("iot", "Zendure", "")
 NATIVE_TOPIC_TREES = tuple(f"{root}/#" for root in NATIVE_TOPIC_ROOTS)
 EMS_COMMAND_TOPICS = ("iot/+/+/properties/write", "iot/+/+/function/invoke")
+FORECAST_TOPIC_ROOT = "ems-forecast"
 _UNREADABLE = object()
 
 
@@ -66,10 +67,13 @@ def broker_enabled(config_dir) -> bool | None:
 
 
 def builtin_profile_refs(config) -> set[str]:
-    """The profiles that reach the built-in broker: by its name, or by its account.
+    """The profiles that reach the built-in broker: by its account, or by its name holding no other account.
 
     Adding a mapped device through discovery mints a local profile of its own
     name; the account the Admin gave the EMS is what marks it as this broker.
+    The name ``ems-mqtt`` is reserved for it, so a profile of that name counts
+    too, unless it holds another account (a ``credentials_ref`` or a user
+    name of its own): then it is someone's own broker.
     """
 
     if not isinstance(config, Mapping):
@@ -78,24 +82,57 @@ def builtin_profile_refs(config) -> set[str]:
     brokers = section.get("brokers") if isinstance(section, Mapping) else None
     if not isinstance(brokers, Mapping):
         return set()
-    return {
-        str(ref)
-        for ref, profile in brokers.items()
-        if ref == BUILTIN_PROFILE_REF
-        or (isinstance(profile, Mapping) and profile.get("credentials_ref") == BUILTIN_CREDENTIALS_REF)
-    }
+    refs = set()
+    for ref, profile in brokers.items():
+        profile = profile if isinstance(profile, Mapping) else {}
+        account = profile.get("credentials_ref")
+        if account == BUILTIN_CREDENTIALS_REF or (ref == BUILTIN_PROFILE_REF and not account and not profile.get("username")):
+            refs.add(str(ref))
+    return refs
+
+
+def builtin_broker_refs(config) -> set[str]:
+    """The broker references that mean the built-in broker: its profiles (``builtin_profile_refs``), and its reserved name while no profile has it."""
+
+    section = config.get("zendure_mqtt") if isinstance(config, Mapping) else None
+    brokers = section.get("brokers") if isinstance(section, Mapping) else None
+    refs = builtin_profile_refs(config)
+    return refs if isinstance(brokers, Mapping) and BUILTIN_PROFILE_REF in brokers else refs | {BUILTIN_PROFILE_REF}
 
 
 def builtin_profile_configured(config) -> bool:
     return bool(builtin_profile_refs(config))
 
 
-def builtin_profile_users(config) -> list[str]:
-    """Names of the active devices and the grid meter that read from ``ems-mqtt``."""
+def _runtime_data(config, config_dir):
+    from ems.runtime_state import read_runtime_data, runtime_state_path_under
+
+    try:
+        return read_runtime_data(runtime_state_path_under(_install_root(config_dir), config))
+    except (OSError, TypeError, ValueError):
+        return None
+
+
+def forecast_publishes_here(config, config_dir) -> bool:
+    """Whether the forecast publishes to the built-in broker, as its operating values say (``ems.config.forecast_over``)."""
+
+    from ems.config import forecast_over
+
+    if not isinstance(config, Mapping) or not config_dir:
+        return False
+    runtime = _runtime_data(config, config_dir)
+    settings = forecast_over(config.get("forecast"), runtime if isinstance(runtime, Mapping) else None)
+    publish = settings["publish"]
+    refs = builtin_broker_refs(config)
+    return settings["enabled"] is True and publish["enabled"] is True and publish["broker"] in refs
+
+
+def builtin_profile_users(config, config_dir=None) -> list[str]:
+    """Names of the active devices and the grid meter that read from ``ems-mqtt``, and ``forecast`` where it publishes there (with ``config_dir``)."""
 
     if not isinstance(config, Mapping):
         return []
-    refs = builtin_profile_refs(config) | {BUILTIN_PROFILE_REF}
+    refs = builtin_broker_refs(config)
     users = []
     devices = config.get("devices")
     for index, item in enumerate(devices if isinstance(devices, list) else []):
@@ -107,6 +144,8 @@ def builtin_profile_users(config) -> list[str]:
     grid_meter = config.get("grid_meter")
     if isinstance(grid_meter, Mapping) and grid_meter_mqtt_settings(grid_meter).get("broker_ref") in refs:
         users.append("grid meter")
+    if forecast_publishes_here(config, config_dir):
+        users.append("forecast")
     return users
 
 
@@ -144,7 +183,7 @@ def _ems_connected(config, data_dir, now, install_root=None):
         return None
     status = payload.get("status")
     brokers = status.get("brokers") if isinstance(status, Mapping) else None
-    refs = builtin_profile_refs(config) | {BUILTIN_PROFILE_REF}
+    refs = builtin_broker_refs(config)
     reported = [
         broker for broker in brokers or [] if isinstance(broker, Mapping) and broker.get("broker_ref") in refs
     ]
@@ -164,7 +203,7 @@ def builtin_broker_view(config, config_dir, data_dir, *, now=None) -> dict:
 
     now = time.time() if now is None else now
     enabled = broker_enabled(config_dir)
-    users = builtin_profile_users(config)
+    users = builtin_profile_users(config, config_dir)
     connected = _ems_connected(config, data_dir, now, _install_root(config_dir)) if enabled else None
     if enabled is None:
         state = "unknown"
@@ -229,14 +268,14 @@ def builtin_broker_root_causes(config, config_dir, data_dir, *, now=None) -> lis
     now = time.time() if now is None else now
     causes = second_source_causes(data_dir, now=now, config=config, install_root=_install_root(config_dir))
     enabled = broker_enabled(config_dir)
-    users = builtin_profile_users(config)
+    users = builtin_profile_users(config, config_dir)
     if users and enabled is False:
         causes.append(
             _cause(
                 "mqtt_broker_stopped_in_use",
-                "The built-in MQTT broker is stopped while devices use it",
-                "Stopped, so these read nothing over it: " + ", ".join(users) + ".",
-                "Start it again under Admin, Settings, Add-ons, or deactivate the devices.",
+                "The built-in MQTT broker is stopped while it is in use",
+                "Stopped, so these read or publish nothing over it: " + ", ".join(users) + ".",
+                "Start it again under Admin, Settings, Add-ons, or move what uses it to another broker or switch it off.",
             )
         )
     status_file = mapping_status_path(data_dir)

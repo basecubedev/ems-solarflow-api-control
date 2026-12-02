@@ -196,6 +196,9 @@ def test_emsctl_seeds_the_same_runtime_keys_and_ac_charge_values_as_the_ems(monk
     assert set(cli["system"]["output_control"]) == set(ems["system"]["output_control"])
     assert set(cli["devices"]["WR1"]) == set(ems["devices"]["WR1"])
     assert cli["ac_charge_control"] == ems["ac_charge_control"]
+    assert cli["forecast"] == ems["forecast"]
+    assert set(ems["forecast"]) == set(SECTION_FIELDS["forecast"]) | {"publish"}
+    assert set(ems["forecast"]["publish"]) == set(SECTION_FIELDS["forecast.publish"])
     assert cli["ac_charge_control"]["enabled"] is False
     assert cli["devices"]["WR1"]["ac_charge_enabled"] is ems["devices"]["WR1"]["ac_charge_enabled"] is False
     assert cli["devices"]["WR1"]["ac_discharge_enabled"] is ems["devices"]["WR1"]["ac_discharge_enabled"] is False

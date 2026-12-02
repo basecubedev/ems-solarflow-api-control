@@ -509,6 +509,10 @@ stores the meter's serial and token. A meter that is already paired keeps its
 pairing unless you answer yes to *Pair the P1 Meter again?*. A non-interactive
 run keeps an existing pairing and refuses a meter that has none.
 
+On an installation whose forecast is switched on, `config init` does not ask
+whether InfluxDB analytics stays on: it does, until the forecast is switched off
+(`emsctl forecast disable`).
+
 `config upgrade` is different from `config init`. It fills missing persisted
 keys after updates by comparing your config with `config.template.json`.
 Dry-run output includes missing keys, values still at an old default under
@@ -663,6 +667,36 @@ python3 emsctl.py --config /etc/ems/config.json completion bash
 python3 emsctl.py --config /etc/ems/config.json completion zsh
 ```
 
+## Forecast Command
+
+Without an action: the forecast the running EMS issued last, from
+`forecast-status.json` in its live directory ([Forecast](user/dashboard/forecast.md)),
+or, while the forecast is switched off, that it is.
+`enable` and `disable` switch the forecast through the runtime service; the EMS
+follows within seconds, without a restart. It is switched on only while
+InfluxDB is; its place and settings are set in the Admin console or by name
+with `emsctl set forecast.<name>` ([Settings by name](#settings-by-name)).
+The forecast's API key is an installation value and stays in `config.json`.
+
+```bash
+python3 emsctl.py forecast          # today, tomorrow and the week
+python3 emsctl.py forecast --json   # the status file as it is; {"enabled": false} while off
+python3 emsctl.py forecast disable  # switch it off
+```
+
+```text
+Forecast: ok, issued 2026-06-15 09:00, weather 2026-06-15 09:00
+Today 2026-06-15: PV 8.2 kWh (7.0-9.1), load 7.5 kWh (6.0-9.0), level excellent
+  battery full 12:00 (chance 92 %), surplus window 11:00-16:00, export window -
+Tomorrow 2026-06-16: PV 2.0 kWh (1.0-3.0), load -, level poor
+  ...
+2026-06-17 (rough): PV 4.0 kWh (3.0-6.0), sky mixed, level fair
+Weather data by Open-Meteo.com, CC BY 4.0, processed by the EMS
+```
+
+Without a status yet, or with a problem, the first lines say so
+(`Forecast: location_missing`, `problem: forecast_weather_failed (weather_timeout)`).
+
 ## Schedule Commands
 
 `emsctl schedule` lists, adds, changes and previews schedule rules; the running
@@ -721,8 +755,8 @@ python3 emsctl.py set devices.WR1.ac_charge_enabled off
 
 A name follows the file that holds the value: `system.<name>`,
 `system.output_control.<name>`, `winter.<name>`, `ac_charge_control.<name>`,
-`battery_care.<name>`, `battery_full_charge_assist.<name>` and
-`devices.<device>.<name>` for operating values, the path in `config.json` for an
+`battery_care.<name>`, `battery_full_charge_assist.<name>`, `forecast.<name>`
+and `devices.<device>.<name>` for operating values, the path in `config.json` for an
 installation value (`grid_meter.ip`, `devices.WR1.ip`, `dashboard.port`).
 
 - `settings [prefix]` lists every operating value, or those whose name starts
@@ -738,7 +772,7 @@ installation value (`grid_meter.ip`, `devices.WR1.ip`, `dashboard.port`).
   path and checks as the dashboard, the Admin console and the scheduler; the
   running EMS takes it at its next cycle. A switch takes `on` or `off`, months
   `11,12,1,2`, a time `HH:MM`, a device's AC charge power `max`, a device
-  setting `unmanaged`. A refused value changes nothing.
+  setting `unmanaged`, the forecast's place or broker `-` for none. A refused value changes nothing.
 - `set` refuses an installation value and names the place in `config.json`
   that holds it: it takes effect only at the next start, so it is changed in
   that file or in the Admin console. A name that is neither is refused with the

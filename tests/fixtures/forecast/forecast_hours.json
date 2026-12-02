@@ -1,0 +1,93 @@
+{
+ "latitude": 52.512604,
+ "longitude": 13.419517,
+ "utc_offset_seconds": 0,
+ "timezone": "GMT",
+ "timezone_abbreviation": "GMT",
+ "elevation": 38.0,
+ "hourly_units": {
+  "time": "unixtime",
+  "shortwave_radiation": "W/m\u00b2",
+  "direct_radiation": "W/m\u00b2",
+  "diffuse_radiation": "W/m\u00b2",
+  "cloud_cover": "%",
+  "temperature_2m": "\u00b0C",
+  "precipitation": "mm",
+  "snowfall": "cm",
+  "snow_depth": "m"
+ },
+ "hourly": {
+  "time": [
+   1796112000,
+   1796115600,
+   1796119200,
+   1796122800,
+   1796126400,
+   1796130000
+  ],
+  "shortwave_radiation": [
+   21.8,
+   66.5,
+   110.3,
+   139.0,
+   153.5,
+   141.5
+  ],
+  "direct_radiation": [
+   2.5,
+   8.3,
+   18.3,
+   34.8,
+   49.0,
+   46.8
+  ],
+  "diffuse_radiation": [
+   19.3,
+   58.3,
+   92.0,
+   104.3,
+   104.5,
+   94.8
+  ],
+  "cloud_cover": [
+   92,
+   98,
+   96,
+   78,
+   86,
+   68
+  ],
+  "temperature_2m": [
+   1.2,
+   1.7,
+   2.4,
+   3.2,
+   4.0,
+   4.7
+  ],
+  "precipitation": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "snowfall": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "snow_depth": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ]
+ }
+}

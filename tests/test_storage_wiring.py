@@ -65,13 +65,47 @@ def test_without_a_storage_section_the_live_files_go_to_live_beside_the_runtime_
     assert targets["runtime_state_path"] == str(tmp_path / "data" / "runtime-state.json")
 
 
-def test_both_live_writers_take_the_live_directory():
+def test_every_live_writer_takes_the_live_directory():
     source = (ROOT / "ems-solarflow-api-control.py").read_text(encoding="utf-8")
 
     assert "paths.resolve_control_status_path(cfg.runtime_state_path(), cfg.live_dir())" in source
     assert "os.path.join(cfg.live_dir(), paths.ZENDURE_MQTT_STATUS_FILENAME)" in source
+    assert "paths.resolve_forecast_status_path(cfg.runtime_state_path(), cfg.live_dir())" in source
     assert "resolve_zendure_mqtt_status_path()" not in source
     assert re.search(r"report_storage\(live_start=cfg\.START_MAY_MOVE_RUNTIME_STATE\)", source)
+
+
+def test_the_live_files_storage_lists_are_the_ones_the_ems_writes_there():
+    live = next(target for target in storage.TARGETS if target.key == "live_dir")
+
+    assert set(live.files) == {paths.CONTROL_STATUS_FILENAME, paths.ZENDURE_MQTT_STATUS_FILENAME, paths.FORECAST_STATUS_FILENAME}
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["default", "storage_names_it"])
+def test_every_forecast_reader_finds_the_status_in_the_live_directory(tmp_path, named):
+    from dashboard import forecast_api
+    from ems.forecast import cli as forecast_cli
+
+    runtime = tmp_path / "state" / "runtime-state.json"
+    runtime.parent.mkdir()
+    config = {"forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4}}
+    if named:
+        config["storage"] = {"live_dir": str(tmp_path / "ram")}
+    written = paths.resolve_forecast_status_path(runtime, storage.live_dir(config, runtime, tmp_path))
+    written.parent.mkdir(parents=True, exist_ok=True)
+    written.write_text(json.dumps({"state": "ok", "snapshot": {"zone": "Europe/Berlin", "issued_at": 1781506800}}), encoding="utf-8")
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    checks = []
+    printed = []
+
+    diagnostics.diagnose_forecast(checks, config, str(runtime), now=1781506800)
+    forecast_cli.handle_forecast_command(SimpleNamespace(json=True), str(runtime), config, out=printed.append)
+
+    assert written.parent == (tmp_path / "ram" if named else runtime.parent / "live")
+    assert not [check["code"] for check in checks if check["code"].startswith("forecast_status_")]
+    assert json.loads(printed[0])["state"] == "ok"
+    assert forecast_api.status_payload(str(config_path), str(runtime))["status"]["state"] == "ok"
 
 
 def test_the_start_warns_for_a_target_that_must_survive_a_reboot_on_ram(ems_globals, monkeypatch, tmp_path, caplog):

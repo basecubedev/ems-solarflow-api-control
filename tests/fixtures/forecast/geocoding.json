@@ -1,0 +1,34 @@
+{
+ "results": [
+  {
+   "id": 2950159,
+   "name": "Berlin",
+   "latitude": 52.52437,
+   "longitude": 13.41053,
+   "country_code": "DE",
+   "admin1": "Land Berlin",
+   "country": "Deutschland",
+   "timezone": "Europe/Berlin"
+  },
+  {
+   "id": 5083330,
+   "name": "Berlin",
+   "latitude": 44.46867,
+   "longitude": -71.18508,
+   "country_code": "US",
+   "admin1": "New Hampshire",
+   "country": "Vereinigte Staaten",
+   "timezone": "America/New_York"
+  },
+  {
+   "id": 4500771,
+   "name": "Berlin",
+   "latitude": 39.79123,
+   "longitude": -74.92905,
+   "country_code": "US",
+   "admin1": "New Jersey",
+   "country": "Vereinigte Staaten",
+   "timezone": "America/New_York"
+  }
+ ]
+}

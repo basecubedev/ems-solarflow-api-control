@@ -291,6 +291,7 @@ class MqttCredentialConsumer:
     component: str
     config_path: str
     broker_ref: str | None = None
+    required: bool = True
 
 
 def _mqtt_grid_meter_type(grid_meter):
@@ -408,12 +409,18 @@ def collect_mqtt_credential_consumers(config):
     meter and a grid meter that references a named broker profile. Disabled or
     unreferenced named profiles follow the existing runtime semantics and yield
     no consumer, so a value never becomes a false credential requirement. The
+    one exception is an enabled profile holding the built-in broker's own
+    account (``BUILTIN_CREDENTIALS_REF``), which the forecast publishes through
+    without a device reading from it: unreferenced, it is a consumer that is
+    not ``required``, kept where the account can be staged and never blocking
+    an apply where it cannot. The
     returned references are verbatim so a later canonical check rejects exactly
     what the config declared.
     """
 
     from collections.abc import Mapping
 
+    from ems.zendure_mqtt.builtin_broker import BUILTIN_CREDENTIALS_REF
     from ems.zendure_mqtt.config_entries import (
         ORIGIN_LEGACY_DEFAULT,
         SOURCE_LOCAL_MQTT,
@@ -431,6 +438,7 @@ def collect_mqtt_credential_consumers(config):
         cred_ref = prof.get("credentials_ref")
         if cred_ref is None:
             continue
+        required = True
         if profile.origin == ORIGIN_LEGACY_DEFAULT:
             # The legacy top-level broker is the single-broker install's own
             # broker: the runtime resolves its credential whenever it has a host,
@@ -441,7 +449,8 @@ def collect_mqtt_credential_consumers(config):
             source = str(prof.get("source") or SOURCE_LOCAL_MQTT).strip().lower()
             config_path = "zendure_mqtt.credentials_ref"
         else:
-            if profile.broker_ref not in referenced or not config_entry_enabled(prof):
+            required = profile.broker_ref in referenced
+            if not (required or cred_ref == BUILTIN_CREDENTIALS_REF) or not config_entry_enabled(prof):
                 continue
             source = str(prof.get("source") or "").strip().lower()
             config_path = (
@@ -454,6 +463,7 @@ def collect_mqtt_credential_consumers(config):
                 component=COMPONENT_ZENDURE_MQTT_BROKER,
                 config_path=config_path,
                 broker_ref=None,
+                required=required,
             )
         )
 

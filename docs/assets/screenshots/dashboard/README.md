@@ -27,6 +27,8 @@ Admin Console screenshots live in [`../admin/`](../admin/).
 | `dashboard-energy.png` | Energy — Basic: periods, context strip, months, years and lifetime | `normal` |
 | `dashboard-energy-expert.png` | Energy — Expert with September's month detail | `normal` |
 | `dashboard-analytics.png` | Analytics — Overview view with the Grid overlay, KPI cards | `normal` |
+| `dashboard-forecast.png` | Forecast — Today: the day's figures and the power with the forecast's range, the measured morning and this morning's forecast | `normal` (the preview's forecast of 18 May 2026) |
+| `dashboard-forecast-plant.png` | Forecast — Plant: the learned map of the sky with the sun's paths, the model, the PV inputs against their curves | `normal` (the preview's forecast of 18 May 2026) |
 | `dashboard-analytics-batteries.png` | Analytics — Batteries: WR1's two packs' temperature over a cold night, States opened | `ac-charging` |
 | `dashboard-analytics-batteries-winter.png` | Analytics — Batteries, measure Winter: a cold morning, the packs heated from the grid before sunrise, then Battery first while the sun charges the battery, output once the charge is back at the minimum, the packs' temperature under it, States opened | `ac-charging` |
 | `dashboard-control.png` | Control signed in — What the EMS is doing now, Runtime settings | `write-mode` |

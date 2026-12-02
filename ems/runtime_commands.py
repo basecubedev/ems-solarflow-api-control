@@ -22,11 +22,13 @@ from ems.config import (
     BATTERY_CARE_MAX_PERCENT,
     BATTERY_CARE_MAX_POINTS,
     BATTERY_CARE_MAX_WATTS,
+    FORECAST_BOUNDS,
+    FORECAST_DEFAULTS,
     GRID_TARGET_MAX_W,
     section_at,
 )
 from ems.config import OFFGRID_SOCKET_MODES as FIRMWARE_OFFGRID_SOCKET_MODES
-from ems.config_catalog import STEPPER_BAR_RANGES
+from ems.config_catalog import SECTION_REQUIRES, STEPPER_BAR_RANGES
 from ems.logging_utils import log_event
 from ems.winter_policies import MAX_RAISE_ABOVE_SOC
 
@@ -148,9 +150,27 @@ SECTION_FIELDS = {
         "ac_charge_power": ("int", (0, 2400)),
         "enable_ac_charge_mode": ("bool", None),
     },
+    "forecast": {
+        "enabled": ("bool", None),
+        "latitude": ("coordinate", 90.0),
+        "longitude": ("coordinate", 180.0),
+        "place_name": ("name_or_none", None),
+        "nominatim_enabled": ("bool", None),
+        "nominatim_url": ("url_or_none", None),
+        "history_days": ("int", FORECAST_BOUNDS["history_days"]),
+        "level_full_probability": ("float", FORECAST_BOUNDS["level_full_probability"]),
+        "level_unlikely_probability": ("float", FORECAST_BOUNDS["level_unlikely_probability"]),
+        "level_surplus_kwh": ("float", FORECAST_BOUNDS["level_surplus_kwh"]),
+        "surplus_window_w": ("int", FORECAST_BOUNDS["surplus_window_w"]),
+    },
+    "forecast.publish": {
+        "enabled": ("bool", None),
+        "broker": ("name_or_none", None),
+        "interval_seconds": ("int", FORECAST_BOUNDS["publish.interval_seconds"]),
+    },
 }
 
-SYSTEM_SUBSECTIONS = frozenset(name for name in SECTION_FIELDS if name.startswith("system."))
+SUBSECTIONS = frozenset(name for name in SECTION_FIELDS if "." in name)
 CAP_PAIRED_SYSTEM_KEYS = frozenset({"max_total_power"})
 INSTALLATION_DEVICE_KEYS = frozenset({"enabled", "max_power"})
 OPERATION_SETTING_PATHS = frozenset(
@@ -225,6 +245,7 @@ EMSCTL_SCOPES = {
     "ac-charge": "ac_charge_control",
     "battery-care": "battery_care",
     "full-charge-assist": "battery_full_charge_assist",
+    "forecast": "forecast",
 }
 
 
@@ -247,7 +268,7 @@ def runtime_command(scope, action):
         table = SYSTEM_COMMANDS
     elif scope == "device":
         table = DEVICE_COMMANDS
-    elif scope in SECTION_FIELDS and scope not in SYSTEM_SUBSECTIONS:
+    elif scope in SECTION_FIELDS and scope not in SUBSECTIONS:
         table = SECTION_COMMAND_TABLES.get(scope, SECTION_COMMANDS)
     else:
         raise RuntimeWriteError(f"unsupported runtime scope {scope}")
@@ -318,14 +339,37 @@ def run_commands(runtime_state, scope, commands, *, device=None, validation_cont
     )
 
 
+PRIVATE_RUNTIME_VALUES = (("forecast", "latitude"), ("forecast", "longitude"), ("forecast", "place_name"))
+"""Runtime values the dashboard never serves: the installation's place and its name, which only the Admin console shows."""
+
+
+def public_update(result):
+    """A section write's answer as the dashboard sends it: without ``PRIVATE_RUNTIME_VALUES``."""
+
+    answer = copy.deepcopy(result) if isinstance(result, dict) else {}
+    for section, key in PRIVATE_RUNTIME_VALUES:
+        block = section_at(answer, section)
+        if isinstance(block, dict):
+            block.pop(key, None)
+    return answer
+
+
 def runtime_payload(runtime_state):
+    """The runtime state as the dashboard serves it, signed out too: without ``PRIVATE_RUNTIME_VALUES``."""
+
     if runtime_state is None:
         return {}
     snapshot = getattr(runtime_state, "snapshot", None)
     if callable(snapshot):
-        return snapshot()
-    data = getattr(runtime_state, "data", None)
-    return copy.deepcopy(data) if isinstance(data, dict) else {}
+        payload = snapshot()
+    else:
+        data = getattr(runtime_state, "data", None)
+        payload = copy.deepcopy(data) if isinstance(data, dict) else {}
+    for section, key in PRIVATE_RUNTIME_VALUES:
+        block = section_at(payload, section) if isinstance(payload, dict) else None
+        if isinstance(block, dict):
+            block.pop(key, None)
+    return payload
 
 
 def apply_system_update(runtime_state, payload, validation_context=None, *, source):
@@ -346,9 +390,28 @@ def apply_section_update(
     if section_name not in SECTION_FIELDS:
         raise RuntimeWriteError(f"unsupported runtime section {section_name}")
     values = _validate_payload(payload, SECTION_FIELDS[section_name])
-    section = _update_section(runtime_state, section_name, values)
+    refuse_without_required(section_name, values, validation_context)
+
+    def check(held):
+        refuse_crossed_levels(section_name, values, held)
+        forget_moved_place_name(section_name, values, held)
+
+    section = _update_section(runtime_state, section_name, values, check=check)
     _log_update(source, section_name, values)
     return {section_name: section}
+
+
+def forget_moved_place_name(section_name, values, held):
+    """A coordinate that moves the forecast's place clears the name the place search gave it, unless the write names the place itself.
+
+    ``held`` is the section as it stands; ``values`` gains ``place_name: None``.
+    """
+
+    if section_name != "forecast" or "place_name" in values:
+        return
+    held = held if isinstance(held, dict) else {}
+    if any(key in values and values[key] != held.get(key) for key in ("latitude", "longitude")):
+        values["place_name"] = None
 
 
 def apply_device_update(
@@ -419,14 +482,56 @@ def create_configured_device(runtime_state, name, identity, values, validation_c
 
 def _log_update(source, scope, values, device=None):
     where = {"device": device} if device else {}
+    private = {key for section, key in PRIVATE_RUNTIME_VALUES if section == scope}
     log_event(
         logging.INFO,
         "runtime_values_updated",
         source=source,
         scope=scope,
-        changed=",".join(f"{key}={values[key]}" for key in sorted(values)),
+        changed=",".join(
+            f"{key}={'<private>' if key in private and values[key] is not None else values[key]}" for key in sorted(values)
+        ),
         **where,
     )
+
+
+def refuse_without_required(section_name, values, validation_context):
+    """Refuse switching on a section whose installation section is off (``SECTION_REQUIRES``).
+
+    The forecast learns from InfluxDB and keeps its weather there, so it is
+    switched on only while ``influxdb.enabled`` holds in the config the
+    validation context was built from; a context that does not say refuses.
+    """
+
+    needed = SECTION_REQUIRES.get(section_name)
+    if needed is None or values.get("enabled") is not True:
+        return
+    switched_on = validation_context.get("sections_on") if isinstance(validation_context, dict) else None
+    if not isinstance(switched_on, (set, frozenset, list, tuple)) or needed not in switched_on:
+        raise RuntimeWriteError(f"{section_name} needs {needed}: switch on {needed} first")
+
+
+FORECAST_LEVEL_PAIR = ("level_unlikely_probability", "level_full_probability")
+
+
+def refuse_crossed_levels(section_name, values, held=None):
+    """Refuse forecast day levels whose chances cross: a poor day's chance stays below a good day's.
+
+    Checked where ``values`` name either; ``held`` is the section as it
+    stands, and a chance neither holds as a number reads as its default.
+    """
+
+    if section_name != "forecast" or not set(FORECAST_LEVEL_PAIR) & set(values):
+        return
+    held = held if isinstance(held, dict) else {}
+
+    def chance(key):
+        value = values.get(key, held.get(key))
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else FORECAST_DEFAULTS[key]
+
+    unlikely, full = (chance(key) for key in FORECAST_LEVEL_PAIR)
+    if unlikely >= full:
+        raise RuntimeWriteError(f"level_unlikely_probability ({unlikely}) must stay below level_full_probability ({full})")
 
 
 def validate_system_values(payload, validation_context=None):
@@ -523,8 +628,9 @@ class LiveValidationContext:
     The Admin console applies ``system.max_total_power`` and the output limit
     of each device the EMS runs -- its own, or the fallback for one without --
     without a restart. A context built once at start kept refusing what the
-    new limit allows and kept naming the old limit. Only those limits follow
-    the file: everything else stays what the EMS started with, which devices
+    new limit allows and kept naming the old limit. Those limits follow the
+    file, and so does whether InfluxDB is switched on, which the forecast's
+    switch needs (``SECTION_REQUIRES``): everything else stays what the EMS started with, which devices
     it runs and which of them cannot take an AC role among it, because a saved
     transport switch only takes effect at the restart. A config that cannot be
     read keeps the last limits.
@@ -568,6 +674,7 @@ class LiveValidationContext:
         fresh = build_validation_context(config, self._runtime_state)
         return {
             **started,
+            "sections_on": fresh["sections_on"],
             "system_max_total_power": fresh["system_max_total_power"],
             "min_output_limit_max": fresh["min_output_limit_max"],
             "device_max_power": {
@@ -578,7 +685,7 @@ class LiveValidationContext:
 
 
 def build_validation_context(config=None, runtime_state=None):
-    from ems.config import default_runtime_config, device_power_ceiling
+    from ems.config import default_runtime_config, device_power_ceiling, resolve_influxdb_config
     from ems.zendure_mqtt.config_entries import is_mqtt_telemetry_device_config
 
     config = config if isinstance(config, dict) else {}
@@ -640,6 +747,7 @@ def build_validation_context(config=None, runtime_state=None):
             and device.get("name")
             and is_mqtt_telemetry_device_config(device)
         ),
+        "sections_on": frozenset({"influxdb"} if resolve_influxdb_config(config)["enabled"] else ()),
     }
 
 
@@ -701,6 +809,8 @@ def _field_spec(value_type, rule, path=None):
     spec = {"type": value_type}
     if value_type == "enum":
         spec["options"] = list(rule)
+    elif value_type == "coordinate":
+        spec["min"], spec["max"] = -rule, rule
     elif isinstance(rule, tuple) and len(rule) == 2:
         spec["min"], spec["max"] = rule
     bar = STEPPER_BAR_RANGES.get(path) or RUNTIME_BAR_RANGES.get(path)
@@ -790,23 +900,27 @@ def _runtime_section(runtime_state, section_name):
     return section
 
 
-def _update_section(runtime_state, section_name, values):
+def _update_section(runtime_state, section_name, values, check=None):
+    """Write ``values`` into a section under the runtime state's lock; ``check`` sees the section as it stands there first."""
+
     updater = getattr(runtime_state, "update_section", None)
     if callable(updater):
         try:
-            return updater(section_name, values)
+            return updater(section_name, values, check) if check is not None else updater(section_name, values)
         except ValueError as exc:
             raise RuntimeWriteError(str(exc)) from exc
 
     lock = getattr(runtime_state, "lock", None)
     if lock is None:
-        return _update_section_unlocked(runtime_state, section_name, values)
+        return _update_section_unlocked(runtime_state, section_name, values, check)
     with lock:
-        return _update_section_unlocked(runtime_state, section_name, values)
+        return _update_section_unlocked(runtime_state, section_name, values, check)
 
 
-def _update_section_unlocked(runtime_state, section_name, values):
+def _update_section_unlocked(runtime_state, section_name, values, check=None):
     section = _runtime_section(runtime_state, section_name)
+    if check is not None:
+        check(copy.deepcopy(section))
     section.update(values)
     result = copy.deepcopy(section)
     _save(runtime_state)
@@ -919,6 +1033,25 @@ def _validate_value(key, value, value_type, rule):
 
     if value_type == "time":
         return _validated_time(key, value)
+
+    if value_type == "coordinate":
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return _validate_value(key, value, "float", (-rule, rule))
+
+    if value_type == "name_or_none":
+        if value is None:
+            return None
+        if not isinstance(value, str) or len(value.strip()) > 128:
+            raise RuntimeWriteError(f"{key} must be a name or empty")
+        return value.strip() or None
+
+    if value_type == "url_or_none":
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        if not isinstance(value, str) or len(value.strip()) > 256 or not value.strip().startswith(("https://", "http://")):
+            raise RuntimeWriteError(f"{key} must be an http(s) address or empty")
+        return value.strip()
 
     if value_type == "setting":
         if _unmanaged(value):

@@ -56,6 +56,22 @@ export function setAnalyticsDetail(value) {
   writeStored(ANALYTICS_DETAIL_KEY, value);
 }
 
+export const FORECAST_VIEW_IDS = Object.freeze(["today", "tomorrow", "week", "weather", "accuracy", "plant", "unused"]);
+const FORECAST_VIEW_KEY = "ems-modern.forecastView";
+
+class ForecastViewPref {
+  view = $state(readStored(FORECAST_VIEW_KEY, FORECAST_VIEW_IDS, "today"));
+}
+
+/** The view the Forecast page opens with: the one last chosen, in this browser. */
+export const forecastView = new ForecastViewPref();
+
+export function setForecastView(value) {
+  if (!FORECAST_VIEW_IDS.includes(value)) return;
+  forecastView.view = value;
+  writeStored(FORECAST_VIEW_KEY, value);
+}
+
 export { CONSUMER_ORDERS };
 const CONSUMER_ORDER_KEY = "ems-modern.consumer-order";
 

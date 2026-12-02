@@ -124,6 +124,48 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(page.getByTestId("sign-in-screen")).toHaveCount(0);
   });
 
+  test("the switched-off forecast leads straight to its own section in the settings, its switch in hand", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.route("**/api/forecast", (route) => route.fulfill({ json: { enabled: false, placed: false, status: null } }));
+    await page.goto("/#/forecast");
+    const open = page.getByTestId("forecast-gate-open");
+    await expect(open).toHaveText("Switch on in the settings");
+    await expect(open).toHaveAttribute("href", "#/settings/features/forecast");
+    await expect(page.getByTestId("forecast-gate-path")).toHaveCount(0);
+    await open.click();
+    await expect(page).toHaveURL(/#\/settings\/features\/forecast$/);
+    await signIn(page);
+    const forecast = page.locator('[data-section="forecast"]');
+    await expect(forecast.locator(".summary")).toHaveAttribute("aria-expanded", "true");
+    await expect(forecast.locator(".head").getByRole("switch")).toBeFocused();
+    await expect(forecast.getByRole("searchbox")).toBeVisible();
+    await expect(page.locator('[data-section="influxdb"] .summary')).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("on a phone, the forecast without its place leads to its section clear of the top bar, and switched on there it opens on the place search", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.route("**/api/forecast", (route) => route.fulfill({ json: { enabled: true, placed: false, status: { state: "location_missing" } } }));
+    await page.goto("/#/forecast");
+    const open = page.getByTestId("forecast-gate-open");
+    await expect(open).toHaveText("Enter the place");
+    await expect(open).toHaveAttribute("href", "#/settings/features/forecast");
+    await open.click();
+    await signIn(page);
+    const forecast = page.locator('[data-section="forecast"]');
+    const toggle = forecast.locator(".head").getByRole("switch");
+    await expect(toggle).toBeFocused();
+    const uncovered = await toggle.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return Boolean(hit?.closest('[data-section="forecast"]'));
+    });
+    expect(uncovered).toBe(true);
+    await toggle.check();
+    await expect(page.getByTestId("section-missing-forecast")).toHaveText("Place missing");
+    await expect(forecast.getByRole("searchbox")).toBeInViewport();
+  });
+
   test("a browser meets the one app once, and its notice stays away once understood", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL });
     const fresh = await context.newPage();

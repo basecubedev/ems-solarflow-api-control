@@ -66,6 +66,20 @@ other channels. **Table** lists all twelve months with the same figures as
 columns, a month without one of them showing `—`; a table wider than the screen
 scrolls sideways.
 
+### Efficiency
+
+Where the [forecast](forecast.md) runs, the Energy page ends with how well
+each device turned energy into energy over the last 30 days, 90 days or year,
+measured from its five-minute history: **PV → house**, **PV → battery**,
+**Battery → house**, **PV via battery → house** (the battery's round trip) and,
+where the device charged from the grid, **Grid via battery → house**; and what
+it draws **At rest**. A path's figure is its efficiency at the power it usually
+ran at; under it, its best efficiency and the loss it has while running. A
+fixed loss weighs most at low power: a battery serving a 150 W night load
+converts noticeably worse than at 600 W. The battery's power is the one its
+BMS measures; a device without those figures shows only PV → house. In
+**Expert** the page says when the forecast is switched off.
+
 ### Basic and Expert
 
 The **Basic** / **Expert** switch at the top right decides how much each card

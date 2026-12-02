@@ -833,6 +833,20 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self._handle_analytics_series(parse_qs(parsed.query))
             return
 
+        if parsed.path == "/api/forecast":
+            from dashboard.forecast_api import status_payload
+
+            self._send_json(status_payload(self.server.config_path, self.server.runtime_state_path))
+            return
+
+        if parsed.path == "/api/forecast/series":
+            self._handle_forecast_series(parse_qs(parsed.query))
+            return
+
+        if parsed.path == "/api/forecast/calculator":
+            self._handle_forecast_calculator(parse_qs(parsed.query))
+            return
+
         if parsed.path == "/api/energy-stats":
             self._send_json(
                 _external_mqtt_status_payload(
@@ -1281,6 +1295,28 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         elif not available:
             payload["reason"] = "unreachable"
             payload["hint"] = ANALYTICS_UNREACHABLE_HINT
+        self._send_json(payload)
+
+    def _handle_forecast_series(self, query):
+        from dashboard.forecast_api import series_payload
+
+        provider = self.server.analytics_provider()
+        try:
+            payload = series_payload(provider, self.server.config_path, self.server.runtime_state_path, query)
+        except Exception as exc:
+            logging.warning("forecast_series_failed error=%s", type(exc).__name__)
+            payload = {"available": False, "reason": "unreachable", "hint": ANALYTICS_UNREACHABLE_HINT}
+        self._send_json(payload)
+
+    def _handle_forecast_calculator(self, query):
+        from dashboard.forecast_api import calculator_payload
+
+        provider = self.server.analytics_provider()
+        try:
+            payload = calculator_payload(provider, self.server.config_path, self.server.runtime_state_path, query)
+        except Exception as exc:
+            logging.warning("forecast_calculator_failed error=%s", type(exc).__name__)
+            payload = {"available": False, "reason": "unreachable", "hint": ANALYTICS_UNREACHABLE_HINT}
         self._send_json(payload)
 
     def _handle_analytics_series(self, query):
@@ -1796,6 +1832,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             apply_device_update,
             apply_section_update,
             apply_system_update,
+            public_update,
         )
 
         body_error = self._json_body_preflight()
@@ -1869,7 +1906,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
         self._send_json(
             _external_mqtt_status_payload(
-                self.server, {"updated": True, **result}
+                self.server, {"updated": True, **public_update(result)}
             )
         )
 

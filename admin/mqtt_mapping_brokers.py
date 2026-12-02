@@ -30,7 +30,7 @@ from dataclasses import dataclass, replace
 from admin.mqtt_broker import BROKER_SERVICE, DEFAULT_PORT, local_profile_endpoints, this_broker_endpoints
 from ems.zendure_mqtt.config_entries import bare_mqtt_broker_host, is_valid_mqtt_broker_host
 from ems.file_io import atomic_write_bytes
-from ems.zendure_mqtt.builtin_broker import BUILTIN_PROFILE_REF, builtin_profile_refs, mappings_path
+from ems.zendure_mqtt.builtin_broker import BUILTIN_PROFILE_REF, builtin_broker_refs, mappings_path
 from ems.zendure_mqtt.config_entries import (
     config_entry_enabled,
     is_external_mqtt_device_config,
@@ -335,7 +335,7 @@ class MappingBrokers:
         config = broker._config_loader()
         section = config.get("zendure_mqtt") if isinstance(config.get("zendure_mqtt"), dict) else {}
         profiles = section.get("brokers") if isinstance(section.get("brokers"), dict) else {}
-        builtin = builtin_profile_refs(config) | {BUILTIN_PROFILE_REF}
+        builtin = builtin_broker_refs(config)
         sources = {}
         for item in config.get("devices") or []:
             if not is_external_mqtt_device_config(item) or not config_entry_enabled(item):

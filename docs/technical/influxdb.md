@@ -590,7 +590,7 @@ reconciled from `config.json` by `emsctl.py influx`:
 
 ```bash
 # Reconcile the live InfluxDB to match config.json (idempotent, safe to rerun):
-#  - create missing buckets ({bucket_prefix}_raw, _1m, _5m, _1h)
+#  - create missing buckets ({bucket_prefix}_raw, _1m, _5m, _1h, _30m, _forecast)
 #  - align bucket retention with influxdb.retention.*_days
 #  - create/update downsampling tasks for each influxdb.downsampling entry
 #  - disable tasks that are no longer configured, and any duplicate of one
@@ -632,6 +632,30 @@ A second `downsampling` entry with the same `target` asks for the same task, so
 it is reported as `disabled (duplicate_target)` instead — that one is a
 configuration mistake rather than a race, and the fix is to remove the extra
 entry.
+
+### The forecast's buckets
+
+Beside the operator's downsampling chain the schema always carries two more
+buckets, which the [forecast](forecast.md) uses:
+
+- `<prefix>_30m` holds half-hour means of everything the 5-minute bucket holds,
+  written by its own task `<prefix>-downsample-30m` from `<prefix>_5m`. The
+  forecast learns from years of history, longer than the 5-minute bucket keeps.
+  A chain without a 5-minute bucket, or one that makes half-hours itself, gets
+  no such step. Like every other step, it is recomputed once over the time its
+  source still covers, so an installation that already has a year of 5-minute
+  data starts with a year of half-hours.
+- `<prefix>_forecast` holds the weather, the learned model, the issued
+  forecasts and their accuracy, and the past year's unused sun, grid energy
+  and the devices' daily efficiency sums, which the forecast reads from the
+  five-minute bucket once a night. Only the EMS writes to it, and only while the
+  forecast is switched on.
+
+`influxdb.retention.thirty_minute_days` and `influxdb.retention.forecast_days`
+set how long they keep their data, ten years (3650 days) by default. Both carry
+little: a half-hour point per device and a few weather and forecast series.
+They still add a shard every week, and InfluxDB loads every shard when it
+starts, so a board with 1 GB of memory is better served by shorter periods.
 
 ### Removing what `sync` retired
 

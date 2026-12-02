@@ -143,6 +143,10 @@ Graphite, deep navy in Midnight) as `.badge.warn` in `base.css` and the
 Admin's operating value do, or a transparent one read on every surface. A
 component restyles a badge only through a variant class, never a bare
 `.badge` rule, which would outrank the variants in `base.css`.
+A boxed note that says something must be done, with an icon and perhaps a
+button (`.callout` in `base.css`, tinted by a tone class: `c-warn` for a
+warning, `c-fault` for a fault, `c-acc` for a hint), is one look in all three apps: a component lays
+out what is in it but never restyles its frame.
 The same test reads each badge variant a Svelte source names in a static
 `class="badge …"` against both schemes, and fails on one whose ink or fill is
 no token pair it can check. A state pill (`.status` with `c-ok`, `c-warn`,
@@ -156,6 +160,12 @@ scheme: PV is the warm one, battery the green one, output the cyan one, grid
 the violet one. A series, a flow line and a tile that are about the grid wear
 `--grid`; nothing else does. Text never wears an energy colour -- a small mark
 beside the text, a dot or an icon, carries the identity.
+
+A bar chart that draws one energy on both sides of its axis -- the battery
+charged above and discharged below, the grid fed above and bought below --
+tells the two apart by more than the side: one of them is hatched or drawn
+light (a pale fill in a full outline), never in a second colour, and the
+legend's arrow names the side each lies on.
 
 Three identity colours sit beside them, for marks that are about a thing
 rather than an energy flow: `--inverter` (blue) wherever an inverter is shown

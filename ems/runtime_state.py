@@ -458,6 +458,19 @@ def last_good_runtime_state_path(path):
     return f"{path}{LAST_GOOD_SUFFIX}"
 
 
+def read_runtime_data(path):
+    """The runtime state's data at ``path`` as a reader beside the EMS takes it: the file, or its last good copy where the file cannot be read; ``None`` where neither can."""
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, TypeError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        data = read_last_good_runtime_state(path, log=False)
+    return data if isinstance(data, dict) else None
+
+
 def read_last_good_runtime_state(path, *, log=True):
     """The last good copy of the runtime state at ``path``, or ``None`` where there is no usable one; ``log`` names an unusable one."""
 
@@ -1226,12 +1239,16 @@ class RuntimeState:
         with self.lock:
             return copy.deepcopy(self.data)
 
-    def update_section(self, section_name, values):
+    def update_section(self, section_name, values, check=None):
+        """Merge ``values`` into a section under the file lock; ``check`` sees the section as it stands on disk first and may refuse with a ValueError."""
+
         with self._file_lock(strict=True):
             self._refresh_from_disk(force=True)
             section = cfg.section_at(self.data, section_name, create=True)
             if section is None:
                 raise ValueError(f"runtime section {section_name} must be an object")
+            if check is not None:
+                check(copy.deepcopy(section))
             section.update(values)
             result = copy.deepcopy(section)
             self.save_atomic()
@@ -1391,5 +1408,6 @@ def build_runtime_defaults(devices, config_devices=None):
         },
         "battery_care": dict(cfg.BATTERY_CARE_CONFIG),
         "battery_full_charge_assist": dict(cfg.full_charge_assist_settings()),
+        "forecast": cfg.forecast_operating_values(cfg.forecast_settings()),
         "devices": device_defaults
     }

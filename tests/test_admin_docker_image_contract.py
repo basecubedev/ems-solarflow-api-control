@@ -9,6 +9,7 @@ still imports, catching a Dockerfile that forgets a runtime dependency again.
 No Docker, network, ports, or device discovery are required.
 """
 
+import ast
 import json
 import os
 import re
@@ -173,6 +174,102 @@ def test_copied_files_are_sufficient_for_admin_startup(tmp_path):
         f"admin --help failed inside the mirrored image layout:\n{result.stderr}"
     )
     assert "usage" in result.stdout.lower()
+
+
+PROJECT_PACKAGES = ("admin", "dashboard", "ems", "mqtt_mapping")
+NOT_IN_THE_IMAGE = frozenset({
+    "ems.zendure_mqtt.client",
+    "ems.ac_charge_control",
+    "ems.charge_record",
+    "ems.dsmr",
+    "ems.e3dc_runtime",
+    "ems.energy_channels",
+    "ems.history.influx_provider",
+    "ems.mqtt_control.dispatch",
+    "ems.power_command",
+    "ems.spelled_switches",
+})
+"""Modules the image leaves out although a copied module imports them.
+
+The paho-backed MQTT client by design (see the Dockerfile); the others were
+left out before this test existed, each to be shipped or shown unreachable
+from the Admin. ``ems.charge_record`` is imported at the top of
+``ems/clients.py``, so ``ems.clients`` itself cannot be imported in the image.
+Nothing may join this list without that reason.
+"""
+
+
+def _module_file(root, name):
+    base = root.joinpath(*name.split("."))
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _project_imports(path, app_root):
+    """(line, module) for every project module ``path`` imports, at its top or inside a function."""
+
+    package = list(path.relative_to(app_root).parent.parts)
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if node.level:
+                parts = package[: len(package) - (node.level - 1)] if node.level > 1 else package
+                module = ".".join([*parts, *([module] if module else [])])
+            names = [module, *(f"{module}.{alias.name}" for alias in node.names)]
+        else:
+            continue
+        for name in names:
+            parts = name.split(".")
+            if parts[0] in PROJECT_PACKAGES:
+                for depth in range(1, len(parts) + 1):
+                    yield node.lineno, ".".join(parts[:depth])
+
+
+def test_every_project_module_the_image_imports_is_in_the_image(tmp_path):
+    """Lazy imports too: a handler importing a module the image lacks fails only when it is used (the forecast's place search did)."""
+
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    _mirror_image_files(app_root)
+    missing = []
+    for path in sorted(app_root.rglob("*.py")):
+        for line, name in _project_imports(path, app_root):
+            if name not in NOT_IN_THE_IMAGE and _module_file(ROOT, name) is not None and _module_file(app_root, name) is None:
+                missing.append(f"{path.relative_to(app_root)}:{line} imports {name}")
+
+    assert missing == [], "deploy/admin/Dockerfile does not copy:\n" + "\n".join(missing)
+
+
+def test_the_image_leaves_out_only_modules_some_copied_module_still_imports(tmp_path):
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    _mirror_image_files(app_root)
+    imported = {name for path in app_root.rglob("*.py") for _line, name in _project_imports(path, app_root)}
+
+    assert sorted(NOT_IN_THE_IMAGE - imported) == []
+    assert [name for name in sorted(NOT_IN_THE_IMAGE) if _module_file(app_root, name) is not None] == []
+
+
+def test_the_mirrored_image_searches_the_forecast_s_place(tmp_path):
+    app_root = tmp_path / "app"
+    app_root.mkdir()
+    _mirror_image_files(app_root)
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", "from ems.forecast.weather import SOURCE_OPENSTREETMAP, WeatherError, search_places"],
+        cwd=app_root,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_mirrored_image_runs_the_mqtt_mapping_service(tmp_path):

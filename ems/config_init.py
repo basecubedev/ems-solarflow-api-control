@@ -1070,7 +1070,26 @@ def _asks(installed, block, key, operation_in_runtime=False):
     return not operation_in_runtime and (not installed or key in block)
 
 
-def apply_system_basics(config, *, noninteractive=False, installed=False, operation_in_runtime=False):
+def forecast_switched_on(config_path, config, runtime_path=None):
+    """Whether the installation's forecast is on as the next EMS start reads it.
+
+    The switch of the runtime state that start keeps (ems.runtime_state.kept_runtime_state)
+    over the config's; ``runtime_path`` where the caller names that state, else
+    the config's own.
+    """
+
+    from ems.runtime_state import kept_runtime_state, runtime_state_path_for_config
+
+    section = config.get("forecast") if isinstance(config, dict) else None
+    path = runtime_path or runtime_state_path_for_config(config_path, config)
+    return config_mod.forecast_over(section, kept_runtime_state(path, config_path))["enabled"]
+
+
+def apply_system_basics(
+    config, *, noninteractive=False, installed=False, operation_in_runtime=False, forecast_on=False
+):
+    """The basic answers; while the forecast is on, InfluxDB stays as it is (``SECTION_REQUIRES``)."""
+
     system = config.setdefault("system", {})
     dashboard = config.setdefault("dashboard", {})
     winter = config.setdefault("winter", {})
@@ -1122,6 +1141,9 @@ def apply_system_basics(config, *, noninteractive=False, installed=False, operat
             "change them on the dashboard or with emsctl (emsctl settings lists them, emsctl set changes one, "
             "for example: emsctl set system.min_output_limit 10)."
         )
+    if forecast_on and config_mod.resolve_influxdb_config({"influxdb": influxdb})["enabled"]:
+        print("InfluxDB analytics stays on while the forecast is; switch the forecast off first (emsctl forecast disable).")
+        return
     influxdb["enabled"] = ask_confirm(
         "InfluxDB analytics enabled?",
         config_mod.resolve_influxdb_config({"influxdb": influxdb})["enabled"],
@@ -1155,6 +1177,7 @@ def apply_answers(
     installed=False,
     probe=False,
     operation_in_runtime=False,
+    forecast_on=False,
 ):
     """The config the answers make of ``base_config``.
 
@@ -1187,7 +1210,11 @@ def apply_answers(
         noninteractive=noninteractive,
     )
     apply_system_basics(
-        updated, noninteractive=noninteractive, installed=installed, operation_in_runtime=operation_in_runtime
+        updated,
+        noninteractive=noninteractive,
+        installed=installed,
+        operation_in_runtime=operation_in_runtime,
+        forecast_on=forecast_on,
     )
     if analytics:
         apply_analytics(updated)
@@ -1398,6 +1425,7 @@ def run_config_init(
     yes=False,
     analytics=False,
     operation_in_runtime=False,
+    runtime_path=None,
 ):
     plan = build_plan(config, config_exists, config_path, base_dir)
     print_intro(plan)
@@ -1424,6 +1452,8 @@ def run_config_init(
         installed=plan["kind"] == "edited",
         probe=prompt_enabled and at_terminal(),
         operation_in_runtime=operation_in_runtime,
+        forecast_on=plan["kind"] == "edited"
+        and forecast_switched_on(config_path, plan["base_config"], runtime_path),
     )
     print_summary(updated, config_path)
 

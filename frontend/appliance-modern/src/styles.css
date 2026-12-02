@@ -14,14 +14,6 @@
 .kv dd.na { color: var(--m-muted-2); font-weight: 500; }
 .kv dd.mono { font-weight: 450; }
 
-.callout {
-  display: flex; gap: var(--s3); align-items: flex-start; margin: 0; padding: var(--s3) var(--s4); font-size: 13.5px;
-  border-radius: var(--m-radius-inner); border: 1px solid color-mix(in srgb, var(--c, var(--m-accent)) 35%, transparent);
-  background: color-mix(in srgb, var(--c, var(--m-accent)) 8%, var(--m-surface-1));
-}
-.callout > svg.i { color: var(--c, var(--m-accent)); margin-top: 1px; }
-.callout strong { font-weight: 620; }
-
 pre.log {
   margin: var(--s2) 0 0; padding: var(--s3); max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; font-size: 12px; line-height: 1.5;
