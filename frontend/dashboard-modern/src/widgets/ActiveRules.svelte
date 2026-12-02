@@ -23,10 +23,9 @@
     <ul class="rules switches" data-testid="ac-switches">
       {#each switches as item (item.key)}
         <li>
-          <a class="rule switch" class:off={item.value === "off"} href={href("control")} title={t("acSwitch.link", { page: t("nav.control") })} data-switch={item.key} data-state={item.value}>
+          <a class="rule ac-switch" class:off={item.value === "off"} href={href("control")} title={t("acSwitch.link", { page: t("nav.control") })} data-switch={item.key} data-state={item.value}>
             <span class="dot {item.value === 'off' ? 'idle' : 'ok'}"></span><Icon name={item.icon} size="sm" />
-            <span class="rule-name">{t(item.label)}</span>
-            <span class="switch-state">{t(`acSwitch.${item.value}`, { devices: item.devices.join(", ") })}</span>
+            <span class="rule-text"><span class="rule-name">{t(item.label)}</span><span class="rule-reason" data-testid="switch-state">{t(`acSwitch.${item.value}`, { devices: item.devices.join(", ") })}</span></span>
           </a>
         </li>
       {/each}
@@ -67,8 +66,6 @@
   .rule.off .rule-reason { color: var(--m-muted-2); }
   .rule.off { background: transparent; border: 1px dashed var(--m-line); color: var(--m-muted); }
   .switches { margin-bottom: 10px; }
-  .switch { color: inherit; text-decoration: none; }
-  .switch:hover, .switch:focus-visible { background: var(--m-surface-3); }
-  .switch-state { margin-left: auto; font-size: 12px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-  .switch.off .switch-state { font-weight: 400; }
+  .ac-switch { color: inherit; text-decoration: none; }
+  .ac-switch:hover, .ac-switch:focus-visible { background: var(--m-surface-3); }
 </style>
