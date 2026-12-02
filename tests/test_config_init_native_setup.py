@@ -354,3 +354,63 @@ def test_answers_piped_in_get_no_test_and_no_password_prompt(monkeypatch, tmp_pa
     out = capsys.readouterr().out
     assert "Where the answers live:" in out
     assert "python3 emsctl.py settings" in out
+
+
+def _answered(devices):
+    from ems import config as cfg
+
+    base = {"grid_meter": {"type": "shelly", "ip": "192.0.2.10"}, "devices": devices}
+    template = cfg.build_config_upgrade_plan({}, None)["upgraded_config"]
+    return config_init.apply_answers(base, template, noninteractive=True, installed=True)["devices"]
+
+
+def test_config_init_keeps_switched_off_connections_and_mqtt_entries_where_they_stand():
+    wr1 = {"name": "WR1", "ip": "192.0.2.21", "sn": "SN-1"}
+    kept_path = {"name": "WR1 (Local API)", "ip": "192.0.2.31", "sn": "SN-1", "enabled": False}
+    wr2 = {"name": "WR2", "ip": "192.0.2.22", "sn": "SN-2"}
+    mqtt = {"name": "WR4", "type": "zendure_mqtt", "serial_number": "SN-4", "mqtt": {"broker_ref": "builtin"}}
+    wr3 = {"name": "WR3", "ip": "192.0.2.23", "sn": "SN-3", "enabled": False}
+
+    devices = _answered([wr1, kept_path, wr2, mqtt, wr3])
+
+    assert [item["name"] for item in devices] == ["WR1", "WR1 (Local API)", "WR2", "WR4", "WR3"]
+    assert devices[1] == kept_path
+    assert devices[3] == mqtt
+    assert devices[4] == wr3
+    assert (devices[0]["ip"], devices[2]["ip"]) == ("192.0.2.21", "192.0.2.22")
+
+
+def test_config_init_adds_no_local_api_inverter_to_an_installation_read_over_mqtt():
+    mqtt = {"name": "WR1", "type": "zendure_mqtt", "serial_number": "SN-1", "mqtt": {"broker_ref": "builtin"}}
+
+    assert _answered([mqtt]) == [mqtt]
+
+
+def test_a_new_inverter_takes_a_name_no_kept_entry_holds(monkeypatch):
+    kept = {"name": "WR2", "ip": "192.0.2.22", "sn": "SN-2", "enabled": False}
+    answers = iter(["1", "", "192.0.2.21", "SN-1", "", "", "", "", ""])
+    monkeypatch.setattr(config_init, "_read_line", lambda prompt: next(answers))
+
+    devices = config_init.ask_devices([], {}, kept=[kept])
+
+    assert [item["name"] for item in devices] == ["WR1"]
+    answers = iter(["2", "", "192.0.2.21", "SN-1", "", "", "", "", "", "", "192.0.2.23", "SN-3", "", "", "", "", ""])
+    devices = config_init.ask_devices([], {}, kept=[kept])
+    assert [item["name"] for item in devices] == ["WR1", "WR3"]
+
+
+def test_the_summary_says_which_entries_config_init_kept_as_they_are(capsys):
+    config = {
+        "devices": [
+            {"name": "WR1", "ip": "192.0.2.21", "sn": "SN-1"},
+            {"name": "WR1 (Local API)", "ip": "192.0.2.31", "sn": "SN-1", "enabled": False},
+            {"name": "WR4", "type": "zendure_mqtt", "serial_number": "SN-4", "mqtt": {"broker_ref": "builtin"}},
+        ]
+    }
+
+    config_init.print_summary(config, "config.json")
+
+    lines = capsys.readouterr().out.splitlines()
+    assert next(line for line in lines if line.strip().startswith("WR1:")).endswith("kWh")
+    assert next(line for line in lines if "WR1 (Local API):" in line).endswith(", switched off")
+    assert next(line for line in lines if "WR4:" in line).endswith(", over MQTT")
