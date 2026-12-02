@@ -259,13 +259,15 @@ def device_seed(entry, max_device_power):
     """The values a new runtime entry starts with for the config entry ``entry``.
 
     As the EMS reads them: a ``max_power`` that is no positive number is the
-    installation's fallback ``max_device_power``, the off-grid socket mode
-    comes from the legacy ``grid_off_mode``, and an operating value the entry
-    still holds (written by hand or by an older release) seeds its own key.
+    installation's fallback ``max_device_power`` (itself the shipped default
+    where it is no number), the off-grid socket mode comes from the legacy
+    ``grid_off_mode``, and an operating value the entry still holds (written
+    by hand or by an older release) seeds its own key.
     """
 
     from ems import config as cfg
 
+    max_device_power = cfg.safe_int(max_device_power, cfg.SYSTEM_DEFAULTS["max_device_power"], minimum=0)
     serial = device_serial(entry)
     seed = {
         "enabled": True,

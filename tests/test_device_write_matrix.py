@@ -321,6 +321,19 @@ def test_the_controller_uses_a_read_only_runtime_only_to_read_it():
     assert uses <= {"refresh", "tiles"}, uses
 
 
+@pytest.mark.parametrize("fallback", ["abc", None, [], {}])
+def test_a_fallback_device_power_that_is_no_number_seeds_the_shipped_default_on_both_sides(fallback):
+    """The EMS start seeded a switched-off device without max_power from it and crashed on a comparison."""
+
+    from ems.runtime_devices import device_seed
+
+    switched_off = {"name": "WR2", "ip": "192.0.2.2", "sn": "SN2", "enabled": False}
+
+    assert device_seed(switched_off, fallback)["max_power"] == cfg.SYSTEM_DEFAULTS["max_device_power"]
+    config = {"system": {"max_device_power": fallback}, "devices": [switched_off]}
+    assert emsctl.config_device_defaults(config)["WR2"]["max_power"] == cfg.SYSTEM_DEFAULTS["max_device_power"]
+
+
 class _Sessions:
     def session(self, *_args, **_kwargs):
         return SimpleNamespace()
