@@ -179,7 +179,10 @@ def _report_storage(live_start):
         )
     if live_start:
         removed = paths.retire_legacy_live_files(
-            cfg.runtime_state_path(), paths.resolve_data_dir(base_dir=cfg.BASE_DIR), targets["live_dir"]
+            cfg.runtime_state_path(),
+            paths.resolve_data_dir(base_dir=cfg.BASE_DIR),
+            targets["live_dir"],
+            install_root=cfg.BASE_DIR,
         )
         if removed:
             log_event(logging.INFO, "legacy_live_files_removed", paths=",".join(removed))

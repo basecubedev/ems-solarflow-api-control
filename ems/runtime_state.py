@@ -33,7 +33,7 @@ from ems.file_io import (
 )
 from ems.paths import install_root_for_config, resolve_schedules_path
 from ems.runtime_devices import clean_identity as _clean_identity
-from ems.runtime_devices import config_device_keys, config_entry_named, device_key, device_name, device_seed, owned_runtime_device, parked_values_for, runtime_device_for, serial_candidates, stored_devices
+from ems.runtime_devices import config_device_keys, config_entry_named, device_key, device_name, owned_runtime_device, parked_values_for, runtime_device_for, seed_unbuilt_devices, serial_candidates
 from ems.logging_utils import log_event
 from ems.retired_defaults import (
     DEFAULTS_REVISION,
@@ -1381,11 +1381,7 @@ def build_runtime_defaults(devices, config_devices=None):
         device_defaults[dev.name] = entry
 
     if config_devices is not None:
-        identities = {entry.get("identity") for entry in device_defaults.values()} - {None}
-        for name, serial, config_entry in stored_devices(config_devices):
-            if name in device_defaults or (serial is not None and serial in identities):
-                continue
-            device_defaults[name] = device_seed(config_entry, cfg.MAX_DEVICE_POWER)
+        seed_unbuilt_devices(device_defaults, config_devices, cfg.MAX_DEVICE_POWER)
 
     tuning_system, tuning_ac_charge_control = cfg.control_tuning_seed()
     return {

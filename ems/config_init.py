@@ -23,6 +23,7 @@ from ems.read_only_devices import (
 )
 from ems.influx_setup import DOCKER_FIRST_SECRET_FILE
 from ems.paths import resolve_template_path
+from ems.zendure_mqtt.config_entries import config_entry_enabled
 
 READ_ONLY_DEVICE_LABELS = {E3DC_MODBUS_DEVICE_TYPE: "E3/DC", OPENDTU_HTTP_DEVICE_TYPE: "OpenDTU"}
 
@@ -919,16 +920,27 @@ def ask_devices(
     allow_placeholder_defaults=False,
     installed=False,
     probe=False,
+    kept=(),
 ):
+    """The local-API inverters, asked one by one; ``kept`` entries are named, not asked.
+
+    ``kept`` are the entries config init leaves as they are (apply_answers):
+    switched off, or over MQTT. A new inverter takes a name none of
+    them holds.
+    """
+
     existing_devices = [
         item for item in existing_devices
         if isinstance(item, dict)
     ] if isinstance(existing_devices, list) else []
-    default_count = len(existing_devices) if existing_devices else 1
+    taken = {str(item.get("name")) for item in kept if isinstance(item, dict) and item.get("name")}
+    if taken:
+        print(f"Kept as they are (switched off or over MQTT): {', '.join(sorted(taken))}.")
+    default_count = len(existing_devices) if existing_devices or taken else 1
     count = ask_int(
-        "How many Zendure inverters do you have?",
+        "How many Zendure inverters on the local API?" if taken else "How many Zendure inverters do you have?",
         default_count,
-        minimum=1,
+        minimum=0 if taken else 1,
         noninteractive=noninteractive,
     )
     template_device = _device_defaults(template_config)
@@ -936,7 +948,7 @@ def ask_devices(
 
     for index in range(count):
         current = copy.deepcopy(template_device)
-        current["name"] = f"WR{index + 1}"
+        current["name"] = _free_device_name(index + 1, taken)
         if index < len(existing_devices):
             if installed:
                 for key in OPERATION_DEVICE_KEYS:
@@ -1005,8 +1017,37 @@ def ask_devices(
             noninteractive=noninteractive,
         )
         devices.append(current)
+        taken.add(str(current["name"]))
 
     return devices
+
+
+def _free_device_name(number, taken):
+    """``WR<number>``, or the next number whose name no other entry holds."""
+
+    while f"WR{number}" in taken:
+        number += 1
+    return f"WR{number}"
+
+
+def _asked_in_place(existing, asked, answers):
+    """``existing`` with each asked entry replaced by its answer, in order, the rest kept where it stands.
+
+    An asked entry beyond the answers is dropped (fewer inverters); answers
+    beyond the asked entries follow at the end (more).
+    """
+
+    answers = list(answers)
+    merged = []
+    position = 0
+    for item in existing:
+        if any(item is entry for entry in asked):
+            if position < len(answers):
+                merged.append(answers[position])
+            position += 1
+        elif isinstance(item, dict):
+            merged.append(item)
+    return merged + answers[position:]
 
 
 def ask_read_only_devices(existing, grid_meter, *, noninteractive=False):
@@ -1187,6 +1228,9 @@ def apply_answers(
     a runtime state already holds them (``operation_in_runtime``) none is
     asked: the next start keeps the running ones over the config's. With
     ``probe`` each device's serial number is read from the device itself.
+    Only the enabled local-API inverters are asked; a switched-off entry, an
+    inverter's kept second connection among them, and an entry connected
+    over MQTT stay as they are, where they stand.
     """
 
     updated = copy.deepcopy(base_config)
@@ -1197,14 +1241,19 @@ def apply_answers(
     )
     existing = updated.get("devices", [])
     existing = existing if isinstance(existing, list) else []
-    updated["devices"] = ask_devices(
-        [item for item in existing if not is_read_only_device_config(item)],
+    controlled = [item for item in existing if not is_read_only_device_config(item)]
+    asked = config_mod.http_control_device_configs(controlled)
+    kept = [item for item in controlled if isinstance(item, dict) and not any(item is entry for entry in asked)]
+    answers = ask_devices(
+        asked,
         template_config,
         noninteractive=noninteractive,
         allow_placeholder_defaults=allow_placeholder_defaults,
         installed=installed,
         probe=probe,
-    ) + ask_read_only_devices(
+        kept=kept,
+    )
+    updated["devices"] = _asked_in_place(controlled, asked, answers) + ask_read_only_devices(
         [item for item in existing if is_read_only_device_config(item)],
         updated["grid_meter"],
         noninteractive=noninteractive,
@@ -1277,6 +1326,14 @@ def _meter_summary(grid_meter):
     return f"{label} at {grid_meter.get('ip') or '(not set)'}"
 
 
+def _kept_note(device):
+    """``, switched off`` or ``, over MQTT`` for an entry config init keeps as it is (apply_answers)."""
+
+    if config_mod.http_control_device_configs([device]):
+        return ""
+    return ", over MQTT" if config_entry_enabled(device) else ", switched off"
+
+
 def print_summary(config, config_path):
     print()
     print("Setup summary:")
@@ -1300,6 +1357,7 @@ def print_summary(config, config_path):
                 f"{device.get('ip') or '(no IP)'}, "
                 f"max {device.get('max_power', 0)} W, "
                 f"battery {device.get('battery_kwh', 0)} kWh"
+                f"{_kept_note(device)}"
             )
     system = config.get("system", {})
     dashboard = config.get("dashboard", {})

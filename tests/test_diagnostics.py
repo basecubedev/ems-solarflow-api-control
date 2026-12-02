@@ -3405,3 +3405,46 @@ def test_the_night_idle_names_no_reading_left_alone(tmp_path, left_alone):
 
     assert "Controller mode: night_min_soc_idle" in control["control_path"]
     assert not any("Reading held" in line or "already regulated on" in line for line in control["control_path"])
+
+
+def test_diagnose_hardware_probes_no_connection_switched_off_in_the_config(monkeypatch):
+    probed = []
+
+    def fake_http_json(url):
+        probed.append(url)
+        raise OSError("no device here")
+
+    monkeypatch.setattr(diagnostics, "diagnose_http_json", fake_http_json)
+
+    health = diagnostics.diagnose_hardware(
+        [],
+        {
+            "grid_meter": {"type": "unknown"},
+            "devices": [
+                {"name": "WR1", "ip": "192.0.2.21", "sn": "SN-1"},
+                {"name": "WR1 (Local API)", "ip": "192.0.2.31", "sn": "SN-1", "enabled": False},
+            ],
+        },
+    )
+
+    assert probed == ["http://192.0.2.21/properties/report"]
+    assert [device["name"] for device in health["devices"]] == ["WR1"]
+
+
+def test_emsctl_diagnose_control_quality_device_limit_counts_no_switched_off_connection(tmp_path):
+    config_path = tmp_path / "config.json"
+    write_config(config_path)
+    config = json.loads(config_path.read_text())
+    config["system"]["max_total_power"] = 2000
+    config["devices"][0]["max_power"] = 500
+    kept = {**config["devices"][0], "name": "WR1 (Local API)", "ip": "192.0.2.31", "enabled": False}
+    config["devices"].append(kept)
+    config_path.write_text(json.dumps(config))
+    write_control_runtime(tmp_path)
+    write_live_control_status(tmp_path, devices={"WR1": {**DEFAULT_LIVE_DEVICE, "pv_input_w": 900, "output_w": 490}})
+
+    result = run_emsctl(tmp_path, "diagnose", "--control-quality", "--json")
+
+    assert result.returncode == 0, result.stderr
+    causes = json.loads(result.stdout)["control_quality"]["root_causes"]
+    assert any(cause["code"] == "pv_limited_by_device_limit" for cause in causes)

@@ -104,31 +104,37 @@ def builtin_profile_configured(config) -> bool:
     return bool(builtin_profile_refs(config))
 
 
-def _runtime_data(config, config_dir):
+def _runtime_data(config, config_dir, install_root=None, runtime_path=None):
     from ems.runtime_state import read_runtime_data, runtime_state_path_under
 
     try:
-        return read_runtime_data(runtime_state_path_under(_install_root(config_dir), config))
+        path = runtime_path or runtime_state_path_under(install_root or _install_root(config_dir), config)
+        return read_runtime_data(path)
     except (OSError, TypeError, ValueError):
         return None
 
 
-def forecast_publishes_here(config, config_dir) -> bool:
-    """Whether the forecast publishes to the built-in broker, as its operating values say (``ems.config.forecast_over``)."""
+def forecast_publishes_here(config, config_dir, *, install_root=None, runtime_path=None) -> bool:
+    """Whether the forecast publishes to the built-in broker, as its operating values say (``ems.config.forecast_over``).
+
+    The operating values are read from ``runtime_path``, else from the
+    runtime-state file under ``install_root`` (as in builtin_broker_view),
+    else under the config directory's parent.
+    """
 
     from ems.config import forecast_over
 
     if not isinstance(config, Mapping) or not config_dir:
         return False
-    runtime = _runtime_data(config, config_dir)
+    runtime = _runtime_data(config, config_dir, install_root, runtime_path)
     settings = forecast_over(config.get("forecast"), runtime if isinstance(runtime, Mapping) else None)
     publish = settings["publish"]
     refs = builtin_broker_refs(config)
     return settings["enabled"] is True and publish["enabled"] is True and publish["broker"] in refs
 
 
-def builtin_profile_users(config, config_dir=None) -> list[str]:
-    """Names of the active devices and the grid meter that read from ``ems-mqtt``, and ``forecast`` where it publishes there (with ``config_dir``)."""
+def builtin_profile_users(config, config_dir=None, *, install_root=None, runtime_path=None) -> list[str]:
+    """Names of the active devices and the grid meter that read from ``ems-mqtt``, and ``forecast`` where it publishes there (with ``config_dir``; ``install_root`` and ``runtime_path`` as in forecast_publishes_here)."""
 
     if not isinstance(config, Mapping):
         return []
@@ -144,7 +150,7 @@ def builtin_profile_users(config, config_dir=None) -> list[str]:
     grid_meter = config.get("grid_meter")
     if isinstance(grid_meter, Mapping) and grid_meter_mqtt_settings(grid_meter).get("broker_ref") in refs:
         users.append("grid meter")
-    if forecast_publishes_here(config, config_dir):
+    if forecast_publishes_here(config, config_dir, install_root=install_root, runtime_path=runtime_path):
         users.append("forecast")
     return users
 
@@ -192,8 +198,13 @@ def _ems_connected(config, data_dir, now, install_root=None):
     return any(broker.get("connected") is True for broker in reported)
 
 
-def builtin_broker_view(config, config_dir, data_dir, *, now=None) -> dict:
+def builtin_broker_view(config, config_dir, data_dir, *, now=None, install_root=None, runtime_path=None) -> dict:
     """The broker as the EMS sees it, read-only: switched on, used, and connected.
+
+    ``install_root`` is the installation the EMS resolves its live directory
+    and its runtime-state file against (ems.paths.BASE_DIR for emsctl and the
+    dashboard); without it the config directory's parent. ``runtime_path``
+    names the runtime-state file where the caller already resolved it.
 
     ``state`` is ``off``, ``unknown`` (``broker.json`` unreadable), ``connected``
     or ``not_connected`` (as the EMS reports its profile), or ``on`` when the
@@ -203,8 +214,8 @@ def builtin_broker_view(config, config_dir, data_dir, *, now=None) -> dict:
 
     now = time.time() if now is None else now
     enabled = broker_enabled(config_dir)
-    users = builtin_profile_users(config, config_dir)
-    connected = _ems_connected(config, data_dir, now, _install_root(config_dir)) if enabled else None
+    users = builtin_profile_users(config, config_dir, install_root=install_root, runtime_path=runtime_path)
+    connected = _ems_connected(config, data_dir, now, install_root or _install_root(config_dir)) if enabled else None
     if enabled is None:
         state = "unknown"
     elif not enabled:
@@ -262,13 +273,18 @@ def second_source_causes(data_dir, *, now=None, config=None, install_root=None) 
     return causes
 
 
-def builtin_broker_root_causes(config, config_dir, data_dir, *, now=None) -> list[dict]:
-    """The diagnosis findings about the built-in broker, the MQTT mapping and external devices seen twice."""
+def builtin_broker_root_causes(config, config_dir, data_dir, *, now=None, install_root=None, runtime_path=None) -> list[dict]:
+    """The diagnosis findings about the built-in broker, the MQTT mapping and external devices seen twice.
+
+    ``install_root`` and ``runtime_path`` as in builtin_broker_view.
+    """
 
     now = time.time() if now is None else now
-    causes = second_source_causes(data_dir, now=now, config=config, install_root=_install_root(config_dir))
+    causes = second_source_causes(
+        data_dir, now=now, config=config, install_root=install_root or _install_root(config_dir)
+    )
     enabled = broker_enabled(config_dir)
-    users = builtin_profile_users(config, config_dir)
+    users = builtin_profile_users(config, config_dir, install_root=install_root, runtime_path=runtime_path)
     if users and enabled is False:
         causes.append(
             _cause(

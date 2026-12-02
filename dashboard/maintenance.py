@@ -86,6 +86,7 @@ def maintenance_status(config_path, base_dir):
             config,
             os.path.dirname(os.path.abspath(config_path)),
             paths.resolve_data_dir(base_dir=base_dir),
+            install_root=base_dir,
         ),
     }
 

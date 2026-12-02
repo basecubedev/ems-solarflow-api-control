@@ -143,6 +143,17 @@ def test_only_a_live_start_removes_the_live_files_an_older_release_wrote(ems_glo
     assert not (data / "zendure-mqtt-status.json").exists()
 
 
+def test_a_live_start_removes_the_snapshot_a_release_before_v0_11_left_in_the_installation_root(ems_globals, monkeypatch, tmp_path):
+    ems_globals({})
+    monkeypatch.setattr(paths, "resolve_data_dir", lambda explicit_path=None, *, base_dir=None: tmp_path / "data")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "control-status.json").write_text(json.dumps({"schema_version": 1, "written_at": "2026-01-01T00:00:00Z"}))
+
+    entry_module().report_storage(live_start=True)
+
+    assert not (tmp_path / "control-status.json").exists()
+
+
 def _snapshot(directory):
     from tests._emsctl_test_helpers import write_live_control_status
 
@@ -485,3 +496,126 @@ def test_install_diagnosis_checks_the_history_path_storage_names(tmp_path):
 
     text = json.dumps(report["diagnosis"]["sections"])
     assert "nowhere" in text
+
+
+def _broker_install_with_config_elsewhere(tmp_path, status):
+    config = _broker_install(tmp_path, status)
+    elsewhere = tmp_path / "etc" / "ems"
+    (elsewhere / "mqtt").mkdir(parents=True)
+    Path(builtin_broker.broker_settings_path(elsewhere)).write_text(json.dumps({"enabled": True}))
+    return config, elsewhere
+
+
+def test_the_broker_view_reads_the_ems_status_where_the_ems_installation_writes_it(tmp_path):
+    connected = {"brokers": [{"broker_ref": builtin_broker.BUILTIN_PROFILE_REF, "connected": True}]}
+    config, elsewhere = _broker_install_with_config_elsewhere(tmp_path, connected)
+
+    view = builtin_broker.builtin_broker_view(
+        config, elsewhere, tmp_path / "var" / "ems", now=4_000_000_000, install_root=tmp_path
+    )
+
+    assert view["state"] == "connected"
+
+
+def test_the_diagnosis_reads_the_broker_status_from_the_ems_installation_not_the_config_s_parent(tmp_path, monkeypatch):
+    second = {"device_id": "meter-1", "read_from": "builtin", "also_on": "cloud"}
+    config, elsewhere = _broker_install_with_config_elsewhere(tmp_path, {"second_sources": [second]})
+    monkeypatch.setattr(diagnostics, "BASE_DIR", tmp_path)
+    checks = []
+
+    diagnostics.diagnose_builtin_mqtt(
+        checks, config, str(elsewhere / "config.json"), str(tmp_path / "var" / "ems" / "runtime-state.json")
+    )
+
+    assert "external_device_second_source" in [check.get("code") for check in checks]
+
+
+def _forecast_publishing_here():
+    return {"forecast": {"publish": {"enabled": True, "broker": builtin_broker.BUILTIN_PROFILE_REF}}}
+
+
+def _installation_with_config_elsewhere(tmp_path):
+    import time
+
+    status = {"brokers": [{"broker_ref": builtin_broker.BUILTIN_PROFILE_REF, "connected": True}]}
+    install = tmp_path / "install"
+    live = install / "var" / "ems" / "live"
+    live.mkdir(parents=True)
+    (live / paths.ZENDURE_MQTT_STATUS_FILENAME).write_text(json.dumps({"written_at": time.time(), "status": status}))
+    elsewhere = tmp_path / "etc" / "ems"
+    (elsewhere / "mqtt").mkdir(parents=True)
+    Path(builtin_broker.broker_settings_path(elsewhere)).write_text(json.dumps({"enabled": True}))
+    config = {
+        "storage": {"runtime_state_path": "var/ems/runtime-state.json"},
+        "forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4},
+    }
+    (elsewhere / "config.json").write_text(json.dumps(config))
+    return install, elsewhere, config
+
+
+def test_the_broker_counts_the_forecast_by_the_runtime_state_of_the_ems_installation(tmp_path):
+    install, elsewhere, config = _installation_with_config_elsewhere(tmp_path)
+    (install / "var" / "ems" / "runtime-state.json").write_text(json.dumps(_forecast_publishing_here()))
+    Path(builtin_broker.broker_settings_path(elsewhere)).write_text(json.dumps({"enabled": False}))
+    data_dir = install / "var" / "ems"
+
+    view = builtin_broker.builtin_broker_view(config, elsewhere, data_dir, install_root=install)
+    causes = builtin_broker.builtin_broker_root_causes(config, elsewhere, data_dir, install_root=install)
+
+    assert view["users"] == ["forecast"]
+    assert "mqtt_broker_stopped_in_use" in [cause["code"] for cause in causes]
+
+
+def test_the_broker_counts_the_forecast_by_the_runtime_state_the_caller_names(tmp_path):
+    install, elsewhere, config = _installation_with_config_elsewhere(tmp_path)
+    runtime = tmp_path / "srv" / "runtime-state.json"
+    runtime.parent.mkdir()
+    runtime.write_text(json.dumps(_forecast_publishing_here()))
+
+    users = builtin_broker.builtin_profile_users(config, elsewhere, install_root=install, runtime_path=str(runtime))
+
+    assert users == ["forecast"]
+
+
+def test_the_dashboard_reads_the_broker_where_its_installation_keeps_the_ems_files(tmp_path):
+    from dashboard.maintenance import maintenance_status
+
+    install, elsewhere, _config = _installation_with_config_elsewhere(tmp_path)
+    (install / "var" / "ems" / "runtime-state.json").write_text(json.dumps(_forecast_publishing_here()))
+
+    broker = maintenance_status(str(elsewhere / "config.json"), str(install))["builtin_mqtt_broker"]
+
+    assert broker["state"] == "connected"
+    assert broker["users"] == ["forecast"]
+
+
+def test_emsctl_status_reads_the_broker_where_its_installation_keeps_the_ems_files(tmp_path, monkeypatch, capsys):
+    import emsctl
+
+    install, elsewhere, _config = _installation_with_config_elsewhere(tmp_path)
+    runtime = tmp_path / "srv" / "runtime-state.json"
+    runtime.parent.mkdir()
+    runtime.write_text(json.dumps(_forecast_publishing_here()))
+    monkeypatch.setattr(emsctl, "BASE_DIR", install)
+
+    assert emsctl.main(["--config", str(elsewhere / "config.json"), "--runtime-state", str(runtime), "status"]) == 0
+
+    broker = json.loads(capsys.readouterr().out)["builtin_mqtt_broker"]
+    assert broker["state"] == "connected"
+    assert broker["users"] == ["forecast"]
+
+
+def test_the_diagnosis_counts_the_forecast_by_the_runtime_state_it_reads(tmp_path, monkeypatch):
+    install, elsewhere, config = _installation_with_config_elsewhere(tmp_path)
+    runtime = tmp_path / "srv" / "runtime-state.json"
+    runtime.parent.mkdir()
+    runtime.write_text(json.dumps(_forecast_publishing_here()))
+    Path(builtin_broker.broker_settings_path(elsewhere)).write_text(json.dumps({"enabled": False}))
+    monkeypatch.setattr(diagnostics, "BASE_DIR", install)
+    checks = []
+
+    result = diagnostics.diagnose_builtin_mqtt(checks, config, str(elsewhere / "config.json"), str(runtime))
+
+    assert result["profile_users"] == ["forecast"]
+    assert "mqtt_broker_stopped_in_use" in [cause["code"] for cause in result["root_causes"]]
+    assert "mqtt_broker_stopped_in_use" in [check.get("code") for check in checks]

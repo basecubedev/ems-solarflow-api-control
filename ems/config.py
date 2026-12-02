@@ -1768,7 +1768,11 @@ def normalize_mqtt_grid_meter_settings(grid_meter, *, meter_type=None):
 
 
 def template_placeholder_paths(config):
-    """Return required setup fields that still contain template-like values."""
+    """Return required setup fields that still contain template-like values.
+
+    A device switched off in the config (``devices[].enabled`` false) is
+    neither read nor controlled, so its address and serial are not required.
+    """
 
     if not isinstance(config, dict):
         return []
@@ -1776,6 +1780,7 @@ def template_placeholder_paths(config):
     paths = []
     from ems.zendure_mqtt.config_entries import (
         DEFAULT_BROKER_REF,
+        config_entry_enabled,
         is_mqtt_telemetry_device_config,
     )
 
@@ -1789,7 +1794,7 @@ def template_placeholder_paths(config):
         for index, device in enumerate(configured_devices):
             # An entry read over MQTT has no ip/sn by design, so asking for
             # them would make a complete config look unfinished forever.
-            if is_mqtt_telemetry_device_config(device):
+            if is_mqtt_telemetry_device_config(device) or not config_entry_enabled(device):
                 continue
             if _missing_or_placeholder(device.get("ip"), address=True):
                 paths.append(f"devices[{index}].ip")

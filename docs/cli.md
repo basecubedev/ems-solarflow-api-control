@@ -456,8 +456,10 @@ comes from the selected config unless `--runtime-state` is passed explicitly.
 `config init` is the optional first setup assistant. It helps fill common
 settings and does not blindly replace edited configs.
 
-It asks for the grid meter, the Zendure devices (address, serial number, power,
-PV and battery size, SoC limits), an E3/DC meter as a read-only device, the
+It asks for the grid meter, the Zendure devices on the local API (address,
+serial number, power, PV and battery size, SoC limits; a device switched off in
+`config.json`, an inverter's kept second connection among them, and one
+connected over MQTT stay as they are and are named), an E3/DC meter as a read-only device, the
 total power, the dashboard and analytics, and, on a fresh config or where the
 config still holds them, the starting operating values: control on or off, the
 minimum output limit, winter mode and the full-charge assist. Once a runtime state holds the operating values it asks none of them,

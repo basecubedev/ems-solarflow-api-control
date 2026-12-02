@@ -107,11 +107,16 @@ def configured(config, key):
 
 
 def written_targets(config):
-    """The targets ``config`` has the EMS write: every one, the dashboard history only while the dashboard is on."""
+    """The targets ``config`` has the EMS write: every one, the dashboard history only while the dashboard is on.
+
+    The dashboard's switch read as the EMS start reads it (ems.config.safe_bool).
+    """
+
+    from ems.config import safe_bool
 
     dashboard = config.get("dashboard") if isinstance(config, dict) else None
-    enabled = dashboard.get("enabled", True) if isinstance(dashboard, dict) else True
-    return [target.key for target in TARGETS if target.key != "history_database_path" or enabled is not False]
+    enabled = safe_bool(dashboard.get("enabled", True), False) if isinstance(dashboard, dict) else True
+    return [target.key for target in TARGETS if target.key != "history_database_path" or enabled]
 
 
 def path_setting(config, key):

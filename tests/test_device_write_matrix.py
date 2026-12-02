@@ -16,6 +16,7 @@ the E3/DC: controlled devices get their writes, a read-only device gets none.
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -31,7 +32,7 @@ from ems.diagnostics import diagnose_controllable_config_device_names
 from ems.e3dc_runtime import E3dcModbusSession, E3dcSessions, build_e3dc_device_runtime
 from ems.clients import create_grid_meter_client
 from ems.health import CommHealth
-from ems.read_only_devices import READ_ONLY_DEVICE_TYPES
+from ems.read_only_devices import READ_ONLY_DEVICE_TYPES, build_read_only_devices
 from ems.zendure_mqtt.config_entries import (
     EXTERNAL_MQTT_TYPE,
     ZENDURE_MQTT_TYPE,
@@ -118,12 +119,12 @@ PATHS = {
 EXPECTED = {
     #                     http   mqtt   gate            boots  rt-def diag   mirror ident
     "api":                (True,  False, "api",          True,  True,  True,  True,  True),
-    "api_disabled":       (False, False, None,           False, False, False, True,  True),
+    "api_disabled":       (False, False, None,           False, True,  False, True,  True),
     "api_model_typed":    (True,  False, "api",          True,  True,  True,  True,  True),
     "mqtt_local_control": (False, True,  "mqtt_local",   True,  True,  True,  True,  True),
     "mqtt_cloud_control": (False, True,  "mqtt_zendure", True,  True,  True,  True,  True),
     "mqtt_telemetry":     (False, False, None,           False, False, False, True,  True),
-    "mqtt_disabled":      (False, False, None,           False, False, False, True,  True),
+    "mqtt_disabled":      (False, False, None,           False, True,  False, True,  True),
     "external":           (False, False, None,           False, False, False, True,  True),
     "external_disabled":  (False, False, None,           False, False, False, True,  True),
     "e3dc":               (False, False, None,           False, False, False, False, False),
@@ -147,6 +148,28 @@ def test_every_device_kind_reaches_exactly_the_paths_it_is_declared_for():
         if actual[kind][index] != EXPECTED[kind][index]
     ]
     assert differences == []
+
+
+def test_emsctl_seeds_a_runtime_entry_for_exactly_the_devices_the_ems_start_seeds():
+    """A switched-off device the EMS can control keeps its runtime entry on both sides (ems.runtime_devices)."""
+
+    from ems.runtime_devices import stored_devices
+
+    for kind, entry in KINDS.items():
+        ems_seeds = {name for name, _serial, _entry in stored_devices(_config(entry)["devices"])}
+        assert (entry["name"] in emsctl.config_device_defaults(_config(entry))) is (entry["name"] in ems_seeds), kind
+
+
+def test_emsctl_seeds_a_switched_off_device_with_the_values_the_ems_start_gives_it():
+    from ems.runtime_devices import device_seed
+
+    switched_off = {"name": "WR2", "ip": "192.0.2.2", "sn": "SN2", "enabled": False, "pv_priority_factor": 2.0}
+    config = {"system": {"max_device_power": 650}, "devices": [switched_off]}
+
+    seeded = emsctl.config_device_defaults(config)["WR2"]
+
+    assert seeded == device_seed(switched_off, 650)
+    assert (seeded["max_power"], seeded["identity"], seeded["pv_priority_factor"]) == (650, "SN2", 2.0)
 
 
 def test_the_matrix_has_a_row_for_every_kind_and_a_column_for_every_path():
@@ -296,3 +319,42 @@ def test_the_controller_uses_a_read_only_runtime_only_to_read_it():
         if "read_only_devices." in line and "self.read_only_devices =" not in line
     }
     assert uses <= {"refresh", "tiles"}, uses
+
+
+@pytest.mark.parametrize("fallback", ["abc", None, [], {}])
+def test_a_fallback_device_power_that_is_no_number_seeds_the_shipped_default_on_both_sides(fallback):
+    """The EMS start seeded a switched-off device without max_power from it and crashed on a comparison."""
+
+    from ems.runtime_devices import device_seed
+
+    switched_off = {"name": "WR2", "ip": "192.0.2.2", "sn": "SN2", "enabled": False}
+
+    assert device_seed(switched_off, fallback)["max_power"] == cfg.SYSTEM_DEFAULTS["max_device_power"]
+    config = {"system": {"max_device_power": fallback}, "devices": [switched_off]}
+    assert emsctl.config_device_defaults(config)["WR2"]["max_power"] == cfg.SYSTEM_DEFAULTS["max_device_power"]
+
+
+class _Sessions:
+    def session(self, *_args, **_kwargs):
+        return SimpleNamespace()
+
+
+def _held_by_a_placeholder(entry):
+    placeholders = {"ip": "198.51.100.100", "sn": "YOUR_SN"}
+    held = {**entry, **{key: value for key, value in placeholders.items() if key in entry}}
+    return bool(cfg.template_placeholder_paths({"devices": [held]}))
+
+
+def _read_by_address(entry):
+    return bool(cfg.http_control_device_configs([dict(entry)])) or (
+        build_read_only_devices([dict(entry)], e3dc_sessions=_Sessions()) is not None
+    )
+
+
+def test_the_placeholder_check_holds_exactly_the_entries_the_ems_reads_by_address():
+    """Safe mode guards what the EMS builds: a skipped entry must be one no builder takes (agent-rules §2)."""
+
+    entries = dict(KINDS)
+    entries.update({f"api_enabled_{value!r}": {**KINDS["api"], "enabled": value} for value in ("yes", 1, "true", None)})
+    for kind, entry in entries.items():
+        assert _held_by_a_placeholder(entry) is _read_by_address(entry), kind

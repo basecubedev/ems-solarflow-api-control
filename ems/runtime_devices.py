@@ -237,17 +237,37 @@ def new_runtime_entry(entry, max_device_power):
     return seed
 
 
+def seed_unbuilt_devices(device_defaults, config_devices, max_device_power):
+    """``device_defaults`` with a seeded entry for every other device that owns one (stored_devices).
+
+    The entries a new runtime state starts with: those of the devices the EMS
+    builds come first, then one for each device it can control but does not
+    build, switched off in the config among them, seeded from its config
+    entry (device_seed). A device already present by name or by serial is
+    left as it is. The EMS start and emsctl both seed through this.
+    """
+
+    identities = {entry.get("identity") for entry in device_defaults.values()} - {None}
+    for name, serial, entry in stored_devices(config_devices):
+        if name in device_defaults or (serial is not None and serial in identities):
+            continue
+        device_defaults[name] = device_seed(entry, max_device_power)
+    return device_defaults
+
+
 def device_seed(entry, max_device_power):
     """The values a new runtime entry starts with for the config entry ``entry``.
 
     As the EMS reads them: a ``max_power`` that is no positive number is the
-    installation's fallback ``max_device_power``, the off-grid socket mode
-    comes from the legacy ``grid_off_mode``, and an operating value the entry
-    still holds (written by hand or by an older release) seeds its own key.
+    installation's fallback ``max_device_power`` (itself the shipped default
+    where it is no number), the off-grid socket mode comes from the legacy
+    ``grid_off_mode``, and an operating value the entry still holds (written
+    by hand or by an older release) seeds its own key.
     """
 
     from ems import config as cfg
 
+    max_device_power = cfg.safe_int(max_device_power, cfg.SYSTEM_DEFAULTS["max_device_power"], minimum=0)
     serial = device_serial(entry)
     seed = {
         "enabled": True,

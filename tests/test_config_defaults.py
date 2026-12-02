@@ -2105,3 +2105,24 @@ def test_dashboard_negative_session_timeout_falls_back_to_defaults(tmp_path):
         assert cfg.DASHBOARD_CONFIG["session_absolute_max_seconds"] == 43200
     finally:
         restore_config_module(snapshot)
+
+
+@pytest.mark.parametrize("enabled", [False, "false", 0])
+def test_a_device_switched_off_in_the_config_keeps_no_placeholder_and_forces_no_safe_mode(enabled):
+    """The template's second device left in place but switched off is never read, so it holds nothing back."""
+
+    config = {
+        "system": {"enabled": True, "dry_run": False, "allow_hardware_writes": True},
+        "devices": [
+            {"name": "WR1", "ip": "192.0.2.21", "sn": "SN1"},
+            {"name": "WR2", "ip": None, "sn": "YOUR_SN", "enabled": enabled},
+        ],
+        "grid_meter": {"type": "shelly", "ip": "192.0.2.10"},
+    }
+
+    assert cfg.template_placeholder_paths(config) == []
+    assert cfg.apply_template_placeholder_safety(config) is config
+
+    config["devices"][1]["enabled"] = True
+    assert cfg.template_placeholder_paths(config) == ["devices[1].ip", "devices[1].sn"]
+    assert cfg.apply_template_placeholder_safety(config)["system"]["dry_run"] is True
