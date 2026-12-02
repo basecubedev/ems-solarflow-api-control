@@ -8,6 +8,8 @@
   import { BROKER_CHOICE_ERRORS, brokerAddress, preferredBroker } from "../lib/mqtt.js";
   import { mqttDefaultPort, portOrDefault } from "../lib/devices.js";
   import { unreadableInput } from "../../../shared/lib/forms.js";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { CONNECTION_RULES, problemOf } from "../../../shared/lib/valueRules.js";
   import { mqtt, loadBrokers, searchBrokers, checkBroker, useBrokerAccount, addBroker, enableBroker } from "../state/mqtt.svelte.js";
 
   /**
@@ -27,6 +29,7 @@
   let manual = $state(false);
   let form = $state({ ...EMPTY_FORM });
   let portUnreadable = $state(false);
+  const portProblem = $derived(portUnreadable ? { code: "integer", params: {} } : problemOf(CONNECTION_RULES.port, form.port));
 
   const brokers = $derived(mqtt.brokers?.brokers || []);
   const busy = $derived(Boolean(mqtt.busy));
@@ -153,7 +156,7 @@
   {#if manual}
     <form class="manual inner" onsubmit={submitManual} data-testid="mqtt-chooser-manual-form">
       <label class="field"><span class="small muted">{t("mqtt.brokers.host")}</span><input class="input" type="text" placeholder="192.168.1.20" bind:value={form.host} data-testid="mqtt-chooser-host" /></label>
-      <label class="field"><span class="small muted">{t("mqtt.broker.port")}</span><input class="input port" type="number" min="1" max="65535" placeholder={t("common.defaultValue", { value: mqttDefaultPort(form.tls) })} bind:value={form.port} aria-invalid={portUnreadable || undefined} oninput={(event) => (portUnreadable = event.currentTarget.validity?.badInput === true)} data-testid="mqtt-chooser-port" />{#if portUnreadable}<span class="form-error">{t("common.unreadableNumber")}</span>{/if}</label>
+      <label class="field"><span class="small muted">{t("mqtt.broker.port")}</span><input class="input port" type="number" min="1" max="65535" placeholder={t("common.defaultValue", { value: mqttDefaultPort(form.tls) })} bind:value={form.port} aria-invalid={portProblem ? true : undefined} oninput={(event) => (portUnreadable = event.currentTarget.validity?.badInput === true)} data-testid="mqtt-chooser-port" /><ValueProblem problem={portProblem} /></label>
       <label class="check"><input type="checkbox" bind:checked={form.tls} /><span>{t("mqtt.brokers.tls")}</span></label>
       {#if form.tls}<label class="check"><input type="checkbox" bind:checked={form.tls_insecure} /><span>{t("mqtt.brokers.tlsInsecure")}</span></label>{/if}
       <label class="field"><span class="small muted">{t("mqtt.connect.user")}</span><input class="input" type="text" autocomplete="username" bind:value={form.username} /></label>

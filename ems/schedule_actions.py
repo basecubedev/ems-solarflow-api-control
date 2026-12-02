@@ -10,11 +10,11 @@ every control point rather than those that existed when it was written.
 Import-side-effect-free.
 """
 
-import math
 from dataclasses import dataclass
 
+from ems import value_rules
 from ems.device_settings import SETTINGS, UNMANAGED
-from ems.runtime_commands import OFFGRID_SOCKET_MODES, OUTPUT_CONTROL_SECTION, SECTION_FIELDS
+from ems.runtime_commands import OFFGRID_SOCKET_MODES, OUTPUT_CONTROL_SECTION, SECTION_FIELDS, field_specs
 
 GROUP_LABELS = {
     "power": "Power",
@@ -384,19 +384,53 @@ def action_commands(action, value):
     if action.value_type == WATTS:
         return ((action.command, _whole_watts(action, value)),)
     if action.value_type == GRID_WATTS:
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise ScheduleActionError(f"{action.id} takes whole watts")
-        return ((action.command, value),)
+        return ((action.command, _typed_number(action, value, "integer", "whole watts")),)
     if action.value_type == CHOICE:
         if value not in action.choices:
             raise ScheduleActionError(f"{action.id} takes one of: {', '.join(action.choices)}")
         return ((action.command, value),)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ScheduleActionError(f"{action.id} takes a number")
-    return ((action.command, value),)
+    return ((action.command, _typed_number(action, value, "number", "a number")),)
+
+
+_NUMBER_KINDS = {"int": "integer", "int_or_max": "integer", "float": "number"}
+
+
+def value_rule(action):
+    """The rule (``ems.value_rules``) a switch point's number of ``action`` is read by, or ``None``.
+
+    A switch or a choice has none: the editor offers only the states and the
+    words the writer takes. A number's rule is the writer's: the type and range the runtime command path checks
+    the key the action sets with (``runtime_commands.field_specs``), watts
+    from 0. The editor checks a value with it as it is typed; the writer also
+    bounds watts by the installation, which the editor adds from the limits
+    the schedule overview sends.
+    """
+
+    if action.value_type in (SWITCH, CHOICE):
+        return None
+    specs = field_specs()
+    table = specs["system"] if action.scope == "system" else specs["devices"] if action.scope == "device" else specs["sections"].get(action.scope, {})
+    spec = next((table[key] for key in reversed(action.keys) if table.get(key, {}).get("type") in _NUMBER_KINDS), {})
+    rule = {"type": _NUMBER_KINDS.get(spec.get("type"), "number")}
+    for bound in ("min", "max"):
+        if spec.get(bound) is not None:
+            rule[bound] = spec[bound]
+    if action.value_type in (WATTS, CHARGE):
+        rule["min"] = 0
+    return rule
 
 
 def _whole_watts(action, value):
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+    watts = _typed_number(action, value, "integer", "whole watts from 0")
+    if watts < 0:
         raise ScheduleActionError(f"{action.id} takes whole watts from 0")
-    return value
+    return watts
+
+
+def _typed_number(action, value, kind, words):
+    """A number as a rule stores it, read by ``ems.value_rules``: a JSON number, never its text."""
+
+    checked = value_rules.check({"type": kind, "required": True}, value)
+    if isinstance(value, str) or checked.problem:
+        raise ScheduleActionError(f"{action.id} takes {words}")
+    return checked.value

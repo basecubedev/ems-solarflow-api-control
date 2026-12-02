@@ -324,7 +324,7 @@ def test_a_config_without_a_device_ceiling_takes_the_ems_default(configured):
 
 
 def test_the_admin_form_offers_each_operating_value_the_range_the_writer_accepts():
-    """The Admin saves an operating value through the writer; a wider form range makes the save fail."""
+    """The Admin saves an operating value through the writer; a wider form range, or a fraction the writer refuses, makes the save fail."""
 
     from ems.config_catalog import _SECTIONS
 
@@ -343,6 +343,7 @@ def test_the_admin_form_offers_each_operating_value_the_range_the_writer_accepts
             value_type, rule = runtime_commands.SECTION_FIELDS[scope][key]
         if value_type in ("int", "float") and path in fields:
             assert (fields[path].get("min"), fields[path].get("max")) == rule, path
+            assert fields[path]["type"] == {"int": "integer", "float": "number"}[value_type], path
             checked += 1
     assert checked >= 10
 

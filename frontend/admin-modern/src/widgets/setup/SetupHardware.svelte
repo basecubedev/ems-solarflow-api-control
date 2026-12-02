@@ -10,6 +10,8 @@
   import HomeWizardPairing from "../HomeWizardPairing.svelte";
   import { HOMEWIZARD_TYPE, PAIRING_NAME_FIELD, SERIAL_FIELD, TOKEN_FIELD } from "../../lib/homewizard.js";
   import { t, tn, say, catalogText } from "../../i18n/i18n.svelte.js";
+  import ValueProblem from "../../../../shared/ui/ValueProblem.svelte";
+  import { CONNECTION_RULES, inputProblem, problemOf } from "../../../../shared/lib/valueRules.js";
   import { generations, hardwareModels, maturityWords, mqttDefaultPort, operationWords, reasonKey, setInputEmpty, UNUSED_PV_INPUTS } from "../../lib/devices.js";
   import { isExternalProposal, observationKey, sourcesOf } from "../../lib/discovery.js";
   import { CONTINUITY, D0_TYPE, DEFAULT_GRID_METER, DEFAULT_INVERTER, SWITCH_REASONS, candidateState, catalogSection, deviceFieldKey, deviceValue, featureValue, formGeneration, gridFields, gridMeterType, hasSource, inverterCards, isReady, manualControl, meterIsMqtt, modelsForGeneration, pendingConfirmations, selectionControllable, setupDeviceFallbacks, topicMode, unselectedProposals } from "../../lib/setupDraft.js";
@@ -55,6 +57,12 @@
 
   const draft = $derived(setupDraft.draft);
   const catalog = $derived(setupDraft.catalog);
+  let gridPortUnreadable = $state(null);
+  $effect(() => {
+    gridType;
+    gridPortUnreadable = null;
+  });
+  const gridPortProblem = $derived(gridPortUnreadable ?? problemOf(CONNECTION_RULES.port, grid.port));
   const index = $derived(setupDraft.index);
   const template = $derived(setup.template?.template || null);
   const grid = $derived(setupDraft.grid);
@@ -207,7 +215,7 @@
         {#if !meterIsMqtt(gridType)}
           <div class="two">
             <label class="field"><span>{t("setup.hardware.host")}</span><input class="input num" type="text" value={grid.ip || ""} oninput={(event) => setGridEndpoint("ip", event.currentTarget.value)} data-testid="setup-grid-ip" /></label>
-            <label class="field"><span>{t("setup.hardware.port")}</span><input class="input num" type="number" value={grid.port ?? ""} placeholder={variants[gridType]?.default_port != null ? t("common.defaultValue", { value: variants[gridType].default_port }) : ""} oninput={(event) => setGridEndpoint("port", event.currentTarget.value)} /></label>
+            <label class="field"><span>{t("setup.hardware.port")}</span><input class="input num" type="number" value={grid.port ?? ""} placeholder={variants[gridType]?.default_port != null ? t("common.defaultValue", { value: variants[gridType].default_port }) : ""} aria-invalid={gridPortProblem ? true : undefined} oninput={(event) => { gridPortUnreadable = event.currentTarget.validity?.badInput ? inputProblem(CONNECTION_RULES.port, event.currentTarget) : null; if (!gridPortUnreadable) setGridEndpoint("port", event.currentTarget.value); }} /><ValueProblem problem={gridPortProblem} /></label>
           </div>
           <p class="muted small">{#if variants[gridType]?.port_description}<CatalogText text={variants[gridType].port_description} />{:else}{t("setup.hardware.httpPort")}{/if}</p>
         {/if}
@@ -358,7 +366,7 @@
             <select class="input" value={manual.type} onchange={(event) => chooseType(event.currentTarget.value)}>{#each roleVariants as variant (variant.id)}<option value={variant.id} lang={catalogText(variant.label || variant.id).lang}>{catalogText(variant.label || variant.id).text}</option>{/each}</select>
           </label>
           <label class="field"><span>{t("setup.hardware.host")}</span><input class="input num" type="text" placeholder="192.168.1.50" bind:value={manual.host} /></label>
-          <label class="field"><span>{t("setup.hardware.port")}</span><input class="input num" type="text" inputmode="numeric" placeholder="80" bind:value={manual.port} /></label>
+          <label class="field"><span>{t("setup.hardware.port")}</span><input class="input num" type="text" inputmode="numeric" placeholder="80" bind:value={manual.port} aria-invalid={problemOf(CONNECTION_RULES.port, manual.port) ? true : undefined} /><ValueProblem problem={problemOf(CONNECTION_RULES.port, manual.port)} /></label>
           <label class="field"><span>{t("setup.hardware.serialOptional")}</span><input class="input num" type="text" bind:value={manual.serial} /></label>
           <button class="btn small" type="submit">{t("setup.hardware.addToDraft")}</button>
         </form>
@@ -369,7 +377,7 @@
         <div class="form" data-testid="setup-manual-broker">
           <label class="field"><span>{t("devices.mqttForm.name")}</span><input class="input" type="text" placeholder="local_mqtt" value={draft.broker.name || ""} oninput={(event) => setBroker("name", event.currentTarget.value)} /></label>
           <label class="field"><span>{t("setup.hardware.host")}</span><input class="input num" type="text" placeholder="192.168.1.20" value={draft.broker.host || ""} oninput={(event) => setBroker("host", event.currentTarget.value)} /></label>
-          <label class="field"><span>{t("setup.hardware.port")}</span><input class="input num" type="text" inputmode="numeric" placeholder={t("common.defaultValue", { value: mqttDefaultPort(draft.broker.security === "tls") })} value={draft.broker.port || ""} oninput={(event) => setBroker("port", event.currentTarget.value)} /></label>
+          <label class="field"><span>{t("setup.hardware.port")}</span><input class="input num" type="text" inputmode="numeric" placeholder={t("common.defaultValue", { value: mqttDefaultPort(draft.broker.security === "tls") })} value={draft.broker.port || ""} aria-invalid={problemOf(CONNECTION_RULES.port, draft.broker.port) ? true : undefined} oninput={(event) => setBroker("port", event.currentTarget.value)} /><ValueProblem problem={problemOf(CONNECTION_RULES.port, draft.broker.port)} /></label>
           <label class="field"><span>{t("setup.hardware.security")}</span>
             <select class="input" value={draft.broker.security || "plain"} onchange={(event) => setBroker("security", event.currentTarget.value)}><option value="plain">{t("setup.hardware.plainMqtt")}</option><option value="tls">{t("setup.hardware.tlsMqtt")}</option></select>
           </label>

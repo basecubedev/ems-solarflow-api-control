@@ -12,6 +12,8 @@
   import MqttSavedStep from "./MqttSavedStep.svelte";
   import RestartEms from "./RestartEms.svelte";
   import { t } from "../i18n/i18n.svelte.js";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { inputProblem, problemOf } from "../../../shared/lib/valueRules.js";
   import { prefs } from "../../../shared/state/prefs.svelte.js";
   import { ADOPT_REFUSALS, BUILTIN_BROKER, MAPPING_EDITOR_ISSUES, MAPPING_ISSUES, MAPPING_STEPS, SILENCE_REASONS, VALUE_REASONS, brokerAddress, emsReads, emsWaiting, groupKey, leftOutTargets, mappingStep, newDevice, newSource, proposedId, savedKind, targetSources, targetsOf } from "../lib/mqtt.js";
   import { mqtt, loadMapping, startTopics, stopTopics, previewMapping, applyMapping, previewValue, watchMapping, watchTopics } from "../state/mqtt.svelte.js";
@@ -183,6 +185,7 @@
   }
 
   function edit(index) {
+    unreadableSources = {};
     session += 1;
     context = null;
     fresh = "";
@@ -198,6 +201,7 @@
   }
 
   function startDevice(group) {
+    unreadableSources = {};
     session += 1;
     editingIndex = -1;
     draft = null;
@@ -211,6 +215,7 @@
   }
 
   function freeEditor(device) {
+    unreadableSources = {};
     wizard = null;
     editingIndex = -1;
     draft = { ...newDevice(device.broker_ref || brokerRef), ...device, id: device.id || proposedId("") };
@@ -221,6 +226,7 @@
   }
 
   function closeEditor() {
+    unreadableSources = {};
     session += 1;
     wizard = null;
     draft = null;
@@ -319,11 +325,13 @@
   }
 
   function removeSource(key, side, index) {
+    unreadableSources = {};
     const spec = draft.values[key];
     setTarget(key, { ...spec, [side]: spec[side].filter((_, position) => position !== index) });
   }
 
   function splitBattery(split) {
+    unreadableSources = {};
     setTarget("batteryPower", split ? { charge: [], discharge: [] } : { sources: [] });
   }
 
@@ -428,6 +436,20 @@
     if (pending.adds && (!pending.moves || !adoption.direct)) lines.push(adoption.direct ? t("mqtt.mapping.saveAdds") : t("mqtt.mapping.saveJoins"));
     if (pending.renames) lines.push(t("mqtt.mapping.saveRenames", { from: pending.emsName, to: String(pending.device.label).trim() }));
     return [...lines, ...remembers(pending.document).map((broker) => t("mqtt.mapping.saveRemembers", { broker }))];
+  }
+
+  let unreadableSources = $state({});
+
+  /** A source's number as the parser's rule reads it; one the browser cannot read keeps the value it had and is named. */
+  function sourceProblem(key, side, index, name, source) {
+    const rule = view?.limits?.source_rules?.[name];
+    return unreadableSources[`${key}.${side}.${index}.${name}`] ?? problemOf(rule, source[name]);
+  }
+
+  function changeNumber(key, side, index, name, event) {
+    const id = `${key}.${side}.${index}.${name}`;
+    unreadableSources[id] = event.currentTarget.validity?.badInput ? inputProblem(view?.limits?.source_rules?.[name], event.currentTarget) : null;
+    if (!unreadableSources[id]) changeSource(key, side, index, { [name]: numberOf(event) });
   }
 
   function numberOf(event) {
@@ -603,10 +625,10 @@
           <div class="source" class:hidden={key !== target}>
             <span class="small muted">{side === "sources" ? t(`mqtt.target.${key}`) : side === "charge" ? t("mqtt.mapping.charge") : t("mqtt.mapping.discharge")}</span>
             <code class="topic">{source.topic}{source.path ? ` → ${source.path}` : ""}</code>
-            <label class="field"><span class="small muted">{t("mqtt.mapping.factor")}</span><input class="input narrow" type="number" step="any" value={source.factor ?? 1} onchange={(event) => changeSource(key, side, index, { factor: numberOf(event) })} /></label>
+            <label class="field"><span class="small muted">{t("mqtt.mapping.factor")}</span><input class="input narrow" type="number" step="any" value={source.factor ?? 1} aria-invalid={sourceProblem(key, side, index, "factor", source) ? true : undefined} onchange={(event) => changeNumber(key, side, index, "factor", event)} /><ValueProblem problem={sourceProblem(key, side, index, "factor", source)} /></label>
             <label class="check"><input type="checkbox" checked={Boolean(source.invert)} onchange={(event) => changeSource(key, side, index, { invert: event.currentTarget.checked })} data-testid="mqtt-source-invert" /><span>{t("mqtt.mapping.invert")}</span></label>
             <label class="check"><input type="checkbox" checked={source.negative === "zero"} onchange={(event) => changeSource(key, side, index, { negative: event.currentTarget.checked ? "zero" : "keep" })} data-testid="mqtt-source-negative" /><span>{t("mqtt.mapping.negativeZero")}</span></label>
-            <label class="field"><span class="small muted">{t("mqtt.mapping.maxAge")}</span><input class="input narrow" type="number" min="10" max="900" value={source.max_age_seconds ?? 60} onchange={(event) => changeSource(key, side, index, { max_age_seconds: numberOf(event) })} /></label>
+            <label class="field"><span class="small muted">{t("mqtt.mapping.maxAge")}</span><input class="input narrow" type="number" min="10" max="900" value={source.max_age_seconds ?? 60} aria-invalid={sourceProblem(key, side, index, "max_age_seconds", source) ? true : undefined} onchange={(event) => changeNumber(key, side, index, "max_age_seconds", event)} /><ValueProblem problem={sourceProblem(key, side, index, "max_age_seconds", source)} /></label>
             <button class="icon-btn" type="button" onclick={() => removeSource(key, side, index)} aria-label={t("devices.remove")} title={t("devices.remove")}><Icon name="trash-2" /></button>
           </div>
         {/each}

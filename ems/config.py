@@ -36,6 +36,7 @@ from ems.retired_defaults import (
     stored_revision,
 )
 from ems.template_addresses import is_template_address
+from ems.value_rules import CONNECTION_RULES, FALSE_WORDS, TRUE_WORDS
 from ems.winter_policies import MAX_RAISE_ABOVE_SOC, configurable_class_defaults
 
 LATEST_CONFIG_SCHEMA_VERSION = 3
@@ -452,15 +453,15 @@ def _modbus_tcp_connection(
             entry.get("port"),
             f"{prefix}port",
             default=default_port,
-            minimum=1,
-            maximum=65535,
+            minimum=CONNECTION_RULES["port"]["min"],
+            maximum=CONNECTION_RULES["port"]["max"],
         ),
         "unit_id": _strict_number(
             entry.get("unit_id"),
             f"{prefix}unit_id",
             default=default_unit_id,
-            minimum=0,
-            maximum=255,
+            minimum=CONNECTION_RULES["modbus_unit_id"]["min"],
+            maximum=CONNECTION_RULES["modbus_unit_id"]["max"],
         ),
     }
 
@@ -519,15 +520,15 @@ def tibber_pulse_grid_meter_settings(grid_meter, *, require_password=True):
             grid_meter.get("port"),
             "grid_meter.port",
             default=TIBBER_PULSE_DEFAULT_PORT,
-            minimum=1,
-            maximum=65535,
+            minimum=CONNECTION_RULES["port"]["min"],
+            maximum=CONNECTION_RULES["port"]["max"],
         ),
         "node_id": _strict_number(
             grid_meter.get("node_id"),
             "grid_meter.node_id",
             default=TIBBER_PULSE_DEFAULT_NODE_ID,
-            minimum=1,
-            maximum=255,
+            minimum=CONNECTION_RULES["pulse_node_id"]["min"],
+            maximum=CONNECTION_RULES["pulse_node_id"]["max"],
         ),
         "credentials_ref": ref,
     }
@@ -596,14 +597,14 @@ def opendtu_http_device_settings(device):
     return {
         "name": name,
         "host": host,
-        "port": _strict_number(device.get("port"), "port", default=OPENDTU_HTTP_DEFAULT_PORT, minimum=1, maximum=65535),
+        "port": _strict_number(device.get("port"), "port", default=OPENDTU_HTTP_DEFAULT_PORT, minimum=CONNECTION_RULES["port"]["min"], maximum=CONNECTION_RULES["port"]["max"]),
         "serial": serial,
         "max_age_seconds": _strict_number(
             device.get("max_age_seconds"),
             "max_age_seconds",
             default=OPENDTU_HTTP_DEFAULT_MAX_AGE_SECONDS,
-            minimum=5,
-            maximum=3600,
+            minimum=CONNECTION_RULES["opendtu_max_age_seconds"]["min"],
+            maximum=CONNECTION_RULES["opendtu_max_age_seconds"]["max"],
         ),
     }
 
@@ -639,8 +640,8 @@ def homewizard_p1_grid_meter_settings(grid_meter):
             grid_meter.get("port"),
             "grid_meter.port",
             default=HOMEWIZARD_P1_DEFAULT_PORT,
-            minimum=1,
-            maximum=65535,
+            minimum=CONNECTION_RULES["port"]["min"],
+            maximum=CONNECTION_RULES["port"]["max"],
         ),
         "serial": serial,
         "token": token,
@@ -691,8 +692,8 @@ def powerfox_grid_meter_settings(grid_meter):
             grid_meter.get("port"),
             "grid_meter.port",
             default=POWERFOX_DEFAULT_PORT,
-            minimum=1,
-            maximum=65535,
+            minimum=CONNECTION_RULES["port"]["min"],
+            maximum=CONNECTION_RULES["port"]["max"],
         ),
         "token": token,
     }
@@ -708,7 +709,7 @@ def dsmr_p1_tcp_grid_meter_settings(grid_meter):
     host = str(grid_meter.get("ip") or "").strip()
     if not host:
         raise ValueError("DSMR P1 bridge requires grid_meter.ip")
-    port = _strict_number(grid_meter.get("port"), "grid_meter.port", default=None, minimum=1, maximum=65535)
+    port = _strict_number(grid_meter.get("port"), "grid_meter.port", default=None, minimum=CONNECTION_RULES["port"]["min"], maximum=CONNECTION_RULES["port"]["max"])
     if port is None:
         raise ValueError("DSMR P1 bridge requires grid_meter.port, the TCP port set on the bridge")
     return {"host": host, "port": port}
@@ -1738,9 +1739,11 @@ def normalize_mqtt_grid_meter_settings(grid_meter, *, meter_type=None):
             f"MQTT grid meter has an invalid grid_meter.mqtt.port: {exc}"
         ) from exc
 
+    from ems.zendure_mqtt.payload_values import PAYLOAD_FORMATS
+
     payload_format = str(settings.get("payload_format") or "number").strip().lower()
-    if payload_format not in ("number", "json"):
-        raise ValueError("MQTT grid meter payload_format must be number or json")
+    if payload_format not in PAYLOAD_FORMATS:
+        raise ValueError("MQTT grid meter payload_format must be " + " or ".join(PAYLOAD_FORMATS))
     if (
         meter_type == ZENDURE_SMARTMETER_D0_GRID_METER_TYPE
         and payload_format != "number"
@@ -4161,8 +4164,8 @@ def safe_int(value, default=0, minimum=None):
     return parsed
 
 
-MQTT_PORT_MIN = 1
-MQTT_PORT_MAX = 65535
+MQTT_PORT_MIN = CONNECTION_RULES["port"]["min"]
+MQTT_PORT_MAX = CONNECTION_RULES["port"]["max"]
 MQTT_DEFAULT_PORT = 1883
 MQTT_DEFAULT_TLS_PORT = 8883
 
@@ -4527,10 +4530,6 @@ def normalize_forecast_config(raw):
         result["level_unlikely_probability"] = defaults["level_unlikely_probability"]
         result["level_full_probability"] = defaults["level_full_probability"]
     return result
-
-
-TRUE_WORDS = frozenset({"on", "true", "1", "yes", "enabled"})
-FALSE_WORDS = frozenset({"off", "false", "0", "no", "disabled"})
 
 
 def safe_bool(value, default=False):

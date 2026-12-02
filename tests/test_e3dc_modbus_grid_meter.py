@@ -645,7 +645,7 @@ def test_config_init_asks_for_ip_port_and_unit_id_and_drops_foreign_keys():
 def test_config_init_refuses_an_out_of_range_unit_id():
     from ems import config_init
 
-    with pytest.raises(config_init.ConfigInitError, match="unit ID must be <= 255"):
+    with pytest.raises(config_init.ConfigInitError, match="unit ID must be between 0 and 255"):
         config_init.ask_grid_meter(
             {"type": "e3dc_modbus", "ip": "192.0.2.10", "unit_id": 256},
             noninteractive=True,

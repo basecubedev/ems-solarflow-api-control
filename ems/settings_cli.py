@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from ems import device_settings
 from ems import runtime_commands as rc
 from ems import storage as storage_mod
+from ems import value_rules
 from ems.config import section_at
 from ems.config_catalog import get_config_feature_field_index, is_secret_catalog_field
 from ems.config_init import SECRET_KEYS, redacted_config
@@ -32,8 +33,6 @@ from ems.zendure_mqtt.config_entries import config_entry_enabled
 
 OPERATION = "operation"
 INSTALLATION = "installation"
-TRUE_WORDS = ("on", "true", "yes", "1")
-FALSE_WORDS = ("off", "false", "no", "0")
 REDACTED = "<redacted>"
 UNSET = "-"
 CLEARABLE_KINDS = ("coordinate", "name_or_none", "url_or_none")
@@ -336,18 +335,16 @@ def _installation_limit(setting, config, validation_context):
 
 
 def parsed(setting, text):
-    """The value ``set`` hands the writer: on/off words as a switch, ``-`` as no value where one may be unset, any other text as typed."""
+    """The value ``set`` hands the writer: a switch's words as the one check reads them (ems.value_rules), ``-`` as no value where one may be unset, any other text as typed."""
 
-    if setting.kind in CLEARABLE_KINDS and str(text).strip() == UNSET:
+    if setting.kind in CLEARABLE_KINDS and value_rules.trimmed(str(text)) == UNSET:
         return None
     if setting.kind != "bool":
         return text
-    word = str(text).strip().lower()
-    if word in TRUE_WORDS:
-        return True
-    if word in FALSE_WORDS:
-        return False
-    raise SettingError(f"set {setting.name}: the value must be on or off")
+    checked = value_rules.check({"type": "boolean", "required": True}, str(text))
+    if checked.problem is not None:
+        raise SettingError(f"set {setting.name}: the value must be on or off")
+    return checked.value
 
 
 def set_value(runtime_state, config, name, text, validation_context=None, *, config_path):

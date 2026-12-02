@@ -7,12 +7,14 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import ConfirmDialog from "../../../shared/ui/ConfirmDialog.svelte";
   import OperatorGate from "../ui/OperatorGate.svelte";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { inputProblem, problemOf } from "../../../shared/lib/valueRules.js";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { auth, authorizedSend, operatorGet } from "../state/auth.svelte.js";
   import { errorText } from "../lib/errors.js";
   import {
     PRESET_ORDER, WEEKDAYS, WINTER_MONTHS, STATUSES, actionById, newDraft, draftFromRule, rulePayload,
-    valueLimit, whenParts, offsetText, shiftDate, daysBetween,
+    valueLimit, valueRule, whenParts, offsetText, shiftDate, daysBetween,
   } from "../lib/schedule.js";
   import { gridTargetMeaning, gridTargetParts, gridTargetValue } from "../lib/gridTarget.js";
   import { holdReload } from "../../../shared/state/build.svelte.js";
@@ -104,7 +106,30 @@
     return item.choice_labels?.[choice] ?? choice;
   }
 
+  let unreadableRepeat = $state({});
+  let unreadableValue = $state({});
+
+  /** A switch point's number as the writer's rule reads it; one the browser cannot read is no number. */
+  function valueProblem(name, value) {
+    return unreadableValue[name] ?? problemOf(valueRule(action, draft?.device, overview), value);
+  }
+
+  function typedNumber(name, event) {
+    unreadableValue[name] = event.currentTarget.validity?.badInput ? inputProblem(valueRule(action, draft?.device, overview), event.currentTarget) : null;
+  }
+
+  /** A repeat's number as its rule reads it; one the browser cannot read, which binds as empty, is no whole number. */
+  function repeatProblem(name, value) {
+    return unreadableRepeat[name] ?? problemOf(overview?.value_rules?.[name], value);
+  }
+
+  function typedRepeat(name, event) {
+    unreadableRepeat[name] = event.currentTarget.validity?.badInput ? inputProblem(overview?.value_rules?.[name], event.currentTarget) : null;
+  }
+
   function startNew() {
+    unreadableRepeat = {};
+    unreadableValue = {};
     draft = newDraft(overview);
     directions = {};
     preview = null;
@@ -114,6 +139,7 @@
   function changeAction(id) {
     const next = actionById(overview, id);
     draft.action = id;
+    unreadableValue = {};
     draft.value = "";
     draft.end_value = "";
     directions = {};
@@ -212,16 +238,19 @@
         <option value="import">{t("gridTarget.import")}</option>
         <option value="export">{t("gridTarget.export")}</option>
       </select>
-      <input class="input num" type="number" min="0" max={valueLimit(action, draft.device, overview)} step="1" value={parts.watts} oninput={(e) => onchange(gridTargetValue(parts.direction, e.currentTarget.value))} aria-label={name} /><span>W</span>
+      <input class="input num" type="number" min="0" max={valueLimit(action, draft.device, overview)} step="1" value={parts.watts} aria-invalid={valueProblem(name, value) ? true : undefined} oninput={(e) => { typedNumber(name, e); onchange(gridTargetValue(parts.direction, e.currentTarget.value)); }} aria-label={name} /><span>W</span>
     </span>
+    <ValueProblem problem={valueProblem(name, value)} />
     {#if value !== "" && value !== null && value !== undefined}
       {@const meaning = gridTargetMeaning(action.id === "grid_target_charge" ? "charge" : "discharge", value)}
       <span class="meaning" data-testid="grid-target-meaning">{t(meaning.key, { w: f.power(meaning.watts) })}</span>
     {/if}
   {:else if action?.value_type === "factor"}
-    <span class="number"><input class="input num" type="number" min="0.01" max="100" step="0.01" {value} oninput={(e) => onchange(e.currentTarget.value)} aria-label={name} /><span>×</span></span>
+    <span class="number"><input class="input num" type="number" min="0.01" max="100" step="0.01" {value} aria-invalid={valueProblem(name, value) ? true : undefined} oninput={(e) => { typedNumber(name, e); onchange(e.currentTarget.value); }} aria-label={name} /><span>×</span></span>
+    <ValueProblem problem={valueProblem(name, value)} />
   {:else if action}
-    <span class="number"><input class="input num" type="number" min="0" max={valueLimit(action, draft.device, overview)} step="1" {value} oninput={(e) => onchange(e.currentTarget.value)} aria-label={name} /><span>{action.value_type === "charge" ? t("schedule.wattsStop") : "W"}</span></span>
+    <span class="number"><input class="input num" type="number" min="0" max={valueLimit(action, draft.device, overview)} step="1" {value} aria-invalid={valueProblem(name, value) ? true : undefined} oninput={(e) => { typedNumber(name, e); onchange(e.currentTarget.value); }} aria-label={name} /><span>{action.value_type === "charge" ? t("schedule.wattsStop") : "W"}</span></span>
+    <ValueProblem problem={valueProblem(name, value)} />
   {/if}
 {/snippet}
 
@@ -306,11 +335,12 @@
             <div class="grid">
               <label class="field"><span>{t("schedule.every")}</span>
                 <span class="number">
-                  <input class="input num" type="number" min="1" max="366" step="1" bind:value={draft.custom.interval} />
+                  <input class="input num" type="number" min="1" max="366" step="1" bind:value={draft.custom.interval} aria-invalid={repeatProblem("interval", draft.custom.interval) ? true : undefined} oninput={(e) => typedRepeat("interval", e)} />
                   <select class="input" bind:value={draft.custom.freq} aria-label={t("schedule.unit")}>
                     {#each ["daily", "weekly", "monthly", "yearly"] as freq (freq)}<option value={freq}>{t(`schedule.freq.${freq}`)}</option>{/each}
                   </select>
                 </span>
+                <ValueProblem problem={repeatProblem("interval", draft.custom.interval)} />
               </label>
               {#if draft.custom.freq === "monthly" || draft.custom.freq === "yearly"}
                 <label class="field"><span>{t("schedule.onDay")}</span>
@@ -320,7 +350,7 @@
                     <option value="weekday">{t("schedule.monthly.weekday")}</option>
                   </select>
                 </label>
-                {#if draft.custom.monthly === "day"}<label class="field"><span>{t("schedule.day")}</span><input class="input num" type="number" min="1" max="31" bind:value={draft.custom.month_day} /></label>{/if}
+                {#if draft.custom.monthly === "day"}<label class="field"><span>{t("schedule.day")}</span><input class="input num" type="number" min="1" max="31" bind:value={draft.custom.month_day} aria-invalid={repeatProblem("month_day", draft.custom.month_day) ? true : undefined} oninput={(e) => typedRepeat("month_day", e)} /><ValueProblem problem={repeatProblem("month_day", draft.custom.month_day)} /></label>{/if}
                 {#if draft.custom.monthly === "weekday"}
                   <label class="field"><span>{t("schedule.which")}</span>
                     <span class="number">
@@ -361,7 +391,7 @@
                 </select>
               </label>
               {#if draft.ends === "until"}<label class="field"><span>{t("schedule.lastDate")}</span><input class="input" type="date" bind:value={draft.until} /></label>{/if}
-              {#if draft.ends === "count"}<label class="field"><span>{t("schedule.times")}</span><input class="input num" type="number" min="1" max="1000" bind:value={draft.count} /></label>{/if}
+              {#if draft.ends === "count"}<label class="field"><span>{t("schedule.times")}</span><input class="input num" type="number" min="1" max="1000" bind:value={draft.count} aria-invalid={repeatProblem("count", draft.count) ? true : undefined} oninput={(e) => typedRepeat("count", e)} /><ValueProblem problem={repeatProblem("count", draft.count)} /></label>{/if}
             </div>
           {/if}
         </fieldset>
@@ -420,7 +450,7 @@
               {/if}
               <div class="row-wrap actions">
                 {#if rule.status !== "broken"}
-                  <button class="btn secondary small" type="button" onclick={() => { draft = draftFromRule(rule, overview); directions = {}; preview = null; previewOk = false; }}><Icon name="pencil" size="sm" />{t("schedule.editShort")}</button>
+                  <button class="btn secondary small" type="button" onclick={() => { draft = draftFromRule(rule, overview); directions = {}; unreadableRepeat = {}; unreadableValue = {}; preview = null; previewOk = false; }}><Icon name="pencil" size="sm" />{t("schedule.editShort")}</button>
                   <button class="btn secondary small" type="button" onclick={() => ruleAction("toggle", rule)}>{rule.enabled ? t("schedule.switchOff") : t("schedule.switchOn")}</button>
                   <button class="btn secondary small" type="button" disabled={!rule.next} onclick={() => ruleAction("skip", rule)}><Icon name="skip-forward" size="sm" />{t("schedule.skip")}</button>
                   <button class="btn secondary small" type="button" disabled={rule.status === "paused"} onclick={() => ruleAction("apply", rule)}>{t("schedule.applyNow")}</button>

@@ -270,6 +270,12 @@ box blank *keeps* the stored secret, and **Clear the stored password** removes
 it; changing a grid meter's type removes fields the new type cannot use, while
 keys you added by hand stay.
 
+**A value that does not fit is named under its field as you type**, such as
+*Enter a whole number*, *Allowed: 0 to 5,000* or *Not a number*, and
+**Review changes** lists it as an error, so it is never saved. A value edited
+by hand into `config.json` that does not fit shows the same note when the page
+opens; it does not keep you from saving other fields.
+
 ### 4 — Read the safety switches
 
 ![Settings and devices on the Safety tab: the Control and safety summary beside the switches What EMS may change, Hold EMS back and the output limits](../../assets/screenshots/admin/admin-settings-safety.png)

@@ -9,6 +9,7 @@ never written; a name that is neither is refused with the names close to it.
 
 import hashlib
 import json
+from types import SimpleNamespace
 
 import emsctl
 import pytest
@@ -115,6 +116,8 @@ def test_settings_refuses_a_prefix_that_names_nothing(tmp_path, capsys):
     ("name", "text", "path", "stored"),
     [
         ("system.enabled", "off", ("system", "enabled"), False),
+        ("system.enabled", " Enabled\u00a0", ("system", "enabled"), True),
+        ("system.enabled", "disabled", ("system", "enabled"), False),
         ("system.deadband", "30", ("system", "deadband"), 30),
         ("system.output_control.ramp_up_w_per_cycle", "400", ("system", "output_control", "ramp_up_w_per_cycle"), 400),
         ("system.output_control.ema_alpha", "0.5", ("system", "output_control", "ema_alpha"), 0.5),
@@ -154,7 +157,7 @@ def test_set_writes_an_operating_value_that_get_reads_back(tmp_path, capsys, nam
         ("system.max_total_power", "1000", "max_total_power must be between 0 and 900"),
         ("devices.WR1.max_power", "750", "max_power must be between 0 and 700"),
         ("system.enabled", "maybe", "the value must be on or off"),
-        ("winter.months", "13", "months must be between 1 and 12"),
+        ("winter.months", "13", "months must list months from 1 to 12"),
     ],
 )
 def test_set_refuses_what_the_writer_refuses_and_changes_nothing(tmp_path, capsys, name, text, message):
@@ -356,3 +359,46 @@ def test_set_reaches_a_device_switched_off_in_the_config_before_the_first_ems_st
     assert _runtime(tmp_path)["devices"]["WR3"]["max_power"] == 300
     assert "switches this device off" in out + err
     assert "devices.WR3.max_power" in emsctl.completion_setting_words(config)["set"]
+
+
+def test_set_takes_every_switch_word_the_one_check_reads():
+    from ems import settings_cli, value_rules
+
+    setting = SimpleNamespace(kind="bool", name="system.enabled")
+
+    assert {word: settings_cli.parsed(setting, word) for word in value_rules.TRUE_WORDS} == dict.fromkeys(value_rules.TRUE_WORDS, True)
+    assert {word: settings_cli.parsed(setting, word) for word in value_rules.FALSE_WORDS} == dict.fromkeys(value_rules.FALSE_WORDS, False)
+
+
+def test_set_writes_back_every_seeded_operating_value_as_get_shows_it():
+    """``get``'s words for each value a new installation holds go back through ``set`` and its writer unchanged."""
+
+    from ems import config_catalog, runtime_devices, runtime_state, settings_cli
+    from ems import runtime_commands as rc
+    from ems.config import section_at
+
+    template = json.loads(config_catalog.render_default_template())
+    runtime = runtime_state.build_runtime_defaults([])
+    runtime["devices"] = {
+        entry["name"]: runtime_devices.device_seed(entry, template["system"]["max_device_power"]) for entry in template["devices"]
+    }
+    changed = []
+    written = 0
+    for setting in settings_cli.operating_settings(runtime):
+        value = settings_cli.current_value(setting, runtime)
+        holder = runtime["devices"][setting.device] if setting.scope == "devices" else section_at(runtime, setting.scope) or {}
+        if setting.key not in holder:
+            continue
+        back = settings_cli.parsed(setting, settings_cli.shown(setting.kind, value))
+        if setting.scope == "system":
+            stored = rc.validate_system_values({setting.key: back})
+        elif setting.scope == "devices":
+            stored = rc.validate_device_values(setting.device, {setting.key: back})
+        else:
+            stored = rc.validate_section_values(setting.scope, {setting.key: back})
+        if stored != {setting.key: value}:
+            changed.append((setting.name, value, stored))
+        written += 1
+
+    assert changed == []
+    assert written >= 90

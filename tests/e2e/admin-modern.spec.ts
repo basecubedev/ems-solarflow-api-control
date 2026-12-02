@@ -930,6 +930,24 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(forecast.locator(".head").getByRole("switch")).toBeFocused();
   });
 
+  test("a value outside its range is named under its field as it is typed, and the review refuses it", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/safety");
+    const minimum = page.locator('[data-path="system.min_output_limit"]');
+    const input = minimum.locator("input");
+    await input.fill("6000");
+    await expect(minimum.getByTestId("value-problem")).toHaveText("Allowed: 0 to 5,000");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+
+    await page.getByTestId("review").click();
+    const review = page.getByTestId("settings-review");
+    await expect(review).toContainText(/system\.min_output_limit: .*must be between 0 and/);
+    await expect(page.getByTestId("apply")).toHaveCount(0);
+
+    await input.fill("40");
+    await expect(minimum.getByTestId("value-problem")).toHaveCount(0);
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   test("a value away from its default names the default beside it, and an emptied one names it grey in the field", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/safety");
     const minimum = page.locator('[data-path="system.min_output_limit"]');
@@ -939,7 +957,7 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(minimum.getByRole("tooltip")).toHaveCSS("opacity", "1");
     await expect(input).toHaveAccessibleDescription("Default: 10 W");
     await input.pressSequentially("e");
-    await expect(minimum.locator(".form-error")).toHaveText("Not a number");
+    await expect(minimum.locator(".form-error")).toHaveText("Enter a whole number");
     await expect(minimum.getByRole("tooltip")).toHaveText("Default: 10 W");
     await page.getByTestId("review").click();
     await expect(page.getByTestId("unreadable-number")).toBeVisible();

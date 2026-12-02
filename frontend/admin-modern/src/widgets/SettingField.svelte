@@ -10,6 +10,8 @@
   import Segmented from "../../../shared/ui/Segmented.svelte";
   import Stepper from "../../../shared/ui/Stepper.svelte";
   import Switch from "../../../shared/ui/Switch.svelte";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { inputProblem, problemOf } from "../../../shared/lib/valueRules.js";
 
   /**
    * lang "catalog": the label, help and unit are the settings catalogue's, in
@@ -19,6 +21,11 @@
    * page's), for a field whose label and help come from different places.
    * A number the browser cannot read changes nothing, so a typo is never taken
    * for an emptied field, which would take the default.
+   * The value is checked as it is typed by the check the server runs on a
+   * save (shared/lib/valueRules.js, the field being the rule), and what does
+   * not fit is named under the field: a stored value too, so a value edited
+   * by hand into config.json shows here. An empty field is no value to check:
+   * it takes the default, as the server reads it.
    * The control follows the field (controlFor): a switch, two or three choices
    * side by side, month chips, a stepper with the unit in it for a number with
    * a unit or a bar, a list, or a plain input.
@@ -30,13 +37,14 @@
    */
   let { field, value, operating = null, hideRisk = false, defaultValue = undefined, lang = "catalog", descriptionLang = undefined, placeholder = "", type = "", disabled = false, onchange } = $props();
 
-  let unreadable = $state(false);
+  let unreadable = $state(null);
   const uid = $props.id();
 
   $effect(() => {
     value;
-    unreadable = false;
+    unreadable = null;
   });
+  const problem = $derived(unreadable ?? problemOf({ ...field, required: false }, value));
   const id = `setting-${uid}`;
   const labelId = `${id}-label`;
   const control = $derived(controlFor(field, value, type));
@@ -61,7 +69,7 @@
   const marked = $derived(control === "stepper" && barFor(field) !== null && standard !== undefined && Number.isFinite(Number(standard)));
   const markText = $derived(marked ? t("common.defaultIs", { value: unit ? `${standard} ${unit.text}` : String(standard) }) : "");
   const typed = (event) => {
-    unreadable = event.currentTarget.validity?.badInput === true;
+    unreadable = event.currentTarget.validity?.badInput === true ? inputProblem(field, event.currentTarget) : null;
     if (!unreadable) onchange(event.currentTarget.value);
   };
   const departedText = $derived(
@@ -107,10 +115,10 @@
         mark={marked ? Number(standard) : null}
         {markText}
         {disabled}
-        invalid={unreadable}
+        invalid={Boolean(problem)}
         oninput={typed}
         onstep={(text) => {
-          unreadable = false;
+          unreadable = null;
           onchange(text);
         }}
       />
@@ -127,12 +135,12 @@
         max={numeric ? field.max : undefined}
         value={shown}
         placeholder={placeholder || (hint ? t("common.defaultValue", { value: hint }) : "")}
-        aria-invalid={unreadable || undefined}
+        aria-invalid={problem ? true : undefined}
         oninput={typed}
       />
     {/if}
   {/if}
-  {#if unreadable}<p class="form-error" role="alert">{t("common.unreadableNumber")}</p>{/if}
+  <ValueProblem {problem} />
   {#if description}<p class="desc" lang={description.lang}>{description.text}</p>{/if}
   {#if risk || operating || (departedText && !marked)}
     <p class="badges">

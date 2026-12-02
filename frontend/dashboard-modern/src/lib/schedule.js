@@ -196,6 +196,23 @@ export function rulePayload(draft, overview) {
   return payload;
 }
 
+/**
+ * The rule a switch point's value is checked by as it is typed: the writer's
+ * rule the overview sends with the action, its watts bounded by the
+ * installation as valueLimit reads it, a grid target's either way.
+ */
+export function valueRule(action, device, overview) {
+  if (!action?.rule) return null;
+  const rule = { ...action.rule };
+  if (action.value_type === "watts" || action.value_type === "charge") rule.max = valueLimit(action, device, overview);
+  if (action.value_type === "grid_watts") {
+    const reach = valueLimit(action, device, overview);
+    rule.min = -reach;
+    rule.max = reach;
+  }
+  return rule;
+}
+
 export function valueLimit(action, device, overview) {
   const limits = overview?.limits || {};
   if (action.id === "total_output_limit") return limits.system?.max_total_power ?? 5000;

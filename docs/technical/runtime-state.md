@@ -314,7 +314,10 @@ running EMS last saw it, beside the value set.
 
 Every edit of an operator value -- `emsctl`, the dashboard, the Admin's
 [settings](#admin-save--runtime-state) -- goes
-through `ems/runtime_commands.py`: one whitelist, one set of validators, named
+through `ems/runtime_commands.py`: one whitelist, one set of validators (each
+value read by `ems/value_rules.py`, the check the Admin's settings, `config
+init` and every form while a value is typed run too; a switch takes the words
+`safe_bool` reads, such as `on` or `0`, and is stored as a real boolean), named
 commands that are `emsctl`'s (`system max-power`, `device NAME offgrid`, `winter
 enable`, …), and one writer. The writer re-reads the file immediately before it
 saves, so a value another process saved in the meantime is kept, and writes

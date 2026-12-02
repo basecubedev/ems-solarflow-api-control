@@ -3,6 +3,9 @@
 <script>
   import Icon from "../../../shared/ui/Icon.svelte";
   import { t } from "../i18n/i18n.svelte.js";
+  import { mqtt } from "../state/mqtt.svelte.js";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { inputProblem, problemOf } from "../../../shared/lib/valueRules.js";
   import { DEVICE_KINDS, POWER_UNITS, SOC_UNITS, deviceFromAnswers, groupValues, idFromName, isChangeOnly, likelyValue, uniqueId, unitFactor } from "../lib/mqtt.js";
 
   /**
@@ -29,6 +32,8 @@
   let socUnit = $state("percent");
   let advanced = $state(false);
   let factor = $state("");
+  let factorUnreadable = $state(null);
+  const factorProblem = $derived(factorUnreadable ?? problemOf(mqtt.mapping?.limits?.source_rules?.factor, factor));
 
   $effect(() => {
     if (!powerKey) powerKey = keyOf(likelyValue(values, "power") || values[0]);
@@ -53,8 +58,9 @@
       battery: byKey(batteryKey),
       soc: byKey(socKey) ? { ...byKey(socKey), unit: socUnit } : null,
     });
+    if (advanced && factorProblem) return null;
     const custom = Number(factor);
-    if (advanced && factor !== "" && Number.isFinite(custom) && custom !== 0) {
+    if (advanced && factor !== "" && factor !== null && Number.isFinite(custom)) {
       for (const target of Object.values(result.values)) {
         if (target.sources[0].topic === power.topic && target.sources[0].path === power.path) target.sources[0].factor = custom;
       }
@@ -154,7 +160,7 @@
         <div class="advanced">
           <label class="field"><span class="small muted">{t("mqtt.mapping.id")}</span><input class="input" value={id} oninput={(event) => { idTouched = true; id = event.currentTarget.value; }} data-testid="mqtt-wizard-id" /></label>
           {#if power}<p class="muted small"><code>{power.topic}</code>{power.path ? ` → ${power.path}` : ""}</p>{/if}
-          <label class="field"><span class="small muted">{t("mqtt.mapping.factor")}</span><input class="input narrow" type="number" step="any" bind:value={factor} placeholder={String(unitFactor(powerUnit))} /></label>
+          <label class="field"><span class="small muted">{t("mqtt.mapping.factor")}</span><input class="input narrow" type="number" step="any" bind:value={factor} placeholder={String(unitFactor(powerUnit))} aria-invalid={factorProblem ? true : undefined} oninput={(event) => (factorUnreadable = event.currentTarget.validity?.badInput ? inputProblem(mqtt.mapping?.limits?.source_rules?.factor, event.currentTarget) : null)} /><ValueProblem problem={factorProblem} /></label>
           <button class="btn secondary small" type="button" onclick={() => device && onfree?.(device)} disabled={!device}><Icon name="wrench" size="sm" />{t("mqtt.wizard.openEditor")}</button>
         </div>
       </details>

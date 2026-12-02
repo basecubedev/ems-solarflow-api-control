@@ -99,6 +99,8 @@ COPY ems/template_addresses.py ./ems/template_addresses.py
 # The canonical config mutation semantics both Admin workflows apply changes
 # through; Core-owned and client-free.
 COPY ems/config_mutation.py ./ems/config_mutation.py
+# The one check of an operator's value every writer and form runs.
+COPY ems/value_rules.py ./ems/value_rules.py
 # Shared Admin/Core identity and browser/support redaction contracts. Admin
 # derives opaque scoped device tokens and sanitizes diagnostics through these
 # modules; they contain no network client or broker connection code.

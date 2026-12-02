@@ -352,6 +352,29 @@ test.describe("Modern dashboard operator: runtime settings @smoke", () => {
     await expect(card.getByRole("status")).toHaveText("Saved");
   });
 
+  test("a number that does not fit is named under its field as it is typed, and Save sends nothing", async ({ page }) => {
+    const writes = await runtimeStore(page);
+    await openSignedIn(page, "#/control");
+    const system = form(page, "/api/runtime/system");
+    const loop = system.locator('input[name="loop_interval"]');
+    const row = system.locator('.row:has(input[name="loop_interval"])');
+
+    await loop.fill("2.5");
+    await expect(row.getByTestId("value-problem")).toHaveText("Enter a whole number");
+    await expect(loop).toHaveAttribute("aria-invalid", "true");
+    await loop.fill("0");
+    await expect(row.getByTestId("value-problem")).toHaveText("Allowed: 1 to 3,600");
+    await save(page, system);
+    await expect(system.getByRole("status")).toHaveText("Loop interval: Allowed: 1 to 3,600");
+    expect(writes).toEqual([]);
+
+    await loop.fill("7");
+    await expect(row.getByTestId("value-problem")).toHaveCount(0);
+    await save(page, system);
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0].body).toEqual({ loop_interval: 7 });
+  });
+
   test("a value within the page's bound that the EMS refuses is said in the field's own words and the edit stays", async ({ page }) => {
     await page.route("**/api/runtime/device/WR1", (route) =>
       route.fulfill({ status: 400, json: { error: "invalid_runtime_update", message: "max_power must be between 0 and 600" } }));

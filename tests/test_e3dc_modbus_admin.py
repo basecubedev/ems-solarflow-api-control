@@ -115,7 +115,16 @@ def test_setup_preview_refuses_what_the_ems_factory_would_refuse():
         cfg.e3dc_modbus_grid_meter_settings({"type": "e3dc_modbus", "ip": "192.168.1.40", "unit_id": 300})
 
 
-def test_setup_preview_runs_the_e3dc_validator_on_what_the_catalog_lets_through():
+def test_setup_preview_refuses_a_fractional_unit_id_at_the_catalogs_own_check():
+    result = _preview(_e3dc_meter(), features={"grid_meter.unit_id": 2.5})
+
+    assert result["ready"] is False
+    assert "config_value_invalid" in _error_codes(result)
+
+
+def test_setup_preview_runs_the_e3dc_validator_on_what_the_catalog_lets_through(monkeypatch):
+    _let_a_unit_id_through_the_catalog(monkeypatch)
+
     result = _preview(_e3dc_meter(), features={"grid_meter.unit_id": 2.5})
 
     assert result["ready"] is False
@@ -189,7 +198,20 @@ def test_maintenance_refuses_what_the_ems_factory_would_refuse(tmp_path):
         cfg.e3dc_modbus_grid_meter_settings({**_STORED, "unit_id": 300})
 
 
-def test_maintenance_runs_the_e3dc_validator_on_what_the_catalog_lets_through(tmp_path):
+def test_maintenance_refuses_a_fractional_unit_id_at_the_catalogs_own_check(tmp_path):
+    _write_config(tmp_path, dict(_STORED))
+    loaded = load_maintenance_config(base_dir=str(tmp_path))
+    draft = loaded["draft"]
+    draft["grid_meter"]["unit_id"] = 2.5
+
+    prepared = prepare_maintenance_config_apply(draft, loaded["revision"], base_dir=str(tmp_path))
+
+    assert prepared["status"] != "ok"
+    assert "config_value_invalid" in json.dumps(prepared)
+
+
+def test_maintenance_runs_the_e3dc_validator_on_what_the_catalog_lets_through(tmp_path, monkeypatch):
+    _let_a_unit_id_through_the_catalog(monkeypatch)
     _write_config(tmp_path, dict(_STORED))
     loaded = load_maintenance_config(base_dir=str(tmp_path))
     draft = loaded["draft"]
@@ -199,6 +221,19 @@ def test_maintenance_runs_the_e3dc_validator_on_what_the_catalog_lets_through(tm
 
     assert prepared["status"] != "ok"
     assert "grid_meter_e3dc_modbus_invalid" in json.dumps(prepared)
+
+
+def _let_a_unit_id_through_the_catalog(monkeypatch):
+    """The catalogue's own check refuses a fractional unit ID first; without it the core validator is the net behind."""
+
+    from ems import value_rules
+
+    check = value_rules.check
+    monkeypatch.setattr(
+        value_rules,
+        "check",
+        lambda rule, raw: value_rules.Checked(raw) if (rule or {}).get("path") in ("grid_meter.unit_id", "unit_id") else check(rule, raw),
+    )
 
 
 def test_maintenance_switch_to_another_meter_drops_the_modbus_keys(tmp_path):

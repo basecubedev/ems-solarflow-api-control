@@ -591,7 +591,10 @@ test("a field is edited with the control its type and its choices call for", () 
 });
 
 test("a stepper's press moves by the unit's natural step", () => {
-  assert.equal(stepFor({ type: "integer", unit: "W" }), 1);
+  assert.equal(stepFor({ type: "integer", unit: "W", min: 0, default: 30 }), 10);
+  assert.equal(stepFor({ type: "integer", min: 0, max: 1 }), 1);
+  assert.equal(stepFor({ type: "number", min: 0, max: 1 }), 0.1);
+  assert.equal(stepFor({ type: "integer", min: 1, max: 65535 }), 1);
   assert.equal(stepFor({ type: "number", unit: "W", min: 0, default: 30 }), 10);
   assert.equal(stepFor({ type: "number", unit: "W/cycle", min: 0 }), 10);
   assert.equal(stepFor({ type: "number", unit: "%", min: 0, max: 100, default: 15 }), 1);

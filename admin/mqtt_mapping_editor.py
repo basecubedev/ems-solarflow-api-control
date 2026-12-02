@@ -15,6 +15,7 @@ from ems.file_io import atomic_write_bytes
 from ems.zendure_mqtt.builtin_broker import BUILTIN_PROFILE_REF, mapping_status_path, mappings_path
 from mqtt_mapping.config import (
     DEFAULT_PUBLISH_INTERVAL_SECONDS,
+    SOURCE_VALUE_RULES,
     MAX_DEVICES,
     MAX_SOURCES,
     TARGETS,
@@ -118,6 +119,7 @@ class MappingEditor:
                 "devices": MAX_DEVICES,
                 "sources": MAX_SOURCES,
                 "publish_interval_seconds": DEFAULT_PUBLISH_INTERVAL_SECONDS,
+                "source_rules": SOURCE_VALUE_RULES,
             },
         }
 

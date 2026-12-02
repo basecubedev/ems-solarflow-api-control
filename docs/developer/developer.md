@@ -288,6 +288,41 @@ equivalence cases in `tests/test_admin_setup_maintenance_mutation_parity.py`;
 the ownership pins in `tests/test_admin_authority_ownership.py` and
 `tests/test_admin_shared_config_normalization.py`.
 
+### One check for an operator's value
+
+`ems/value_rules.py` reads a value an operator enters by a rule -- a mapping
+with `type` and, where they apply, `min`, `max`, `nonzero`, `options`,
+`accepted`, `open_choices` and `required`. A settings-catalogue field and a runtime field spec are rules as
+they stand. It answers the value in its type or a `Problem` with a stable
+`code` (`required`, `boolean`, `number`, `integer`, `too_large`, `range`,
+`nonzero`, `choice`, `time`, `month_list`, `integer_list`, `string_list`,
+`web_address`) and its English text. A value is trimmed of `BLANKS` only, a
+number's text has at most `LONGEST_NUMBER_TEXT` characters and a web address
+(`web_address`, the runtime type `url_or_none`) starts with `http://` or
+`https://` within `LONGEST_WEB_ADDRESS`, so the browser reads it alike. A closed
+choice takes its `options` and `accepted`, each paired in the test with what
+config loading reads; `open_choices` (an InfluxDB bucket) takes any name.
+Every writer of such a value asks it:
+
+| Writer | Rule |
+|---|---|
+| Admin settings and devices (`config_mutation.resolve_change`) | the catalogue field |
+| Operating values: dashboard, Admin, `emsctl set`, scheduler (`runtime_commands._validate_value`) | the runtime field table, with the installation's bounds |
+| Schedule switch points (`schedule_actions.action_commands`) | a number's `value_rule(action)`, a JSON number never its text; a switch or a choice has no rule, its control offers only what the writer takes |
+| `emsctl config init` (`ask_int`, `ask_float`) | the bounds the question names, a connection value's from `CONNECTION_RULES` |
+| Config loading of ports, Modbus unit IDs, the Pulse node ID, the OpenDTU age | `value_rules.CONNECTION_RULES` |
+
+`frontend/shared/lib/valueRules.js` runs the same rules in the browser, so a
+field names its problem (`ui/ValueProblem`) while the value is typed; the
+server checks every save again, and alone checks a bound that follows another
+value, such as a minimum output below the total the installation allows. The two cannot be derived from each other, so
+`tests/test_value_rules.py` walks one table of cases through both, and pairs
+the rules the forms receive -- each schedule action's `rule`, a repeat's
+`value_rules`, a mapping source's `source_rules`, `CONNECTION_RULES` -- with
+the parsers that keep them. A new kind of value is added to both modules and
+to that table; a new type in the catalogue or the runtime tables must be one
+the check reads, or a listed text type.
+
 ### Where a new thing is declared
 
 | Adding a… | Declare it in | Tests that must change |
