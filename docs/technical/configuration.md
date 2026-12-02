@@ -57,7 +57,13 @@ local values are configured and installation limits are reviewed:
 
 If required placeholders are still present, EMS forces safe mode: control
 disabled, dry-run enabled, and hardware writes blocked. This prevents an
-untouched template from writing to hardware.
+untouched template from writing to hardware. A device switched off in the
+config (`devices[].enabled` false) is not checked, since the EMS never reads
+it: an installation that only such a device kept in safe mode writes after an
+update to a release after v0.11.0, without a config change. That start builds
+the runtime state afresh from the config, as for a new installation, so
+operating values the dashboard or `emsctl` set during safe mode are not kept
+([Runtime state](runtime-state.md)).
 
 Docker:
 

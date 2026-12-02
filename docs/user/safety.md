@@ -6,14 +6,14 @@ before you let it run unattended.
 ## When EMS starts writing
 
 There is no separate "enable live writes" switch to flip. The template ships
-with `system.dry_run: false` and every write gate open, and only one thing
-holds writes back: **template placeholders**. While any device IP, the grid
-meter address or a serial still carries a placeholder, EMS runs in safe mode,
-calculates targets and writes nothing. The placeholder values are any address
-in `198.51.100.0/24`, a range reserved for documentation that home routers do
-not hand out (the template uses `.50`, `.100`, `.101`), `0.0.0.0`, `localhost`,
-`example.com` (and any `*.example.com`), `YOUR_SN` and `YOUR_TOKEN_HERE`.
-An address that cannot be parsed at all holds writes back the same way.
+with `system.dry_run: false` and every write gate open, and only one thing holds
+writes back: **template placeholders**. While an active device's IP or serial or
+the grid meter address still carries a placeholder, EMS runs in safe mode,
+calculates targets and writes nothing. The placeholder values are any address in
+`198.51.100.0/24`, a range reserved for documentation that home routers do not
+hand out (the template uses `.50`, `.100`, `.101`), `0.0.0.0`, `localhost`,
+`example.com` (and any `*.example.com`), `YOUR_SN` and `YOUR_TOKEN_HERE`. An
+address that cannot be parsed holds writes back the same way.
 `emsctl.py diagnose` and the Admin Console's **Overview** (*EMS writes nothing
 yet*) name every field that still keeps EMS in safe mode.
 
@@ -21,8 +21,9 @@ The moment the last placeholder is replaced and EMS restarts, it writes
 `outputLimit` and reconciles `minSoc`, `socSet`, `acMode` and `inputLimit`.
 So:
 
-- Delete the template's second device if you have only one inverter. A
-  leftover placeholder device keeps the whole system in safe mode.
+- Delete the template's second device if you have only one inverter, or
+  switch it off (`"enabled": false`): a leftover placeholder device keeps the
+  whole system in safe mode.
 - A config copied from an older template may still name `192.168.1.50`,
   `192.168.1.100` or `192.168.1.101`. These are read as real addresses now, so
   replace any of them you did not enter yourself.

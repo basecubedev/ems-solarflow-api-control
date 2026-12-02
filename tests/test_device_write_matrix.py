@@ -16,6 +16,7 @@ the E3/DC: controlled devices get their writes, a read-only device gets none.
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -31,7 +32,7 @@ from ems.diagnostics import diagnose_controllable_config_device_names
 from ems.e3dc_runtime import E3dcModbusSession, E3dcSessions, build_e3dc_device_runtime
 from ems.clients import create_grid_meter_client
 from ems.health import CommHealth
-from ems.read_only_devices import READ_ONLY_DEVICE_TYPES
+from ems.read_only_devices import READ_ONLY_DEVICE_TYPES, build_read_only_devices
 from ems.zendure_mqtt.config_entries import (
     EXTERNAL_MQTT_TYPE,
     ZENDURE_MQTT_TYPE,
@@ -296,3 +297,29 @@ def test_the_controller_uses_a_read_only_runtime_only_to_read_it():
         if "read_only_devices." in line and "self.read_only_devices =" not in line
     }
     assert uses <= {"refresh", "tiles"}, uses
+
+
+class _Sessions:
+    def session(self, *_args, **_kwargs):
+        return SimpleNamespace()
+
+
+def _held_by_a_placeholder(entry):
+    placeholders = {"ip": "198.51.100.100", "sn": "YOUR_SN"}
+    held = {**entry, **{key: value for key, value in placeholders.items() if key in entry}}
+    return bool(cfg.template_placeholder_paths({"devices": [held]}))
+
+
+def _read_by_address(entry):
+    return bool(cfg.http_control_device_configs([dict(entry)])) or (
+        build_read_only_devices([dict(entry)], e3dc_sessions=_Sessions()) is not None
+    )
+
+
+def test_the_placeholder_check_holds_exactly_the_entries_the_ems_reads_by_address():
+    """Safe mode guards what the EMS builds: a skipped entry must be one no builder takes (agent-rules §2)."""
+
+    entries = dict(KINDS)
+    entries.update({f"api_enabled_{value!r}": {**KINDS["api"], "enabled": value} for value in ("yes", 1, "true", None)})
+    for kind, entry in entries.items():
+        assert _held_by_a_placeholder(entry) is _read_by_address(entry), kind
