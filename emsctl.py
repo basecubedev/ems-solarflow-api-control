@@ -2055,6 +2055,8 @@ def handle_settings_command(args, config):
                 print(f"  {DEVICE_SWITCHED_OFF_NOTE.format(config=args.config)}")
         else:
             print(f"  installation value in {where}; a change takes effect at the next EMS start")
+            if row.get("held_under"):
+                print(f"  held under {row['held_under']}, where an older release kept it; a config upgrade moves it")
             if row["default_shown"] != "-":
                 print(f"  default {row['default_shown']}")
         return 0

@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 from ems import device_settings
 from ems import runtime_commands as rc
+from ems import storage as storage_mod
 from ems.config import section_at
 from ems.config_catalog import get_config_feature_field_index, is_secret_catalog_field
 from ems.config_init import SECRET_KEYS, redacted_config
@@ -281,13 +282,16 @@ def describe(name, runtime_data, config, validation_context=None):
         keys = ", ".join(key for key in value if not str(key).startswith("_comment"))
         raise SettingError(f"{name} is a group of installation values: emsctl get {name}.<name> reads one of {keys}")
     secret = is_secret_catalog_field(field) or name.rsplit(".", 1)[-1].lower() in SECRET_KEYS
+    legacy_value, held_under = _legacy_storage_value(name, config)
+    if held_under:
+        value = legacy_value
     held = value is not _MISSING
     if held and secret and value not in (None, ""):
         value = REDACTED
     elif isinstance(value, list):
         value = redacted_config(value)
     default = _MISSING if field.get("installation_value") else field.get("default", _MISSING)
-    return {
+    row = {
         "name": name,
         "kind": INSTALLATION,
         "value": value if held else None,
@@ -295,6 +299,29 @@ def describe(name, runtime_data, config, validation_context=None):
         "default": None if default is _MISSING or secret else default,
         "default_shown": "-" if secret else shown(None, default),
     }
+    if held_under:
+        row["held_under"] = held_under
+    return row
+
+
+def _legacy_storage_value(name, config):
+    """A storage path ``config`` still holds under the key an older release kept it in, and that key.
+
+    The EMS runs it (ems.storage.configured) until a config upgrade moves it
+    into ``storage``; (None, None) where ``storage`` names the path itself or
+    no older key holds one.
+    """
+
+    section, _, key = str(name).partition(".")
+    target = storage_mod.TARGET.get(key) if section == storage_mod.STORAGE_SECTION else None
+    if target is None or not target.legacy:
+        return None, None
+    stored = config.get(storage_mod.STORAGE_SECTION) if isinstance(config, dict) else None
+    own = stored.get(key) if isinstance(stored, dict) else None
+    if isinstance(own, str) and own.strip():
+        return None, None
+    value = storage_mod.configured(config, key)
+    return (value, ".".join(target.legacy)) if value else (None, None)
 
 
 def _installation_limit(setting, config, validation_context):

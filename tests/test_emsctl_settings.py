@@ -322,3 +322,23 @@ def test_get_and_settings_write_nothing(tmp_path, capsys):
     _run(tmp_path, capsys, "get", "system.deadband")
 
     assert not (tmp_path / "runtime-state.json").exists()
+
+
+def test_get_names_a_storage_path_the_config_still_holds_under_its_older_key(tmp_path, capsys):
+    path = _config(tmp_path)
+    config = json.loads(path.read_text())
+    config["battery_full_charge_assist"] = {"state_database_path": "data/st-old.sqlite"}
+    path.write_text(json.dumps(config))
+
+    code, out, _err = _run(tmp_path, capsys, "get", "storage.state_database_path")
+
+    assert code == 0
+    assert out.splitlines()[0] == "storage.state_database_path = data/st-old.sqlite"
+    assert "held under battery_full_charge_assist.state_database_path" in out
+
+    config["storage"] = {"state_database_path": "data/st-new.sqlite"}
+    path.write_text(json.dumps(config))
+    code, out, _err = _run(tmp_path, capsys, "get", "storage.state_database_path")
+
+    assert out.splitlines()[0] == "storage.state_database_path = data/st-new.sqlite"
+    assert "held under" not in out
