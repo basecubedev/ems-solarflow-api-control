@@ -48,7 +48,9 @@ With Docker the containers see the host's `data/` directory, so the same
 host mount works for the EMS container and the Admin console alike; mount it
 before Docker starts. A `tmpfs:` entry in the compose file would hide the
 live files from the Admin console, which reads them to show what the running
-EMS does.
+EMS does. For the same reason the `/run/ems-live` example above is for a
+native installation: with Docker keep the live directory inside `data/`
+([Docker sees only `config/` and `data/`](#docker-sees-only-config-and-data)).
 
 The Raspberry Pi appliance does not set this up yet: a mount below the data
 directory needs a mount point the EMS user cannot replace, which is planned
@@ -106,6 +108,19 @@ and so does `emsctl diagnose` (`storage_volatile` in its data section). The
 EMS still starts: a RAM disk can be deliberate, for a test or a setup that
 restores its files at boot. Putting the whole `data/` directory in RAM loses
 the operating values and the schedules at every reboot.
+
+### Docker sees only `config/` and `data/`
+
+The EMS's compose file mounts only `config/` and `data/` into its container;
+the Admin console sees the installation directory. A path outside `data/`,
+such as `/mnt/usb/ems_dashboard.sqlite` or `/run/ems-live`, is then a
+directory inside the EMS container: neither the USB drive nor RAM, unseen by
+the Admin console, and lost whenever the container is recreated, as an
+update does. With Docker, mount the drive on the host below `data/` (for
+example `data/usb`) before Docker starts, and name the path there
+(`data/usb/ems_dashboard.sqlite`): a drive mounted while the container runs
+stays unseen inside it, and the EMS writes to the SD card under the mount
+point.
 
 ## Older configs
 
