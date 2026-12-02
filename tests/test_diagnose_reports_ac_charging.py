@@ -93,6 +93,19 @@ def test_a_device_without_the_key_is_permitted_like_the_loop_permits_it():
     assert diagnose_ac_charging_snapshot(minimal, {}, {})["ac_charge_permitted_devices"] == ["WR1"]
 
 
+def test_a_connection_switched_off_in_the_config_is_neither_permitted_nor_refused():
+    """A switched-off entry (an inverter's kept second connection) is not controlled, so not reported."""
+
+    devices = [
+        {"name": "WR1", "ac_charge_enabled": True},
+        {"name": "WR1 (MQTT)", "ac_charge_enabled": True, "enabled": False},
+    ]
+    snapshot = diagnose_ac_charging_snapshot({"ac_charge_control": {"enabled": True}, "devices": devices}, {}, {})
+
+    assert snapshot["ac_charge_permitted_devices"] == ["WR1"]
+    assert "WR1 (MQTT)" not in str(snapshot["ac_charge_refused_devices"])
+
+
 def test_a_config_silent_on_the_feature_reports_it_as_the_loop_applies_it():
     """The EMS charges by default; a report that defaults to "disabled" is false."""
 

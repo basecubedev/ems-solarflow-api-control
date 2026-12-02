@@ -465,3 +465,19 @@ def test_a_device_s_allocation_reason_is_the_limit_the_cycle_named():
         "WR2": "configured allocation",
         "WR3": "limited by runtime max power",
     }
+
+
+def test_a_connection_switched_off_in_the_config_gets_no_allocation_or_full_charge_row(tmp_path):
+    config = {
+        "devices": [
+            {"name": "WR1", "max_power": 800},
+            {"name": "WR1 (MQTT)", "max_power": 800, "enabled": False},
+        ],
+        "storage": {"state_database_path": str(tmp_path / "missing.sqlite")},
+    }
+
+    distribution = diagnostics.diagnose_control_distribution(config, {"devices": {}}, {"devices": {}})
+    report = diagnostics.diagnose_battery_full_charge_assist_report(config, {})
+
+    assert [item["device"] for item in distribution["devices"]] == ["WR1"]
+    assert [row["device"] for row in report["devices"]] == ["WR1"]

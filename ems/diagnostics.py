@@ -2048,13 +2048,13 @@ def diagnose_battery_full_charge_assist_report(config_data, runtime_data):
         if isinstance(item, dict) and item.get("name"):
             entries.setdefault(str(item["name"]), item)
 
-    read_only = {
+    not_controlled = {
         str(item.get("name"))
         for item in (config_data.get("devices", []) if isinstance(config_data, dict) else [])
-        if is_read_only_device_config(item)
+        if is_read_only_device_config(item) or not zendure_mqtt_entries.config_entry_enabled(item)
     }
     for name in diagnose_config_device_names(config_data):
-        if name in read_only:
+        if name in not_controlled:
             continue
         state = rows.get(name, {})
         devices.append({
@@ -2708,7 +2708,7 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
     health["grid_meter"] = grid_snapshot
 
     for index, device in enumerate(config_data.get("devices", [])):
-        if not isinstance(device, dict):
+        if not isinstance(device, dict) or not zendure_mqtt_entries.config_entry_enabled(device):
             continue
         if zendure_mqtt_entries.is_mqtt_telemetry_device_config(device):
             continue
@@ -3323,7 +3323,7 @@ def diagnose_ac_charging_snapshot(config_data, runtime_data, runtime_devices):
     permitted = []
     refused = []
     for item in config_data.get("devices") or []:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or not zendure_mqtt_entries.config_entry_enabled(item):
             continue
         name = item.get("name")
         if not name:
@@ -3533,7 +3533,12 @@ def diagnose_control_distribution(config_data, runtime_data, live_data):
     live_devices = diagnose_live_devices(live_data)
     config_limits = {}
     for item in config_data.get("devices", []) if isinstance(config_data, dict) else []:
-        if isinstance(item, dict) and item.get("name") and not is_read_only_device_config(item):
+        if (
+            isinstance(item, dict)
+            and item.get("name")
+            and zendure_mqtt_entries.config_entry_enabled(item)
+            and not is_read_only_device_config(item)
+        ):
             config_limits[str(item["name"])] = diagnose_float(item.get("max_power"))
 
     distribution = []
@@ -4182,7 +4187,11 @@ def diagnose_quality_pv(config_data, runtime_data, live_data):
         system_limit = diagnose_float(system_limit)
     max_device_limit = 0
     for item in config_data.get("devices", []) if isinstance(config_data, dict) else []:
-        if isinstance(item, dict) and not is_read_only_device_config(item):
+        if (
+            isinstance(item, dict)
+            and zendure_mqtt_entries.config_entry_enabled(item)
+            and not is_read_only_device_config(item)
+        ):
             max_device_limit += diagnose_float(item.get("max_power")) or 0
 
     root_causes = []
