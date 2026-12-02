@@ -1,6 +1,21 @@
 {
   "builds": [
     {
+      "admin_digest": "sha256:31288b506ddf2fd52f45d19de2de8c2dd2114dc817d212212469a8b9baec0eff",
+      "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-pv-forecast-a8d916a3a5-6ce1e29-46961877721-1",
+      "build_id": "dev-feat-pv-forecast-a8d916a3a5-6ce1e29-46961877721-1",
+      "channel": "development",
+      "created_at": "2026-12-02T20:36:01Z",
+      "display_name": "Feature feat-pv-forecast",
+      "ems_digest": "sha256:8f6467ffef4065a9765daa875180140ff224ab410536c0b10c03b5cba4e97bc3",
+      "ems_image": "ghcr.io/basecubedev/ems-solarflow-api-control:dev-feat-pv-forecast-a8d916a3a5-6ce1e29-46961877721-1",
+      "installable": true,
+      "revision": "6ce1e295a3e0e38ebfc2bdd1ea47bf2db43015f8",
+      "run_attempt": 1,
+      "run_id": "46961877721",
+      "tag": "dev-feat-pv-forecast-a8d916a3a5-6ce1e29-46961877721-1"
+    },
+    {
       "admin_digest": "sha256:a686c12879c79ef014e40315c41527df4d78a09635602b0b7f266b7bb8c220d6",
       "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-pv-forecast-a8d916a3a5-44e32ab-46949943851-1",
       "build_id": "dev-feat-pv-forecast-a8d916a3a5-44e32ab-46949943851-1",
@@ -14,21 +29,6 @@
       "run_attempt": 1,
       "run_id": "46949943851",
       "tag": "dev-feat-pv-forecast-a8d916a3a5-44e32ab-46949943851-1"
-    },
-    {
-      "admin_digest": "sha256:263a39989622051657695abba34339c186202893f66d7183a2aca570842f8aba",
-      "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-pv-forecast-a8d916a3a5-0439c95-46934729502-1",
-      "build_id": "dev-feat-pv-forecast-a8d916a3a5-0439c95-46934729502-1",
-      "channel": "development",
-      "created_at": "2026-12-02T18:06:49Z",
-      "display_name": "Feature feat-pv-forecast",
-      "ems_digest": "sha256:318b40839ff8f0ef964e1a2a02fa6475dec05a3ea60fb9f9c1d38362cd50a503",
-      "ems_image": "ghcr.io/basecubedev/ems-solarflow-api-control:dev-feat-pv-forecast-a8d916a3a5-0439c95-46934729502-1",
-      "installable": true,
-      "revision": "0439c956d2ac663f93832693f89210e98721b042",
-      "run_attempt": 1,
-      "run_id": "46934729502",
-      "tag": "dev-feat-pv-forecast-a8d916a3a5-0439c95-46934729502-1"
     }
   ]
 }
