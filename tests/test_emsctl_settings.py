@@ -342,3 +342,17 @@ def test_get_names_a_storage_path_the_config_still_holds_under_its_older_key(tmp
 
     assert out.splitlines()[0] == "storage.state_database_path = data/st-new.sqlite"
     assert "held under" not in out
+
+
+def test_set_reaches_a_device_switched_off_in_the_config_before_the_first_ems_start(tmp_path, capsys):
+    path = _config(tmp_path)
+    config = json.loads(path.read_text())
+    config["devices"].append({"name": "WR3", "ip": "192.0.2.23", "sn": "SN-TEST-0003", "enabled": False})
+    path.write_text(json.dumps(config))
+
+    code, out, err = _run(tmp_path, capsys, "set", "devices.WR3.max_power", "300")
+
+    assert code == 0, out + err
+    assert _runtime(tmp_path)["devices"]["WR3"]["max_power"] == 300
+    assert "switches this device off" in out + err
+    assert "devices.WR3.max_power" in emsctl.completion_setting_words(config)["set"]

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from dashboard import auth as dashboard_auth
 from ems import device_settings
 from ems import runtime_commands
-from ems.runtime_devices import device_serial
+from ems.runtime_devices import device_serial, seed_unbuilt_devices
 from ems.runtime_state import (
     RuntimeState,
     kept_runtime_state,
@@ -1436,6 +1436,12 @@ def float_value(value, field, minimum=0.0):
 
 
 def config_device_defaults(config):
+    """The runtime entries a new runtime state starts with, as the EMS start seeds them.
+
+    The devices the EMS builds, then every other device that keeps an entry,
+    switched off in the config among them (ems.runtime_devices.seed_unbuilt_devices).
+    """
+
     from ems.config import (
         http_control_device_configs,
         mqtt_control_device_configs,
@@ -1484,7 +1490,7 @@ def config_device_defaults(config):
             entry["identity"] = identity
         devices[name] = entry
 
-    return devices
+    return seed_unbuilt_devices(devices, device_list, config_mod.safe_int(max_device_power, 800, minimum=0))
 
 
 def config_device_names(config):
@@ -1994,7 +2000,9 @@ def handle_schedule_command(args, config):
     """emsctl schedule: rules beside this installation's runtime state."""
 
     runtime_path = resolve_runtime_path(args, config)
-    devices = config_mod.device_identities(config_device_defaults(config), config.get("devices", []))
+    configured = config.get("devices", [])
+    controlled = config_mod.http_control_device_configs(configured) + config_mod.mqtt_control_device_configs(configured)
+    devices = config_mod.device_identities([item["name"] for item in controlled if item.get("name")], configured)
     reported = None
     live_dir = diagnose_live_dir(config, runtime_path)
     status_path = readable_live_file(

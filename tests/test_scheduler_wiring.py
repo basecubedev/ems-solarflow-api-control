@@ -19,7 +19,7 @@ import pytest
 import emsctl
 from dashboard.auth import write_password_file
 from ems.control_status import ControlStatusWriter
-from ems.config import device_identities
+from ems.config import device_identities, http_control_device_configs, mqtt_control_device_configs
 from ems.controller import EMSController
 from ems.paths import resolve_control_status_path, resolve_schedules_path
 from ems.runtime_commands import build_validation_context
@@ -204,6 +204,7 @@ MIXED_DEVICES = [
     _mqtt_control("WR3", device_id="DEV3", sn="SN-TEST-0003", serial_number="SN-OTHER-0003"),
     _mqtt_control("WR4", device_id="DEV4"),
 ]
+SWITCHED_OFF = {"name": "WR6", "ip": "192.0.2.26", "sn": "SN-TEST-0006", "enabled": False}
 
 
 def test_emsctl_and_the_ems_name_devices_to_the_scheduler_alike(tmp_path):
@@ -211,16 +212,19 @@ def test_emsctl_and_the_ems_name_devices_to_the_scheduler_alike(tmp_path):
     with. The EMS builds one map for its scheduler and its dashboard with
     ems.config.device_identities; emsctl must read the same serials. A device
     whose sn and serial_number differ is followed by neither, as its runtime
-    entry is not (ems.runtime_devices.device_key): by its name."""
+    entry is not (ems.runtime_devices.device_key): by its name. A device
+    switched off in the config is named by neither: the EMS does not build it."""
 
-    config = {"system": {"max_total_power": 800}, "devices": MIXED_DEVICES}
+    configured = MIXED_DEVICES + [SWITCHED_OFF, {"ip": "192.0.2.27", "sn": "SN-TEST-0007"}, {"name": "", "ip": "192.0.2.28", "sn": "SN-TEST-0008"}]
+    config = {"system": {"max_total_power": 800}, "devices": configured}
     (tmp_path / "config.json").write_text(json.dumps(config))
     args = emsctl.build_parser().parse_args(["--config", str(tmp_path / "config.json"), "--runtime-state",
                                              str(tmp_path / "runtime-state.json"), "schedule", "list"])
     with patch("emsctl.schedule_cli.handle_schedule_command", return_value=0) as handled:
         emsctl.handle_schedule_command(args, config)
 
-    ems_map = device_identities([item["name"] for item in MIXED_DEVICES], MIXED_DEVICES)
+    built = http_control_device_configs(configured) + mqtt_control_device_configs(configured)
+    ems_map = device_identities([item["name"] for item in built if item.get("name")], configured)
     expected = {"WR1": "SN-TEST-0001", "WR2": "SN-TEST-0002", "WR3": None, "WR4": "DEV4"}
     assert handled.call_args.kwargs["devices"] == ems_map == expected
 

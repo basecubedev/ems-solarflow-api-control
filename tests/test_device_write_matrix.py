@@ -119,12 +119,12 @@ PATHS = {
 EXPECTED = {
     #                     http   mqtt   gate            boots  rt-def diag   mirror ident
     "api":                (True,  False, "api",          True,  True,  True,  True,  True),
-    "api_disabled":       (False, False, None,           False, False, False, True,  True),
+    "api_disabled":       (False, False, None,           False, True,  False, True,  True),
     "api_model_typed":    (True,  False, "api",          True,  True,  True,  True,  True),
     "mqtt_local_control": (False, True,  "mqtt_local",   True,  True,  True,  True,  True),
     "mqtt_cloud_control": (False, True,  "mqtt_zendure", True,  True,  True,  True,  True),
     "mqtt_telemetry":     (False, False, None,           False, False, False, True,  True),
-    "mqtt_disabled":      (False, False, None,           False, False, False, True,  True),
+    "mqtt_disabled":      (False, False, None,           False, True,  False, True,  True),
     "external":           (False, False, None,           False, False, False, True,  True),
     "external_disabled":  (False, False, None,           False, False, False, True,  True),
     "e3dc":               (False, False, None,           False, False, False, False, False),
@@ -148,6 +148,28 @@ def test_every_device_kind_reaches_exactly_the_paths_it_is_declared_for():
         if actual[kind][index] != EXPECTED[kind][index]
     ]
     assert differences == []
+
+
+def test_emsctl_seeds_a_runtime_entry_for_exactly_the_devices_the_ems_start_seeds():
+    """A switched-off device the EMS can control keeps its runtime entry on both sides (ems.runtime_devices)."""
+
+    from ems.runtime_devices import stored_devices
+
+    for kind, entry in KINDS.items():
+        ems_seeds = {name for name, _serial, _entry in stored_devices(_config(entry)["devices"])}
+        assert (entry["name"] in emsctl.config_device_defaults(_config(entry))) is (entry["name"] in ems_seeds), kind
+
+
+def test_emsctl_seeds_a_switched_off_device_with_the_values_the_ems_start_gives_it():
+    from ems.runtime_devices import device_seed
+
+    switched_off = {"name": "WR2", "ip": "192.0.2.2", "sn": "SN2", "enabled": False, "pv_priority_factor": 2.0}
+    config = {"system": {"max_device_power": 650}, "devices": [switched_off]}
+
+    seeded = emsctl.config_device_defaults(config)["WR2"]
+
+    assert seeded == device_seed(switched_off, 650)
+    assert (seeded["max_power"], seeded["identity"], seeded["pv_priority_factor"]) == (650, "SN2", 2.0)
 
 
 def test_the_matrix_has_a_row_for_every_kind_and_a_column_for_every_path():

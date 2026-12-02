@@ -125,11 +125,13 @@ def test_non_boolean_enabled_never_makes_an_mqtt_control_config(value):
     ],
     ids=["api", "mqtt"],
 )
-def test_a_disabled_device_gets_no_runtime_defaults_on_either_transport(devices):
+def test_a_disabled_device_keeps_its_runtime_entry_but_is_not_controllable_on_either_transport(devices):
+    """emsctl seeds the entry the EMS start seeds for a switched-off device; it stays out of control."""
+
     import emsctl
     from ems.diagnostics import diagnose_controllable_config_device_names
 
     config = {"devices": devices}
 
-    assert emsctl.config_device_defaults(config) == {}
+    assert list(emsctl.config_device_defaults(config)) == [devices[0]["name"]]
     assert diagnose_controllable_config_device_names(config) == []
