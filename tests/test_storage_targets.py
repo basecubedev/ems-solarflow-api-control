@@ -225,6 +225,7 @@ def test_a_reader_takes_the_newer_of_the_live_file_and_an_older_ems_s(tmp_path):
 
 SNAPSHOT = json.dumps({"schema_version": 1, "written_at": "2026-01-01T00:00:00Z", "devices": {}})
 MQTT_STATUS = json.dumps({"written_at": 1, "status": {"brokers": []}})
+FORECAST_STATUS = json.dumps({"schema_version": 1, "state": "off", "updated_at": 1, "snapshot": None})
 
 
 def test_a_live_start_removes_the_live_files_an_older_release_wrote_elsewhere(tmp_path):
@@ -241,13 +242,58 @@ def test_a_live_start_removes_the_live_files_an_older_release_wrote_elsewhere(tm
     assert paths.retire_legacy_live_files(data / "runtime-state.json", data, data / "live") == []
 
 
+def test_a_live_start_removes_the_snapshot_a_release_before_v0_11_left_in_the_installation_root(tmp_path):
+    data = tmp_path / "data"
+    (data / "live").mkdir(parents=True)
+    (tmp_path / "control-status.json").write_text(SNAPSHOT)
+
+    removed = paths.retire_legacy_live_files(data / "runtime-state.json", data, data / "live", install_root=tmp_path)
+
+    assert removed == [str(tmp_path / "control-status.json")]
+
+
+def test_a_live_directory_named_elsewhere_retires_the_files_in_the_default_one(tmp_path):
+    data = tmp_path / "data"
+    (data / "live").mkdir(parents=True)
+    (tmp_path / "ram").mkdir()
+    (data / "live" / "control-status.json").write_text(SNAPSHOT)
+    (data / "live" / "zendure-mqtt-status.json").write_text(MQTT_STATUS)
+    (data / "live" / "forecast-status.json").write_text(FORECAST_STATUS)
+    (tmp_path / "ram" / "control-status.json").write_text(SNAPSHOT)
+    (tmp_path / "ram" / "forecast-status.json").write_text(FORECAST_STATUS)
+
+    removed = paths.retire_legacy_live_files(data / "runtime-state.json", data, tmp_path / "ram")
+
+    assert sorted(removed) == [
+        str(data / "live" / "control-status.json"),
+        str(data / "live" / "forecast-status.json"),
+        str(data / "live" / "zendure-mqtt-status.json"),
+    ]
+    assert (tmp_path / "ram" / "control-status.json").exists()
+    assert (tmp_path / "ram" / "forecast-status.json").exists()
+
+
+def test_a_link_in_the_default_live_directory_is_never_removed(tmp_path):
+    data = tmp_path / "data"
+    (data / "live").mkdir(parents=True)
+    (tmp_path / "ram").mkdir()
+    (tmp_path / "ram" / "control-status.json").write_text(SNAPSHOT)
+    (data / "live" / "control-status.json").symlink_to(tmp_path / "ram" / "control-status.json")
+
+    assert paths.retire_legacy_live_files(data / "runtime-state.json", data, tmp_path / "ram") == []
+    assert (data / "live" / "control-status.json").is_symlink()
+
+
 def test_a_file_an_ems_did_not_write_is_never_removed(tmp_path):
     (tmp_path / "control-status.json").write_text(json.dumps({"mine": True}))
     (tmp_path / "zendure-mqtt-status.json").write_text(SNAPSHOT)
+    (tmp_path / "live").mkdir()
+    (tmp_path / "live" / "forecast-status.json").write_text(SNAPSHOT)
 
-    assert paths.retire_legacy_live_files(tmp_path / "runtime-state.json", tmp_path, tmp_path / "live") == []
+    assert paths.retire_legacy_live_files(tmp_path / "runtime-state.json", tmp_path, tmp_path / "ram") == []
     assert (tmp_path / "control-status.json").exists()
     assert (tmp_path / "zendure-mqtt-status.json").exists()
+    assert (tmp_path / "live" / "forecast-status.json").exists()
 
 
 def test_a_live_directory_that_is_the_older_place_keeps_its_files(tmp_path):

@@ -143,6 +143,17 @@ def test_only_a_live_start_removes_the_live_files_an_older_release_wrote(ems_glo
     assert not (data / "zendure-mqtt-status.json").exists()
 
 
+def test_a_live_start_removes_the_snapshot_a_release_before_v0_11_left_in_the_installation_root(ems_globals, monkeypatch, tmp_path):
+    ems_globals({})
+    monkeypatch.setattr(paths, "resolve_data_dir", lambda explicit_path=None, *, base_dir=None: tmp_path / "data")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "control-status.json").write_text(json.dumps({"schema_version": 1, "written_at": "2026-01-01T00:00:00Z"}))
+
+    entry_module().report_storage(live_start=True)
+
+    assert not (tmp_path / "control-status.json").exists()
+
+
 def _snapshot(directory):
     from tests._emsctl_test_helpers import write_live_control_status
 

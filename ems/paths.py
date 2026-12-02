@@ -233,26 +233,38 @@ def resolve_control_status_path(runtime_state_path, live_dir=None):
     return directory / CONTROL_STATUS_FILENAME
 
 
-def retire_legacy_live_files(runtime_state_path, data_dir, live_dir):
-    """Remove the live files a release before the storage section wrote outside the live directory; the paths removed.
+def retire_legacy_live_files(runtime_state_path, data_dir, live_dir, install_root=None):
+    """Remove the live files an EMS wrote where it no longer writes them; the paths removed.
 
     The control snapshot beside the runtime state and the MQTT status in the
-    data directory. A reader takes such a file while it is the newer one
+    data directory; the snapshot a release before v0.11 kept in the
+    installation root (``install_root``), beside the runtime state it moved
+    into ``data/``; and the three live files in the default live directory
+    (``live/`` beside the runtime state: snapshot, MQTT status and the
+    forecast's state) once ``storage.live_dir`` names another one.
+    A reader takes such a file while it is the newer one
     (readable_live_file); once this EMS writes to the live directory, an old
     one would only show a stale state, to an older reader above all. A file
     that is the live one itself, that an EMS did not write (a JSON object
-    with ``written_at`` and, for the snapshot, ``schema_version``, for the
-    MQTT status, ``status``), or that cannot be removed, stays.
+    holding every key its writer always sets, ``_LIVE_FILE_MARKERS``), a
+    link, or one that cannot be removed, stays.
     """
 
     live = Path(live_dir).resolve()
-    removed = []
-    for directory, name in (
+    default_live = Path(runtime_state_path).parent / LIVE_DIR_NAME
+    candidates = [
         (Path(runtime_state_path).parent, CONTROL_STATUS_FILENAME),
         (Path(data_dir), ZENDURE_MQTT_STATUS_FILENAME),
-    ):
+        (default_live, CONTROL_STATUS_FILENAME),
+        (default_live, ZENDURE_MQTT_STATUS_FILENAME),
+        (default_live, FORECAST_STATUS_FILENAME),
+    ]
+    if install_root is not None:
+        candidates.append((Path(install_root), CONTROL_STATUS_FILENAME))
+    removed = []
+    for directory, name in dict.fromkeys((directory.resolve(), name) for directory, name in candidates):
         legacy = directory / name
-        if directory.resolve() == live or not _written_by_the_ems(legacy, name):
+        if directory == live or legacy.is_symlink() or not _written_by_the_ems(legacy, name):
             continue
         try:
             legacy.unlink()
@@ -267,8 +279,8 @@ def _written_by_the_ems(path, name):
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    marker = "schema_version" if name == CONTROL_STATUS_FILENAME else "status"
-    return isinstance(payload, dict) and "written_at" in payload and marker in payload
+    markers = _LIVE_FILE_MARKERS.get(name, ("written_at", "status"))
+    return isinstance(payload, dict) and all(marker in payload for marker in markers)
 
 
 def configured_live_dir(config, install_root):
@@ -302,6 +314,12 @@ def readable_live_file(live_dir, legacy_dir, name):
 
 
 FORECAST_STATUS_FILENAME = "forecast-status.json"
+
+_LIVE_FILE_MARKERS = {
+    CONTROL_STATUS_FILENAME: ("written_at", "schema_version"),
+    ZENDURE_MQTT_STATUS_FILENAME: ("written_at", "status"),
+    FORECAST_STATUS_FILENAME: ("updated_at", "schema_version", "state"),
+}
 
 
 def resolve_forecast_status_path(runtime_state_path, live_dir=None):

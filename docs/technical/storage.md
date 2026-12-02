@@ -135,6 +135,14 @@ replaces a path a config names with the default; `emsctl config upgrade
 it runs `data/runtime-state.json`, and the start can still move a runtime
 state a release before v0.11.0 kept beside the installation.
 
+A live start removes the live files an EMS wrote where it no longer writes
+them (`event=legacy_live_files_removed`): the control snapshot beside the
+runtime state or in the installation root, the MQTT status in `data/`, and
+all three live files, the forecast's state among them, in the default `live/`
+directory once `storage.live_dir` names another.
+A file in a live directory named before stays; on a RAM disk the next
+reboot clears it.
+
 A release before this one reads only the older keys. Going back to one with
 a path of your own in `storage`, put that path back under its older key
 first, or that release runs the default and finds the runtime state or the
