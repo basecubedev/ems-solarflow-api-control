@@ -393,6 +393,9 @@ def test_the_dashboard_history_is_written_only_while_the_dashboard_is_on():
 
     assert storage.written_targets({}) == every
     assert storage.written_targets({"dashboard": {"enabled": False}}) == [key for key in every if key != "history_database_path"]
+    for switched_off in ("off", "false", 0, "disabled"):
+        assert "history_database_path" not in storage.written_targets({"dashboard": {"enabled": switched_off}})
+    assert storage.written_targets({"dashboard": {"enabled": "on"}}) == every
 
 
 def test_two_ram_disks_of_the_same_size_are_named_apart(tmp_path):
