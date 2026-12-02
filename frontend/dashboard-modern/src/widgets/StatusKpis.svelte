@@ -67,7 +67,7 @@
     <div class="icon-tile c-bat"><Icon name="leaf" /></div>
     <div class="kpi-text">
       <div class="kpi-label">{t("kpi.selfSufficiency")}</div>
-      <div class="kpi-value num">{ratio ? f.percent(ratio.ratio, { fraction: true }) : "—"}{#if ratio?.partial}<span class="partial" title={t("kpi.partial")}>{" "}◦</span>{/if}</div>
+      <div class="kpi-value num" title={ratio?.partial ? t("kpi.partial") : undefined}>{ratio ? f.percent(ratio.ratio, { fraction: true }) : "—"}{#if ratio?.partial}<span class="sr-only">{" "}({t("kpi.partial")})</span>{/if}</div>
       <div class="kpi-meta">{t("kpi.selfSufficiencyMeta")}</div>
     </div>
   </section>
@@ -108,7 +108,6 @@
   .kpi-value { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; }
   .status-word { font-size: 19px; color: var(--c); }
   .kpi-meta { font-size: 12px; color: var(--m-muted); margin-top: 1px; }
-  .partial { color: var(--m-muted); font-size: 0.7em; }
   @container content (max-width: 1560px) {
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }

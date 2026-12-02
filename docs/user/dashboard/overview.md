@@ -44,7 +44,8 @@ The EMS's own dashboard on port 8080, without an Admin Console, shows a
 | **Battery** | In place of *Solar now* on an installation without PV: the state of charge, and whether the batteries are charging, discharging or idle |
 | **Savings today** | The estimated savings, *at €0.35 per kWh delivered* (the configured price) |
 
-A `◦` after a figure marks a day that was only partly measured.
+While today is only partly measured, the self-sufficiency figure says so
+in its tooltip and to a screen reader.
 
 An installation with neither PV nor a battery — an external inverter that
 reports only its output — shows the other three tiles.
