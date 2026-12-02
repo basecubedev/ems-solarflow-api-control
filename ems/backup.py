@@ -1399,67 +1399,9 @@ def restore_influxdb_backup(
 # ---------------------------------------------------------------------------
 
 def _validated_existing_archive_path(archive_path, allowed_root=None):
-    """Return a canonical, existing regular-file archive path."""
+    """Return a canonical, existing regular-file archive path (``backup_crypto.validated_existing_file_path``)."""
 
-    if not isinstance(archive_path, (str, os.PathLike)):
-        raise BackupError("invalid backup path")
-    try:
-        archive_path = os.fspath(archive_path)
-    except TypeError as exc:
-        raise BackupError("invalid backup path") from exc
-    if (
-        not isinstance(archive_path, str)
-        or not archive_path
-        or "\x00" in archive_path
-    ):
-        raise BackupError("invalid backup path")
-
-    # Reject the symlink identity before realpath() canonicalizes it away, so a
-    # symlinked archive can never be followed (O_NOFOLLOW only guards the final
-    # component).
-    if os.path.islink(archive_path):
-        raise BackupError("backup path must not be a symlink")
-    archive_path = os.path.realpath(archive_path)
-    if allowed_root is not None:
-        if not isinstance(allowed_root, (str, os.PathLike)):
-            raise BackupError("invalid allowed backup directory")
-        try:
-            allowed_root = os.fspath(allowed_root)
-        except TypeError as exc:
-            raise BackupError("invalid allowed backup directory") from exc
-        if (
-            not isinstance(allowed_root, str)
-            or not allowed_root
-            or "\x00" in allowed_root
-            or os.path.islink(allowed_root)
-        ):
-            raise BackupError("invalid allowed backup directory")
-        allowed_root = os.path.realpath(allowed_root)
-        if not os.path.isdir(allowed_root):
-            raise BackupError("allowed backup directory not found")
-        try:
-            inside_allowed_root = (
-                os.path.commonpath([allowed_root, archive_path]) == allowed_root
-            )
-        except ValueError:
-            inside_allowed_root = False
-        if not inside_allowed_root:
-            raise BackupError("backup path is outside allowed directory")
-
-    flags = os.O_RDONLY
-    if hasattr(os, "O_NOFOLLOW"):
-        flags |= os.O_NOFOLLOW
-    try:
-        fd = os.open(archive_path, flags)
-    except OSError as exc:
-        raise BackupError(f"backup not found: {archive_path}") from exc
-    try:
-        st = os.fstat(fd)
-    finally:
-        os.close(fd)
-    if not os.path.stat.S_ISREG(st.st_mode):
-        raise BackupError(f"backup not found: {archive_path}")
-    return archive_path
+    return backup_crypto.validated_existing_file_path(archive_path, allowed_root, error=BackupError)
 
 
 def is_encrypted(path, allowed_root=None):

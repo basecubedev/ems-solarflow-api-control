@@ -2086,18 +2086,17 @@ def diagnose_database_deep(checks, database_path):
 
 def diagnose_dashboard_deep(checks, config_data):
     dashboard = config_data.get("dashboard", {}) if isinstance(config_data, dict) else {}
-    if not isinstance(dashboard, dict) or not dashboard.get("enabled", False):
+    if not isinstance(dashboard, dict) or not config_mod.safe_bool(dashboard.get("enabled"), False):
         return
 
-    ssl_enabled = bool(dashboard.get("ssl_enabled", False))
+    port, ssl_enabled = config_mod.dashboard_endpoint(dashboard)
     if ssl_enabled:
         for key in ("ssl_cert_file", "ssl_key_file"):
             path = resolve_project_path(str(dashboard.get(key, "")))
             diagnose_check_path(checks, "dashboard", key, path, f"dashboard {key}", expect_file=True, check_read=True)
 
     host = str(dashboard.get("host", "") or "")
-    port = diagnose_int(dashboard.get("port"))
-    if port is None or not (1 <= port <= 65535):
+    if not 1 <= port <= 65535:
         return
     if host in ("0.0.0.0", "::", ""):
         probe_host = "127.0.0.1"
@@ -4752,7 +4751,8 @@ def diagnose_collect(args):
 
     if args.deep:
         diagnose_database_deep(checks, database_path)
-        diagnose_dashboard_deep(checks, config_data)
+        if config_readable:
+            diagnose_dashboard_deep(checks, config_data)
         diagnose_docker_deep(checks)
 
     hardware_health = None

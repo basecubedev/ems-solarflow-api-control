@@ -274,18 +274,8 @@ def main():
             d["ip"],
             d["sn"],
             session,
-            d.get("min_soc", 0),
-            d.get("max_soc", 0),
-            d.get("smart_mode", 1),
-            d.get("grid_off_mode"),
-            d.get("max_power", cfg.MAX_DEVICE_POWER),
-            d.get("pv_kwp", 1.0),
-            d.get("battery_kwh", 1.0),
-            d.get("pv_priority_factor", 1.0),
             hardware_profile=d.get("hardware_profile"),
-            ac_discharge_enabled=d.get("ac_discharge_enabled", True),
-            ac_charge_enabled=d.get("ac_charge_enabled", True),
-            max_charge_power_w=d.get("max_charge_power_w", 0),
+            **cfg.device_client_settings(d),
         )
         for d in cfg.http_control_device_configs()
     ]
@@ -458,23 +448,17 @@ def main():
                 ),
                 energy_savings=cfg.ENERGY_SAVINGS_CONFIG
             )
+            dashboard_port, dashboard_tls = cfg.dashboard_endpoint(cfg.DASHBOARD_CONFIG)
             start_dashboard_server(
                 dashboard_store,
                 host=str(cfg.DASHBOARD_CONFIG.get("host", "0.0.0.0")),
-                port=cfg.safe_int(
-                    cfg.DASHBOARD_CONFIG.get("port", 8080),
-                    8080,
-                    minimum=1
-                ),
+                port=dashboard_port,
                 runtime_state=runtime_state,
                 auth_file=cfg.dashboard_file_path(
                     "auth_file",
                     "config/dashboard-auth.json"
                 ),
-                ssl_enabled=cfg.safe_bool(
-                    cfg.DASHBOARD_CONFIG.get("ssl_enabled", False),
-                    False
-                ),
+                ssl_enabled=dashboard_tls,
                 ssl_cert_file=cfg.dashboard_file_path(
                     "ssl_cert_file",
                     "config/dashboard.crt"

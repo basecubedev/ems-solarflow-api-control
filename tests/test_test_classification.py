@@ -45,16 +45,20 @@ LEGACY = frozenset({"simulation", "regression", "mqtt_release"})
 # design, so execution ownership is resolved by a fixed priority:
 # docker > power-control > mqtt > admin > appliance > core. Each group subtracts
 # the ones that outrank it, which makes the six groups an exact partition.
-PR_GROUPS = {
-    "power-control": "power_control and not docker",
-    "mqtt": "mqtt and not power_control and not docker",
-    "admin": "admin and not mqtt and not power_control and not docker",
-    "appliance": "appliance and not admin and not mqtt and not power_control and not docker",
-    "core": (
-        "not appliance and not admin and not mqtt and not power_control and not docker"
-    ),
-    "docker": "docker",
-}
+def _pr_groups():
+    """Each pytest group of scripts/test-pr.sh and the marker expression it runs, read from the script."""
+
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "test-pr.sh").read_text(encoding="utf-8")
+    body = script.split('case "$group" in', 1)[1].split("esac", 1)[0]
+    groups = {}
+    for label, block in re.findall(r"^    ([a-z-]+)\)\n(.*?)^        ;;", body, re.S | re.M):
+        marker = re.search(r'-m "([^"]+)"', block)
+        if marker:
+            groups[label] = marker.group(1)
+    return groups
+
+
+PR_GROUPS = _pr_groups()
 PYTHON_PR_GROUPS = {name: expr for name, expr in PR_GROUPS.items() if name != "docker"}
 
 

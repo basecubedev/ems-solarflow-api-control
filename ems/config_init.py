@@ -14,7 +14,7 @@ import requests
 from ems import config as config_mod
 from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.runtime_commands import OPERATION_DEVICE_KEYS
-from ems.config_catalog import grid_meter_port_carries_over, grid_meter_variant_field_spec
+from ems.config_catalog import device_common_defaults, grid_meter_port_carries_over, grid_meter_variant_field_spec
 from ems.read_only_devices import (
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
@@ -899,17 +899,15 @@ def _device_defaults(template_config):
     devices = template_config.get("devices")
     if isinstance(devices, list) and devices and isinstance(devices[0], dict):
         return copy.deepcopy(devices[0])
+    common = device_common_defaults()
     return {
         "name": "WR1",
         "ip": "",
         "sn": "",
-        "smart_mode": 1,
-        "max_power": 800,
-        "pv_kwp": 1.0,
-        "pv_priority_factor": 1.0,
-        "battery_kwh": 1.92,
-        "min_soc": 15,
-        "max_soc": 100,
+        **{
+            key: common[key]
+            for key in ("smart_mode", "max_power", "pv_kwp", "pv_priority_factor", "battery_kwh", "min_soc", "max_soc")
+        },
     }
 
 
@@ -945,11 +943,9 @@ def ask_devices(
                     current.pop(key, None)
             current.update(copy.deepcopy(existing_devices[index]))
         current.setdefault("name", f"WR{index + 1}")
-        current.setdefault("max_power", 800)
-        current.setdefault("pv_kwp", 1.0)
-        current.setdefault("battery_kwh", 1.92)
-        current.setdefault("min_soc", 15)
-        current.setdefault("max_soc", 100)
+        common = device_common_defaults()
+        for key in ("max_power", "pv_kwp", "battery_kwh", "min_soc", "max_soc"):
+            current.setdefault(key, common[key])
 
         display = index + 1
         current["name"] = ask_text(
@@ -992,7 +988,7 @@ def ask_devices(
         )
         current["battery_kwh"] = ask_float(
             "Battery size in kWh",
-            current.get("battery_kwh", 1.92),
+            current.get("battery_kwh", device_common_defaults()["battery_kwh"]),
             minimum=0.0,
             noninteractive=noninteractive,
         )

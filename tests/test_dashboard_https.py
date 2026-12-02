@@ -6,36 +6,23 @@ import ssl
 import pytest
 
 from dashboard.https import (
-    coerce_bool,
     ensure_dashboard_ssl_context,
     ensure_ssl_context,
     generate_self_signed_certificate,
 )
 
 
-@pytest.mark.parametrize("value", ["true", "1", "yes", "on", "TRUE", " On "])
-def test_coerce_bool_truthy_strings(value):
-    assert coerce_bool(value, default=False) is True
-
-
-@pytest.mark.parametrize("value", ["false", "0", "no", "off", "FALSE", " Off "])
-def test_coerce_bool_falsey_strings(value):
-    assert coerce_bool(value, default=True) is False
-
-
-def test_coerce_bool_passes_through_real_bools():
-    assert coerce_bool(True, default=False) is True
-    assert coerce_bool(False, default=True) is False
-
-
-def test_coerce_bool_none_uses_default():
-    assert coerce_bool(None, default=True) is True
-    assert coerce_bool(None, default=False) is False
-
-
-def test_coerce_bool_unknown_string_uses_default():
-    assert coerce_bool("maybe", default=True) is True
-    assert coerce_bool("maybe", default=False) is False
+@pytest.mark.parametrize("value", ["false", "0", "no", "off", "FALSE", " Off ", "disabled"])
+def test_ssl_context_reads_auto_generate_off_as_the_ems_reads_a_switch(tmp_path, value):
+    with pytest.raises(RuntimeError, match="is enabled but certificate or key is missing"):
+        ensure_ssl_context(
+            {"host": "localhost", "ssl_auto_generate": value},
+            str(tmp_path),
+            default_cert_file="config/x.crt",
+            default_key_file="config/x.key",
+            common_name="X",
+            service_label="x",
+        )
 
 
 def test_ssl_context_treats_string_false_auto_generate_as_disabled(tmp_path):

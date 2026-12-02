@@ -12,8 +12,6 @@ credential value is ever read or written here.
 
 import copy
 import hashlib
-import ipaddress
-import re
 
 from admin.credential_store import ZENDURE_CLOUD_CREDENTIALS_REF
 from ems.config import optional_json_bool, parse_mqtt_port, resolve_mqtt_tls_metadata
@@ -21,6 +19,8 @@ from ems.zendure_mqtt.config_entries import (
     DEFAULT_BROKER_REF,
     SOURCE_LOCAL_MQTT,
     SOURCE_ZENDURE_CLOUD_MQTT,
+    bare_mqtt_broker_host,
+    is_valid_mqtt_broker_host,
     normalized_broker_identity,
 )
 
@@ -40,7 +40,6 @@ CLOUD_BROKER_PROFILE = {
 }
 LOCAL_BROKER_REF = "local_mqtt"
 
-_HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 
 
 class BrokerSecurityError(ValueError):
@@ -82,20 +81,6 @@ class BrokerEndpointError(ValueError):
 
 def _issue(code, message):
     return {"code": code, "message": message}
-
-
-def valid_host(value):
-    value = str(value or "").strip()
-    if not value or len(value) > 253:
-        return False
-    try:
-        return ipaddress.ip_address(value).version == 4
-    except ValueError:
-        pass
-    hostname = value[:-1] if value.endswith(".") else value
-    return bool(hostname) and all(
-        _HOST_LABEL.fullmatch(label) for label in hostname.split(".")
-    )
 
 
 def is_local_broker_ref(ref):
@@ -183,7 +168,7 @@ def broker_endpoint(proposal):
     source = proposal.get("connection_source")
     credentials_ref = proposal.get("credentials_ref")
     return {
-        "host": host.strip() if isinstance(host, str) and host.strip() else None,
+        "host": bare_mqtt_broker_host(host.strip()) if isinstance(host, str) and host.strip() else None,
         "port": port,
         "tls": tls,
         "tls_insecure": tls_insecure,
@@ -273,8 +258,8 @@ def _provision_cloud_broker(config, ref, endpoint, label, validation, cloud_auth
         )
         return False
     profile = copy.deepcopy(CLOUD_BROKER_PROFILE)
-    if valid_host(endpoint["host"]):
-        profile["host"] = endpoint["host"]
+    if is_valid_mqtt_broker_host(endpoint["host"]):
+        profile["host"] = bare_mqtt_broker_host(endpoint["host"])
     if endpoint["port"]:
         profile["port"] = endpoint["port"]
     set_broker_profile(config, ref, profile)
@@ -282,7 +267,7 @@ def _provision_cloud_broker(config, ref, endpoint, label, validation, cloud_auth
 
 
 def _provision_local_broker(config, ref, endpoint, label, validation):
-    if not valid_host(endpoint["host"]) or not endpoint["port"]:
+    if not is_valid_mqtt_broker_host(endpoint["host"]) or not endpoint["port"]:
         validation["errors"].append(
             _issue(
                 "zendure_mqtt_broker_incomplete",
@@ -294,7 +279,7 @@ def _provision_local_broker(config, ref, endpoint, label, validation):
     profile = {
         "enabled": True,
         "source": SOURCE_LOCAL_MQTT,
-        "host": endpoint["host"],
+        "host": bare_mqtt_broker_host(endpoint["host"]),
         "port": endpoint["port"],
         "tls": endpoint["tls"],
     }
@@ -419,5 +404,4 @@ __all__ = [
     "resolve_broker_ref",
     "set_broker_profile",
     "source_is_local",
-    "valid_host",
 ]

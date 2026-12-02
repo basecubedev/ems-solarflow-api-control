@@ -23,7 +23,6 @@ from admin.zendure_mqtt_broker_profiles import (
     default_zendure_cloud_auth_available as _default_zendure_cloud_auth_available,
     resolve_broker_ref as _resolve_broker_ref,
     set_broker_profile as _set_broker_profile,
-    valid_host as _valid_host,
 )
 from admin.zendure_mqtt_config_draft import (
     build_manual_zendure_mqtt_fragment,
@@ -32,6 +31,7 @@ from admin.zendure_mqtt_config_draft import (
     validate_zendure_mqtt_fragment,
 )
 from ems.config import (
+    plain_host,
     E3DC_MODBUS_GRID_METER_TYPE,
     GRID_METER_READER_SETTINGS,
     HOMEWIZARD_P1_GRID_METER_TYPE,
@@ -71,6 +71,8 @@ from ems.device_identity import broker_sources_from_config
 from ems.influx_setup import DOCKER_FIRST_SECRET_FILE
 from ems.winter_policies import find_winter_policy_issues
 from ems.zendure_mqtt.config_entries import (
+    bare_mqtt_broker_host,
+    is_valid_mqtt_broker_host,
     SOURCE_LOCAL_MQTT,
     SOURCE_ZENDURE_CLOUD_MQTT,
     find_duplicate_zendure_device_identities,
@@ -823,7 +825,7 @@ def _apply_manual_zendure_mqtt_broker(preview, broker, validation):
             )
         )
         return name
-    if not _valid_host(host):
+    if not is_valid_mqtt_broker_host(host):
         validation["errors"].append(
             _issue(
                 "zendure_mqtt_broker_host_invalid",
@@ -831,6 +833,7 @@ def _apply_manual_zendure_mqtt_broker(preview, broker, validation):
             )
         )
         return name
+    host = bare_mqtt_broker_host(host)
     try:
         tls, tls_insecure = broker_tls_metadata(broker)
     except BrokerSecurityError as exc:
@@ -992,7 +995,7 @@ def _build_grid_meter(meter, defaults, validation, features):
     # an IP at all, so a missing IP must not fail an MQTT grid meter.
     spec = grid_meter_variant_field_spec(grid_type)
     if spec is None or "ip" in spec["keys"]:
-        if not _valid_host(host):
+        if not plain_host(host):
             validation["errors"].append(
                 _issue(
                     "grid_meter_host_invalid",
@@ -1404,7 +1407,7 @@ class ConfigPreviewGenerator:
             names.append(name)
             if not display_name:
                 validation["errors"].append(_issue("display_name_empty", f"{label} needs a display name."))
-            if not _valid_host(host):
+            if not plain_host(host):
                 validation["errors"].append(
                     _issue("device_host_invalid", f"{label} has an invalid IP address or hostname.")
                 )

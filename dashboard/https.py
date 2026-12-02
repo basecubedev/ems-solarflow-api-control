@@ -6,29 +6,6 @@ import os
 import socket
 import ssl
 
-_TRUE_TOKENS = ("true", "1", "yes", "on")
-_FALSE_TOKENS = ("false", "0", "no", "off")
-
-
-def coerce_bool(value, *, default):
-    """Parse a config flag that may be a real bool, a string, or absent.
-
-    ``bool("false")`` is ``True``, so string config values must be parsed
-    explicitly. ``None`` (key absent) returns ``default``; unrecognised strings
-    fall back to ``default`` rather than silently flipping a safety flag.
-    """
-
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    token = str(value).strip().lower()
-    if token in _TRUE_TOKENS:
-        return True
-    if token in _FALSE_TOKENS:
-        return False
-    return default
-
 
 def ensure_ssl_context(
     config,
@@ -52,7 +29,9 @@ def ensure_ssl_context(
         base_dir,
         config.get("ssl_key_file", default_key_file),
     )
-    auto_generate = coerce_bool(config.get("ssl_auto_generate"), default=True)
+    from ems.config import safe_bool
+
+    auto_generate = safe_bool(config.get("ssl_auto_generate"), True)
 
     if not os.path.exists(cert_file) or not os.path.exists(key_file):
         if not auto_generate:

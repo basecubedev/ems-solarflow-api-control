@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from dashboard import auth as dashboard_auth
 from ems import device_settings
 from ems import runtime_commands
+from ems.runtime_devices import device_serial
 from ems.runtime_state import (
     RuntimeState,
     kept_runtime_state,
@@ -1475,7 +1476,7 @@ def config_device_defaults(config):
             "ac_charge_enabled": bool(item.get("ac_charge_enabled", True)),
             "ac_discharge_enabled": bool(item.get("ac_discharge_enabled", True)),
         }
-        identity = config_mod.config_device_identity(item)
+        identity = device_serial(item)
         if identity:
             entry["identity"] = identity
         devices[name] = entry

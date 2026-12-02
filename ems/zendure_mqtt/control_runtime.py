@@ -29,6 +29,7 @@ from ems.zendure_mqtt.config_entries import (
     zendure_mqtt_write_protocol,
     zendure_mqtt_write_topic,
 )
+from ems.config import device_client_settings
 from ems.mqtt_credentials import missing_mqtt_credential_fields
 from ems.zendure_mqtt.control import ZendureMqttControlService
 from ems.mqtt_control.confirmation import DEFAULT_CONFIRMATION_TIMEOUT_SECONDS
@@ -224,17 +225,7 @@ def build_zendure_mqtt_control_runtime(
                 hardware_profile=zendure_mqtt_hardware_profile(item),
                 power_write_profile=zendure_mqtt_power_write_profile(item),
                 serial_number=item.get("serial_number") or item.get("sn"),
-                min_soc=item.get("min_soc", 0),
-                max_soc=item.get("max_soc", 0),
-                ac_discharge_enabled=item.get("ac_discharge_enabled", True),
-                ac_charge_enabled=item.get("ac_charge_enabled", True),
-                max_charge_power_w=item.get("max_charge_power_w", 0),
-                smart_mode=item.get("smart_mode", 1),
-                grid_off_mode=item.get("grid_off_mode"),
-                max_power=item.get("max_power"),
-                pv_kwp=item.get("pv_kwp", 1.0),
-                battery_kwh=item.get("battery_kwh", 1.0),
-                pv_priority_factor=item.get("pv_priority_factor", 1.0),
+                **device_client_settings(item),
                 command_ack_timeout_seconds=item.get(
                     "command_ack_timeout_seconds",
                     DEFAULT_COMMAND_ACK_TIMEOUT_SECONDS,

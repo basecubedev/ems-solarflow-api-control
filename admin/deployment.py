@@ -37,7 +37,7 @@ from admin.install_context import detect_install_context
 from admin.models import utc_now_iso
 from admin.releases import DOCKER_IMAGE_REPOSITORY, ReleaseError, default_admin_data_dir
 from admin.setup_workflow import GENERATED_CONFIG_OWNER, read_generated_metadata
-from ems.config import only_operating_values_removed, resolve_influxdb_config
+from ems.config import dashboard_local_url, only_operating_values_removed, resolve_influxdb_config
 from ems.influx_image import compose_image, parse_image, replace_image
 from ems.influx_setup import DEFAULT_DATA_DIR as INFLUX_DATA_DIR
 from ems.paths import dashboard_socket_path_fits, resolve_dashboard_socket_path
@@ -2787,23 +2787,13 @@ class DeploymentService:
 
     def _dashboard_url(self):
         config = self._workspace_config_state()
-        port, scheme = 8080, "http"
+        parsed = None
         if config is not None:
             try:
                 parsed = json.loads(config["raw"].decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 parsed = None
-            dashboard = parsed.get("dashboard") if isinstance(parsed, dict) else None
-            if isinstance(dashboard, dict):
-                if (
-                    isinstance(dashboard.get("port"), int)
-                    and not isinstance(dashboard.get("port"), bool)
-                    and 1 <= dashboard["port"] <= 65535
-                ):
-                    port = dashboard["port"]
-                if dashboard.get("ssl_enabled") is True:
-                    scheme = "https"
-        return f"{scheme}://localhost:{port}"
+        return dashboard_local_url(parsed)
 
     def _is_prepared_config(self, expected, config):
         """Whether the live ``config`` is the one prepared under the hash ``expected``.

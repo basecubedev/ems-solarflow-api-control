@@ -31,6 +31,7 @@ import base64
 import binascii
 import json
 import os
+import stat
 import struct
 import tempfile
 
@@ -155,38 +156,46 @@ def _chunk_aad(algorithm, index, final):
     ))
 
 
-def _validated_existing_file_path(path, allowed_root=None):
-    """Return a canonical, existing regular-file path."""
+def validated_existing_file_path(path, allowed_root=None, *, error=None):
+    """Return a canonical, existing regular-file backup path, or raise ``error`` (``BackupFormatError``).
 
+    The one check every backup reader applies before it opens a backup:
+    neither the path nor the allowed directory may be a symlink, the path must
+    lie inside ``allowed_root`` where one is given, and the file is opened
+    without following a link and without waiting (a FIFO would block a plain
+    open) and must be a regular file.
+    """
+
+    error = error or BackupFormatError
     if not isinstance(path, (str, os.PathLike)):
-        raise BackupFormatError("invalid backup path")
+        raise error("invalid backup path")
     try:
         path = os.fspath(path)
     except TypeError as exc:
-        raise BackupFormatError("invalid backup path") from exc
+        raise error("invalid backup path") from exc
     if not isinstance(path, str) or not path or "\x00" in path:
-        raise BackupFormatError("invalid backup path")
+        raise error("invalid backup path")
     if os.path.islink(path):
-        raise BackupFormatError("backup path must not be a symlink")
+        raise error("backup path must not be a symlink")
 
     path = os.path.realpath(path)
     if allowed_root is not None:
         if not isinstance(allowed_root, (str, os.PathLike)):
-            raise BackupFormatError("invalid allowed backup directory")
+            raise error("invalid allowed backup directory")
         try:
             allowed_root = os.fspath(allowed_root)
         except TypeError as exc:
-            raise BackupFormatError("invalid allowed backup directory") from exc
+            raise error("invalid allowed backup directory") from exc
         if (
             not isinstance(allowed_root, str)
             or not allowed_root
             or "\x00" in allowed_root
             or os.path.islink(allowed_root)
         ):
-            raise BackupFormatError("invalid allowed backup directory")
+            raise error("invalid allowed backup directory")
         allowed_root = os.path.realpath(allowed_root)
         if not os.path.isdir(allowed_root):
-            raise BackupFormatError("allowed backup directory not found")
+            raise error("allowed backup directory not found")
         try:
             inside_allowed_root = (
                 os.path.commonpath([allowed_root, path]) == allowed_root
@@ -194,10 +203,19 @@ def _validated_existing_file_path(path, allowed_root=None):
         except ValueError:
             inside_allowed_root = False
         if not inside_allowed_root:
-            raise BackupFormatError("backup path is outside allowed directory")
+            raise error("backup path is outside allowed directory")
 
-    if not os.path.isfile(path):
-        raise BackupFormatError(f"backup file not found: {path}")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise error(f"backup not found: {path}") from exc
+    try:
+        st = os.fstat(fd)
+    finally:
+        os.close(fd)
+    if not stat.S_ISREG(st.st_mode):
+        raise error(f"backup not found: {path}")
     return path
 
 
@@ -227,7 +245,7 @@ def is_encrypted_backup(path, allowed_root=None):
     """Return True when ``path`` is an EMS encrypted-backup envelope."""
 
     try:
-        path = _validated_existing_file_path(path, allowed_root=allowed_root)
+        path = validated_existing_file_path(path, allowed_root=allowed_root)
         with open(path, "rb") as handle:
             return handle.read(len(MAGIC)) == MAGIC
     except (BackupFormatError, OSError):
@@ -318,7 +336,7 @@ def decrypt_file_to_temp(
     caller is responsible for deleting the returned temp file.
     """
 
-    encrypted_path = _validated_existing_file_path(
+    encrypted_path = validated_existing_file_path(
         encrypted_path, allowed_root=allowed_root
     )
     temp_dir = _validated_temp_dir(temp_dir)
@@ -342,7 +360,7 @@ def decrypt_file_into(encrypted_path, password, out, allowed_root=None):
     ``out`` and removes what was written to it when this raises.
     """
 
-    encrypted_path = _validated_existing_file_path(
+    encrypted_path = validated_existing_file_path(
         encrypted_path, allowed_root=allowed_root
     )
     with open(encrypted_path, "rb") as handle:
