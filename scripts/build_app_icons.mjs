@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MARK_ARC, MARK_BOLT, MARK_RING, MARK_VIEWBOX, markSvg } from "../frontend/shared/brand/mark.js";
+import { MARK_ARC, MARK_BOLT, MARK_VIEWBOX, markRing, markSvg } from "../frontend/shared/brand/mark.js";
 import { APP_ICONS, markColors } from "../frontend/shared/vite/page.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,15 +35,12 @@ function absoluteDashes(svg) {
 }
 
 function fullBleed(colors) {
-  const arcs = MARK_RING.map(
-    (arc) => `<path d="${arc.d}" stroke="${colors[arc.token]}" pathLength="${MARK_ARC.length}" stroke-dasharray="${MARK_ARC.dash}" stroke-dashoffset="${MARK_ARC.offset}"/>`,
-  ).join("");
   const offset = (36 * (1 - MARK_SCALE)) / 2;
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEWBOX}">` +
     `<rect width="36" height="36" fill="${colors.tile}"/>` +
     `<g transform="translate(${offset} ${offset}) scale(${MARK_SCALE})">` +
-    `<g fill="none" stroke-width="${MARK_ARC.width}" stroke-linecap="round">${arcs}</g>` +
+    markRing(colors) +
     `<path d="${MARK_BOLT}" fill="${colors.bolt}"/></g></svg>`
   );
 }

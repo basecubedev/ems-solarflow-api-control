@@ -68,10 +68,13 @@ PRIVATE_KEY_MARKERS = (
     b"RUdJTiBQR1AgUFJJVkFURSBLRVkgQkxP",
 )
 
-# Deliberate project media. Everything else above the size threshold has to be
-# argued for here before it is tracked.
+# Deliberate project media, and the Appliance Manager's one-file bundle (see
+# docs/developer/dashboard-modern-style-guide.md, "One bundle, no chunks").
+# Everything else above the size threshold has to be argued for here before it
+# is tracked.
 SIZE_ALLOWLIST = (
     "docs/assets/*",
+    "appliance/static/modern/assets/appliance.js",
 )
 
 # A test fixture may legitimately carry a key-shaped or archive-shaped file.

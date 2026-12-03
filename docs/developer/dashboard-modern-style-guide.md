@@ -428,7 +428,10 @@ from what the Manager is: the recovery console of a Raspberry Pi, served by
 
 - **One bundle, no chunks.** The Manager updates itself as one package, and a
   page split across two versions of it is worse than a larger file: every page
-  is in `assets/appliance.js`. `appliance/web.py` serves the build directory at
+  is in `assets/appliance.js`. It is therefore the one built file allowed above
+  the repository's 512 KiB source limit (`scripts/check_repository_hygiene.py`
+  names it), up to 640 KiB, which `tests/test_appliance_modern.py` holds it to
+  (owner 2026-12-03). `appliance/web.py` serves the build directory at
   the root by extension, under the Manager's CSP, and
   `packaging/appliance/build-deb.sh` ships the tree and refuses to build
   without it.

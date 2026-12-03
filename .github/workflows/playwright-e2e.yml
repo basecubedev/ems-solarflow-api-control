@@ -20,6 +20,9 @@ on:
       - "tests/e2e-appliance/**"
       - "dashboard/**"
       - "frontend/**"
+      - "tools/build_brand_assets.mjs"
+      - "docs/assets/brand/**"
+      - "docs/developer/brand-assets.md"
       - "tests/e2e-dashboard/**"
       # The cockpit suite is only as deterministic as the preview server it
       # runs against, so a change there has to trigger it too.

@@ -69,7 +69,8 @@ by its build number and short commit, a feature build by `dev` and its short
 commit. The page shows the version and commit,
 the source code of exactly that version, the project's license (GNU AGPL v3 or later, without any
 warranty), the note that this is an independent community project and not a
-Zendure product with links to its Discussions and issues on GitHub, the
+Zendure product, the [community chat on Matrix](../community-chat.md) with its QR code
+and links to the Discussions and issues on GitHub, the
 invitation to report a device that works (or does not) with links to the
 report form and to the [supported setups](../supported-setups.md), and the
 license of every component the page is built from.

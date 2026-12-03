@@ -74,6 +74,7 @@ nav = [
       { "External devices" = "user/external-devices.md" },
       { "Tibber Pulse IR (experimental)" = "user/tibber-pulse.md" },
       { "FAQ" = "user/faq.md" },
+      { "Community chat" = "user/community-chat.md" },
       { "Troubleshooting" = "user/troubleshooting.md" },
       { "Safety" = "user/safety.md" },
       { "Project overview" = "user/project-overview.md" },
@@ -147,6 +148,7 @@ nav = [
     { "CI / release" = "developer/ci-release.md" },
     { "Documentation website" = "developer/docs-site.md" },
     { "Front end style guide" = "developer/dashboard-modern-style-guide.md" },
+    { "Logo and chat icons" = "developer/brand-assets.md" },
     { "Design notes" = [
       "developer/design-notes/README.md",
       { "InfluxDB runtime telemetry" = "developer/design-notes/develop-tool-influxdb-telemetry.md" },

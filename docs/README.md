@@ -4,6 +4,9 @@ This is the documentation map. The root [README.md](../README.md) is the short
 router that points you at one of three setup paths; this page lists everything.
 Also online: <https://basecubedev.github.io/ems-solarflow-api-control/>
 
+Questions or experiences to share? Talk with other users in the
+[community chat on Matrix](user/community-chat.md).
+
 Documentation is split by audience:
 
 - **[docs/user/](user/index.md)** — start here for setup, everyday operation and help.
@@ -87,6 +90,7 @@ layout.
 | External devices | [user/external-devices.md](user/external-devices.md) | Show an inverter or battery EMS cannot control: what to publish over MQTT, with examples. |
 | Tibber Pulse IR | [user/tibber-pulse.md](user/tibber-pulse.md) | Read a Tibber Pulse IR bridge as an experimental grid meter: limits and setup. |
 | FAQ | [user/faq.md](user/faq.md) | Short answers for Admin, Docker, the appliance, config, dashboard, backups and updates. |
+| Community chat | [user/community-chat.md](user/community-chat.md) | The project's chat room on Matrix: what Matrix is and how to join. |
 | Troubleshooting | [user/troubleshooting.md](user/troubleshooting.md) | Short, Admin-first guide for common problems. |
 | Safety | [user/safety.md](user/safety.md) | Simple pre-live checklist for hardware writes. |
 
@@ -172,5 +176,6 @@ For contributors and maintainers. Git clone and build-from-source belong here.
 | E3/DC Modbus probe | [developer/e3dc-modbus-probe.md](developer/e3dc-modbus-probe.md) | Read-only tool establishing which local Modbus/TCP values an E3/DC system exposes, and how often it refreshes them. |
 | CI / release | [developer/ci-release.md](developer/ci-release.md) | Continuous integration, image publishing and release archives. |
 | Documentation website | [developer/docs-site.md](developer/docs-site.md) | Building, previewing and publishing this documentation as a website. |
+| Logo and chat icons | [developer/brand-assets.md](developer/brand-assets.md) | The logo in every size and the chat rooms' icons, all drawn from the one mark, and how to draw them again. |
 | Third-party licenses | [../THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | Full inventory of runtime, development, vendored, optional and container dependencies. |
 | Design notes | [developer/design-notes/](developer/design-notes/) | Development tools and deeper design notes. |

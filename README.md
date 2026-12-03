@@ -8,7 +8,7 @@
 [![Test-Driven Development](https://img.shields.io/badge/Test--Driven%20Development-contract--first-blue)](docs/developer/testing.md#development-approach)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.14-blue)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue)](LICENSE)
-[![Interface: English · Deutsch · Nederlands · Français](https://img.shields.io/badge/interface-English%20%C2%B7%20Deutsch%20%C2%B7%20Nederlands%20%C2%B7%20Fran%C3%A7ais-8b5cf6)](docs/user/dashboard/appearance.md)
+[![Interface: English · Deutsch · Nederlands · Français](https://img.shields.io/badge/interface-English%20%C2%B7%20Deutsch%20%C2%B7%20Nederlands%20%C2%B7%20Fran%C3%A7ais-8b5cf6)](docs/user/dashboard/appearance.md) [![Chat on Matrix](https://img.shields.io/badge/chat-on%20Matrix-0dbd8b?logo=matrix)](https://matrix.to/#/#ems-solarflow-api-control:matrix.org)
 
 Local-first EMS control for Zendure SolarFlow systems.
 It reads local grid meter and Zendure telemetry, controls inverter output,
@@ -161,4 +161,4 @@ upfront. EMS reaches your devices over any one of:
 
 ## Getting help
 
-[FAQ](docs/user/faq.md) · [Troubleshooting](docs/user/troubleshooting.md) · [GitHub issues](https://github.com/basecubedev/ems-solarflow-api-control/issues)
+[Community chat on Matrix](docs/user/community-chat.md) · [FAQ](docs/user/faq.md) · [Troubleshooting](docs/user/troubleshooting.md) · [GitHub issues](https://github.com/basecubedev/ems-solarflow-api-control/issues)

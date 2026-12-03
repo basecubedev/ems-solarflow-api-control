@@ -16,6 +16,12 @@ export const DOCS_SITE = "https://basecubedev.github.io/ems-solarflow-api-contro
 export const DEVICE_REPORT = `${REPOSITORY}/issues/new?template=device_compatibility_report.yml`;
 /** The devices and setups the EMS supports, with what has been confirmed on real hardware. */
 export const SUPPORTED_SETUPS = `${DOCS_SITE}/user/supported-setups.html`;
+/** The community chat on Matrix: matrix.to lets any Matrix app join; tools/build_community_chat_qr.py draws its QR code. */
+export const COMMUNITY_CHAT = "https://matrix.to/#/#ems-solarflow-api-control:matrix.org";
+/** The same room as an Element link, which Element and Element X open directly on Android. */
+export const COMMUNITY_CHAT_ELEMENT = "https://app.element.io/#/room/#ems-solarflow-api-control:matrix.org";
+/** What Matrix is and how to join the chat. */
+export const COMMUNITY_CHAT_GUIDE = `${DOCS_SITE}/user/community-chat.html`;
 
 /**
  * The notice files every Modern build copies beside its bundle; an app adds
