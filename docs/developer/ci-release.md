@@ -456,7 +456,13 @@ use `.github/workflows/docker-feature-cleanup.yml` to remove the produced tags.
 Cleanup: `docker-feature-cleanup.yml` runs on branch deletion. It sanitizes the
 deleted branch name with the same logic and deletes only GHCR versions tagged
 `dev-<safe-ref>` or `dev-<safe-ref>-*` and their catalogue entries, leaving
-release tags untouched.
+release tags untouched. The GitHub Packages API answers a long listing with an
+occasional 5xx (two cleanups failed on an HTTP 502 on 2026-12-03): every
+Packages call is asked again after a 5xx, up to five times with a growing pause,
+and nothing else is asked again (a 404 still counts as already absent). Reading
+the catalogue alike: a 404 means there is no catalogue, a 5xx is asked again,
+anything else fails. A failed cleanup is started again with **Re-run jobs** on
+its run.
 
 ## Build caching
 
