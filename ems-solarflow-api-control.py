@@ -528,6 +528,12 @@ def main():
     influx_writer = None
     influx_schema_keeper = None
     forecast_service = None
+
+    def forecast_settings():
+        return cfg.forecast_over(cfg.FORECAST_CONFIG, runtime_state.snapshot())
+
+    def forecast_on():
+        return forecast_settings()["enabled"] is True
     if not cfg.SIMULATION_MODE and not getattr(args, "replay", None):
         try:
             from ems.history.schema_keeper import drop_replaced_confirmations
@@ -544,7 +550,7 @@ def main():
         try:
             from ems.history.influx_writer import InfluxTelemetryWriter
 
-            influx_writer = InfluxTelemetryWriter(cfg.INFLUXDB_CONFIG)
+            influx_writer = InfluxTelemetryWriter(cfg.INFLUXDB_CONFIG, forecast_wanted=forecast_on)
             influx_writer.start()
         except Exception as e:
             log_event(logging.WARNING, "influx_writer_start_failed", error=e)
@@ -552,33 +558,33 @@ def main():
         try:
             from ems.history.schema_keeper import start_schema_keeper
 
-            influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG)
+            influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG, forecast_wanted=forecast_on)
         except Exception as e:
             log_event(logging.WARNING, "influx_schema_keeper_start_failed", error=e)
 
     if not cfg.SIMULATION_MODE and not getattr(args, "replay", None):
         try:
             from ems.forecast.publish import build_publisher
-            from ems.forecast.service import ForecastService, worker_starter
+            from ems.forecast.service import ForecastService, waking, worker_starter
             from ems.forecast.worker import ForecastWorker, devices_from_config
 
             forecast_status_path = paths.resolve_forecast_status_path(cfg.runtime_state_path(), cfg.live_dir())
             forecast_devices = devices_from_config(cfg.CONFIG)
 
-            forecast_service = ForecastService(
-                lambda: cfg.forecast_over(cfg.FORECAST_CONFIG, runtime_state.snapshot()),
-                worker_starter(
-                    lambda settings: build_publisher(settings, cfg.CONFIG),
-                    lambda settings, publisher: ForecastWorker(
-                        settings,
-                        cfg.INFLUXDB_CONFIG,
-                        forecast_devices,
-                        schedule_zone,
-                        forecast_status_path,
-                        publisher=publisher,
-                    ),
+            start_forecast_worker = worker_starter(
+                lambda settings: build_publisher(settings, cfg.CONFIG),
+                lambda settings, publisher: ForecastWorker(
+                    settings,
+                    cfg.INFLUXDB_CONFIG,
+                    forecast_devices,
+                    schedule_zone,
+                    forecast_status_path,
+                    publisher=publisher,
                 ),
             )
+
+            wake_keeper = influx_schema_keeper.wake if influx_schema_keeper is not None else (lambda: None)
+            forecast_service = ForecastService(forecast_settings, waking(start_forecast_worker, wake_keeper))
             forecast_service.start()
         except Exception as e:
             log_event(logging.WARNING, "forecast_start_failed", error=e)

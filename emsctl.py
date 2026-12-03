@@ -2469,7 +2469,7 @@ def public_influx_env_report(report):
 def handle_influx_command(args, config):
     from ems.config import resolve_influxdb_config
 
-    influx_config = resolve_influxdb_config(config)
+    influx_config = influx_config_for_forecast(args, config, resolve_influxdb_config(config))
 
     # Only prune reads it, and the other actions write. Accepting it there and
     # ignoring it would turn "show me first" into the real thing.
@@ -2499,6 +2499,24 @@ def handle_influx_command(args, config):
         safe=bool(getattr(args, "safe", False)),
         telemetry_expected=not config_simulates(config),
     )
+
+
+def influx_config_for_forecast(args, config, influx_config):
+    """``influx_config`` planning the forecast's buckets and task only while the installation's forecast is on.
+
+    The switch the next EMS start reads (ems.config_init.forecast_switched_on),
+    as its schema keeper does (ems.history.schema.with_forecast_schema); where
+    it cannot be read, off, as the keeper reads it then.
+    """
+
+    from ems.config_init import forecast_switched_on
+    from ems.history import schema
+
+    try:
+        on = forecast_switched_on(getattr(args, "config", None), config, resolve_runtime_path(args, config))
+    except Exception:
+        on = False
+    return schema.with_forecast_schema(influx_config, on)
 
 
 def config_simulates(config):

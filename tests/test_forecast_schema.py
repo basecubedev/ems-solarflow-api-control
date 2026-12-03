@@ -80,3 +80,43 @@ def test_the_operator_sets_how_long_both_keep_their_data():
 
 def test_how_far_the_history_reaches_is_asked_of_the_telemetry_buckets_only():
     assert schema.telemetry_bucket_names(_config()) == ["ems_raw", "ems_1m", "ems_5m", "ems_1h", "ems_30m"]
+
+
+def test_a_schema_without_the_forecast_plans_neither_its_buckets_nor_its_task():
+    config = schema.with_forecast_schema(_config(), False)
+
+    assert list(schema.planned_buckets(config)) == ["raw", "1m", "5m", "1h"]
+    assert "ems-downsample-30m" not in schema.planned_task_names(config)
+    assert schema.half_hour_step(config) is None
+    assert list(schema.planned_buckets(schema.with_forecast_schema(config, True)))[-2:] == ["30m", "forecast"]
+
+
+def test_a_sync_without_the_forecast_creates_none_of_its_parts_and_keeps_the_ones_there():
+    from tests.test_history_schema import FakeInfluxClient
+
+    client = FakeInfluxClient()
+    schema.sync(client, _config(), safe=True)
+    kept = {task["name"]: task["status"] for task in client.tasks.values()}
+
+    schema.sync(client, schema.with_forecast_schema(_config(), False), safe=True)
+    report = schema.prune(client, schema.with_forecast_schema(_config(), False), dry_run=True)
+
+    assert {"ems_30m", "ems_forecast"} <= set(client.buckets)
+    assert {task["name"]: task["status"] for task in client.tasks.values()} == kept
+    assert "ems-downsample-30m" not in str(report)
+
+    fresh = FakeInfluxClient()
+    schema.sync(fresh, schema.with_forecast_schema(_config(), False), safe=True)
+    assert not {"ems_30m", "ems_forecast"} & set(fresh.buckets)
+    assert "ems-downsample-30m" not in {task["name"] for task in fresh.tasks.values()}
+
+
+def test_the_status_of_a_schema_without_the_forecast_misses_none_of_its_parts():
+    from tests.test_history_schema import FakeInfluxClient
+
+    client = FakeInfluxClient()
+    schema.sync(client, schema.with_forecast_schema(_config(), False), safe=True)
+
+    status = schema.status(client, schema.with_forecast_schema(_config(), False))
+
+    assert "ems_30m" not in str(status.get("missing_buckets", status)) and "ems_forecast" not in str(status)

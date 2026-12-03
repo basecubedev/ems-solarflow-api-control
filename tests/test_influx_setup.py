@@ -18,6 +18,7 @@ import pytest
 import emsctl
 from ems import influx_setup
 from ems.config import normalize_influxdb_config
+from ems.history import schema
 
 pytestmark = [
     pytest.mark.integration,
@@ -1430,3 +1431,36 @@ def test_status_does_not_call_telemetry_missing_where_none_is_written(capsys):
     )
 
     assert "telemetry:" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("held", "wanted"), [(True, True), (False, False)])
+def test_an_operators_sync_plans_the_forecasts_parts_only_while_the_forecast_is_on(tmp_path, monkeypatch, held, wanted):
+    seen = {}
+
+    def op(influx_config, action, **kwargs):
+        seen["config"] = influx_config
+        return 0, {"action": action, "ok": True, "url": "", "report": {"buckets": [], "tasks": []}}
+
+    monkeypatch.setattr(emsctl, "execute_influx_schema_op", op)
+    runtime = tmp_path / "runtime-state.json"
+    runtime.write_text(json.dumps({"forecast": {"enabled": held}}))
+    config = {"influxdb": {"enabled": True, "bucket_prefix": "ems"}, "forecast": {"enabled": True, "latitude": 52.5, "longitude": 13.4}}
+    args = SimpleNamespace(action="sync", json=True, dry_run=False, safe=False, config=str(tmp_path / "config.json"), runtime_state=str(runtime))
+
+    assert emsctl.handle_influx_command(args, config) == 0
+
+    assert schema.forecast_schema_wanted(seen["config"]) is wanted
+
+
+def test_an_operators_sync_leaves_the_forecasts_parts_out_where_its_switch_cannot_be_read(tmp_path, monkeypatch):
+    import ems.config_init
+
+    def unreadable(*args, **kwargs):
+        raise OSError("runtime state unreadable")
+
+    monkeypatch.setattr(ems.config_init, "forecast_switched_on", unreadable)
+    args = SimpleNamespace(config=str(tmp_path / "config.json"), runtime_state=str(tmp_path / "runtime-state.json"))
+
+    marked = emsctl.influx_config_for_forecast(args, {}, {"enabled": True, "bucket_prefix": "ems"})
+
+    assert schema.forecast_schema_wanted(marked) is False
