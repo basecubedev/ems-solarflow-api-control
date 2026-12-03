@@ -493,3 +493,15 @@ def test_apply_now_under_a_clock_stepped_back_records_nothing_earlier_than_the_l
     api.handle("POST", f"/api/schedule/rules/{created['id']}/apply-now", {})
 
     assert api.store.load().applied["devices.WR1.offgrid_socket_mode"]["at"] == at("2026-10-19T19:00")
+
+
+def test_the_editor_receives_each_actions_rule_and_the_repeats_rules_the_writer_keeps(api):
+    from ems.schedule_actions import CHOICE, value_rule
+    from ems.schedule_recurrence import VALUE_RULES
+
+    status, overview = api.handle("GET", "/api/schedule")
+
+    assert status == 200
+    assert {action["id"]: action["rule"] for action in overview["actions"]} == {action.id: value_rule(action) for action in ACTIONS}
+    assert [action.id for action in ACTIONS if action.value_type not in (SWITCH, CHOICE) and not value_rule(action)] == []
+    assert overview["value_rules"] == VALUE_RULES and VALUE_RULES

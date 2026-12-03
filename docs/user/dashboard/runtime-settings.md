@@ -160,7 +160,11 @@ nothing changed it says *Nothing to save: no value was changed.*; a dialog you
 cancel leaves *Not saved.*
 
 **If it differs:** the card shows the server's error and **nothing is
-written**. Out-of-range values are refused rather than clamped silently.
+written**. Out-of-range values are refused rather than clamped silently. A
+number that does not fit is named under its field while you type, such as
+*Allowed: 0 to 800*, and **Save** names it beside the button instead of sending
+it. The schedule editor names a value or a repeat number that does not fit
+under its field as well; its own check before saving stays the EMS's.
 
 ### 5 — Verify
 

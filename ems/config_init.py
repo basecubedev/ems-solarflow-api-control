@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import requests
 
 from ems import config as config_mod
+from ems import value_rules
 from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.runtime_commands import OPERATION_DEVICE_KEYS
 from ems.config_catalog import device_common_defaults, grid_meter_port_carries_over, grid_meter_variant_field_spec
@@ -244,32 +245,13 @@ def ask_int(
     noninteractive=False,
     allow_placeholder_default=False,
 ):
-    while True:
-        raw = ask_text(
-            label,
-            default,
-            required=True,
-            noninteractive=noninteractive,
-            allow_placeholder_default=allow_placeholder_default,
-        )
-        try:
-            value = int(raw, 10)
-        except (TypeError, ValueError):
-            if noninteractive:
-                raise ConfigInitError(f"{label} must be an integer")
-            print("Please enter a whole number.")
-            continue
-        if value < minimum:
-            if noninteractive:
-                raise ConfigInitError(f"{label} must be >= {minimum}")
-            print(f"Please enter a value >= {minimum}.")
-            continue
-        if maximum is not None and value > maximum:
-            if noninteractive:
-                raise ConfigInitError(f"{label} must be <= {maximum}")
-            print(f"Please enter a value <= {maximum}.")
-            continue
-        return value
+    return _ask_checked(
+        label,
+        default,
+        {"type": "integer", "min": minimum, "max": maximum},
+        noninteractive=noninteractive,
+        allow_placeholder_default=allow_placeholder_default,
+    )
 
 
 def ask_float(
@@ -280,6 +262,30 @@ def ask_float(
     noninteractive=False,
     allow_placeholder_default=False,
 ):
+    return float(
+        _ask_checked(
+            label,
+            default,
+            {"type": "number", "min": minimum},
+            noninteractive=noninteractive,
+            allow_placeholder_default=allow_placeholder_default,
+        )
+    )
+
+
+def _bounds(name):
+    """``ask_int``'s bounds for a connection value, as config loading keeps them (``value_rules.CONNECTION_RULES``)."""
+
+    rule = value_rules.CONNECTION_RULES[name]
+    return {"minimum": rule["min"], "maximum": rule["max"]}
+
+
+def _ask_checked(label, default, rule, *, noninteractive, allow_placeholder_default):
+    """An answer read by ``rule`` (``ems.value_rules``), the check every settings form runs.
+
+    Asked again until it fits; refused when nobody is there to ask.
+    """
+
     while True:
         raw = ask_text(
             label,
@@ -288,19 +294,12 @@ def ask_float(
             noninteractive=noninteractive,
             allow_placeholder_default=allow_placeholder_default,
         )
-        try:
-            value = float(raw)
-        except (TypeError, ValueError):
-            if noninteractive:
-                raise ConfigInitError(f"{label} must be numeric")
-            print("Please enter a number.")
-            continue
-        if value < minimum:
-            if noninteractive:
-                raise ConfigInitError(f"{label} must be >= {minimum}")
-            print(f"Please enter a value >= {minimum}.")
-            continue
-        return value
+        checked = value_rules.check({**rule, "required": True}, raw)
+        if checked.problem is None:
+            return checked.value
+        if noninteractive:
+            raise ConfigInitError(f"{label} {checked.problem.text()}")
+        print(f"{label} {checked.problem.text()}; please enter another value.")
 
 
 def _whole_number_text(value, default):
@@ -369,7 +368,7 @@ def ask_grid_meter(
         mqtt_settings["port"] = ask_int(
             "MQTT broker port",
             mqtt_settings.get("port", 1883),
-            minimum=1,
+            **_bounds("port"),
             noninteractive=noninteractive,
         )
         mqtt_settings["username"] = ask_text(
@@ -514,15 +513,13 @@ def ask_grid_meter(
         result["port"] = ask_int(
             "E3/DC Modbus TCP port",
             _whole_number_text(result.get("port"), config_mod.E3DC_MODBUS_DEFAULT_PORT),
-            minimum=1,
-            maximum=65535,
+            **_bounds("port"),
             noninteractive=noninteractive,
         )
         result["unit_id"] = ask_int(
             "E3/DC Modbus unit ID",
             _whole_number_text(result.get("unit_id"), config_mod.E3DC_MODBUS_DEFAULT_UNIT_ID),
-            minimum=0,
-            maximum=255,
+            **_bounds("modbus_unit_id"),
             noninteractive=noninteractive,
         )
         for key in (
@@ -564,8 +561,7 @@ def ask_grid_meter(
         result["node_id"] = ask_int(
             "Pulse node (reading head) on the bridge",
             _whole_number_text(result.get("node_id"), config_mod.TIBBER_PULSE_DEFAULT_NODE_ID),
-            minimum=1,
-            maximum=255,
+            **_bounds("pulse_node_id"),
             noninteractive=noninteractive,
         )
         _keep_variant_keys(result, meter_type)
@@ -644,15 +640,13 @@ def ask_grid_meter(
         result["port"] = ask_int(
             "Modbus TCP port",
             _whole_number_text(result.get("port"), profile.port),
-            minimum=1,
-            maximum=65535,
+            **_bounds("port"),
             noninteractive=noninteractive,
         )
         result["unit_id"] = ask_int(
             "Modbus unit ID",
             _whole_number_text(result.get("unit_id"), profile.unit_id),
-            minimum=0,
-            maximum=255,
+            **_bounds("modbus_unit_id"),
             noninteractive=noninteractive,
         )
         _keep_variant_keys(result, meter_type)
@@ -671,15 +665,13 @@ def ask_grid_meter(
         result["port"] = ask_int(
             "SunSpec Modbus TCP port",
             _whole_number_text(result.get("port"), config_mod.E3DC_MODBUS_DEFAULT_PORT),
-            minimum=1,
-            maximum=65535,
+            **_bounds("port"),
             noninteractive=noninteractive,
         )
         result["unit_id"] = ask_int(
             "SunSpec meter unit ID (Fronius inverter: 200)",
             _whole_number_text(result.get("unit_id"), config_mod.E3DC_MODBUS_DEFAULT_UNIT_ID),
-            minimum=0,
-            maximum=255,
+            **_bounds("modbus_unit_id"),
             noninteractive=noninteractive,
         )
         _keep_variant_keys(result, meter_type)
@@ -698,8 +690,7 @@ def ask_grid_meter(
         result["port"] = ask_int(
             "P1 bridge TCP port",
             _whole_number_text(result.get("port"), None),
-            minimum=1,
-            maximum=65535,
+            **_bounds("port"),
             noninteractive=noninteractive,
         )
         _keep_variant_keys(result, meter_type)
@@ -800,8 +791,10 @@ def pair_homewizard_p1(host, *, port=None, name=None):
     from ems import homewizard
 
     port = _whole_number_text(port, config_mod.HOMEWIZARD_P1_DEFAULT_PORT)
-    if not isinstance(port, int) or not 1 <= port <= 65535:
-        raise ConfigInitError(f"HomeWizard P1 Meter port must be 1..65535, got {port!r}")
+    problem = value_rules.problem_of({**value_rules.CONNECTION_RULES["port"], "required": True}, port)
+    if not isinstance(port, int) or problem:
+        rule = value_rules.CONNECTION_RULES["port"]
+        raise ConfigInitError(f"HomeWizard P1 Meter port must be {rule['min']}..{rule['max']}, got {port!r}")
     name = homewizard.pairing_name(name)
     api = homewizard.HomeWizardP1Api(host, port=port, timeout=5.0)
     print("Press the button on the HomeWizard P1 Meter now; waiting up to 60 s.")
@@ -1081,16 +1074,14 @@ def ask_read_only_devices(existing, grid_meter, *, noninteractive=False):
         "port": ask_int(
             "E3/DC Modbus TCP port",
             _whole_number_text(grid_meter.get("port"), config_mod.E3DC_MODBUS_DEFAULT_PORT),
-            minimum=1,
-            maximum=65535,
+            **_bounds("port"),
         ),
         "unit_id": ask_int(
             "E3/DC Modbus unit ID",
             _whole_number_text(
                 grid_meter.get("unit_id"), config_mod.E3DC_MODBUS_DEFAULT_UNIT_ID
             ),
-            minimum=0,
-            maximum=255,
+            **_bounds("modbus_unit_id"),
         ),
     }
     try:

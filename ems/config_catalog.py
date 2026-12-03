@@ -5,6 +5,7 @@
 import copy
 import functools
 import json
+import logging
 import re
 
 from ems.config import (
@@ -15,6 +16,7 @@ from ems.config import (
 )
 from ems.modbus_meters import PROFILES as MODBUS_METER_PROFILES
 from ems.template_addresses import TEMPLATE_ADDRESS_NETWORK, template_address
+from ems.value_rules import CONNECTION_RULES
 from ems.winter_policies import (
     BATTERY_ONLY,
     MAX_RAISE_ABOVE_SOC,
@@ -181,6 +183,8 @@ def _field(
     minimum=None,
     maximum=None,
     options=None,
+    accepted=None,
+    open_choices=False,
     required=False,
     requires_restart=True,
     restart_required=None,
@@ -205,6 +209,11 @@ def _field(
     behaves: an address, a port, a URL, a database the EMS writes to, the
     user a broker knows it by. The overview of settings that differ from the
     defaults leaves it out.
+
+    ``options`` are the choices a form offers; ``accepted`` the values the
+    field takes besides, which no form offers (``ems.value_rules``);
+    ``open_choices`` marks options that are suggestions only, where the EMS
+    reads any value, such as an InfluxDB bucket's name.
 
     A number named in ``STEPPER_BAR_RANGES`` carries ``scale``, the range
     the Admin draws its stepper as a bar over: generous rather than a limit,
@@ -243,6 +252,10 @@ def _field(
         item["scale"] = list(STEPPER_BAR_RANGES[path])
     if options is not None:
         item["options"] = list(options)
+    if accepted is not None:
+        item["accepted"] = sorted(set(accepted) - set(item.get("options", ())))
+    if open_choices:
+        item["open_choices"] = True
     if group is not None:
         item["group"] = group
     if not editable:
@@ -850,6 +863,7 @@ _SECTIONS = [
                 "select",
                 level="advanced",
                 options=("debug", "info", "warning", "error"),
+                accepted=tuple(name.lower() for name in logging.getLevelNamesMapping()),
             ),
             _field(
                 "system.max_total_power",
@@ -868,7 +882,7 @@ _SECTIONS = [
                 "system.loop_interval",
                 "Loop interval",
                 "Time between two EMS control cycles.",
-                "number",
+                "integer",
                 unit="s",
                 minimum=1,
                 maximum=3600,
@@ -879,7 +893,7 @@ _SECTIONS = [
                 "System deadband",
                 "Power difference the EMS ignores before changing the total "
                 "system target.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=500,
@@ -890,7 +904,7 @@ _SECTIONS = [
                 "System ramp up",
                 "Maximum increase of the total system target during one control "
                 "cycle.",
-                "number",
+                "integer",
                 unit="W/cycle",
                 minimum=0,
                 maximum=5000,
@@ -901,7 +915,7 @@ _SECTIONS = [
                 "System ramp down",
                 "Maximum growth of a charge during one control cycle. A falling "
                 "output follows the reading at once, down to zero.",
-                "number",
+                "integer",
                 unit="W/cycle",
                 minimum=0,
                 maximum=5000,
@@ -912,7 +926,7 @@ _SECTIONS = [
                 "Device deadband",
                 "Minimum target change required before the EMS sends a new value "
                 "to this device.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=500,
@@ -923,7 +937,7 @@ _SECTIONS = [
                 "Device ramp up",
                 "Maximum target increase sent to this device during one control "
                 "cycle. Used only while the per-device ramp is on.",
-                "number",
+                "integer",
                 unit="W/cycle",
                 minimum=0,
                 maximum=5000,
@@ -934,7 +948,7 @@ _SECTIONS = [
                 "Device ramp down",
                 "Maximum target reduction sent to this device during one control "
                 "cycle. Used only while the per-device ramp is on.",
-                "number",
+                "integer",
                 unit="W/cycle",
                 minimum=0,
                 maximum=5000,
@@ -957,7 +971,7 @@ _SECTIONS = [
                 "system.min_output_limit",
                 "Minimum output limit",
                 "Lowest output value EMS should request when a device needs to stay active.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=0,
@@ -970,7 +984,7 @@ _SECTIONS = [
                 "Grid target while discharging",
                 "The meter reading the battery's discharge settles on: positive watts are import, negative "
                 "export. 0 aims for 0 W; 10 W of import is a margin so the battery does not feed the grid.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=-GRID_TARGET_MAX_W,
@@ -982,7 +996,7 @@ _SECTIONS = [
                 "Grid target while charging",
                 "The meter reading a surplus charge settles on: positive watts are import, negative export. "
                 "0 aims for 0 W; -10 W, 10 W of export, is a margin so the battery does not charge from the grid.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=-GRID_TARGET_MAX_W,
@@ -993,7 +1007,7 @@ _SECTIONS = [
                 "system.output_control.load_deadband_w",
                 "Load deadband",
                 "Ignores small measured load changes before calculating a new target.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=500,
@@ -1018,7 +1032,7 @@ _SECTIONS = [
                 "system.output_control.median_window",
                 "Median window",
                 "Number of samples used by the median filter. Higher values smooth more but react slower. Used only while the load filter is on.",
-                "number",
+                "integer",
                 minimum=1,
                 maximum=60,
                 **_OUTPUT_CONTROL,
@@ -1043,7 +1057,7 @@ _SECTIONS = [
                 "system.output_control.sign_change_threshold_w",
                 "Direction change threshold",
                 "Minimum change needed before fast response is triggered. Used only while the load filter is on.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=5000,
@@ -1077,7 +1091,7 @@ _SECTIONS = [
                 "system.output_control.large_import_bypass_w",
                 "Large import bypass",
                 "Lets EMS react more aggressively when the home imports a lot of power.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=5000,
@@ -1087,7 +1101,7 @@ _SECTIONS = [
                 "system.output_control.large_export_bypass_w",
                 "Large export bypass",
                 "Lets EMS react more aggressively when the home exports a lot of power.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=5000,
@@ -1209,7 +1223,7 @@ _SECTIONS = [
                 "system.soc_reconcile_interval",
                 "SoC reconcile interval",
                 "How often EMS refreshes and reconciles battery SoC-related state.",
-                "number",
+                "integer",
                 level="expert",
                 minimum=1,
                 maximum=3600,
@@ -1301,6 +1315,7 @@ _SECTIONS = [
                     "zendure_smartmeter_d0",
                     "mqtt",
                 ),
+                accepted=GRID_METER_VARIANTS,
                 required=True,
                 installation_value=True,
             ),
@@ -1347,10 +1362,10 @@ _SECTIONS = [
                 "Modbus device ID that serves the meter. E3/DC: the device set under Modbus "
                 "TCP (\"Gerät\"), usually 1. SunSpec: the meter's unit ID; a Fronius inverter "
                 "serves its primary meter at 200.",
-                "number",
+                "integer",
                 level="advanced",
-                minimum=0,
-                maximum=255,
+                minimum=CONNECTION_RULES["modbus_unit_id"]["min"],
+                maximum=CONNECTION_RULES["modbus_unit_id"]["max"],
             ),
             _field(
                 "grid_meter.serial",
@@ -1383,10 +1398,10 @@ _SECTIONS = [
                 "Pulse node",
                 "Which reading head on the Tibber bridge to read. Usually 1; the "
                 "bridge's Pulse page lists the node numbers.",
-                "number",
+                "integer",
                 level="advanced",
-                minimum=1,
-                maximum=255,
+                minimum=CONNECTION_RULES["pulse_node_id"]["min"],
+                maximum=CONNECTION_RULES["pulse_node_id"]["max"],
             ),
             _field(
                 "grid_meter.credentials_ref",
@@ -1406,7 +1421,9 @@ _SECTIONS = [
                 "grid_meter.mqtt.port",
                 "MQTT port",
                 "MQTT broker port.",
-                "number",
+                "integer",
+                minimum=CONNECTION_RULES["port"]["min"],
+                maximum=CONNECTION_RULES["port"]["max"],
             ),
             _field(
                 "grid_meter.mqtt.username",
@@ -1659,7 +1676,7 @@ _SECTIONS = [
                 "winter.summer_min_soc",
                 "Summer minimum SoC",
                 "Battery reserve used outside the configured winter months.",
-                "number",
+                "integer",
                 unit="%",
                 minimum=0,
                 maximum=100,
@@ -1669,7 +1686,7 @@ _SECTIONS = [
                 "winter.winter_min_soc",
                 "Winter minimum SoC",
                 "Battery reserve used during the configured winter months.",
-                "number",
+                "integer",
                 unit="%",
                 minimum=0,
                 maximum=100,
@@ -1679,7 +1696,7 @@ _SECTIONS = [
                 "winter.ramp_step_percent",
                 "Reserve change step",
                 f"Points minSoc rises per daily winter step, at most {MAX_RAISE_ABOVE_SOC}.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="%",
                 minimum=1,
@@ -1690,7 +1707,7 @@ _SECTIONS = [
                 "winter.adjust_hour",
                 "Step hour",
                 "Local hour in which a timed winter step (noon_step policy) is due.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="h",
                 minimum=0,
@@ -1735,7 +1752,7 @@ _SECTIONS = [
                 "battery_full_charge_assist.interval_days",
                 "Full-charge interval",
                 "How often EMS should try to let a battery reach full charge.",
-                "number",
+                "integer",
                 unit="days",
                 minimum=1,
                 maximum=90,
@@ -1744,7 +1761,7 @@ _SECTIONS = [
                 "battery_full_charge_assist.assist_window_days",
                 "Assist window",
                 "How many days before the target date EMS may start helping the battery reach full charge.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="days",
                 minimum=0,
@@ -1754,7 +1771,7 @@ _SECTIONS = [
                 "battery_full_charge_assist.assist_start_soc",
                 "Start assist at SoC",
                 "Battery level from which EMS may start the full-charge assist behavior.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="%",
                 minimum=0,
@@ -1773,7 +1790,7 @@ _SECTIONS = [
                 "battery_full_charge_assist.ac_charge_power",
                 "AC charge power",
                 "AC charging power used during full-charge assist when supported.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=0,
@@ -1814,7 +1831,7 @@ _SECTIONS = [
                 "Full power from (summer)",
                 "Outside winter mode, from this many points above its minSoc a battery "
                 "discharges at full power. 0 switches battery care off then.",
-                "number",
+                "integer",
                 unit="%",
                 minimum=0,
                 maximum=BATTERY_CARE_MAX_POINTS,
@@ -1825,7 +1842,7 @@ _SECTIONS = [
                 "Full power from (winter)",
                 "While winter mode is in effect, from this many points above its minSoc a "
                 "battery discharges at full power. 0 switches battery care off then.",
-                "number",
+                "integer",
                 unit="%",
                 minimum=0,
                 maximum=BATTERY_CARE_MAX_POINTS,
@@ -1836,7 +1853,7 @@ _SECTIONS = [
                 "PV only up to",
                 "Up to this many points above its minSoc a battery adds only the PV "
                 "margin to its PV, and nothing without PV.",
-                "number",
+                "integer",
                 unit="%",
                 minimum=0,
                 maximum=BATTERY_CARE_MAX_POINTS,
@@ -1848,7 +1865,7 @@ _SECTIONS = [
                 "One point above PV only a battery may discharge this many watts; from "
                 "there its share grows with the square of the distance until full power. "
                 "0 leaves that point its PV and margin.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=BATTERY_CARE_MAX_WATTS,
@@ -1860,7 +1877,7 @@ _SECTIONS = [
                 "Close to its minSoc a battery may add this share of its PV on top of "
                 "it, so the pack does not flip between charging and discharging. 0 % "
                 "and 0 W pass the PV through exactly.",
-                "number",
+                "integer",
                 unit="%",
                 minimum=0,
                 maximum=BATTERY_CARE_MAX_PERCENT,
@@ -1871,7 +1888,7 @@ _SECTIONS = [
                 "Above PV, at least",
                 "The least that margin is while there is PV, never more than the PV "
                 "itself.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=BATTERY_CARE_MAX_WATTS,
@@ -1899,7 +1916,7 @@ _SECTIONS = [
                 "ac_charge_control.charge_start_w",
                 "Start above",
                 "Surplus needed before charging starts.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=5000,
@@ -1909,7 +1926,7 @@ _SECTIONS = [
                 "ac_charge_control.charge_hysteresis_w",
                 "Hysteresis",
                 "How far below the start threshold charging continues. Charging stops at start minus this value, so the two never sit on the same point.",
-                "number",
+                "integer",
                 unit="W",
                 minimum=0,
                 maximum=5000,
@@ -1919,7 +1936,7 @@ _SECTIONS = [
                 "ac_charge_control.entry_confirm_cycles",
                 "Confirmation cycles",
                 "Control loops that must show surplus before charging starts, counted within the confirmation window.",
-                "number",
+                "integer",
                 level="advanced",
                 minimum=1,
                 maximum=100,
@@ -1929,7 +1946,7 @@ _SECTIONS = [
                 "ac_charge_control.entry_window_cycles",
                 "Confirmation window",
                 "How many recent control loops the confirmation counts within. A wider window tolerates brief dips in the surplus without restarting the count.",
-                "number",
+                "integer",
                 level="advanced",
                 minimum=1,
                 maximum=100,
@@ -1939,7 +1956,7 @@ _SECTIONS = [
                 "ac_charge_control.exit_confirm_cycles",
                 "Exit confirmation cycles",
                 "Readings without surplus that end a charge, counted since it began within the confirmation window. Until then the device stays in charge mode with the smallest charge, so a short load spike moves no relay. 1 ends a charge at once.",
-                "number",
+                "integer",
                 level="advanced",
                 minimum=1,
                 maximum=100,
@@ -1949,7 +1966,7 @@ _SECTIONS = [
                 "ac_charge_control.exit_import_w",
                 "Import that ends a charge at once",
                 "A grid import of at least this much ends a charge without waiting for the exit confirmation, so a large load is never fed from the grid for the count. 0 waits for the count in every case.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=0,
@@ -1960,7 +1977,7 @@ _SECTIONS = [
                 "ac_charge_control.min_device_charge_w",
                 "Smallest charge per device",
                 "The smallest charge worth putting a device into charge mode for. A smaller share goes to another device, so a small surplus charges one device rather than switching several for a trickle.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=1,
@@ -1971,7 +1988,7 @@ _SECTIONS = [
                 "ac_charge_control.hold_charge_w",
                 "Hold charge",
                 "The smallest charge a device already charging keeps: while the exit is confirmed, and while its share falls below the minimum above. From 25 W a device returns to a full charge in about 4 s, from 0 W in about 13 s.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=1,
@@ -1982,7 +1999,7 @@ _SECTIONS = [
                 "ac_charge_control.max_charge_entries_per_hour",
                 "Switches per hour",
                 "Safety limit on how often a device may enter charging. Reaching it means the thresholds do not fit the installation.",
-                "number",
+                "integer",
                 level="advanced",
                 minimum=1,
                 maximum=120,
@@ -2010,7 +2027,7 @@ _SECTIONS = [
                 "ac_charge_control.surplus_export_min_headroom_percent",
                 "Room before passing",
                 "How much room the charging device needs before a full device starts passing its PV; once passing, any room keeps it going.",
-                "number",
+                "integer",
                 unit="%",
                 level="advanced",
                 minimum=0,
@@ -2041,7 +2058,7 @@ _SECTIONS = [
                 "ac_charge_control.surplus_export_hold_minutes",
                 "Export limit hold",
                 "How long the export stays refused after the export limit was reached, or when no charge followed it.",
-                "number",
+                "integer",
                 unit="min",
                 level="advanced",
                 minimum=0,
@@ -2147,7 +2164,7 @@ _SECTIONS = [
                 "forecast.history_days",
                 "History to learn from",
                 "How many days back the forecast learns from.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="days",
                 minimum=30,
@@ -2188,7 +2205,7 @@ _SECTIONS = [
                 "forecast.surplus_window_w",
                 "Surplus window from",
                 "The PV beyond the consumption from which a time counts into the surplus window.",
-                "number",
+                "integer",
                 level="advanced",
                 unit="W",
                 minimum=50,
@@ -2217,7 +2234,7 @@ _SECTIONS = [
                 "forecast.publish.interval_seconds",
                 "Publish interval",
                 "How often the values are sent again when nothing changed.",
-                "number",
+                "integer",
                 scope="maintenance",
                 level="advanced",
                 unit="s",
@@ -2239,7 +2256,7 @@ _SECTIONS = [
                 "Postal code search",
                 "The Nominatim server the place search asks for a postal code; empty uses "
                 "OpenStreetMap's.",
-                "text",
+                "web_address",
                 level="expert",
                 scope="maintenance",
                 connection=True,
@@ -2297,9 +2314,9 @@ _SECTIONS = [
                 "zendure_mqtt.port",
                 "Broker port",
                 "TCP port of the MQTT broker.",
-                "number",
-                minimum=1,
-                maximum=65535,
+                "integer",
+                minimum=CONNECTION_RULES["port"]["min"],
+                maximum=CONNECTION_RULES["port"]["max"],
                 connection=True,
             ),
             _field(
@@ -2388,9 +2405,9 @@ _SECTIONS = [
                 "dashboard.port",
                 "Dashboard port",
                 "Port used to open the dashboard in a browser.",
-                "number",
-                minimum=1,
-                maximum=65535,
+                "integer",
+                minimum=CONNECTION_RULES["port"]["min"],
+                maximum=CONNECTION_RULES["port"]["max"],
                 connection=True,
             ),
             _field(
@@ -2695,6 +2712,7 @@ _SECTIONS = [
                 "select",
                 level="expert",
                 options=("raw", "1m", "5m", "1h"),
+                open_choices=True,
                 risk="storage",
                 group="downsampling",
             ),
@@ -2705,6 +2723,7 @@ _SECTIONS = [
                 "select",
                 level="expert",
                 options=("raw", "1m", "5m", "1h"),
+                open_choices=True,
                 risk="storage",
                 group="downsampling",
             ),
@@ -2733,6 +2752,7 @@ _SECTIONS = [
                 "select",
                 level="expert",
                 options=("raw", "1m", "5m", "1h"),
+                open_choices=True,
                 risk="storage",
                 group="query_profiles",
             ),

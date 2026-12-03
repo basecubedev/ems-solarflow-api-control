@@ -14,9 +14,9 @@ from urllib.parse import parse_qs, unquote
 from ems.device_settings import SETTINGS_BY_KEY
 from ems.file_io import lock_timed_out
 from ems.runtime_commands import RuntimeWriteError, effective_limits, emsctl_line, run_commands, validate_command
-from ems.schedule_actions import ACTIONS, CHARGE, GROUP_LABELS, action_commands
+from ems.schedule_actions import ACTIONS, CHARGE, GROUP_LABELS, action_commands, value_rule
 from ems.schedule_model import ScheduleRule, ScheduleRuleError, rule_payload
-from ems.schedule_recurrence import PRESETS, ScheduleTimeError, occurrences, parse_day, preset_repeat
+from ems.schedule_recurrence import PRESETS, VALUE_RULES, ScheduleTimeError, occurrences, parse_day, preset_repeat
 from ems.schedule_store import ScheduleConflict, ScheduleNotFound, ScheduleStoreError
 from ems.schedule_text import describe_action, describe_value, describe_when
 from ems.scheduler import (
@@ -146,6 +146,7 @@ class ScheduleApi:
             "groups": [{"id": group, "label": label} for group, label in GROUP_LABELS.items()],
             "actions": self.catalogue(devices, context),
             "presets": {name: preset_repeat(name) for name in PRESETS},
+            "value_rules": VALUE_RULES,
             "devices": sorted(devices),
             "limits": effective_limits(context),
         }
@@ -170,6 +171,7 @@ class ScheduleApi:
                 "choices": list(action.choices),
                 "choice_labels": dict(action.choice_labels),
                 "per_device": action.per_device,
+                "rule": value_rule(action),
                 "devices": [
                     name for name in devices
                     if _offered(action, name, unsupported, offered)

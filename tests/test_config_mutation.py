@@ -487,6 +487,6 @@ def test_the_editor_reads_a_switch_as_the_ems_reads_it(word, value):
 
 @pytest.mark.parametrize("word", ["enabled", "disabled", "TRUE", " off "])
 def test_the_editor_takes_every_switch_word_the_ems_reads(word):
-    from ems.config_mutation import _value_problem
+    from ems.value_rules import problem_of
 
-    assert _value_problem({"type": "boolean"}, word, None) is None
+    assert problem_of({"type": "boolean"}, word) is None

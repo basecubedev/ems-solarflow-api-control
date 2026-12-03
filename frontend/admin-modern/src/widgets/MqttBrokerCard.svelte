@@ -10,6 +10,8 @@
   import { BROKER_ISSUES, BUILTIN_BROKER, CONNECT_TYPES, brokerState, connectSteps } from "../lib/mqtt.js";
   import { mqttDefaultPort, portOrDefault } from "../lib/devices.js";
   import { unreadableInput } from "../../../shared/lib/forms.js";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { CONNECTION_RULES, problemOf } from "../../../shared/lib/valueRules.js";
   import { mqtt, loadBroker, enableBroker, stopBroker, saveBroker, setPassword, revealPassword, waitForDevice, newGroup, setUpGroup, watchTopics } from "../state/mqtt.svelte.js";
 
   /** onsetup: called after a new device was handed to the mapping, so the page can show it. */
@@ -20,6 +22,7 @@
   let confirming = $state("");
   let port = $state("");
   let portUnreadable = $state(false);
+  const portProblem = $derived(portUnreadable ? { code: "integer", params: {} } : problemOf(CONNECTION_RULES.port, port));
   const chosenPort = $derived(portOrDefault(port, false));
   let name = $state("");
   let prefix = $state("");
@@ -172,7 +175,7 @@
     </div>
     <div class="row-wrap">
       <form class="row-wrap" onsubmit={savePort}>
-        <label class="field"><span class="small muted">{t("mqtt.broker.port")}</span><input class="input port" type="number" min="1" max="65535" placeholder={t("common.defaultValue", { value: mqttDefaultPort(false) })} bind:value={port} aria-invalid={portUnreadable || undefined} oninput={(event) => (portUnreadable = event.currentTarget.validity?.badInput === true)} data-testid="mqtt-broker-port" />{#if portUnreadable}<span class="form-error">{t("common.unreadableNumber")}</span>{/if}</label>
+        <label class="field"><span class="small muted">{t("mqtt.broker.port")}</span><input class="input port" type="number" min="1" max="65535" placeholder={t("common.defaultValue", { value: mqttDefaultPort(false) })} bind:value={port} aria-invalid={portProblem ? true : undefined} oninput={(event) => (portUnreadable = event.currentTarget.validity?.badInput === true)} data-testid="mqtt-broker-port" /><ValueProblem problem={portProblem} /></label>
         <button class="btn secondary small" type="submit" disabled={busy || chosenPort === Number(settings.port)}><Icon name="save" size="sm" />{t("mqtt.broker.savePort")}</button>
       </form>
       <button class="btn secondary small" type="button" onclick={toggleAnonymous} disabled={busy} data-testid="mqtt-broker-anonymous">

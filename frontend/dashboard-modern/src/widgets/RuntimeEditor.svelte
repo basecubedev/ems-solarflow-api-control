@@ -42,8 +42,13 @@
 
   /** The range the EMS's writer accepts for a field, so this form offers no other, and the settings catalogue's bar over it. */
   function accepted(scope, name) {
-    const { min, max, scale } = spec(scope, name);
-    return { min, max, scale };
+    const { min, max, scale, type } = spec(scope, name);
+    return { min, max, scale, kind: type };
+  }
+
+  /** The writer's kind of a number this form bounds itself: int, float, or int_or_max. */
+  function kindOf(scope, name) {
+    return spec(scope, name).type;
   }
 
   /** The settings catalogue's bar for a field whose bound this form sets itself. */
@@ -84,10 +89,10 @@
 
   const systemFields = $derived([
     { name: "enabled", type: "toggle", fallback: switchDefault(limits, null, "enabled"), label: t("runtime.emsEnabled") },
-    bounded({ name: "max_total_power", type: "number", label: t("runtime.maxTotal"), min: 0, unit: "W", scale: scaleOf("system", "max_total_power") }, "installation", Number(limits.system?.max_total_power || 5000)),
-    { name: "min_output_limit", type: "number", label: t("runtime.minOutput"), min: 0, max: Number(limits.system?.min_output_limit || 5000), unit: "W", scale: scaleOf("system", "min_output_limit") },
-    { name: "grid_target_discharge_w", type: "gridTarget", phase: "discharge", direction: "import", label: t("gridTarget.whileDischarging"), min: -gridTargetMax("discharge"), max: gridTargetMax("discharge"), unit: "W", scale: scaleOf("system", "grid_target_discharge_w") },
-    { name: "grid_target_charge_w", type: "gridTarget", phase: "charge", direction: "export", label: t("gridTarget.whileCharging"), help: t("gridTarget.help"), min: -gridTargetMax("charge"), max: gridTargetMax("charge"), unit: "W", scale: scaleOf("system", "grid_target_charge_w") },
+    bounded({ name: "max_total_power", type: "number", kind: kindOf("system", "max_total_power"), label: t("runtime.maxTotal"), min: 0, unit: "W", scale: scaleOf("system", "max_total_power") }, "installation", Number(limits.system?.max_total_power || 5000)),
+    { name: "min_output_limit", type: "number", kind: kindOf("system", "min_output_limit"), label: t("runtime.minOutput"), min: 0, max: Number(limits.system?.min_output_limit || 5000), unit: "W", scale: scaleOf("system", "min_output_limit") },
+    { name: "grid_target_discharge_w", type: "gridTarget", kind: kindOf("system", "grid_target_discharge_w"), phase: "discharge", direction: "import", label: t("gridTarget.whileDischarging"), min: -gridTargetMax("discharge"), max: gridTargetMax("discharge"), unit: "W", scale: scaleOf("system", "grid_target_discharge_w") },
+    { name: "grid_target_charge_w", type: "gridTarget", kind: kindOf("system", "grid_target_charge_w"), phase: "charge", direction: "export", label: t("gridTarget.whileCharging"), help: t("gridTarget.help"), min: -gridTargetMax("charge"), max: gridTargetMax("charge"), unit: "W", scale: scaleOf("system", "grid_target_charge_w") },
     { name: "loop_interval", type: "number", label: t("runtime.loop"), ...accepted("system", "loop_interval"), unit: "s" },
   ].map((field) => withDefault(field, defaults.system?.[field.name])));
 
@@ -97,7 +102,7 @@
       { name: "enabled", type: "toggle", fallback: true, label: t("runtime.deviceEnabled") },
       { name: "ac_charge_enabled", type: "toggle", fallback: switchDefault(limits, name, "ac_charge_enabled"), label: t("runtime.acCharging") },
       { name: "ac_discharge_enabled", type: "toggle", strict: true, label: t("runtime.acDischarging"), help: t("runtime.acDischargingHelp") },
-      bounded({ name: "max_power", type: "number", label: t("runtime.maxPower"), min: 0, unit: "W", scale: scaleOf("devices", "max_power") }, "device", maxPower),
+      bounded({ name: "max_power", type: "number", kind: kindOf("devices", "max_power"), label: t("runtime.maxPower"), min: 0, unit: "W", scale: scaleOf("devices", "max_power") }, "device", maxPower),
       { name: "pv_priority_factor", type: "number", label: t("runtime.pvPriority"), ...accepted("devices", "pv_priority_factor"), unit: "×" },
       {
         name: "offgrid_socket_mode",
@@ -115,7 +120,7 @@
         label: t("runtime.acRole"),
         options: choices("runtime_role").map((value) => ({ value, label: t(`runtime.role.${value.replace("ac_", "")}`) })),
       });
-      fields.push({ name: "ac_charge_power_w", type: "number", label: t("runtime.acPower"), min: 0, max: Number(limits.ac_charge_power_max || 5000), unit: "W", scale: scaleOf("devices", "ac_charge_power_w"), clearable: true, emptyIsMaximum: true, placeholder: t("control.deviceMax"), help: t("runtime.acPowerHelp") });
+      fields.push({ name: "ac_charge_power_w", type: "number", kind: kindOf("devices", "ac_charge_power_w"), label: t("runtime.acPower"), min: 0, max: Number(limits.ac_charge_power_max || 5000), unit: "W", scale: scaleOf("devices", "ac_charge_power_w"), clearable: true, emptyIsMaximum: true, placeholder: t("control.deviceMax"), help: t("runtime.acPowerHelp") });
       const reason = String(device.runtime_role_reason || "").trim();
       if (reason) fields.push({ name: "_role_reason", type: "readonly", label: t("runtime.roleSetBy"), value: reason });
     }

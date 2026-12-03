@@ -22,6 +22,12 @@ SET_POSITIONS = (1, 2, 3, 4, -1)
 MAX_INTERVAL = 366
 MAX_COUNT = 1000
 MAX_EXCEPTIONS = 50
+VALUE_RULES = {
+    "interval": {"type": "integer", "min": 1, "max": MAX_INTERVAL},
+    "count": {"type": "integer", "min": 1, "max": MAX_COUNT},
+    "month_day": {"type": "integer", "min": 1, "max": 31},
+}
+"""The rules (``ems.value_rules``) of a repeat's numbers, which the editor checks them by as they are typed."""
 FIRST_OCCURRENCE_HORIZON_YEARS = 8
 SELF_OVERLAP_HORIZON_DAYS = 800
 MIN_WINDOW = timedelta(minutes=1)

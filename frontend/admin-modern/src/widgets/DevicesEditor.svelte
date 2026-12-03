@@ -67,6 +67,7 @@
   } from "../lib/devices.js";
   import { CONSUMER_FAMILY } from "../lib/mqtt.js";
   import { unreadableInput } from "../../../shared/lib/forms.js";
+  import { CONNECTION_RULES } from "../../../shared/lib/valueRules.js";
 
   /** focus: a device's index and a field path to open its card at, as the Customized tab's Show asks. */
   let { config, focus = null } = $props();
@@ -298,7 +299,7 @@
   {:else}
     <SettingField {field} value={gridValue(meter, field.path)} defaultValue={field.path === "grid_meter.mqtt.port" ? mqttDefaultPort(meterTls) : undefined} onchange={(value) => setHardwareValues({ grid_meter: setGridValue(meter, field.path, value) })} />
     {#if field.path === "grid_meter.ip"}
-      <SettingField field={{ path: "grid_meter.port", type: "number", label: t("devices.field.port"), description: portHelp.text }} lang={null} descriptionLang={portHelp.lang ?? null} value={meter.port} defaultValue={gridVariant(catalog, meterType)?.default_port ?? null} onchange={(value) => setHardwareValues({ grid_meter: setGridPort(meter, value, settings.editable?.grid_meter) })} />
+      <SettingField field={{ path: "grid_meter.port", type: "number", ...CONNECTION_RULES.port, label: t("devices.field.port"), description: portHelp.text }} lang={null} descriptionLang={portHelp.lang ?? null} value={meter.port} defaultValue={gridVariant(catalog, meterType)?.default_port ?? null} onchange={(value) => setHardwareValues({ grid_meter: setGridPort(meter, value, settings.editable?.grid_meter) })} />
     {/if}
   {/if}
 {/snippet}
@@ -345,7 +346,7 @@
       {#if broker.tls_stored_invalid && !named}<p class="note warn"><Icon name="triangle-alert" />{t("devices.broker.tlsInvalid")}</p>{/if}
       <div class="fields">
         <SettingField field={own("host", false)} lang={null} value={broker.host || ""} disabled={named} onchange={(value) => setHardwareValues({ zendure_mqtt: setBroker(broker, "host", value) })} />
-        <SettingField field={{ ...own("port", false), type: "number" }} lang={null} value={broker.port ?? ""} defaultValue={mqttDefaultPort(mqttUsesTls(broker))} disabled={named} onchange={(value) => setHardwareValues({ zendure_mqtt: setBroker(broker, "port", value, settings.editable?.zendure_mqtt) })} />
+        <SettingField field={{ ...own("port", false), type: "number", ...CONNECTION_RULES.port }} lang={null} value={broker.port ?? ""} defaultValue={mqttDefaultPort(mqttUsesTls(broker))} disabled={named} onchange={(value) => setHardwareValues({ zendure_mqtt: setBroker(broker, "port", value, settings.editable?.zendure_mqtt) })} />
         <div class="setting">
           <label class="head" for="broker-security">{t("devices.field.security")}</label>
           <select id="broker-security" class="input" value={broker.tls ? "tls" : "plain"} disabled={named} onchange={(event) => setHardwareValues({ zendure_mqtt: setBroker(broker, "security", event.currentTarget.value) })}>
@@ -435,8 +436,8 @@
           <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
           <SettingField field={own("opendtuHost")} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
           <SettingField field={own("opendtuSerial")} lang={null} value={device.serial ?? ""} onchange={(value) => update(index, { ...device, serial: value })} />
-          <SettingField field={{ ...own("opendtuPort"), type: "number" }} lang={null} value={device.port ?? ""} defaultValue={OPENDTU_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
-          <SettingField field={{ ...own("opendtuMaxAge"), type: "number" }} lang={null} value={device.max_age_seconds ?? ""} defaultValue={OPENDTU_DEFAULTS.max_age_seconds} onchange={(value) => update(index, { ...device, max_age_seconds: value })} />
+          <SettingField field={{ ...own("opendtuPort"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={OPENDTU_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
+          <SettingField field={{ ...own("opendtuMaxAge"), type: "number", ...CONNECTION_RULES.opendtu_max_age_seconds }} lang={null} value={device.max_age_seconds ?? ""} defaultValue={OPENDTU_DEFAULTS.max_age_seconds} onchange={(value) => update(index, { ...device, max_age_seconds: value })} />
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
       </DeviceCard>
@@ -447,8 +448,8 @@
           {@render enabledField(device, index, "e3dc")}
           <SettingField field={own("e3dcName")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
           <SettingField field={own("e3dcHost")} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
-          <SettingField field={{ ...own("e3dcPort"), type: "number" }} lang={null} value={device.port ?? ""} defaultValue={E3DC_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
-          <SettingField field={{ ...own("e3dcUnit"), type: "number" }} lang={null} value={device.unit_id ?? ""} defaultValue={E3DC_DEFAULTS.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
+          <SettingField field={{ ...own("e3dcPort"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={E3DC_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
+          <SettingField field={{ ...own("e3dcUnit"), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={E3DC_DEFAULTS.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
       </DeviceCard>
@@ -469,7 +470,7 @@
     <div class="fields">
       <SettingField field={{ path: "broker.name", label: t("devices.mqttForm.name"), description: t("devices.mqttForm.nameHint") }} lang={null} value={mqttForm.name} onchange={(value) => (mqttForm.name = value)} />
       <SettingField field={own("host", false)} lang={null} value={mqttForm.host} onchange={(value) => (mqttForm.host = value)} />
-      <SettingField field={{ ...own("port", false), type: "number" }} lang={null} value={mqttForm.port} defaultValue={mqttDefaultPort(mqttForm.security === "tls")} onchange={(value) => (mqttForm.port = value)} />
+      <SettingField field={{ ...own("port", false), type: "number", ...CONNECTION_RULES.port }} lang={null} value={mqttForm.port} defaultValue={mqttDefaultPort(mqttForm.security === "tls")} onchange={(value) => (mqttForm.port = value)} />
       <div class="setting">
         <label class="head" for="mqtt-form-security">{t("devices.field.security")}</label>
         <select id="mqtt-form-security" class="input" value={mqttForm.security} onchange={(event) => (mqttForm.security = event.currentTarget.value)}>

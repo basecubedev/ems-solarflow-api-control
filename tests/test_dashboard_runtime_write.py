@@ -208,8 +208,8 @@ def test_runtime_numeric_limits_reject_invalid_high_and_low_values(tmp_path):
 
     invalid_device_updates = [
         ({"max_power": 801}, "max_power must be between 0 and 800"),
-        ({"pv_priority_factor": 0}, "pv_priority_factor must be between 0.01 and 100.0"),
-        ({"pv_priority_factor": 101}, "pv_priority_factor must be between 0.01 and 100.0"),
+        ({"pv_priority_factor": 0}, "pv_priority_factor must be between 0.01 and 100"),
+        ({"pv_priority_factor": 101}, "pv_priority_factor must be between 0.01 and 100"),
     ]
     for payload, message in invalid_device_updates:
         with pytest.raises(RuntimeWriteError, match=message):
@@ -423,9 +423,9 @@ def test_the_ac_role_is_refused_for_an_mqtt_device(tmp_path, payload):
     [
         ({"runtime_role": "reserved"}, "must be one of"),
         ({"ac_charge_power_w": 99999}, "between 0 and 5000"),
-        ({"ac_charge_power_w": 300.5}, "must be an integer"),
-        ({"ac_charge_power_w": "maximum"}, "must be an integer or max"),
-        ({"ac_charge_power_w": False}, "must be an integer or max"),
+        ({"ac_charge_power_w": 300.5}, "must be a whole number"),
+        ({"ac_charge_power_w": "maximum"}, "must be a whole number or max"),
+        ({"ac_charge_power_w": False}, "must be a whole number or max"),
     ],
 )
 def test_ac_values_are_validated(tmp_path, payload, message):

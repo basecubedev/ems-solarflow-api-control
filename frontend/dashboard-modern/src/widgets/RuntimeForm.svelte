@@ -15,6 +15,8 @@
   import { gridTargetMeaning, gridTargetParts, gridTargetValue } from "../lib/gridTarget.js";
   import { errorText } from "../lib/errors.js";
   import { unreadableInput } from "../../../shared/lib/forms.js";
+  import ValueProblem from "../../../shared/ui/ValueProblem.svelte";
+  import { decimalsOf, inputProblem, problemOf, problemText } from "../../../shared/lib/valueRules.js";
 
   /**
    * One runtime card. Its values are local state seeded from /api/runtime, and
@@ -26,6 +28,10 @@
    * ticked on it and named in its tip, and buttons for two or three choices.
    * A number the browser cannot read keeps the value it had, as in the Admin
    * console, so the stepper steps from that and the save refuses the typo.
+   * A number is checked as it is typed by the check the EMS's writer runs
+   * (shared/lib/valueRules.js), its rule the field's kind (the writer's int or
+   * float) and its bounds; what does not fit is named under it, and a save
+   * that sends it is refused before it goes out.
    */
   let { endpoint, title, subtitle = "", icon = "sliders-horizontal", tone = "c-soc", step = 1, fields, initial, settingLabel } = $props();
 
@@ -36,6 +42,7 @@
   let busy = $state(false);
   let confirm = $state({ open: false, lines: [], payload: null });
   let directions = $state({});
+  let unreadable = $state({});
   const uid = $props.id();
 
   const signature = $derived(JSON.stringify(fields.map((field) => [field.name, normalizeValue(field, initial[field.name])])));
@@ -81,6 +88,26 @@
     }
   }
 
+  function ruleOf(field) {
+    return { type: field.kind === "int_or_max" ? "int" : field.kind || "number", min: field.min, max: field.max };
+  }
+
+  function problemFor(field) {
+    if (field.type !== "number" && field.type !== "gridTarget") return null;
+    return unreadable[field.name] ?? problemOf(ruleOf(field), values[field.name]);
+  }
+
+  function typed(field, event, take) {
+    const input = event.currentTarget;
+    unreadable[field.name] = input.validity?.badInput ? inputProblem(ruleOf(field), input) : null;
+    if (!unreadable[field.name]) take(input.value);
+  }
+
+  function stepped(field, value) {
+    unreadable[field.name] = null;
+    values[field.name] = value;
+  }
+
   function submit(event) {
     event.preventDefault();
     const unreadable = unreadableInput(event.currentTarget);
@@ -93,6 +120,12 @@
     const over = boundExceeded(fields, payload);
     if (over) {
       feedback = { text: `${t("runtime.overBound", { value: `${fmt().number(payload[over.name], Number.isInteger(payload[over.name]) ? 0 : 1)}\u00a0${over.unit || "W"}`, field: over.label })} ${over.help}`, error: true, link: over.link };
+      return;
+    }
+    const wrong = fields.find((field) => field.name in payload && problemFor(field));
+    if (wrong) {
+      const problem = problemText(problemFor(wrong), t, (number) => fmt().number(number, decimalsOf(number)));
+      feedback = { text: t("value.fieldProblem", { field: wrong.label, problem }), error: true };
       return;
     }
     if (!Object.keys(payload).length) {
@@ -144,11 +177,11 @@
             fill={field.emptyIsMaximum ? (barFor(field)?.[1] ?? null) : null}
             mark={standard}
             markText={standard !== null ? t("common.defaultIs", { value: field.unit ? `${fmt().number(standard)} ${field.unit}` : fmt().number(standard) }) : ""}
-            oninput={(event) => {
-              if (!event.currentTarget.validity?.badInput) values[field.name] = event.currentTarget.value;
-            }}
-            onstep={(text) => (values[field.name] = text)}
+            invalid={Boolean(problemFor(field))}
+            oninput={(event) => typed(field, event, (text) => (values[field.name] = text))}
+            onstep={(text) => stepped(field, text)}
           />
+          <ValueProblem problem={problemFor(field)} />
         </div>
       {:else if field.type === "gridTarget"}
         {@const parts = gridTargetParts(values[field.name], directions[field.name] || gridTargetParts(field.default, field.direction).direction)}
@@ -183,12 +216,12 @@
               bar={Number.isFinite(reach) && reach > 0 ? [0, reach] : null}
               mark={standard}
               markText={standard !== null ? t("common.defaultIs", { value: `${fmt().number(standard)} W` }) : ""}
-              oninput={(event) => {
-                if (!event.currentTarget.validity?.badInput) values[field.name] = gridTargetValue(parts.direction, event.currentTarget.value);
-              }}
-              onstep={(text) => (values[field.name] = gridTargetValue(parts.direction, text))}
+              invalid={Boolean(problemFor(field))}
+              oninput={(event) => typed(field, event, (text) => (values[field.name] = gridTargetValue(parts.direction, text)))}
+              onstep={(text) => stepped(field, gridTargetValue(parts.direction, text))}
             />
           </div>
+          <ValueProblem problem={problemFor(field)} />
         </div>
         <p class="help meaning" data-testid="grid-target-meaning" data-field={field.name}>{t(meaning.key, { w: fmt().power(meaning.watts) })}</p>
       {:else if field.type === "select" && field.options.length >= 2 && field.options.length <= 3}

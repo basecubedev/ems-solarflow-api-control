@@ -737,7 +737,7 @@ def test_emsctl_interactive_invalid_numeric_does_not_modify_state(tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
-    assert "ERROR: system max-power: max_total_power must be an integer" in result.stdout
+    assert "ERROR: system max-power: max_total_power must be a whole number" in result.stdout
     assert "Traceback" not in result.stderr
     assert (tmp_path / "runtime-state.json").read_text() == before
 
@@ -2278,8 +2278,8 @@ def test_interactive_menu_rereads_runtime_state_before_each_action(
     [
         (["system", "loop-interval", "100000"], "between 1 and 3600"),
         (["system", "max-power", "99999"], "between 0 and 900"),
-        (["system", "max-power", "inf"], "must be an integer"),
-        (["system", "max-power", "300.7"], "must be an integer"),
+        (["system", "max-power", "inf"], "must be a whole number"),
+        (["system", "max-power", "300.7"], "must be a whole number"),
         (["system", "grid-target-charge", "-201"], "between -200 and 200"),
         (["device", "WR1", "max-power", "5000"], "between 0 and 800"),
         (["device", "WR1", "pv-priority-factor", "1e300"], "between 0.01 and 100"),

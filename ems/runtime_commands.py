@@ -11,13 +11,11 @@ import copy
 import functools
 import json
 import logging
-import math
 import os
-import re
 import threading
 from dataclasses import dataclass
 
-from ems import device_settings
+from ems import device_settings, value_rules
 from ems.config import (
     BATTERY_CARE_MAX_PERCENT,
     BATTERY_CARE_MAX_POINTS,
@@ -82,7 +80,6 @@ DEVICE_SETTING_FIELDS = {
 
 WRITABLE_DEVICE_FIELDS = {**DEVICE_FIELDS, **DEVICE_AC_FIELDS, **DEVICE_SETTING_FIELDS}
 
-TIME_OF_DAY = re.compile(r"([0-9]{1,2}):([0-9]{2})")
 
 SECTION_FIELDS = {
     "winter": {
@@ -285,12 +282,12 @@ def command_values(scope, action, value=None):
         if value is not None:
             raise RuntimeWriteError("does not take a value")
         return {command.key: command.value}
-    if value is None or (isinstance(value, str) and not value.strip()):
+    if value_rules.is_empty(value):
         raise RuntimeWriteError("requires a value")
     if not command.choices:
         return {command.key: value}
     choices = dict(command.choices)
-    word = str(value).strip().lower()
+    word = value_rules.trimmed(str(value)).lower()
     if word not in choices:
         allowed = " or ".join(repr(choice) for choice in choices)
         raise RuntimeWriteError(f"value must be {allowed}")
@@ -607,14 +604,14 @@ def writable_fields(scope, *, device=None, validation_context=None):
 def _unmanaged(value):
     """Handing a setting back to the device writes nothing, so it is never refused."""
 
-    return value is None or str(value).strip().lower() == device_settings.UNMANAGED
+    return value is None or value_rules.trimmed(str(value)).lower() == device_settings.UNMANAGED
 
 
 def _back_to_ac_output(key, value):
     """``ac_output`` is the default and stops nothing, so it is never refused:
     a role left at ``ac_input`` from before a move to MQTT must be clearable."""
 
-    return key == "runtime_role" and str(value or "").strip().lower() == "ac_output"
+    return key == "runtime_role" and value_rules.trimmed(str(value or "")).lower() == "ac_output"
 
 
 def ac_role_supported(device_name, validation_context=None):
@@ -994,126 +991,78 @@ def _device_fields(device_name, validation_context):
 
 
 def _validate_value(key, value, value_type, rule):
-    if value_type == "bool":
-        if not isinstance(value, bool):
-            raise RuntimeWriteError(f"{key} must be a boolean")
-        return value
-
-    if value_type == "int":
-        return _validated_int(key, value, rule, "an integer")
+    """One field's value read by its rule (``ems.value_rules``), or ``RuntimeWriteError`` naming ``key``."""
 
     if value_type == "int_or_max":
         if means_device_maximum(value):
             return None
-        return _validated_int(key, value, rule, f"an integer or {DEVICE_MAXIMUM}")
-
-    if value_type == "float":
-        if isinstance(value, bool):
-            raise RuntimeWriteError(f"{key} must be numeric")
-        try:
-            parsed = float(value)
-        except (TypeError, ValueError) as exc:
-            raise RuntimeWriteError(f"{key} must be numeric") from exc
-        if not math.isfinite(parsed):
-            raise RuntimeWriteError(f"{key} must be finite")
-        minimum, maximum = rule
-        if parsed < minimum or parsed > maximum:
-            raise RuntimeWriteError(f"{key} must be between {minimum} and {maximum}")
-        return parsed
-
-    if value_type == "enum":
-        normalized = str(value or "").strip().lower()
-        if normalized not in rule:
-            allowed = ", ".join(rule)
-            raise RuntimeWriteError(f"{key} must be one of: {allowed}")
-        return normalized
-
-    if value_type == "month_list":
-        return _validated_months(key, value, rule)
-
-    if value_type == "time":
-        return _validated_time(key, value)
+        spec = _value_rule("int", rule)
+        checked = value_rules.check(spec, value)
+        if checked.problem and checked.problem.code in ("integer", "required"):
+            raise RuntimeWriteError(f"{key} must be a whole number or {DEVICE_MAXIMUM}")
+        return _checked_value(key, checked, spec)
 
     if value_type == "coordinate":
-        if value is None or (isinstance(value, str) and not value.strip()):
+        if value_rules.is_empty(value):
             return None
         return _validate_value(key, value, "float", (-rule, rule))
 
     if value_type == "name_or_none":
         if value is None:
             return None
-        if not isinstance(value, str) or len(value.strip()) > 128:
+        if not isinstance(value, str) or len(value_rules.trimmed(value)) > 128:
             raise RuntimeWriteError(f"{key} must be a name or empty")
-        return value.strip() or None
+        return value_rules.trimmed(value) or None
 
     if value_type == "url_or_none":
-        if value is None or (isinstance(value, str) and not value.strip()):
-            return None
-        if not isinstance(value, str) or len(value.strip()) > 256 or not value.strip().startswith(("https://", "http://")):
-            raise RuntimeWriteError(f"{key} must be an http(s) address or empty")
-        return value.strip()
+        checked = value_rules.check({"type": value_type}, value)
+        if checked.problem is not None:
+            raise RuntimeWriteError(f"{key} {checked.problem.text()} or empty")
+        return checked.value
 
     if value_type == "setting":
         if _unmanaged(value):
             return None
-        normalized = str(value).strip().lower() if not isinstance(value, bool) else ""
+        normalized = value_rules.trimmed(str(value)).lower() if not isinstance(value, bool) else ""
         if normalized not in rule:
             allowed = ", ".join((*rule, device_settings.UNMANAGED))
             raise RuntimeWriteError(f"{key} must be one of: {allowed}")
         return normalized
 
-    raise RuntimeWriteError(f"unsupported validator for {key}")
+    if value_type not in _CHECKED_TYPES:
+        raise RuntimeWriteError(f"unsupported validator for {key}")
+    spec = _value_rule(value_type, rule)
+    checked = _checked_value(key, value_rules.check(spec, value), spec)
+    return float(checked) if value_type == "float" else checked
 
 
-def _validated_time(key, value):
-    """A local time of day as ``HH:MM``, written with two digits each."""
-
-    match = TIME_OF_DAY.fullmatch(value.strip()) if isinstance(value, str) else None
-    if match and int(match.group(1)) <= 23 and int(match.group(2)) <= 59:
-        return f"{int(match.group(1)):02d}:{match.group(2)}"
-    raise RuntimeWriteError(f"{key} must be a time of day as HH:MM")
+_CHECKED_TYPES = frozenset({"bool", "int", "float", "enum", "month_list", "time"})
 
 
-def _validated_months(key, value, rule):
-    """At least one month, each a whole number of the year once, in the order given.
+def _value_rule(value_type, rule):
+    """The ``ems.value_rules`` rule of a runtime field: a value it cannot leave empty."""
 
-    A list, or text with the months apart by commas or spaces, as the Admin's
-    text field sends them.
-    """
-
-    if isinstance(value, str):
-        value = value.replace(",", " ").split()
-    if not isinstance(value, list) or not value:
-        raise RuntimeWriteError(f"{key} must be a list of at least one month")
-    first, last = rule
-    months = []
-    for item in value:
-        month = _validated_int(key, item, rule, f"a list of months {first} to {last}")
-        if month not in months:
-            months.append(month)
-    return months
+    spec = _field_spec("int" if value_type == "int_or_max" else value_type, rule)
+    spec["required"] = True
+    return spec
 
 
-def _validated_int(key, value, rule, kind):
-    if isinstance(value, bool):
-        raise RuntimeWriteError(f"{key} must be {kind}")
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError) as exc:
-        raise RuntimeWriteError(f"{key} must be {kind}") from exc
-    if parsed != value and not (isinstance(value, str) and value.strip() == str(parsed)):
-        raise RuntimeWriteError(f"{key} must be {kind}")
-    minimum, maximum = rule
-    if parsed < minimum or parsed > maximum:
-        raise RuntimeWriteError(f"{key} must be between {minimum} and {maximum}")
-    return parsed
+def _checked_value(key, checked, spec):
+    """The value read, or ``RuntimeWriteError``; an empty value is told what the field takes."""
+
+    problem = checked.problem
+    if problem is not None and problem.code == "required":
+        problem = value_rules.kind_problem(spec)
+    if problem is not None:
+        raise RuntimeWriteError(f"{key} {problem.text()}")
+    return checked.value
 
 
 def means_device_maximum(value):
     """Whether an AC charge power ``value`` asks for the device's maximum: none, empty or ``max``."""
 
     return value is None or (
-        isinstance(value, str) and value.strip().lower() in ("", DEVICE_MAXIMUM)
+        isinstance(value, str) and value_rules.trimmed(value).lower() in ("", DEVICE_MAXIMUM)
     )
 
 

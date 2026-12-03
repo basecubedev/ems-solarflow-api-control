@@ -156,17 +156,17 @@ function niceStep(size) {
  * kWh, cents of a price, tenths where a default or a bound is a fraction, the
  * range is one wide or a factor's bar at most five, else ones; a bar more
  * than 500 such steps wide moves in round hundredths of it instead, so a
- * timeout of hours is not stepped by seconds. Typing stays free of it.
+ * timeout of hours is not stepped by seconds. A whole-number field takes the
+ * same step, rounded to a whole number of at least one. Typing stays free of it.
  */
 export function stepFor(field) {
   const step = unitStep(field);
   const bar = barFor(field);
-  if (!bar || (bar[1] - bar[0]) / step <= 500) return step;
-  return Math.max(step, niceStep((bar[1] - bar[0]) / 100));
+  const moved = !bar || (bar[1] - bar[0]) / step <= 500 ? step : Math.max(step, niceStep((bar[1] - bar[0]) / 100));
+  return field?.type === "integer" ? Math.max(1, Math.round(moved)) : moved;
 }
 
 function unitStep(field) {
-  if (field?.type === "integer") return 1;
   const unit = String(field?.unit || "");
   const bar = barFor(field);
   const span = bar ? bar[1] - bar[0] : null;

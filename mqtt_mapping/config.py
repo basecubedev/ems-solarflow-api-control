@@ -46,6 +46,11 @@ MAX_FACTOR = 1_000_000
 MIN_MAX_AGE_SECONDS = 10
 MAX_MAX_AGE_SECONDS = 900
 DEFAULT_MAX_AGE_SECONDS = 60
+SOURCE_VALUE_RULES = {
+    "factor": {"type": "number", "min": -MAX_FACTOR, "max": MAX_FACTOR, "nonzero": True},
+    "max_age_seconds": {"type": "integer", "min": MIN_MAX_AGE_SECONDS, "max": MAX_MAX_AGE_SECONDS},
+}
+"""A source's numbers as the parser bounds them, as ``ems.value_rules`` rules the editor checks them by while they are typed."""
 MIN_PUBLISH_INTERVAL_SECONDS = 5
 MAX_PUBLISH_INTERVAL_SECONDS = 30
 DEFAULT_PUBLISH_INTERVAL_SECONDS = 15

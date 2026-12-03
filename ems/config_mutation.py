@@ -41,7 +41,8 @@ import copy
 import math
 from dataclasses import dataclass, field as dataclass_field
 
-from ems.config import FALSE_WORDS, MQTT_GRID_METER_TYPES, TRUE_WORDS, grid_meter_mqtt_settings, safe_bool
+from ems import value_rules
+from ems.config import MQTT_GRID_METER_TYPES, grid_meter_mqtt_settings, safe_bool
 from ems.config_catalog import (
     GRID_METER_KNOWN_MQTT_KEYS,
     GRID_METER_KNOWN_TOP_KEYS,
@@ -54,7 +55,7 @@ from ems.config_catalog import (
 # Bumped whenever the canonical interpretation of a change moves. Preview
 # authority folds it in, so a preview issued under older semantics can never be
 # applied by a process that would now mutate differently.
-CONFIG_MUTATION_CONTRACT_VERSION = 3
+CONFIG_MUTATION_CONTRACT_VERSION = 4
 
 SET = "set"
 CLEAR = "clear"
@@ -74,7 +75,7 @@ GRID_METER_PREFIX = "grid_meter."
 # (it is contributed by the variant spec, not by a form row), yet both flows
 # accept an edited port. Declaring its type here keeps it inside the one
 # coercion rule instead of an ad-hoc numeric helper per flow.
-_UNDECLARED_GRID_METER_FIELDS = {"port": {"type": "number"}}
+_UNDECLARED_GRID_METER_FIELDS = {"port": dict(value_rules.CONNECTION_RULES["port"])}
 # Names a broker profile rather than carrying a connection value, so the
 # catalog does not list it as a meter field, but the editors do write it.
 _GRID_METER_MQTT_EXTRA_KEYS = ("broker_ref",)
@@ -248,7 +249,9 @@ def resolve_change(field, change):
 
     An explicit operation wins. Otherwise an empty answer clears the key — with
     the credential exception: a blank secret box is "not retyped", never
-    "delete the stored secret".
+    "delete the stored secret". Any other answer is read by the field's rule
+    (``ems.value_rules``, the check the settings forms run as it is typed): a
+    value it does not fit is invalid, one it fits is set in the field's type.
     """
 
     if change.operation == KEEP:
@@ -258,80 +261,14 @@ def resolve_change(field, change):
 
     value = change.value
     if isinstance(value, str):
-        value = value.strip()
+        value = value_rules.trimmed(value)
     empty = value is None or value == ""
     if empty:
         return (KEEP if is_secret_catalog_field(field or {}) else CLEAR), None
-    coerced = coerce_catalog_value(field, value)
-    problem = _value_problem(field or {}, value, coerced)
-    if problem:
-        return INVALID, f"{change.path}: {problem}, got {value!r}"
-    return SET, coerced
-
-
-def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
-def _is_finite_number(value):
-    if not _is_number(value):
-        return False
-    try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
-
-
-def _value_problem(field, raw, coerced):
-    """Why ``coerced`` is no value of ``field``'s type, or ``None``.
-
-    Coercion is one-way and lenient; this is the check behind it, so an answer
-    the type cannot hold is refused rather than written as text, read as
-    ``False`` or truncated. An unchanged stored value is the stored
-    config's, not an edit, and the callers leave it alone.
-    """
-
-    field_type = field.get("type")
-    if field_type == "boolean":
-        if isinstance(raw, bool):
-            return None
-        if isinstance(raw, str) and raw.strip().lower() in TRUE_WORDS | FALSE_WORDS:
-            return None
-        if _is_number(raw) and raw in (0, 1):
-            return None
-        return "must be true or false"
-    if field_type == "integer":
-        if isinstance(raw, bool) or not isinstance(coerced, int) or isinstance(coerced, bool):
-            return "must be a whole number"
-        if isinstance(raw, float) and not raw.is_integer():
-            return "must be a whole number"
-        if not _is_finite_number(coerced):
-            return "is too large"
-        return _range_problem(field, coerced)
-    if field_type == "number":
-        if isinstance(raw, bool) or not _is_finite_number(coerced):
-            return "must be a finite number"
-        return _range_problem(field, coerced)
-    if field_type in ("month_list", "integer_list"):
-        if not isinstance(coerced, list) or not all(
-            isinstance(item, int) and not isinstance(item, bool) for item in coerced
-        ):
-            return "must be a list of whole numbers"
-        if field_type == "month_list" and not all(1 <= item <= 12 for item in coerced):
-            return "must list months from 1 to 12"
-        return next(filter(None, (_range_problem(field, item) for item in coerced)), None)
-    if field_type == "string_list" and not isinstance(coerced, list):
-        return "must be a list of texts"
-    return None
-
-
-def _range_problem(field, number):
-    minimum, maximum = field.get("min"), field.get("max")
-    if _is_number(minimum) and number < minimum:
-        return f"must be at least {minimum}"
-    if _is_number(maximum) and number > maximum:
-        return f"must be at most {maximum}"
-    return None
+    checked = value_rules.check(field or {}, value)
+    if checked.problem:
+        return INVALID, f"{change.path}: {checked.problem.text()}, got {value!r}"
+    return SET, checked.value
 
 
 def get_config_path(config, path):
@@ -421,7 +358,7 @@ def _is_stored_value(stored, field, raw):
     if stored is _MISSING:
         return False
     if isinstance(raw, str):
-        raw = raw.strip()
+        raw = value_rules.trimmed(raw)
     if stored == raw:
         return True
     return field.get("type") in _EXACT_COERCION_TYPES and stored == coerce_catalog_value(
