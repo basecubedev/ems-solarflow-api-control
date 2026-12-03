@@ -11,6 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
@@ -48,6 +49,45 @@ jobs:
             exit 1
           fi
 
+      - name: Find this commit's green CI full suite
+        id: ci-suite
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_WORKFLOW: simulated-regression-tests.yml
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          sha="$(git rev-parse HEAD)"
+          if [ "${EVENT_NAME}" = "schedule" ]; then
+            echo "covered=false" >> "${GITHUB_OUTPUT}"
+            echo "The weekly build tests the dependencies it installs today; the full test suite runs here." | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          runs="repos/${GITHUB_REPOSITORY}/actions/workflows/${CI_WORKFLOW}/runs"
+          green_runs=".workflow_runs[] | select(.head_sha == \"${sha}\" and .head_branch == \"main\" and .event == \"push\" and .conclusion == \"success\") | .id"
+          suite_jobs='.jobs[] | select(.name | startswith("Repo full suite (") and endswith(", suite)")) | .conclusion'
+          run_url=""
+          if ! run_ids="$(gh api "${runs}?head_sha=${sha}&branch=main&event=push&status=success&per_page=100" --jq "${green_runs}" 2> "${RUNNER_TEMP}/ci-lookup-error.log")"; then
+            echo "::warning::The CI runs of ${sha} could not be read: $(head -n 1 "${RUNNER_TEMP}/ci-lookup-error.log")"
+            run_ids=""
+          fi
+          for run_id in ${run_ids}; do
+            if ! suites="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" --jq "${suite_jobs}" 2> "${RUNNER_TEMP}/ci-lookup-error.log")"; then
+              echo "::warning::The jobs of CI run ${run_id} could not be read: $(head -n 1 "${RUNNER_TEMP}/ci-lookup-error.log")"
+              continue
+            fi
+            if [ -n "${suites}" ] && ! grep -qvx success <<< "${suites}"; then
+              run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}"
+              break
+            fi
+          done
+          if [ -n "${run_url}" ]; then
+            echo "covered=true" >> "${GITHUB_OUTPUT}"
+            echo "The full test suite passed on ${sha} in ${run_url}; it is not run again." | tee -a "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "covered=false" >> "${GITHUB_OUTPUT}"
+            echo "No green CI full suite on ${sha}; the full test suite runs here." | tee -a "${GITHUB_STEP_SUMMARY}"
+          fi
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
@@ -76,14 +116,17 @@ jobs:
           docker compose -f docker-compose.example.yml config
 
       - name: Install the filesystem tools the fixtures build with
+        if: steps.ci-suite.outputs.covered != 'true'
         run: sudo apt-get install -y --no-install-recommends mtools e2fsprogs
 
       - name: Install zsh for the shell completion tests
+        if: steps.ci-suite.outputs.covered != 'true'
         run: sudo apt-get install -y --no-install-recommends zsh
 
       - name: Run full test suite (excludes real-Docker e2e, covered by CI workflow)
+        if: steps.ci-suite.outputs.covered != 'true'
         run: |
-          pytest -q -m "not docker" tests/
+          pytest -q -n auto --dist loadfile -m "not docker" tests/
 
       - name: Run paired System Build Docker/startup contract
         run: |

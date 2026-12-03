@@ -53,8 +53,25 @@ jobs:
           # GitHub Packages uses /users for packages owned by personal accounts.
           PACKAGE_OWNER_TYPE: user
           FEATURE_TAG_PREFIX: ${{ steps.prefix.outputs.feature_tag_prefix }}
+          API_ATTEMPTS: "5"
+          API_RETRY_SECONDS: "10"
         run: |
           set -euo pipefail
+
+          packages_api() {
+            local output_file="$1"
+            local error_file="$2"
+            shift 2
+            local attempt=1
+            until gh api "$@" > "${output_file}" 2> "${error_file}"; do
+              if [ "${attempt}" -ge "${API_ATTEMPTS}" ] || ! grep -qE 'HTTP 5[0-9]{2}' "${error_file}"; then
+                return 1
+              fi
+              echo "GitHub Packages API answered $(grep -oE 'HTTP 5[0-9]{2}' "${error_file}" | head -n 1) (attempt ${attempt} of ${API_ATTEMPTS}); asking again." >&2
+              sleep "$((attempt * API_RETRY_SECONDS))"
+              attempt="$((attempt + 1))"
+            done
+          }
 
           package_owner_path() {
             case "${PACKAGE_OWNER_TYPE}" in
@@ -83,9 +100,8 @@ jobs:
             output_file="$2"
             error_file="${package}-api-error.log"
             endpoint="$(package_owner_path)/packages/container/${package}/versions"
-            if gh api --paginate "${endpoint}" \
-              --jq '.[] | {id: .id, tags: .metadata.container.tags}' \
-              > "${output_file}" 2> "${error_file}"; then
+            if packages_api "${output_file}" "${error_file}" --paginate "${endpoint}" \
+              --jq '.[] | {id: .id, tags: .metadata.container.tags}'; then
               return 0
             fi
             if grep -q 'HTTP 404' "${error_file}"; then
@@ -118,7 +134,7 @@ jobs:
                 echo "Deleting version ${id} (tags: $(printf '%s' "${version}" | jq -c '.tags'))"
                 endpoint="$(package_owner_path)/packages/container/${package}/versions/${id}"
                 error_file="${package}-${id}-api-error.log"
-                if ! gh api --method DELETE "${endpoint}" 2> "${error_file}"; then
+                if ! packages_api /dev/null "${error_file}" --method DELETE "${endpoint}"; then
                   if grep -q 'HTTP 404' "${error_file}"; then
                     echo "Version ${id} in ${package} is already absent (HTTP 404)."
                     continue
@@ -168,10 +184,19 @@ jobs:
 
           for retry in 1 2 3 4 5; do
             # gh api prints the 404 body to stdout and exits non-zero for a
-            # missing file; branch on its exit code, not on the captured output.
-            if ! metadata="$(gh api "${api}?ref=${CATALOGUE_BRANCH}" 2>/dev/null)"; then
-              echo "Development catalogue is not provisioned; nothing to remove."
-              exit 0
+            # missing file; only a 404 means there is no catalogue, a 5xx is
+            # asked again and anything else fails.
+            if ! metadata="$(gh api "${api}?ref=${CATALOGUE_BRANCH}" 2> catalogue-api-error.log)"; then
+              if grep -q 'HTTP 404' catalogue-api-error.log; then
+                echo "Development catalogue is not provisioned; nothing to remove."
+                exit 0
+              fi
+              sed -n '1,12p' catalogue-api-error.log >&2
+              if ! grep -qE 'HTTP 5[0-9]{2}' catalogue-api-error.log; then
+                exit 1
+              fi
+              sleep "$retry"
+              continue
             fi
             sha="$(jq -r .sha <<< "$metadata")"
             jq -r .content <<< "$metadata" | base64 --decode > "$CATALOGUE_FILE"
