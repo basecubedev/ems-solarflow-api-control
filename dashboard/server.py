@@ -627,8 +627,10 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         schedule_api=None,
         device_settings=None,
         built_devices=None,
+        time_zone_status=None,
     ):
         super().__init__(address, handler)
+        self.time_zone_status = time_zone_status
         self.store = store
         self.runtime_state = runtime_state
         self.schedule_api = schedule_api
@@ -1973,7 +1975,17 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             "animation_mode": self.server.animation_mode,
             "flow_links": self.server.flow_links,
             "console_operator": self._console_may_vouch(),
+            "time_zone": self._time_zone(),
         }
+
+    def _time_zone(self):
+        """The zone the EMS keeps its hours in and where it came from (ems.time_zone.running_zone); None where it cannot say."""
+
+        status = getattr(self.server, "time_zone_status", None)
+        try:
+            return status() if status is not None else None
+        except Exception:
+            return None
 
     def _vouched_by_console(self):
         """Whether the Admin console, the one sign-in, says its signed-in operator sent this request (``dashboard.forwarding``).
@@ -2205,6 +2217,7 @@ def start_dashboard_server(
     device_settings=None,
     socket_path=None,
     built_devices=None,
+    time_zone_status=None,
 ):
     server = DashboardHTTPServer(
         (host, int(port)),
@@ -2228,6 +2241,7 @@ def start_dashboard_server(
         schedule_api=schedule_api,
         device_settings=device_settings,
         built_devices=built_devices,
+        time_zone_status=time_zone_status,
     )
 
     if ssl_enabled:

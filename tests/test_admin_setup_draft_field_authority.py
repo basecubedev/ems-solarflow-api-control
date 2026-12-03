@@ -155,33 +155,34 @@ def _constructed_fields():
     return set(
         js_run(
             SETUP_DRAFT_JS,
-            f"""
-const catalog = {json.dumps(build_setup_catalog())};
+            """
+const catalog = JSON.parse((await import("node:fs")).readFileSync(0, "utf8"));
 const built = new Set();
-const take = (item) => {{ for (const key of Object.keys(item || {{}})) built.add(key); return item; }};
-const device = {{ observation_id: "obs:v1:a", ip: "192.0.2.10", port: 80, serial_number: "SN1",
+const take = (item) => { for (const key of Object.keys(item || {})) built.add(key); return item; };
+const device = { observation_id: "obs:v1:a", ip: "192.0.2.10", port: 80, serial_number: "SN1",
   physical_identity_token: "opaque:v1:a", device_type: "zendure", api_family: "zendure",
-  display_name: "Inverter", sources: ["active_scan"] }};
-const bridge = {{ observation_id: "obs:v1:b", ip: "192.0.2.20", port: 80, serial_number: "M1",
+  display_name: "Inverter", sources: ["active_scan"] };
+const bridge = { observation_id: "obs:v1:b", ip: "192.0.2.20", port: 80, serial_number: "M1",
   device_type: m.BRIDGE_TYPE, api_family: m.BRIDGE_TYPE, credentials_ref: "bridge-1", node_id: 1,
-  unit_id: 1, sources: ["mdns"] }};
-const inverter = take(m.itemFromDevice(device, "inverter", {{ id: "item-1", items: [], configName: "INV_1" }}));
-const grid = take(m.itemFromDevice(bridge, "grid_meter", {{ id: "item-2", items: [] }}));
-take(m.manualItem(m.emptyDraft(), catalog, {{ role: "inverter", host: "192.0.2.30" }}, "item-3").item);
-take(m.manualItem(m.emptyDraft(), catalog, {{ role: "grid_meter", host: "192.0.2.31" }}, "item-4").item);
+  unit_id: 1, sources: ["mdns"] };
+const inverter = take(m.itemFromDevice(device, "inverter", { id: "item-1", items: [], configName: "INV_1" }));
+const grid = take(m.itemFromDevice(bridge, "grid_meter", { id: "item-2", items: [] }));
+take(m.manualItem(m.emptyDraft(), catalog, { role: "inverter", host: "192.0.2.30" }, "item-3").item);
+take(m.manualItem(m.emptyDraft(), catalog, { role: "grid_meter", host: "192.0.2.31" }, "item-4").item);
 const devices = (catalog.sections || []).find((section) => section.id === "devices");
 for (const field of devices ? devices.fields : []) take(m.setDeviceField(inverter, field, 1));
-for (const type of [m.D0_TYPE, m.BRIDGE_TYPE]) take(m.syncGridFeatures({{}}, {{ ...grid, grid_meter_type: type }}).item);
-const draft = {{ ...m.emptyDraft(), items: [{{ ...inverter, auto_added: false }}, grid] }};
+for (const type of [m.D0_TYPE, m.BRIDGE_TYPE]) take(m.syncGridFeatures({}, { ...grid, grid_meter_type: type }).item);
+const draft = { ...m.emptyDraft(), items: [{ ...inverter, auto_added: false }, grid] };
 m.reassertPriority(draft).items.forEach(take);
-m.draftRows([{{ role: "inverter", draft_item_id: "item-6" }}]).forEach(take);
-const plan = {{ plan_id: "plan:v1:p", generation: "g1", operations: {{ adopt_observations: [{{ observation_ref: "obs:v1:c" }}] }} }};
-const available = new Map([["obs:v1:c", {{ ...device, observation_id: "obs:v1:c", ip: "192.0.2.40" }}]]);
-const adopted = m.applyOperations(draft, plan, plan, {{ proposals: [], available, names: new Map(), newId: () => "item-5" }});
+m.draftRows([{ role: "inverter", draft_item_id: "item-6" }]).forEach(take);
+const plan = { plan_id: "plan:v1:p", generation: "g1", operations: { adopt_observations: [{ observation_ref: "obs:v1:c" }] } };
+const available = new Map([["obs:v1:c", { ...device, observation_id: "obs:v1:c", ip: "192.0.2.40" }]]);
+const adopted = m.applyOperations(draft, plan, plan, { proposals: [], available, names: new Map(), newId: () => "item-5" });
 adopted.draft.items.forEach(take);
-m.previewBody(adopted.draft, {{ workflowId: "w", planId: "plan:v1:p", supportedMeters: 1, catalog }}).devices.forEach(take);
+m.previewBody(adopted.draft, { workflowId: "w", planId: "plan:v1:p", supportedMeters: 1, catalog }).devices.forEach(take);
 process.stdout.write(JSON.stringify([...built]));
 """,
+            stdin=json.dumps(build_setup_catalog()),
         )
     )
 

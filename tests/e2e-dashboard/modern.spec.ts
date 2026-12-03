@@ -161,6 +161,21 @@ test.describe("Modern dashboard @smoke", () => {
     await expect(table.locator("caption")).toContainText("Energy flows since");
   });
 
+  test("a rule's row leads to the page that changes it, and one the console sets stays text without it", async ({ page }) => {
+    await openModern(page);
+    const rules = page.getByTestId("active-rules");
+    const ems = rules.locator('[data-rule-key="ems_enabled"]');
+    await expect(ems).toHaveAttribute("href", /#\/control$/);
+    await expect(ems).toHaveAttribute("title", "Change on the Control page");
+    const inactive = page.locator("details.more").filter({ hasText: /rules inactive/ });
+    await inactive.locator("summary").click();
+    const assist = page.locator('[data-rule-key="full_charge_assist_active"]');
+    await expect(assist).toHaveCount(1);
+    await expect(assist).not.toHaveAttribute("href", /./);
+    await ems.click();
+    await expect(page).toHaveURL(/#\/control$/);
+  });
+
   test("the rules say why they are on, and a chart zooms and resets", async ({ page }) => {
     await openModern(page);
     await expect(page.getByTestId("active-rules")).toContainText("preview control loop active");

@@ -590,7 +590,8 @@ reconciled from `config.json` by `emsctl.py influx`:
 
 ```bash
 # Reconcile the live InfluxDB to match config.json (idempotent, safe to rerun):
-#  - create missing buckets ({bucket_prefix}_raw, _1m, _5m, _1h, _30m, _forecast)
+#  - create missing buckets ({bucket_prefix}_raw, _1m, _5m, _1h; _30m and
+#    _forecast while the forecast is switched on)
 #  - align bucket retention with influxdb.retention.*_days
 #  - create/update downsampling tasks for each influxdb.downsampling entry
 #  - disable tasks that are no longer configured, and any duplicate of one
@@ -635,8 +636,14 @@ entry.
 
 ### The forecast's buckets
 
-Beside the operator's downsampling chain the schema always carries two more
-buckets, which the [forecast](forecast.md) uses:
+Beside the operator's downsampling chain the schema carries two more buckets
+once the [forecast](forecast.md) is switched on. The schema keeper and
+`emsctl influx sync` create them, and the task below, only while it is on; the
+keeper is woken as the forecast starts, so they are there within seconds; with
+`influxdb.auto_sync: false` there is no keeper, and switching the forecast on
+needs an `emsctl.py influx sync` before it can store anything.
+Switching the forecast off again removes nothing: buckets, task and data stay,
+and a sync or prune leaves the task as it is.
 
 - `<prefix>_30m` holds half-hour means of everything the 5-minute bucket holds,
   written by its own task `<prefix>-downsample-30m` from `<prefix>_5m`. The

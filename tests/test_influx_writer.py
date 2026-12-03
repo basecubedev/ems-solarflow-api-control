@@ -1522,3 +1522,24 @@ def test_the_developer_flux_mirror_carries_the_downsampled_fields():
 
     assert listed("numeric_fields") == NUMERIC_FIELDS
     assert listed("state_fields") == STATE_FIELDS
+
+
+def test_a_schema_without_the_forecasts_parts_is_complete_while_the_forecast_is_off(caplog):
+    client = FakeClient(
+        present=("ems_raw", "ems_1m", "ems_5m", "ems_1h"),
+        tasks=tuple(name for name in FakeClient().tasks if name != "ems-downsample-30m"),
+    )
+    forecast = {"on": False}
+    writer = InfluxTelemetryWriter(DOWNSAMPLED_CONFIG, client_factory=lambda: client, forecast_wanted=lambda: forecast["on"])
+
+    with caplog.at_level(logging.WARNING):
+        writer._report_schema_gap_once(client)
+
+    assert "influx_schema_incomplete" not in caplog.text
+
+    forecast["on"] = True
+    late = InfluxTelemetryWriter(DOWNSAMPLED_CONFIG, client_factory=lambda: client, forecast_wanted=lambda: forecast["on"])
+    with caplog.at_level(logging.WARNING):
+        late._report_schema_gap_once(client)
+
+    assert "missing_buckets=ems_30m,ems_forecast" in caplog.text

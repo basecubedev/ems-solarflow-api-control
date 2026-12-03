@@ -218,3 +218,31 @@ def test_a_worker_that_fails_to_start_leaves_no_publisher_open():
     worker = type("Worker", (), {"start": lambda self: started.append(True)})()
     assert worker_starter(lambda settings: None, lambda settings, held: worker)(_on()) is worker
     assert started == [True]
+
+
+def test_a_worker_start_first_wakes_the_schema_keeper():
+    from ems.forecast.service import waking
+
+    seen = []
+    start = waking(lambda settings: seen.append(("start", settings)) or "worker", lambda: seen.append(("wake",)))
+
+    assert start({"enabled": True}) == "worker"
+    assert seen == [("wake",), ("start", {"enabled": True})]
+
+
+def test_the_ems_plans_the_forecasts_schema_by_the_forecasts_switch():
+    """The keeper and the writer's gap check both ask the forecast's switch, and a worker start wakes the keeper."""
+
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "ems-solarflow-api-control.py").read_text(encoding="utf-8"))
+    calls = {
+        node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None): node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+    }
+
+    for name in ("start_schema_keeper", "InfluxTelemetryWriter"):
+        assert "forecast_wanted" in {keyword.arg for keyword in calls[name].keywords}, name
+    assert any(isinstance(argument, ast.Call) and getattr(argument.func, "id", None) == "waking" for argument in calls["ForecastService"].args)

@@ -735,7 +735,7 @@ def test_the_ems_starts_one_keeper_beside_the_writer_and_stops_it():
 
     assert source.count("start_schema_keeper(") == 1
     assert "influx_writer.start()" in block
-    assert "influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG)" in block
+    assert "influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG, forecast_wanted=forecast_on)" in block
     assert source.count("drop_replaced_confirmations(") == 1
     before_gate = source[source.index("    influx_schema_keeper = None\n"):gate]
     assert (
@@ -879,3 +879,97 @@ def test_the_freshness_query_asks_for_the_newest_point_in_its_window(csv, expect
     assert client.latest_point_time("ems_raw", 900) == expected
     [query] = session.queries
     assert query.startswith('from(bucket: "ems_raw") |> range(start: -900s) |> last()')
+
+
+def test_the_keeper_builds_the_forecasts_parts_only_while_the_forecast_is_on():
+    client = fresh_install()
+    forecast = {"on": False}
+    keeper = InfluxSchemaKeeper(CONFIG, client_factory=lambda: client, lock=no_lock, forecast_wanted=lambda: forecast["on"])
+
+    keeper.reconcile()
+    assert not {"ems_30m", "ems_forecast"} & set(client.buckets)
+
+    forecast["on"] = True
+    keeper.reconcile()
+    assert {"ems_30m", "ems_forecast"} <= set(client.buckets)
+    assert "ems-downsample-30m" in {task["name"] for task in client.tasks.values()}
+
+
+def test_a_woken_keeper_reconciles_before_its_next_round_is_due():
+    """The interleaving: the keeper waits out a long delay; wake() must end that wait at once."""
+
+    client = fresh_install()
+    rounds = threading.Event()
+
+    class Counting(InfluxSchemaKeeper):
+        def reconcile(self):
+            delay = super().reconcile()
+            rounds.set()
+            return delay
+
+    keeper = Counting(CONFIG, client_factory=lambda: client, lock=no_lock, first_attempt_s=3600.0)
+    keeper.reconcile()
+    rounds.clear()
+    keeper.start()
+    try:
+        assert not rounds.wait(0.05)
+        keeper.wake()
+        assert rounds.wait(5.0)
+    finally:
+        keeper.stop()
+    assert not keeper.running
+
+
+def test_a_stop_between_the_wake_and_its_clearing_ends_the_keeper_without_another_round():
+    """The interleaving: stop() sets the stop and the wake just as the loop clears the wake it woke on."""
+
+    rounds = []
+
+    class RacingWake(threading.Event):
+        keeper = None
+        armed = True
+
+        def clear(self):
+            if self.armed:
+                self.armed = False
+                self.keeper._stop.set()
+                threading.Event.set(self)
+            super().clear()
+
+    class Counting(InfluxSchemaKeeper):
+        def reconcile(self):
+            rounds.append(self._stop.is_set())
+            return 3600.0
+
+    keeper = Counting(CONFIG, client_factory=lambda: None, first_attempt_s=0.0)
+    keeper._reconciled = True
+    keeper._wake = RacingWake()
+    keeper._wake.keeper = keeper
+    keeper.start()
+    keeper._thread.join(5.0)
+
+    assert rounds == []
+    assert not keeper._thread.is_alive()
+
+
+def test_a_wake_before_the_first_round_leaves_influxdb_its_first_delay():
+    keeper = InfluxSchemaKeeper(CONFIG, client_factory=lambda: fresh_install(), lock=no_lock)
+
+    keeper.wake()
+    assert not keeper._wake.is_set()
+
+    keeper.reconcile()
+    keeper.wake()
+    assert keeper._wake.is_set()
+
+
+def test_the_backfill_recomputes_only_the_steps_of_the_schema_this_round_synced(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(schema_keeper.backfill, "run", lambda client, config, path, **kwargs: seen.append(config))
+    keeper = InfluxSchemaKeeper(
+        CONFIG, client_factory=lambda: fresh_install(), lock=no_lock, backfill_path=tmp_path / "backfill.json", forecast_wanted=lambda: False
+    )
+
+    keeper.reconcile()
+
+    assert seen and schema.forecast_schema_wanted(seen[0]) is False

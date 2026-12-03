@@ -115,7 +115,17 @@ the **Control** page, where they are changed.
 
 Below them it lists the EMS behaviours that shape the control right now,
 each with a one-line reason. The rules that are off fold away under
-*"7 rules inactive"*; open it to see them with their reasons.
+*"7 rules inactive"*; open it to see them with their reasons. Each row leads to
+where its rule is changed: the **Control** page (control on or off, winter,
+battery care, a device's PV priority, the minimum output), the **Devices**
+page (offline devices), or, signed in to the Admin console, its settings (the
+SoC limits under **Devices**, the full-charge assist, the battery balance
+under **Expert › System**); without the console those rows stay text.
+
+A note above the status tiles appears only while the EMS keeps its hours in
+UTC because no time zone is set (the host's own zone may be UTC); it names your
+browser's zone and leads to the setting ([Configuration](../../technical/configuration.md)).
+After a zone is set it names the zone the next EMS start takes.
 
 | Rule | Active means |
 | --- | --- |

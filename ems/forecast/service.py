@@ -47,6 +47,16 @@ def worker_starter(build_publisher, build_worker):
     return start
 
 
+def waking(start_worker, wake):
+    """``start_worker`` that calls ``wake`` first, so the schema keeper makes the forecast's buckets as its worker starts."""
+
+    def start(settings):
+        wake()
+        return start_worker(settings)
+
+    return start
+
+
 class ForecastService:
     """Keeps one forecast worker running as ``read_settings()`` asks; ``start_worker(settings)`` starts one."""
 

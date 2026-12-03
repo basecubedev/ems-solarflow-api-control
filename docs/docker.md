@@ -242,6 +242,12 @@ runtime-state file if the configured file does not exist.
 
 ## Time zone
 
+`system.timezone` names the EMS's zone outright, and left empty the EMS takes
+the host's zone, which the Admin console reads through Docker as it starts
+([Configuration](technical/configuration.md)): neither needs `TZ` in `.env`
+or the Compose file. What follows is how `TZ` decides where neither names a
+zone, as on an installation without the Admin console.
+
 The winter step hour (`winter.adjust_hour`, used by the `noon_step` policy)
 and the full-charge assist `force_time` are local hours, and inside a container
 local time is whatever `TZ` says. The Compose file passes `TZ` from `.env` to the EMS container;

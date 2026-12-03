@@ -162,7 +162,7 @@ test.describe("Modern dashboard views: AC switches on the Overview @smoke", () =
     });
     await openModern(page, "#/overview");
     const card = page.getByRole("region", { name: "Active rules" });
-    const rule = card.getByTestId("active-rules").locator("li.rule").filter({ has: page.locator(".rule-reason") }).first();
+    const rule = card.getByTestId("active-rules").locator(".rule").filter({ has: page.locator(".rule-reason") }).first();
     const ruleRow = await rule.boundingBox();
     const ruleName = await rule.locator(".rule-name").boundingBox();
     const looks = (locator) => locator.evaluate((element) => {

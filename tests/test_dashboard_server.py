@@ -225,7 +225,7 @@ def test_ui_config_reports_animation_mode():
         status, headers, payload = json_response(f"{base_url}/api/ui-config")
         assert status == 200
         assert "application/json" in headers["Content-Type"]
-        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "console_operator": False}
+        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "console_operator": False, "time_zone": None}
     finally:
         server.shutdown()
         server.server_close()
@@ -236,10 +236,26 @@ def test_ui_config_defaults_to_normal_and_sanitizes_invalid():
     server, base_url = with_server(store, animation_mode="bogus")
     try:
         _, _, payload = json_response(f"{base_url}/api/ui-config")
-        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "console_operator": False}
+        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "console_operator": False, "time_zone": None}
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_ui_config_says_which_zone_the_ems_keeps_its_hours_in_and_where_it_came_from():
+    zone = {"zone": "UTC", "source": "environment", "next_start": "Europe/Berlin"}
+
+    def broken():
+        raise OSError("unreadable")
+
+    for status, expected in ((lambda: zone, zone), (broken, None)):
+        server, base_url = with_server(StoreStub(), time_zone_status=status)
+        try:
+            _, _, payload = json_response(f"{base_url}/api/ui-config")
+            assert payload["time_zone"] == expected
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 def test_ui_config_sends_the_flow_links_that_are_web_addresses_only():

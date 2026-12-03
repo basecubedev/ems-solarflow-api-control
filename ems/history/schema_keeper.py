@@ -128,8 +128,12 @@ class InfluxSchemaKeeper:
         confirmed_path=None,
         backfill_path=None,
         backfill_pause=backfill.PAUSE_SECONDS,
+        forecast_wanted=None,
     ):
         self.config = influx_config
+        self._forecast_wanted = forecast_wanted
+        self._wake = threading.Event()
+        self._reconciled = False
         self.confirmed_path = confirmed_path
         self.backfill_path = backfill_path
         self._backfill_pause = backfill_pause
@@ -159,16 +163,44 @@ class InfluxSchemaKeeper:
 
     def stop(self, timeout=2.0):
         self._stop.set()
+        self._wake.set()
         thread = self._thread
         if thread is not None:
             thread.join(timeout=timeout)
             if not thread.is_alive():
                 self._thread = None
 
+    def wake(self):
+        """Reconcile now rather than at the next round, as when the forecast was just switched on.
+
+        Before the first round it does nothing: that round, ``first_attempt_s``
+        after the start, reads the switch anyway, and InfluxDB starting beside
+        the EMS is given that time.
+        """
+
+        if self._reconciled:
+            self._wake.set()
+
     def _run(self):
         delay = self._first_attempt_s
-        while not self._stop.wait(delay):
+        while True:
+            self._wake.wait(delay)
+            self._wake.clear()
+            if self._stop.is_set():
+                return
             delay = self.reconcile()
+
+    def _planned(self):
+        """The config this round syncs: with the forecast's parts only while ``forecast_wanted`` says it is on."""
+
+        if self._forecast_wanted is None:
+            return self.config
+        try:
+            wanted = bool(self._forecast_wanted())
+        except Exception as exc:
+            log_event(logging.WARNING, "influx_schema_forecast_state_unread", error=exc)
+            wanted = False
+        return schema.with_forecast_schema(self.config, wanted)
 
     def _build_client(self):
         if self._client_factory is not None:
@@ -191,15 +223,17 @@ class InfluxSchemaKeeper:
     def reconcile(self):
         """One round. Returns the seconds until the next one; never raises."""
 
+        self._reconciled = True
         try:
             client = self._build_client()
             if client is None:
                 return self._failed("no_token", "no InfluxDB URL or token yet")
             entries = self._confirmations()
+            planned = self._planned()
             with self._lock(0):
                 report = schema.sync(
                     client,
-                    self.config,
+                    planned,
                     safe=True,
                     known_kept=frozenset(self._kept_buckets),
                     confirmed={name: entry.retention_seconds for name, entry in entries.items()},
@@ -222,10 +256,10 @@ class InfluxSchemaKeeper:
         self._report_kept(report)
         self._failures = 0
         self._refused = None
-        self._backfill(client, report)
+        self._backfill(client, report, planned)
         return RECHECK_SECONDS
 
-    def _backfill(self, client, report):
+    def _backfill(self, client, report, planned):
         """Recompute the downsampled buckets a changed Flux left without their older readings; never raises."""
 
         if self.backfill_path is None:
@@ -235,7 +269,7 @@ class InfluxSchemaKeeper:
         try:
             backfill.run(
                 client,
-                self.config,
+                planned,
                 self.backfill_path,
                 kept=kept,
                 changed=changed,
@@ -391,8 +425,12 @@ def drop_replaced_confirmations(influx_config, settings_read_at, path=None):
         )
 
 
-def start_schema_keeper(influx_config):
-    """Start a keeper when the config allows one. Returns it, or None; never raises."""
+def start_schema_keeper(influx_config, forecast_wanted=None):
+    """Start a keeper when the config allows one. Returns it, or None; never raises.
+
+    ``forecast_wanted`` answers, each round, whether the forecast is on; its
+    buckets and task are made only then (``schema.with_forecast_schema``).
+    """
 
     if not schema.unattended_sync_wanted(influx_config):
         return None
@@ -401,6 +439,7 @@ def start_schema_keeper(influx_config):
             influx_config,
             confirmed_path=confirmed_retention.confirmed_path(),
             backfill_path=backfill.backfill_path(),
+            forecast_wanted=forecast_wanted,
         )
         keeper.start()
     except Exception as exc:

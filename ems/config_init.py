@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import requests
 
 from ems import config as config_mod
+from ems import storage as storage_mod
 from ems import value_rules
 from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.runtime_commands import OPERATION_DEVICE_KEYS
@@ -300,6 +301,53 @@ def _ask_checked(label, default, rule, *, noninteractive, allow_placeholder_defa
         if noninteractive:
             raise ConfigInitError(f"{label} {checked.problem.text()}")
         print(f"{label} {checked.problem.text()}; please enter another value.")
+
+
+def _ask_optional(label, default, rule, *, noninteractive):
+    """An answer read by ``rule`` that may be no value: ``-`` or an empty answer without a default.
+
+    Asked again until it fits; refused when nobody is there to ask.
+    """
+
+    default = default if isinstance(default, str) and default.strip() else None
+    while True:
+        raw = ask_text(label, default, noninteractive=noninteractive)
+        if value_rules.is_empty(raw) or value_rules.trimmed(raw) == "-":
+            return None
+        checked = value_rules.check(rule, raw)
+        if checked.problem is None:
+            return checked.value
+        if noninteractive:
+            raise ConfigInitError(f"{label} {checked.problem.text()}")
+        print(f"{label} {checked.problem.text()}; please enter another value.")
+
+
+def _set_or_drop(config, path, value):
+    """``value`` at ``path`` (section, key); without a value the key goes, and a section it leaves empty."""
+
+    section, key = path
+    block = config.get(section)
+    if value is not None:
+        config.setdefault(section, {})[key] = value
+        return
+    if isinstance(block, dict):
+        block.pop(key, None)
+        if not block:
+            config.pop(section, None)
+
+
+def _host_zone_name():
+    """The host's zone as the EMS would take it: the one the Admin console left in data/, else this process's."""
+
+    from ems.paths import BASE_DIR, resolve_data_dir
+    from ems.scheduler import local_zone
+    from ems.time_zone import read_host_zone
+
+    host = read_host_zone(resolve_data_dir(base_dir=BASE_DIR))
+    if host:
+        return host
+    zone = local_zone()
+    return getattr(zone, "key", None) or str(zone)
 
 
 def _whole_number_text(value, default):
@@ -1152,6 +1200,30 @@ def apply_system_basics(
         bool(dashboard.get("enabled", True)),
         noninteractive=noninteractive,
     )
+    _set_or_drop(
+        config,
+        ("system", "timezone"),
+        _ask_optional(
+            f"Time zone ('-': the host's, now {_host_zone_name()})",
+            system.get("timezone"),
+            {"type": "time_zone"},
+            noninteractive=noninteractive,
+        ),
+    )
+    _set_or_drop(
+        config,
+        ("storage", "live_dir"),
+        _ask_optional(
+            "Live files directory ('-': live/ beside the runtime state, data/live; a RAM directory such as "
+            "/run/ems-solarflow spares the SD card)",
+            (config.get("storage") or {}).get("live_dir") if isinstance(config.get("storage"), dict) else None,
+            {"type": "text"},
+            noninteractive=noninteractive,
+        ),
+    )
+    live_dir = (config.get("storage") or {}).get("live_dir") if isinstance(config.get("storage"), dict) else None
+    if not storage_mod.live_dir_in_data(live_dir):
+        print("The live files directory is outside data/: the Admin console cannot read it there, and under Docker it stays in the container.")
     if _asks(installed, winter, "enabled", operation_in_runtime):
         winter["enabled"] = ask_confirm(
             "Winter mode enabled?",

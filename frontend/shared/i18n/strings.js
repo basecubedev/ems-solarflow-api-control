@@ -177,6 +177,7 @@ export const SHARED_STRINGS = {
   "value.months": s("Months from {min} to {max}", "Monate von {min} bis {max}", "Maanden van {min} tot {max}", "Mois de {min} à {max}"),
   "value.integerList": s("Whole numbers, separated by commas", "Ganze Zahlen, durch Kommas getrennt", "Gehele getallen, gescheiden door komma’s", "Nombres entiers, séparés par des virgules"),
   "value.stringList": s("Texts, separated by commas", "Texte, durch Kommas getrennt", "Teksten, gescheiden door komma’s", "Textes, séparés par des virgules"),
+  "value.timeZone": s("A time zone such as Europe/Berlin", "Eine Zeitzone wie Europe/Berlin", "Een tijdzone zoals Europe/Berlin", "Un fuseau horaire comme Europe/Berlin"),
   "value.webAddress": s("An address starting with http:// or https://", "Eine Adresse mit http:// oder https:// am Anfang", "Een adres dat begint met http:// of https://", "Une adresse commençant par http:// ou https://"),
   "value.fieldProblem": s("{field}: {problem}", "{field}: {problem}", "{field}: {problem}", "{field} : {problem}"),
   "common.stepDown": s("Less", "Weniger", "Minder", "Moins"),

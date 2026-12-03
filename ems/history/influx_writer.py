@@ -40,6 +40,7 @@ from ems.history.schema import (
     bucket_name,
     planned_bucket_names,
     planned_task_names,
+    with_forecast_schema,
     query_profile_bucket_names,
 )
 from ems.influx_setup import (
@@ -438,8 +439,10 @@ class InfluxTelemetryWriter:
         error_log_interval_s=60.0,
         max_error_log_interval_s=3600.0,
         max_backoff_s=30.0,
+        forecast_wanted=None,
     ):
         self.config = influx_config
+        self._forecast_wanted = forecast_wanted
         self.bucket = bucket_name(influx_config["bucket_prefix"], "raw")
         self._client_factory = client_factory
         self._queue = queue.Queue(maxsize=max_queue)
@@ -592,6 +595,16 @@ class InfluxTelemetryWriter:
                         attempts_left=0,
                     )
 
+    def _planned_schema(self):
+        """The schema the gap check expects: the forecast's parts only while ``forecast_wanted`` says it is on."""
+
+        if self._forecast_wanted is None:
+            return self.config
+        try:
+            return with_forecast_schema(self.config, bool(self._forecast_wanted()))
+        except Exception:
+            return with_forecast_schema(self.config, False)
+
     def _report_schema_gap_once(self, client):
         """Say once that the analytics half of the schema was never created.
 
@@ -620,18 +633,19 @@ class InfluxTelemetryWriter:
         if now < self._schema_check_retry_at:
             return
 
-        planned = planned_bucket_names(self.config)
+        config = self._planned_schema()
+        planned = planned_bucket_names(config)
         # The deadline follows from the requests rather than capping them: it
         # has to let every checked bucket and the task list be asked, because
         # the task list is the only signal for a schema whose buckets all exist
         # and whose tasks were never created.
-        self._schema_check_deadline = now + schema_check_budget_seconds(self.config)
+        self._schema_check_deadline = now + schema_check_budget_seconds(config)
         buckets = []
         unplanned = []
         tasks = []
         whole = False
         try:
-            for name in checked_bucket_names(self.config):
+            for name in checked_bucket_names(config):
                 if client.find_bucket(name, timeout=self._probe_timeout()) is None:
                     (buckets if name in planned else unplanned).append(name)
             live = {
@@ -640,7 +654,7 @@ class InfluxTelemetryWriter:
                 if task.get("status") == "active"
             }
             tasks = [
-                name for name in planned_task_names(self.config) if name not in live
+                name for name in planned_task_names(config) if name not in live
             ]
             whole = True
         except _WriterStopping:

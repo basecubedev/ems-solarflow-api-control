@@ -46,18 +46,34 @@ export function deriveSystemStatus({ snapshot, changedAt, now, staleAfter }) {
   return { level: "ok", key: "status.ok", fleet };
 }
 
+/**
+ * The rules the Overview lists, each with where it is changed: a dashboard
+ * ``page``, or the Admin console's ``settings`` address (tab, then section),
+ * which only a console that shows its settings here can open.
+ */
 export const RULES = Object.freeze([
-  { key: "ems_enabled", label: "rule.ems_enabled", icon: "circle-check" },
-  { key: "soc_limit_active", label: "rule.soc_limit_active", icon: "gauge" },
-  { key: "output_limit_active", label: "rule.output_limit_active", icon: "sliders-horizontal" },
-  { key: "winter_soc_mode", label: "rule.winter_soc_mode", icon: "snowflake" },
-  { key: "battery_care_active", label: "rule.battery_care_active", icon: "battery-low" },
-  { key: "full_charge_assist_active", label: "rule.full_charge_assist_active", icon: "battery-full" },
-  { key: "pv_priority_balancing", label: "rule.pv_priority_balancing", icon: "sun" },
-  { key: "battery_balancing", label: "rule.battery_balancing", icon: "battery-medium" },
-  { key: "night_min_soc_idle", label: "rule.night_min_soc_idle", icon: "moon" },
-  { key: "offline_devices", label: "rule.offline_devices", icon: "wifi-off" },
+  { key: "ems_enabled", label: "rule.ems_enabled", icon: "circle-check", page: "control" },
+  { key: "soc_limit_active", label: "rule.soc_limit_active", icon: "gauge", settings: "devices" },
+  { key: "output_limit_active", label: "rule.output_limit_active", icon: "sliders-horizontal", page: "control" },
+  { key: "winter_soc_mode", label: "rule.winter_soc_mode", icon: "snowflake", page: "control" },
+  { key: "battery_care_active", label: "rule.battery_care_active", icon: "battery-low", page: "control" },
+  { key: "full_charge_assist_active", label: "rule.full_charge_assist_active", icon: "battery-full", settings: "features/battery_full_charge_assist" },
+  { key: "pv_priority_balancing", label: "rule.pv_priority_balancing", icon: "sun", page: "control" },
+  { key: "battery_balancing", label: "rule.battery_balancing", icon: "battery-medium", settings: "expert/system" },
+  { key: "night_min_soc_idle", label: "rule.night_min_soc_idle", icon: "moon", page: "control" },
+  { key: "offline_devices", label: "rule.offline_devices", icon: "wifi-off", page: "devices" },
 ]);
+
+/**
+ * Where a rule's row leads, ``{href, page}``: its dashboard page, or the Admin
+ * console's settings where ``settingsHref`` says this shell shows them; null
+ * where it shows none, so the row stays text for a viewer without the console.
+ */
+export function ruleLink(rule, pageHref, settingsHref) {
+  if (rule?.page) return { href: pageHref(rule.page), page: `nav.${rule.page}` };
+  if (rule?.settings && settingsHref) return { href: `${settingsHref}/${rule.settings}`, page: "rules.settingsPage" };
+  return null;
+}
 
 /**
  * A rule's reason in the dashboard's own words (dashboard/telemetry.py

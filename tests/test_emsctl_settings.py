@@ -402,3 +402,108 @@ def test_set_writes_back_every_seeded_operating_value_as_get_shows_it():
 
     assert changed == []
     assert written >= 90
+
+
+def test_set_writes_the_time_zone_into_the_config_by_the_admins_rules(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    code, out, err = _run(tmp_path, capsys, "set", "system.timezone", " Europe/Berlin ")
+
+    assert code == 0, err
+    assert json.loads((tmp_path / "config.json").read_text())["system"]["timezone"] == "Europe/Berlin"
+    assert "system.timezone: - -> Europe/Berlin" in out
+    assert "next EMS start" in out
+
+    code, out, err = _run(tmp_path, capsys, "set", "system.timezone", "-")
+
+    assert code == 0, err
+    assert "timezone" not in json.loads((tmp_path / "config.json").read_text())["system"]
+    assert list((tmp_path / "data" / "backups").iterdir())
+
+
+def test_set_refuses_a_time_zone_the_zone_database_does_not_know_and_writes_nothing(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    path = _config(tmp_path)
+    before = _digest(path)
+
+    code, _out, err = _run(tmp_path, capsys, "set", "system.timezone", "Mars/Olympus")
+
+    assert code != 0
+    assert "time zone" in err
+    assert _digest(path) == before
+
+
+def test_set_refuses_when_no_backup_can_be_made_or_the_config_changes_meanwhile(tmp_path, monkeypatch):
+    from ems import config as config_mod
+    from ems import settings_cli
+
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    path = _config(tmp_path)
+    config = json.loads(path.read_text())
+
+    def no_backup(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(config_mod, "_create_startup_config_backup", no_backup)
+    before = _digest(path)
+    with pytest.raises(settings_cli.SettingError, match="no backup"):
+        settings_cli.set_installation_value(config, "system.timezone", "Europe/Berlin", config_path=str(path))
+    assert _digest(path) == before
+
+    def racing_backup(*args, **kwargs):
+        path.write_text(path.read_text().replace("900", "901"))
+
+    monkeypatch.setattr(config_mod, "_create_startup_config_backup", racing_backup)
+    with pytest.raises(settings_cli.SettingError, match="changed while emsctl wrote it"):
+        settings_cli.set_installation_value(config, "system.timezone", "Europe/Berlin", config_path=str(path))
+    assert "timezone" not in json.loads(path.read_text())["system"]
+
+
+def test_set_writes_no_installation_value_into_a_root_config_an_ems_start_moved(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(emsctl, "root_config_moved_since_read", lambda args: "config/config.json appeared while emsctl ran")
+    path = _config(tmp_path)
+    before = _digest(path)
+
+    code, _out, err = _run(tmp_path, capsys, "set", "system.timezone", "Europe/Berlin")
+
+    assert code == 2
+    assert "appeared while emsctl ran" in err
+    assert _digest(path) == before
+
+
+def test_set_writes_the_live_files_directory_and_still_refuses_other_installation_values(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    code, out, err = _run(tmp_path, capsys, "set", "storage.live_dir", "/run/ems-solarflow")
+
+    assert code == 0, err
+    assert json.loads((tmp_path / "config.json").read_text())["storage"]["live_dir"] == "/run/ems-solarflow"
+    assert "outside data/" in err
+
+    code, out, err = _run(tmp_path, capsys, "set", "storage.live_dir", "data/live-ram")
+
+    assert code == 0, err
+    assert "outside data/" not in err
+
+    code, _out, err = _run(tmp_path, capsys, "set", "grid_meter.ip", "192.0.2.99")
+
+    assert code != 0
+    assert "installation value" in err
+
+
+def test_set_keeps_the_configs_own_layout_and_refuses_a_config_changed_since_it_was_read(tmp_path, monkeypatch):
+    from ems import settings_cli
+
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    path = _config(tmp_path)
+    config = json.loads(path.read_text())
+    path.write_text(json.dumps(config, indent=2).replace('\n  "winter"', '\n\n  "winter"', 1) + "\n")
+
+    settings_cli.set_installation_value(config, "system.timezone", "Europe/Berlin", config_path=str(path))
+
+    written = path.read_text()
+    assert json.loads(written)["system"]["timezone"] == "Europe/Berlin"
+    assert "\n\n  \"winter\"" in written
+
+    with pytest.raises(settings_cli.SettingError, match="changed since emsctl read it"):
+        settings_cli.set_installation_value(config, "system.timezone", "Asia/Bangkok", config_path=str(path))
+    assert json.loads(path.read_text())["system"]["timezone"] == "Europe/Berlin"

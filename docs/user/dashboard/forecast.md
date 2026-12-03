@@ -166,7 +166,9 @@ Click today or tomorrow to open it.
 
 The irradiance the forecast expects, what the satellites saw, and what a
 cloudless sky would bring (grey dots); the temperature and the cloud cover;
-rain and snow over the next 24 hours. Choose 24 h, 48 h or 7 days.
+rain and snow over the next 24 hours. Choose 24 h, 48 h or 7 days. The three
+charts zoom together: zoom or move one and the other two show the same hours,
+and **Reset zoom** in any of them returns all three.
 
 ### Accuracy
 
@@ -245,8 +247,9 @@ devices' efficiency, **Measured on your devices** offers it with **Use**. The
 inputs stay in this browser.
 
 The answer: the energy the house would have used from it per year (after the
-standby), the savings, its full cycles and on how many days it was full, the
-payback time and what each stored kWh costs over the battery's lifetime. When
+standby), the savings, its equivalent full cycles (the energy it delivers
+divided by its capacity, so partial cycles add up) and on how many days it was
+full, the payback time and what each stored kWh costs over the battery's lifetime. When
 that cost is above the electricity price, much of the capacity would stay
 empty. The bars below show the same year for sizes from 0.5 to 6 kWh; up to the
 **knee** every added half kWh still delivers at least half of what the

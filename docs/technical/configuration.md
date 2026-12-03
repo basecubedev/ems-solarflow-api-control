@@ -424,6 +424,18 @@ per-cycle control-loop traces (`output_control_state`,
 reconciliation events, repeated `winter_mode_state`) are emitted at `debug`;
 set `log_level` to `debug` to see them.
 
+`system.timezone` names the zone the EMS keeps its hours in: schedules, the
+winter step hour, the full-charge assist's `force_time`, the night logic and
+the forecast's days, such as `Europe/Berlin`. Empty (the default), the EMS
+takes the host's zone: a native EMS has it as its own, and under Docker the
+Admin console reads it from the host as it starts and leaves it in
+`data/host-timezone`. Without either, `TZ` and `/etc/localtime` decide as
+before, and the dashboard's Overview names the browser's zone while that
+leaves the EMS on UTC. It takes effect at the next start; set it in the Admin
+console, with `emsctl set system.timezone Europe/Berlin` (`-` empties it) or in
+`emsctl config init`. `event=time_zone` names the zone in use and where it
+came from (`setting`, `host` or `environment`).
+
 `system.max_total_power` is the default maximum combined EMS target in watts
 (Admin label: **Maximum system output**). New configurations default to 800 W.
 

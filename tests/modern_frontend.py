@@ -160,10 +160,11 @@ def js_export(module, name):
     return json.loads(result.stdout)
 
 
-def js_run(module, body):
+def js_run(module, body, stdin=None):
     """Run ``body`` in Node with ``module`` imported as ``m``; what it prints is read as JSON.
 
-    Skips the calling test when Node is not installed.
+    ``stdin`` is handed to the script on its standard input, for data too
+    large for a command line. Skips the calling test when Node is not installed.
     """
 
     node = shutil.which("node")
@@ -171,7 +172,7 @@ def js_run(module, body):
         pytest.skip("node is required to run the frontend module")
     script = f"const m = await import({json.dumps(module.as_uri())});\n{body}"
     result = subprocess.run(
-        [node, "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=60
+        [node, "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=60, input=stdin
     )
     assert result.returncode == 0, result.stderr[-2000:]
     return json.loads(result.stdout)
@@ -180,8 +181,12 @@ def js_run(module, body):
 def js_call(module, name, *args):
     """One exported function of a frontend module, called with JSON arguments; its result as JSON."""
 
-    call = f"m[{json.dumps(name)}](...{json.dumps(list(args))})"
-    return js_run(module, f"process.stdout.write(JSON.stringify({call}) ?? \"null\");")
+    body = (
+        "const fs = await import(\"node:fs\");\n"
+        "const args = JSON.parse(fs.readFileSync(0, \"utf8\"));\n"
+        f"process.stdout.write(JSON.stringify(m[{json.dumps(name)}](...args)) ?? \"null\");"
+    )
+    return js_run(module, body, stdin=json.dumps(list(args)))
 
 
 def assert_build_matches_source(config, committed, out, hint):

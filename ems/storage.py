@@ -146,6 +146,22 @@ def live_dir(config, runtime_state_path, base_dir):
     return os.path.join(os.path.dirname(os.path.abspath(os.fspath(runtime_state_path))), LIVE_DIR_NAME)
 
 
+def live_dir_in_data(value):
+    """Whether a ``storage.live_dir`` value is empty or a relative path inside ``data/``.
+
+    Only there do the Admin console's mount and a Docker EMS reach the live
+    files as the EMS writes them; anywhere else they stay out of the Admin's
+    reach, and under Docker inside the EMS container.
+    """
+
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return True
+    if not isinstance(value, str) or value.strip().startswith("/"):
+        return False
+    parts = [part for part in value.strip().replace("\\", "/").split("/") if part not in ("", ".")]
+    return bool(parts) and parts[0] == "data" and ".." not in parts
+
+
 def rewrite_storage_keys(config):
     """``config`` with every path an older release kept in another section moved into ``storage``, and one line per move.
 

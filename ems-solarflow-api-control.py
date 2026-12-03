@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from ems import config as cfg
 from ems import paths
 from ems import storage as storage_mod
+from ems import time_zone
 from ems.clients import (
     GRID_METER_READY_SECONDS,
     ZendureClient,
@@ -191,8 +192,22 @@ def _report_storage(live_start):
 def main():
     args = parse_args()
     base_dir = os.path.dirname(os.path.abspath(__file__))
+    data_dir = paths.resolve_data_dir(base_dir=base_dir)
+    zone, zone_source = time_zone.chosen_zone(
+        time_zone.read_config(paths.resolve_config_path(args.config, base_dir=base_dir)), data_dir
+    )
+    if zone:
+        time_zone.apply_zone(zone)
     cfg.initialize(args, base_dir)
+    loaded_zone, loaded_source = time_zone.chosen_zone(cfg.CONFIG, data_dir)
+    if loaded_zone and loaded_zone != zone:
+        time_zone.apply_zone(loaded_zone)
+    zone, zone_source = (loaded_zone, loaded_source) if loaded_zone else (zone, zone_source)
     setup_logging(cfg.LOG_LEVEL)
+    log_event(logging.INFO, "time_zone", zone=zone or os.environ.get("TZ") or "localtime", source=zone_source)
+    written = (cfg.CONFIG.get("system") or {}).get("timezone") if isinstance(cfg.CONFIG.get("system"), dict) else None
+    if isinstance(written, str) and written.strip() and not time_zone.zone_name(written):
+        log_event(logging.WARNING, "time_zone_invalid", value=written[:80])
 
     dashboard_enabled = cfg.safe_bool(cfg.DASHBOARD_CONFIG.get("enabled", False), False)
     if dashboard_enabled:
@@ -485,6 +500,9 @@ def main():
                 animation_mode=str(
                     cfg.DASHBOARD_CONFIG.get("animation_mode", "normal")
                 ),
+                time_zone_status=lambda: time_zone.running_zone(
+                    time_zone.read_config(cfg.config_path()), paths.resolve_data_dir(base_dir=cfg.BASE_DIR)
+                ),
                 flow_links=cfg.DASHBOARD_CONFIG.get("flow_links"),
                 session_timeout_seconds=cfg.safe_session_timeout(
                     cfg.DASHBOARD_CONFIG.get(
@@ -528,6 +546,12 @@ def main():
     influx_writer = None
     influx_schema_keeper = None
     forecast_service = None
+
+    def forecast_settings():
+        return cfg.forecast_over(cfg.FORECAST_CONFIG, runtime_state.snapshot())
+
+    def forecast_on():
+        return forecast_settings()["enabled"] is True
     if not cfg.SIMULATION_MODE and not getattr(args, "replay", None):
         try:
             from ems.history.schema_keeper import drop_replaced_confirmations
@@ -544,7 +568,7 @@ def main():
         try:
             from ems.history.influx_writer import InfluxTelemetryWriter
 
-            influx_writer = InfluxTelemetryWriter(cfg.INFLUXDB_CONFIG)
+            influx_writer = InfluxTelemetryWriter(cfg.INFLUXDB_CONFIG, forecast_wanted=forecast_on)
             influx_writer.start()
         except Exception as e:
             log_event(logging.WARNING, "influx_writer_start_failed", error=e)
@@ -552,33 +576,33 @@ def main():
         try:
             from ems.history.schema_keeper import start_schema_keeper
 
-            influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG)
+            influx_schema_keeper = start_schema_keeper(cfg.INFLUXDB_CONFIG, forecast_wanted=forecast_on)
         except Exception as e:
             log_event(logging.WARNING, "influx_schema_keeper_start_failed", error=e)
 
     if not cfg.SIMULATION_MODE and not getattr(args, "replay", None):
         try:
             from ems.forecast.publish import build_publisher
-            from ems.forecast.service import ForecastService, worker_starter
+            from ems.forecast.service import ForecastService, waking, worker_starter
             from ems.forecast.worker import ForecastWorker, devices_from_config
 
             forecast_status_path = paths.resolve_forecast_status_path(cfg.runtime_state_path(), cfg.live_dir())
             forecast_devices = devices_from_config(cfg.CONFIG)
 
-            forecast_service = ForecastService(
-                lambda: cfg.forecast_over(cfg.FORECAST_CONFIG, runtime_state.snapshot()),
-                worker_starter(
-                    lambda settings: build_publisher(settings, cfg.CONFIG),
-                    lambda settings, publisher: ForecastWorker(
-                        settings,
-                        cfg.INFLUXDB_CONFIG,
-                        forecast_devices,
-                        schedule_zone,
-                        forecast_status_path,
-                        publisher=publisher,
-                    ),
+            start_forecast_worker = worker_starter(
+                lambda settings: build_publisher(settings, cfg.CONFIG),
+                lambda settings, publisher: ForecastWorker(
+                    settings,
+                    cfg.INFLUXDB_CONFIG,
+                    forecast_devices,
+                    schedule_zone,
+                    forecast_status_path,
+                    publisher=publisher,
                 ),
             )
+
+            wake_keeper = influx_schema_keeper.wake if influx_schema_keeper is not None else (lambda: None)
+            forecast_service = ForecastService(forecast_settings, waking(start_forecast_worker, wake_keeper))
             forecast_service.start()
         except Exception as e:
             log_event(logging.WARNING, "forecast_start_failed", error=e)
@@ -655,6 +679,10 @@ def main():
         loaded_devices=cfg.LOADED_DEVICES,
         pv_input_watch=pv_input_watch,
         config_sha256=cfg.RUNNING_CONFIG_SHA256,
+        time_zone={
+            "zone": time_zone.zone_key(schedule_zone),
+            "source": zone_source,
+        },
     )
 
     stopped_by = install_stop_signal_handlers()

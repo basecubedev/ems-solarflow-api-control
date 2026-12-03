@@ -94,3 +94,23 @@ test("no device with control switched on turns every switch off, and a snapshot 
   assert.deepEqual(acSwitchStates({}), []);
   assert.deepEqual(acSwitchStates({ ac_switches: null }), []);
 });
+
+test("every rule names one place it is changed: a dashboard page, or the console's settings", async () => {
+  const { PAGES } = await import("../src/app/pages.js");
+  const pages = new Set(PAGES.map((page) => page.id));
+  for (const rule of RULES) {
+    assert.equal(Boolean(rule.page) + Boolean(rule.settings), 1, rule.key);
+    if (rule.page) assert.ok(pages.has(rule.page), rule.key);
+  }
+});
+
+test("a rule's row leads to its page, to the console's settings only where the shell shows them", async () => {
+  const { ruleLink } = await import("../src/lib/status.js");
+  const pageHref = (id) => `#/${id}`;
+  const winter = RULES.find((rule) => rule.key === "winter_soc_mode");
+  const assist = RULES.find((rule) => rule.key === "full_charge_assist_active");
+
+  assert.deepEqual(ruleLink(winter, pageHref, null), { href: "#/control", page: "nav.control" });
+  assert.deepEqual(ruleLink(assist, pageHref, "#/settings"), { href: "#/settings/features/battery_full_charge_assist", page: "rules.settingsPage" });
+  assert.equal(ruleLink(assist, pageHref, null), null);
+});

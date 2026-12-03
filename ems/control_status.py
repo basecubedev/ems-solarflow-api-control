@@ -173,8 +173,19 @@ class ControlStatusWriter:
     ``version`` names the rule.
     """
 
-    def __init__(self, path, *, window=GRID_SAMPLE_WINDOW, loaded_devices=None, started_at=None, pv_input_watch=None, config_sha256=None):
+    def __init__(
+        self,
+        path,
+        *,
+        window=GRID_SAMPLE_WINDOW,
+        loaded_devices=None,
+        started_at=None,
+        pv_input_watch=None,
+        config_sha256=None,
+        time_zone=None,
+    ):
         self.path = Path(path)
+        self.time_zone = time_zone
         self.config_file = None if config_sha256 is None else {"version": CONFIG_FILE_VERSION, "sha256": config_sha256}
         self.pv_input_watch = pv_input_watch
         self.grid_samples = deque(maxlen=window)
@@ -217,6 +228,8 @@ class ControlStatusWriter:
                 status["loaded_devices"] = self.loaded_devices
             if self.config_file is not None:
                 status["config_file"] = self.config_file
+            if self.time_zone is not None:
+                status["time_zone"] = self.time_zone
             if self.pv_input_watch is not None:
                 status["pv_input_hints"] = self.pv_input_watch.hints(now)
             _write_atomically(self.path, status)

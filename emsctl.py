@@ -2068,9 +2068,23 @@ def handle_settings_command(args, config):
             if row["default_shown"] != "-":
                 print(f"  default {row['default_shown']}")
         return 0
+    if args.name in settings_cli.CONFIG_SET_NAMES:
+        moved = root_config_moved_since_read(args)
+        if moved:
+            return fail(moved, code=2)
     result = settings_cli.set_value(
         runtime_state, config, args.name, args.value, context, config_path=args.config
     )
+    if result.get("installation"):
+        print(f"{result['name']}: {result['before']} -> {result['after']} in {args.config}")
+        print("An installation value: it takes effect at the next EMS start.")
+        if result.get("outside_data"):
+            print(
+                "Note: this directory is outside data/, where the Admin console cannot read the live files, "
+                "and under Docker it stays inside the EMS container.",
+                file=sys.stderr,
+            )
+        return 0
     print(f"{result['name']}: {result['before']} -> {result['after']} in {runtime_path}")
     print("The running EMS takes it at its next cycle.")
     if result["dropped"]:
@@ -2469,7 +2483,7 @@ def public_influx_env_report(report):
 def handle_influx_command(args, config):
     from ems.config import resolve_influxdb_config
 
-    influx_config = resolve_influxdb_config(config)
+    influx_config = influx_config_for_forecast(args, config, resolve_influxdb_config(config))
 
     # Only prune reads it, and the other actions write. Accepting it there and
     # ignoring it would turn "show me first" into the real thing.
@@ -2499,6 +2513,24 @@ def handle_influx_command(args, config):
         safe=bool(getattr(args, "safe", False)),
         telemetry_expected=not config_simulates(config),
     )
+
+
+def influx_config_for_forecast(args, config, influx_config):
+    """``influx_config`` planning the forecast's buckets and task only while the installation's forecast is on.
+
+    The switch the next EMS start reads (ems.config_init.forecast_switched_on),
+    as its schema keeper does (ems.history.schema.with_forecast_schema); where
+    it cannot be read, off, as the keeper reads it then.
+    """
+
+    from ems.config_init import forecast_switched_on
+    from ems.history import schema
+
+    try:
+        on = forecast_switched_on(getattr(args, "config", None), config, resolve_runtime_path(args, config))
+    except Exception:
+        on = False
+    return schema.with_forecast_schema(influx_config, on)
 
 
 def config_simulates(config):

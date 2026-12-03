@@ -106,6 +106,7 @@ HALF_HOUR_KEY = "30m"
 HALF_HOUR_SOURCE_KEY = "5m"
 HALF_HOUR_STEP = {"source": HALF_HOUR_SOURCE_KEY, "target": HALF_HOUR_KEY, "window": "30m"}
 FORECAST_KEY = "forecast"
+FORECAST_SCHEMA_KEY = "forecast_schema"
 
 
 def bucket_name(prefix, key):
@@ -155,16 +156,34 @@ def _planned_tasks(influx_config):
         yield task_name(prefix, step["target"]), build_downsample_flux, step
 
 
+def forecast_schema_wanted(influx_config):
+    """Whether the schema carries the forecast's parts: unless ``with_forecast_schema`` said it is off."""
+
+    return influx_config.get(FORECAST_SCHEMA_KEY) is not False
+
+
+def with_forecast_schema(influx_config, wanted):
+    """``influx_config`` planning the forecast's bucket and half-hour step only where ``wanted``.
+
+    A sync without them creates neither and retires neither: what a forecast
+    switched on before left in InfluxDB stays (``_retired_tasks``).
+    """
+
+    return {**influx_config, FORECAST_SCHEMA_KEY: bool(wanted)}
+
+
 def half_hour_step(influx_config):
     """The step that keeps half-hour means for the forecast, or ``None``.
 
     The forecast learns from years of history, longer than the 5-minute bucket
     keeps, so the schema carries a half-hour bucket of its own beside the
     operator's downsampling chain, fed from its 5-minute bucket. Without a
-    5-minute bucket, or with a chain that already makes a half-hour bucket, it
-    adds nothing.
+    5-minute bucket, with a chain that already makes a half-hour bucket, or
+    without the forecast (``forecast_schema_wanted``), it adds nothing.
     """
 
+    if not forecast_schema_wanted(influx_config):
+        return None
     keys = set()
     for entry in influx_config.get("downsampling", []):
         keys.update(key for key in (entry.get("source"), entry.get("target")) if key)
@@ -193,9 +212,10 @@ def unattended_sync_wanted(influx_config):
 def planned_buckets(influx_config):
     """Ordered {bucket_key: retention_seconds} derived from the config.
 
-    Always includes ``raw`` plus every downsampling source and target, the
-    forecast's half-hour bucket (``half_hour_step``) and the bucket the forecast
-    writes its weather, model and forecasts to. Order keeps ``raw`` first, then
+    Always includes ``raw`` plus every downsampling source and target; with the
+    forecast (``forecast_schema_wanted``) also its half-hour bucket
+    (``half_hour_step``) and the bucket it writes its weather, model and
+    forecasts to. Order keeps ``raw`` first, then
     targets in pipeline order, so creation respects the dependency chain.
     """
     keys = ["raw"]
@@ -206,7 +226,8 @@ def planned_buckets(influx_config):
     step = half_hour_step(influx_config)
     if step is not None:
         keys.append(step["target"])
-    keys.append(FORECAST_KEY)
+    if forecast_schema_wanted(influx_config):
+        keys.append(FORECAST_KEY)
 
     return {key: retention_seconds_for_bucket(influx_config, key) for key in keys}
 
@@ -443,11 +464,21 @@ def _configured_task_names(influx_config):
     return desired, {name for name in desired if configured.count(name) > 1}
 
 
+def _forecast_task_names(influx_config):
+    """The task names the forecast's parts would add, which a schema without them keeps rather than retires."""
+
+    if forecast_schema_wanted(influx_config):
+        return set()
+    full = with_forecast_schema(influx_config, True)
+    return {name for name, _build, _entry in _planned_tasks(full)} - {name for name, _build, _entry in _planned_tasks(influx_config)}
+
+
 def _retired_tasks(groups, influx_config):
     """Yield ``(name, task, reason)`` for each owned task a sync retires.
 
     Obsolete tasks owned by this prefix, plus any duplicate of one that is still
-    wanted. Sync disables exactly this set and prune deletes from exactly this
+    wanted; the forecast's task counts as wanted while the schema leaves the
+    forecast out (``with_forecast_schema``). Sync disables exactly this set and prune deletes from exactly this
     set, so the rule lives here instead of in both: anything sync keeps can then
     never become a delete candidate. A task the API returned without a usable id
     is skipped, because nothing can be addressed to it.
@@ -456,6 +487,7 @@ def _retired_tasks(groups, influx_config):
     prefix = influx_config["bucket_prefix"]
     owned_prefix = f"{prefix}{TASK_NAME_INFIX}"
     desired_names, repeated_in_config = _configured_task_names(influx_config)
+    desired_names |= _forecast_task_names(influx_config)
 
     for name, group in groups.items():
         if not name or not name.startswith(owned_prefix):

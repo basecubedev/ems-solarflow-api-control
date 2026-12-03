@@ -26,6 +26,8 @@ class Live {
   cellPacks = $state.raw({});
   /** The web pages behind the energy flow's nodes, from /api/ui-config. */
   flowLinks = $state.raw({});
+  /** The zone the EMS keeps its hours in and where it came from, from /api/ui-config (ems.time_zone.running_zone). */
+  timeZone = $state.raw(null);
 }
 
 export const live = new Live();
@@ -87,6 +89,7 @@ export async function loadRuntime() {
 
 function applyUiConfig(config) {
   live.flowLinks = flowLinks(config?.flow_links);
+  live.timeZone = config?.time_zone && typeof config.time_zone === "object" ? config.time_zone : null;
   if (config && typeof config.animation_mode === "string") {
     prefs.serverAnimation = config.animation_mode;
     applyDocumentPrefs();

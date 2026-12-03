@@ -36,6 +36,7 @@ from urllib.request import Request, urlopen
 from dashboard import auth as dashboard_auth
 from ems import config as config_mod
 from ems import storage as storage_mod
+from ems.time_zone import UTC_NAMES, chosen_zone, read_config
 from ems.runtime_state import CONTROL_OFF_START_KEY
 from ems.external_status import sanitize_external_mqtt_status
 from ems.health import (
@@ -738,16 +739,30 @@ def _on_utc_hours(offsets):
     return offsets == {timedelta(0)}
 
 
-def diagnose_timezone(checks, mode, *, environ=None, zoneinfo_dir=None, localtime="/etc/localtime"):
+def windows_text():
+    return "hour-based control windows (winter adjust_hour, full-charge force_time)"
+
+
+def diagnose_timezone(checks, mode, *, environ=None, zoneinfo_dir=None, localtime="/etc/localtime", chosen=(None, None)):
     """Which zone the local-hour control windows open in, judged as glibc reads TZ.
 
     A name glibc finds no zone file for, and that is no POSIX zone
-    specification, runs on UTC without a word.
+    specification, runs on UTC without a word. A zone the EMS sets itself at
+    its start (``chosen``: ems.time_zone.chosen_zone, the setting or the
+    host's) decides instead of this process's TZ.
     """
 
+    name, source = chosen
+    if name and source == "host" and name in UTC_NAMES:
+        diagnose_add(checks, "environment", "warning", "timezone", f"The host's zone is {name}, so {windows_text()} open on UTC hours", hint="Set system.timezone to a zone name such as Europe/Berlin (Admin console: Settings > Expert > System).", docs="docs/technical/configuration.md", timezone=name, source=source)
+        return
+    if name:
+        origin = "system.timezone" if source == "setting" else "the host's zone (data/host-timezone)"
+        diagnose_add(checks, "environment", "ok", "timezone", f"Local time zone: {name}, from {origin}, taken at the EMS's start", timezone=name, source=source)
+        return
     environ = os.environ if environ is None else environ
     zone = str(environ.get("TZ") or "")
-    windows = "hour-based control windows (winter adjust_hour, full-charge force_time)"
+    windows = windows_text()
     docs = "docs/docker.md#time-zone"
     if not zone and "TZ" in environ:
         diagnose_add(checks, "environment", "warning", "timezone", f"TZ is set but empty, so {windows} open on UTC hours", hint="Set TZ in .env to a zone name such as Europe/Berlin; see docs/docker.md#time-zone.", docs=docs, timezone="")
@@ -4691,7 +4706,7 @@ def diagnose_collect(args):
         system=platform.system(),
         release=platform.release(),
     )
-    diagnose_timezone(checks, mode)
+    diagnose_timezone(checks, mode, chosen=chosen_zone(read_config(args.config), resolve_data_dir(base_dir=BASE_DIR)))
     cwd = os.getcwd()
     diagnose_add(checks, "environment", "ok", "current_working_directory", f"Current working directory: {cwd}", cwd=cwd)
     if diagnose_path_within(cwd, BASE_DIR):
