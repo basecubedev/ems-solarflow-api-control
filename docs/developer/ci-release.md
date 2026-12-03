@@ -246,6 +246,21 @@ not on every merge; run it by hand before cutting a release to find a problem
 before the tag does. A failed weekly run is not retried on its own; start it
 again by hand.
 
+Before it builds, the job runs the full non-Docker test suite only where CI has
+not already passed it on the same commit: it asks the Actions API for a green
+push run of `simulated-regression-tests.yml` on `main` for the checked-out commit
+whose `Repo full suite (<version>, suite)` jobs all passed, and names that run in
+the job summary. Otherwise (no such run yet, a failed or skipped suite, an API
+error, which the job names as a warning) it runs the same command as CI's full
+suite, `pytest -q -n auto --dist loadfile -m "not docker" tests/`, spread over
+the runner's cores. The weekly build always runs it (owner 2026-12-03): the
+dependencies in `requirements.txt` are not pinned, and that build exists to take
+the versions of the day, which no CI run has seen. A release tag or a manual run
+of a merged commit therefore spends its time on the images, not on a second run
+of the suite (about 25 minutes before, one core).
+`tests/test_release_suite_reuse.py` pins the query, the fallback and the pairing
+with the CI job names.
+
 Tag builds are only published if the tag commit is contained in `main`. Images
 carry OCI and build-identity labels (`release_tag`, `build_serial`, `build_id`,
 `channel`) derived from the build-identity step; EMS derives its runtime version

@@ -86,7 +86,7 @@ def test_the_full_non_docker_suite_still_runs_somewhere():
 
 def test_publish_full_suite_excludes_docker_marked_tests():
     text = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
-    assert 'pytest -q -m "not docker" tests/' in text
+    assert 'pytest -q -n auto --dist loadfile -m "not docker" tests/' in text
     assert "pytest -q tests/" not in _stripped_lines(PUBLISH_WORKFLOW)
 
 
