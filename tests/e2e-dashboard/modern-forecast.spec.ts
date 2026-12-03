@@ -111,6 +111,33 @@ test("the weather view draws irradiance, temperature and cloud cover for the cho
   await expect(page.getByTestId("forecast-cloud")).toContainText("Rain, next 24 h");
 });
 
+test("the three weather charts zoom together, and Reset zoom in one returns all three", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Weather" }).click();
+  const cards = ["forecast-irradiance", "forecast-temperature", "forecast-cloud"].map((id) => page.getByTestId(id));
+  for (const card of cards) await expect(card.locator(".chart .u-over")).toBeVisible();
+
+  await cards[0].getByTestId("chart-zoom-in").click();
+  for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toBeVisible();
+  const windows = await Promise.all(cards.map((card) => card.locator(".legend-time").textContent()));
+  expect(new Set(windows).size).toBe(1);
+
+  await cards[2].getByTestId("chart-zoom-reset").click();
+  for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+
+  await cards[1].getByTestId("chart-zoom-in").click();
+  for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toBeVisible();
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Weather" }).click();
+  for (const card of cards) await expect(card.locator(".chart .u-over")).toBeVisible();
+  for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+
+  await cards[0].getByTestId("chart-zoom-in").click();
+  await expect(cards[2].getByTestId("chart-zoom-reset")).toBeVisible();
+  await page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "7 days" }).click();
+  for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
+});
+
 test("the accuracy view lists the scored days and marks a left-out day", async ({ page }) => {
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();

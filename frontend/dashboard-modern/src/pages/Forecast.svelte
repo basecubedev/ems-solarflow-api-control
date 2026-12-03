@@ -11,6 +11,7 @@
   import SunMap from "../widgets/SunMap.svelte";
   import ForecastIntro from "../widgets/ForecastIntro.svelte";
   import BatteryCalculator from "../widgets/BatteryCalculator.svelte";
+  import { untrack } from "svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { getJson, query } from "../../../shared/lib/api.js";
   import { ENERGY } from "../lib/palette.js";
@@ -44,6 +45,7 @@
   let loading = $state(false);
   let device = $state("");
   let weatherRange = $state("48h");
+  let weatherZoom = $state.raw(null);
   let accuracyRange = $state("30d");
   let plantDevice = $state("");
   let plantInput = $state("");
@@ -66,6 +68,11 @@
     } catch {
       statusFailed = true;
     }
+  }
+
+  /** The window one weather chart was zoomed to, as ``{start, end}``, which the other two follow: the three read as one picture. */
+  function weatherZoomed(window) {
+    weatherZoom = window ? { start: window.min, end: window.max } : null;
   }
 
   function seriesRequest() {
@@ -118,6 +125,13 @@
   });
 
   const ready = $derived(series?.available && seriesFor === JSON.stringify(seriesRequest()) ? series : null);
+
+  $effect(() => {
+    void [viewId, ready?.start, ready?.end];
+    untrack(() => {
+      weatherZoom = null;
+    });
+  });
   const power = $derived(day ? powerChart(snapshot, viewId, viewId === "today" ? ready : null, device) : null);
   const soc = $derived(day ? socChart(snapshot, viewId, viewId === "today" ? ready : null, device) : null);
   const flows = $derived(day && !device ? hourlyFlows(snapshot, viewId) : []);
@@ -268,7 +282,7 @@
         </label>
       {/if}
       {#if viewId === "weather"}
-        <Segmented options={WEATHER_RANGES.map((value) => ({ value, label: t(`forecast.range.${value}`) }))} value={weatherRange} label={t("chart.rangeLabel")} onchange={(value) => (weatherRange = value)} />
+        <Segmented options={WEATHER_RANGES.map((value) => ({ value, label: t(`forecast.range.${value}`) }))} value={weatherRange} label={t("chart.rangeLabel")} onchange={(value) => { weatherRange = value; weatherZoom = null; }} />
       {/if}
       {#if viewId === "accuracy"}
         <Segmented options={ACCURACY_RANGES.map((value) => ({ value, label: t(`forecast.range.${value}`) }))} value={accuracyRange} label={t("chart.rangeLabel")} onchange={(value) => (accuracyRange = value)} />
@@ -342,13 +356,13 @@
   {:else if viewId === "weather"}
     {#if ready && weatherChart}
       <Card icon="sun" tone="c-pv" title={t("forecast.chart.irradiance")} subtitle={t("forecast.chart.irradianceSub")} span="span-12" testid="forecast-irradiance">
-        <TimeChart series={weatherChart.series} unit="W/m²" time={ready.time} values={weatherChart.values} xRange={[ready.start, ready.end]} label={t("forecast.chart.irradiance")} scope={`weather|${weatherRange}`} busy={loading} sync="weather" height={280} />
+        <TimeChart series={weatherChart.series} unit="W/m²" time={ready.time} values={weatherChart.values} xRange={[ready.start, ready.end]} label={t("forecast.chart.irradiance")} scope={`weather|${weatherRange}`} busy={loading} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={280} />
       </Card>
       <Card icon="thermometer" tone="c-idle" title={t("forecast.chart.temperature")} span="span-6" testid="forecast-temperature">
-        <TimeChart series={[{ id: "temperature", label: t("forecast.series.temperature"), token: CONDITION_TOKENS.temperature, fill: false }]} unit="°C" time={ready.time} values={{ temperature: ready.temperature }} xRange={[ready.start, ready.end]} label={t("forecast.chart.temperature")} scope={`weather|${weatherRange}|t`} sync="weather" height={220} />
+        <TimeChart series={[{ id: "temperature", label: t("forecast.series.temperature"), token: CONDITION_TOKENS.temperature, fill: false }]} unit="°C" time={ready.time} values={{ temperature: ready.temperature }} xRange={[ready.start, ready.end]} label={t("forecast.chart.temperature")} scope={`weather|${weatherRange}|t`} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={220} />
       </Card>
       <Card icon="cloud" tone="c-idle" title={t("forecast.chart.cloud")} span="span-6" testid="forecast-cloud">
-        <TimeChart series={[{ id: "cloud_cover", label: t("forecast.series.cloud_cover"), token: CONDITION_TOKENS.cloud_cover, unit: "%" }]} unit="%" time={ready.time} values={{ cloud_cover: ready.cloud_cover }} xRange={[ready.start, ready.end]} label={t("forecast.chart.cloud")} scope={`weather|${weatherRange}|c`} sync="weather" height={220} />
+        <TimeChart series={[{ id: "cloud_cover", label: t("forecast.series.cloud_cover"), token: CONDITION_TOKENS.cloud_cover, unit: "%" }]} unit="%" time={ready.time} values={{ cloud_cover: ready.cloud_cover }} xRange={[ready.start, ready.end]} label={t("forecast.chart.cloud")} scope={`weather|${weatherRange}|c`} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={220} />
         {#if conditions}
           <div class="extras">
             <span class="extra"><Icon name="cloud-rain" size="sm" />{t("forecast.fact.rain")}: <strong class="num">{f.number(conditions.precipitation, 1)} mm</strong></span>

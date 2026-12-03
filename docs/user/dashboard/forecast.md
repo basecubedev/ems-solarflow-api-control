@@ -166,7 +166,9 @@ Click today or tomorrow to open it.
 
 The irradiance the forecast expects, what the satellites saw, and what a
 cloudless sky would bring (grey dots); the temperature and the cloud cover;
-rain and snow over the next 24 hours. Choose 24 h, 48 h or 7 days.
+rain and snow over the next 24 hours. Choose 24 h, 48 h or 7 days. The three
+charts zoom together: zoom or move one and the other two show the same hours,
+and **Reset zoom** in any of them returns all three.
 
 ### Accuracy
 
