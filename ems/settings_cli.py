@@ -39,7 +39,7 @@ INSTALLATION = "installation"
 REDACTED = "<redacted>"
 UNSET = "-"
 CLEARABLE_KINDS = ("coordinate", "name_or_none", "url_or_none")
-CONFIG_SET_NAMES = frozenset({"system.timezone"})
+CONFIG_SET_NAMES = frozenset({"system.timezone", "storage.live_dir"})
 _MISSING = object()
 
 
@@ -448,6 +448,7 @@ def set_installation_value(config, name, text, *, config_path, base_dir=None):
         "dropped": False,
         "device_active": True,
         "installation": True,
+        "outside_data": name == "storage.live_dir" and not storage_mod.live_dir_in_data(None if after is ABSENT else after),
     }
 
 

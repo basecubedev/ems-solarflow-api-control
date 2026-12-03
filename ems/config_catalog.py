@@ -2882,13 +2882,15 @@ _SECTIONS = [
         "storage",
         "Storage",
         "Where the EMS writes its files.",
-        "One path per write target: the live files, which may be RAM, and the runtime state, the dashboard history and the EMS state database, which must survive a reboot.",
+        "Where the live files go, which may be RAM. The runtime state, the dashboard history and the EMS state database stay where config.json names them, on storage that survives a reboot.",
         11,
         [
             _field(
                 "storage.live_dir",
                 "Live files directory",
-                "Directory for the files the running EMS keeps rewriting (control snapshot, MQTT status, forecast status). Empty: live/ beside the runtime state file. RAM (tmpfs) suits it, with a size such as size=16m: a RAM disk takes the system's memory.",
+                "Where the EMS rewrites its live files every cycle. Empty: live/ beside the runtime state "
+                "(data/live). For RAM, mount a tmpfs (size=16m) there on the host; a native EMS may name "
+                "/run/ems-solarflow. Keep it in data/ for the Admin.",
                 "text",
                 level="expert",
                 risk="storage",
@@ -2917,8 +2919,8 @@ _SECTIONS = [
                 risk="storage",
             ),
         ],
-        level="internal",
-        scope="hidden",
+        level="expert",
+        scope="maintenance",
         setup_group="advanced",
         kind="system",
     ),
@@ -3019,8 +3021,8 @@ _field_overrides = {
     "config_upgrade.backup_failure_policy": {"level": "expert"},
     "system.dry_run": {"level": "normal"},
     "storage.live_dir": {
-        "level": "internal",
-        "scope": "hidden",
+        "level": "expert",
+        "scope": "maintenance",
         "type": "path",
     },
     "storage.runtime_state_path": {

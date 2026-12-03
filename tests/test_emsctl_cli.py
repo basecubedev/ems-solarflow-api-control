@@ -1027,6 +1027,7 @@ def test_config_init_missing_config_creates_valid_config_when_confirmed(
         "",
         "",
         "",
+        "",
         "y",
     ])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(responses))
@@ -1227,7 +1228,7 @@ def test_config_init_edited_config_asks_for_backup_by_default(
             "max_soc": 100,
         }],
     }))
-    responses = iter(["y", *([""] * 20), "y", "n"])
+    responses = iter(["y", *([""] * 21), "y", "n"])
     monkeypatch.setattr("builtins.input", visible_input(responses))
 
     code = emsctl.main(["--config", str(config_path), "config", "init"])

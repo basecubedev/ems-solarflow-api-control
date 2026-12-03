@@ -471,6 +471,25 @@ def test_set_writes_no_installation_value_into_a_root_config_an_ems_start_moved(
     assert _digest(path) == before
 
 
+def test_set_writes_the_live_files_directory_and_still_refuses_other_installation_values(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("ems.paths.BASE_DIR", str(tmp_path))
+    code, out, err = _run(tmp_path, capsys, "set", "storage.live_dir", "/run/ems-solarflow")
+
+    assert code == 0, err
+    assert json.loads((tmp_path / "config.json").read_text())["storage"]["live_dir"] == "/run/ems-solarflow"
+    assert "outside data/" in err
+
+    code, out, err = _run(tmp_path, capsys, "set", "storage.live_dir", "data/live-ram")
+
+    assert code == 0, err
+    assert "outside data/" not in err
+
+    code, _out, err = _run(tmp_path, capsys, "set", "grid_meter.ip", "192.0.2.99")
+
+    assert code != 0
+    assert "installation value" in err
+
+
 def test_set_keeps_the_configs_own_layout_and_refuses_a_config_changed_since_it_was_read(tmp_path, monkeypatch):
     from ems import settings_cli
 

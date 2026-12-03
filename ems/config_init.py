@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import requests
 
 from ems import config as config_mod
+from ems import storage as storage_mod
 from ems import value_rules
 from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.runtime_commands import OPERATION_DEVICE_KEYS
@@ -1209,6 +1210,20 @@ def apply_system_basics(
             noninteractive=noninteractive,
         ),
     )
+    _set_or_drop(
+        config,
+        ("storage", "live_dir"),
+        _ask_optional(
+            "Live files directory ('-': live/ beside the runtime state, data/live; a RAM directory such as "
+            "/run/ems-solarflow spares the SD card)",
+            (config.get("storage") or {}).get("live_dir") if isinstance(config.get("storage"), dict) else None,
+            {"type": "text"},
+            noninteractive=noninteractive,
+        ),
+    )
+    live_dir = (config.get("storage") or {}).get("live_dir") if isinstance(config.get("storage"), dict) else None
+    if not storage_mod.live_dir_in_data(live_dir):
+        print("The live files directory is outside data/: the Admin console cannot read it there, and under Docker it stays in the container.")
     if _asks(installed, winter, "enabled", operation_in_runtime):
         winter["enabled"] = ask_confirm(
             "Winter mode enabled?",

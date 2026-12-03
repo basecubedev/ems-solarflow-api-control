@@ -2078,6 +2078,12 @@ def handle_settings_command(args, config):
     if result.get("installation"):
         print(f"{result['name']}: {result['before']} -> {result['after']} in {args.config}")
         print("An installation value: it takes effect at the next EMS start.")
+        if result.get("outside_data"):
+            print(
+                "Note: this directory is outside data/, where the Admin console cannot read the live files, "
+                "and under Docker it stays inside the EMS container.",
+                file=sys.stderr,
+            )
         return 0
     print(f"{result['name']}: {result['before']} -> {result['after']} in {runtime_path}")
     print("The running EMS takes it at its next cycle.")

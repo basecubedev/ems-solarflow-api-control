@@ -174,7 +174,7 @@ def test_no_operating_value_is_asked_once_a_runtime_state_holds_them(monkeypatch
         "winter": {"enabled": True},
         "battery_full_charge_assist": {"enabled": True},
     }
-    prompts = answers(monkeypatch, "", "", "", "")
+    prompts = answers(monkeypatch, "", "", "", "", "")
 
     config_init.apply_system_basics(config, operation_in_runtime=True)
 
@@ -182,13 +182,14 @@ def test_no_operating_value_is_asked_once_a_runtime_state_holds_them(monkeypatch
         "Maximum total output power",
         "Dashboard enabled?",
         "Time zone",
+        "Live files directory",
         "InfluxDB analytics enabled?",
     ]
     assert "emsctl set system.min_output_limit 10" in capsys.readouterr().out
 
 
 def test_a_fresh_config_still_asks_the_operating_starting_values(monkeypatch):
-    prompts = answers(monkeypatch, "", "", "", "", "", "", "", "")
+    prompts = answers(monkeypatch, "", "", "", "", "", "", "", "", "")
 
     config_init.apply_system_basics({"system": {}, "winter": {}, "battery_full_charge_assist": {}})
 
@@ -425,25 +426,28 @@ def test_the_summary_says_which_entries_config_init_kept_as_they_are(capsys):
     assert next(line for line in lines if "WR4:" in line).endswith(", over MQTT")
 
 
-def test_config_init_asks_the_time_zone_until_it_is_one_the_zone_database_knows(monkeypatch):
+def test_config_init_asks_the_time_zone_and_where_the_live_files_go(monkeypatch, capsys):
     config = {"system": {"max_total_power": 800}, "winter": {}, "battery_full_charge_assist": {}}
-    prompts = answers(monkeypatch, "", "", "Mars/Olympus", "Europe/Berlin", "")
+    prompts = answers(monkeypatch, "", "", "Mars/Olympus", "Europe/Berlin", "/run/ems-solarflow", "")
 
     config_init.apply_system_basics(config, operation_in_runtime=True)
 
     assert config["system"]["timezone"] == "Europe/Berlin"
+    assert config["storage"]["live_dir"] == "/run/ems-solarflow"
     assert sum("Time zone" in prompt for prompt in prompts) == 2
+    assert "outside data/" in capsys.readouterr().out
 
 
-def test_a_dash_or_an_empty_answer_leaves_the_time_zone_to_the_host(monkeypatch):
-    config = {"system": {"max_total_power": 800, "timezone": "Asia/Bangkok"}, "winter": {}, "battery_full_charge_assist": {}}
-    answers(monkeypatch, "", "", "-", "")
+def test_a_dash_or_an_empty_answer_leaves_the_time_zone_to_the_host_and_the_live_files_in_data(monkeypatch):
+    config = {"system": {"max_total_power": 800, "timezone": "Asia/Bangkok"}, "storage": {"live_dir": "/run/x"}, "winter": {}, "battery_full_charge_assist": {}}
+    answers(monkeypatch, "", "", "-", "-", "")
 
     config_init.apply_system_basics(config, operation_in_runtime=True)
 
     assert "timezone" not in config["system"]
+    assert "live_dir" not in config.get("storage", {})
 
     fresh = {"system": {}, "winter": {}, "battery_full_charge_assist": {}}
-    answers(monkeypatch, *([""] * 8))
+    answers(monkeypatch, *([""] * 9))
     config_init.apply_system_basics(fresh, operation_in_runtime=True)
-    assert "timezone" not in fresh["system"]
+    assert "timezone" not in fresh["system"] and "storage" not in fresh

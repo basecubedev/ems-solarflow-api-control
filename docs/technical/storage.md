@@ -28,7 +28,13 @@ log driver; InfluxDB, where it runs, keeps its own files.
 ## Putting the live files in RAM
 
 Mount a RAM disk (tmpfs) with a size on the live directory, or name a
-directory on one ([RAM is the memory the system runs in](#ram-is-the-memory-the-system-runs-in)):
+directory on one ([RAM is the memory the system runs in](#ram-is-the-memory-the-system-runs-in)).
+The directory is set in the Admin console (**Settings › Expert › Storage ›
+Live files directory**), with `emsctl set storage.live_dir <directory>`
+(`emsctl set storage.live_dir -` returns to the default) or in
+`emsctl config init`; it takes effect at the next EMS start. The Admin console
+names a directory outside `data/` before it saves one, since it cannot read
+the live files there:
 
 ```json
 "storage": {

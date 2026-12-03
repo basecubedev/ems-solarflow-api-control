@@ -3668,3 +3668,27 @@ def test_day_level_chances_are_checked_while_the_config_holds_every_operating_va
     preview = _levels(tmp_path, {"level_full_probability": 0.6, "level_unlikely_probability": 0.2}, {"forecast.level_unlikely_probability": unlikely}, runtime_extra={PLACEHOLDER_SEEDED_KEY: True})
 
     assert ("forecast_levels_crossed" in [e["code"] for e in preview["validation"]["errors"]]) is refused
+
+
+@pytest.mark.parametrize(
+    ("live_dir", "warned"),
+    [(None, False), ("", False), ("data/live-ram", False), ("./data/live", False), ("/run/ems-solarflow", True), ("live", True), ("data/../live", True)],
+)
+def test_a_live_directory_outside_data_is_named_because_the_admin_cannot_read_it_there(live_dir, warned):
+    from admin.maintenance_config import _validate
+
+    config = {"devices": [{"name": "WR1", "ip": "192.0.2.20", "sn": "SN1"}], "grid_meter": {"type": "shelly", "ip": "192.0.2.10"}}
+    if live_dir is not None:
+        config["storage"] = {"live_dir": live_dir}
+
+    codes = [issue["code"] for issue in _validate(config)["warnings"]]
+
+    assert ("storage_live_dir_outside_data" in codes) is warned
+
+
+
+@pytest.mark.parametrize(("value", "inside"), [(None, True), ("", True), ("data/live-ram", True), ("./data/live", True), ("/run/ems-solarflow", False), ("live", False), ("data/../live", False), ("../../etc", False)])
+def test_a_live_directory_is_inside_data_only_as_a_relative_path_there(value, inside):
+    from ems.storage import live_dir_in_data
+
+    assert live_dir_in_data(value) is inside

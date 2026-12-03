@@ -31,6 +31,7 @@ from admin.config_runtime_overlap import (
     values_differ,
 )
 from ems.runtime_commands import OPERATION_DEVICE_KEYS, OPERATION_SETTING_PATHS, build_validation_context
+from ems.storage import live_dir_in_data
 from admin.operation_settings import (
     OPERATING_BASE_KEY,
     adopt_operating_values,
@@ -3029,6 +3030,17 @@ def _validate(config, merge_issues=()):
                 "active controller. Disable Zendure HEMS, Smart Matching, "
                 "Zendure schedules and any other system that writes inverter "
                 "power.",
+            )
+        )
+
+    if not live_dir_in_data((config.get("storage") if isinstance(config.get("storage"), dict) else {}).get("live_dir")):
+        validation["warnings"].append(
+            _issue(
+                "storage_live_dir_outside_data",
+                "The live files directory is outside data/, where the Admin console cannot read the "
+                "control snapshot and the broker status: its pages then show no running EMS. Keep it "
+                "under data/ (data/live by default) and mount a RAM disk there on the host to keep the "
+                "live files in RAM.",
             )
         )
 
