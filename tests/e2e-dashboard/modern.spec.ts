@@ -1450,6 +1450,11 @@ test.describe("Modern dashboard: About & licenses", () => {
     await expect(page.getByTestId("about-license")).toContainText("WITHOUT ANY WARRANTY");
     await expect(page.getByTestId("about-community")).toContainText("it is not a Zendure product");
     await expect(page.getByTestId("about-discussions")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/discussions");
+    await expect(page.getByTestId("about-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
+    await expect(page.getByTestId("about-chat-element")).toHaveAttribute("href", "https://app.element.io/#/room/#ems-solarflow-api-control:matrix.org");
+    await expect(page.getByTestId("about-chat-guide")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/community-chat.html");
+    await expect(page.getByTestId("about-chat-qr")).toBeVisible();
+    await expect.poll(() => page.getByTestId("about-chat-qr").evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
     await expect(page.getByTestId("about-issues")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues");
     await expect(page.getByTestId("about-device-report")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new?template=device_compatibility_report.yml");
     await expect(page.getByTestId("about-supported-setups")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/supported-setups.html");

@@ -6,8 +6,12 @@
   import Icon from "../ui/Icon.svelte";
   import { t } from "../i18n/i18n.svelte.js";
   import { useShell } from "../shell/context.js";
+  import chatQr from "../brand/community-chat-qr.svg";
   import {
     BUNDLED_FILE,
+    COMMUNITY_CHAT,
+    COMMUNITY_CHAT_ELEMENT,
+    COMMUNITY_CHAT_GUIDE,
     COPYRIGHT,
     DEVICE_REPORT,
     PROJECT_LICENSE,
@@ -104,6 +108,24 @@
 <Card icon="users" tone="c-idle" title={t("about.community.title")} span="span-12">
   <p class="muted small" data-testid="about-community">{t("about.community.text", { product })}</p>
   <p class="muted small">{t("about.community.help")}</p>
+  <div class="chat" data-testid="about-chat">
+    <img class="chat-qr" src={chatQr} width="123" height="123" alt={t("about.chat.qr")} data-testid="about-chat-qr" />
+    <div class="chat-text">
+      <strong>{t("about.chat.title")}</strong>
+      <p class="muted small">{t("about.chat.text")}</p>
+      <div class="row-wrap">
+        <a class="btn secondary small" href={COMMUNITY_CHAT} target="_blank" rel="noopener" data-testid="about-chat-link">
+          <Icon name="arrow-up-right" /><span>{t("about.chat.open")}</span>
+        </a>
+        <a class="btn secondary small" href={COMMUNITY_CHAT_ELEMENT} target="_blank" rel="noopener" data-testid="about-chat-element">
+          <Icon name="arrow-up-right" /><span>{t("about.chat.element")}</span>
+        </a>
+      </div>
+      <a class="ghost-link" href={COMMUNITY_CHAT_GUIDE} target="_blank" rel="noopener" data-testid="about-chat-guide">
+        <Icon name="arrow-up-right" /><span>{t("about.chat.guide")}</span>
+      </a>
+    </div>
+  </div>
   <div class="row-wrap">
     <a class="ghost-link" href={`${REPOSITORY}/discussions`} target="_blank" rel="noopener" data-testid="about-discussions">
       <Icon name="arrow-up-right" /><span>{t("about.discussions")}</span>
@@ -152,6 +174,10 @@
 </Card>
 
 <style>
+  .chat { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); margin: var(--s3) 0; }
+  .chat-qr { flex: none; width: 123px; height: 123px; border-radius: var(--m-radius-control); }
+  .chat-text { display: flex; flex-direction: column; gap: var(--s2); flex: 1 1 240px; min-width: 0; }
+  .chat-text p { margin: 0; }
   .notices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
   summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); cursor: pointer; list-style: none; }
   summary::-webkit-details-marker { display: none; }

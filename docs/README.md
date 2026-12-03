@@ -4,6 +4,9 @@ This is the documentation map. The root [README.md](../README.md) is the short
 router that points you at one of three setup paths; this page lists everything.
 Also online: <https://basecubedev.github.io/ems-solarflow-api-control/>
 
+Questions or experiences to share? Talk with other users in the
+[community chat on Matrix](user/community-chat.md).
+
 Documentation is split by audience:
 
 - **[docs/user/](user/index.md)** — start here for setup, everyday operation and help.
@@ -87,6 +90,7 @@ layout.
 | External devices | [user/external-devices.md](user/external-devices.md) | Show an inverter or battery EMS cannot control: what to publish over MQTT, with examples. |
 | Tibber Pulse IR | [user/tibber-pulse.md](user/tibber-pulse.md) | Read a Tibber Pulse IR bridge as an experimental grid meter: limits and setup. |
 | FAQ | [user/faq.md](user/faq.md) | Short answers for Admin, Docker, the appliance, config, dashboard, backups and updates. |
+| Community chat | [user/community-chat.md](user/community-chat.md) | The project's chat room on Matrix: what Matrix is and how to join. |
 | Troubleshooting | [user/troubleshooting.md](user/troubleshooting.md) | Short, Admin-first guide for common problems. |
 | Safety | [user/safety.md](user/safety.md) | Simple pre-live checklist for hardware writes. |
 

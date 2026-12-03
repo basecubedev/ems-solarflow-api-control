@@ -185,8 +185,15 @@ def test_no_colour_literal_outside_the_token_blocks():
     assert_no_colour_literal_outside_the_token_blocks(MODERN_CSS.read_text(encoding="utf-8"))
 
 
-def test_the_bundle_fits_under_the_repository_size_limit():
-    assert MODERN_JS.stat().st_size < 512 * 1024
+def test_the_bundle_fits_under_its_own_size_limit():
+    """The Manager is one bundle by design, so it cannot split like the Admin console does.
+    It is the one built file allowed above the repository's 512 KiB source limit, up to
+    640 KiB (owner 2026-12-03), and the hygiene rule names it."""
+    from scripts.check_repository_hygiene import DEFAULT_MAX_BYTES, SIZE_ALLOWLIST
+
+    assert "appliance/static/modern/assets/appliance.js" in SIZE_ALLOWLIST
+    assert DEFAULT_MAX_BYTES == 512 * 1024
+    assert MODERN_JS.stat().st_size < 640 * 1024
 
 
 def test_every_bundled_package_is_in_the_licence_inventory():

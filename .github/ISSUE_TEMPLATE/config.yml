@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 basecubedev
+# SPDX-License-Identifier: AGPL-3.0-or-later
+blank_issues_enabled: true
+contact_links:
+  - name: Community chat on Matrix
+    url: https://matrix.to/#/#ems-solarflow-api-control:matrix.org
+    about: Questions, tips and experiences with other users. Bugs and device reports belong in an issue.
+  - name: Discussions
+    url: https://github.com/basecubedev/ems-solarflow-api-control/discussions
+    about: Questions and ideas that should stay findable.
