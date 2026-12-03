@@ -19,16 +19,21 @@ export const MARK_RING = Object.freeze([
 export const MARK_ARC = Object.freeze({ width: 3, length: 100, dash: "70 100", offset: -15 });
 export const MARK_BOLT = "M19.4 11.5L14.2 19.2H18.2L16.6 24.5L21.8 16.8H17.8Z";
 
-/** The mark as a standalone SVG on its own tile, for the browser tab. */
-export function markSvg(colors) {
+/** The ring of the four energies as SVG markup, in the mark's own coordinates. */
+export function markRing(colors) {
   const arcs = MARK_RING.map(
     (arc) =>
       `<path d="${arc.d}" stroke="${colors[arc.token]}" pathLength="${MARK_ARC.length}" stroke-dasharray="${MARK_ARC.dash}" stroke-dashoffset="${MARK_ARC.offset}"/>`,
   ).join("");
+  return `<g fill="none" stroke-width="${MARK_ARC.width}" stroke-linecap="round">${arcs}</g>`;
+}
+
+/** The mark as a standalone SVG on its own tile, for the browser tab. */
+export function markSvg(colors) {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${MARK_VIEWBOX}">` +
     `<rect x="0.5" y="0.5" width="35" height="35" rx="10.5" fill="${colors.tile}" stroke="${colors.line}"/>` +
-    `<g fill="none" stroke-width="${MARK_ARC.width}" stroke-linecap="round">${arcs}</g>` +
+    markRing(colors) +
     `<path d="${MARK_BOLT}" fill="${colors.bolt}"/></svg>`
   );
 }

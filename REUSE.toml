@@ -77,6 +77,30 @@ SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Co
 SPDX-License-Identifier = "ISC AND MIT"
 
 [[annotations]]
+path = [
+  "docs/assets/brand/chat/welcome*",
+  "docs/assets/brand/chat/releases*",
+  "docs/assets/brand/chat/testing*",
+  "docs/assets/brand/chat/ideas*",
+  "docs/assets/brand/chat/devices*",
+  "docs/assets/brand/chat/off-topic*",
+  "docs/assets/brand/chat/developer*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 basecubedev", "2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND ISC AND MIT"
+
+[[annotations]]
+path = [
+  "docs/assets/brand/chat/german*",
+  "docs/assets/brand/chat/english*",
+  "docs/assets/brand/chat/help*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 basecubedev", "2003 Bitstream, Inc."]
+SPDX-License-Identifier = "AGPL-3.0-or-later AND Bitstream-Vera"
+
+[[annotations]]
 path = "*/static/modern/index.html"
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Cole Bemis"]

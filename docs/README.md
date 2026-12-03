@@ -172,5 +172,6 @@ For contributors and maintainers. Git clone and build-from-source belong here.
 | E3/DC Modbus probe | [developer/e3dc-modbus-probe.md](developer/e3dc-modbus-probe.md) | Read-only tool establishing which local Modbus/TCP values an E3/DC system exposes, and how often it refreshes them. |
 | CI / release | [developer/ci-release.md](developer/ci-release.md) | Continuous integration, image publishing and release archives. |
 | Documentation website | [developer/docs-site.md](developer/docs-site.md) | Building, previewing and publishing this documentation as a website. |
+| Logo and chat icons | [developer/brand-assets.md](developer/brand-assets.md) | The logo in every size and the chat rooms' icons, all drawn from the one mark, and how to draw them again. |
 | Third-party licenses | [../THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | Full inventory of runtime, development, vendored, optional and container dependencies. |
 | Design notes | [developer/design-notes/](developer/design-notes/) | Development tools and deeper design notes. |
