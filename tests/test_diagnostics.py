@@ -3448,3 +3448,44 @@ def test_emsctl_diagnose_control_quality_device_limit_counts_no_switched_off_con
     assert result.returncode == 0, result.stderr
     causes = json.loads(result.stdout)["control_quality"]["root_causes"]
     assert any(cause["code"] == "pv_limited_by_device_limit" for cause in causes)
+
+
+@pytest.mark.parametrize(("source", "origin"), [("setting", "system.timezone"), ("host", "data/host-timezone")])
+def test_diagnose_names_the_zone_the_ems_sets_itself_over_this_processs_tz(source, origin):
+    checks = []
+
+    diagnostics.diagnose_timezone(checks, "container", environ={"TZ": ""}, chosen=("Europe/Berlin", source))
+
+    assert [(check["level"], check["details"]["timezone"]) for check in checks] == [("ok", "Europe/Berlin")]
+    assert origin in checks[0]["message"]
+
+
+def test_diagnose_collect_asks_the_zone_the_ems_would_choose(tmp_path, monkeypatch):
+    from tests._emsctl_test_helpers import diagnose_args
+
+    seen = {}
+
+    def chosen(config, data_dir):
+        seen["config"] = config
+        return "Asia/Bangkok", "setting"
+
+    monkeypatch.setattr(diagnostics, "chosen_zone", chosen)
+    args = diagnose_args(tmp_path)
+    config = json.loads(Path(args.config).read_text())
+    config.setdefault("system", {})["timezone"] = "Asia/Bangkok"
+    Path(args.config).write_text(json.dumps(config))
+
+    checks = diagnostics.diagnose_collect(args)["checks"]
+
+    zone = next(check for check in checks if check["code"] == "timezone")
+    assert zone["details"]["timezone"] == "Asia/Bangkok"
+    assert seen["config"]["system"]["timezone"] == "Asia/Bangkok"
+
+
+def test_diagnose_warns_where_the_hosts_zone_is_utc_itself():
+    checks = []
+
+    diagnostics.diagnose_timezone(checks, "container", environ={}, chosen=("Etc/UTC", "host"))
+
+    assert [(check["level"], check["details"]["timezone"]) for check in checks] == [("warning", "Etc/UTC")]
+    assert "system.timezone" in checks[0]["hint"]

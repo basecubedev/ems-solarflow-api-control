@@ -7,8 +7,11 @@ runtime state. It is read there and written through ``ems.runtime_commands``,
 the one command path the dashboard, the Admin console and the scheduler take,
 so it is checked by the same rules and the running EMS takes it at its next
 cycle. An installation value lives in ``config.json`` and takes effect at the
-next start: ``get`` reads it there, ``set`` names that place and writes
-nothing.
+next start: ``get`` reads it there, and ``set`` names that place and writes
+nothing -- but for the installation values ``CONFIG_SET_NAMES``, which it
+writes into ``config.json`` by the Admin console's rules (ems.config_mutation,
+the maintenance policy) and the one config writer
+(ems.config.write_config_json_atomic).
 
 A name follows the file that holds the value: ``system.deadband``,
 ``system.output_control.ramp_up_w_per_cycle``, ``winter.months``,
@@ -36,6 +39,7 @@ INSTALLATION = "installation"
 REDACTED = "<redacted>"
 UNSET = "-"
 CLEARABLE_KINDS = ("coordinate", "name_or_none", "url_or_none")
+CONFIG_SET_NAMES = frozenset({"system.timezone"})
 _MISSING = object()
 
 
@@ -367,6 +371,8 @@ def set_value(runtime_state, config, name, text, validation_context=None, *, con
         _value, field = installation_value(name, config)
         if field is None:
             _refuse_unknown(name, data, config, validation_context)
+        if name in CONFIG_SET_NAMES:
+            return set_installation_value(config, name, text, config_path=config_path)
         raise SettingError(
             f"{name} is an installation value: it lives in {config_path} and takes effect at the "
             "next EMS start. Change it there or in the Admin console; nothing was changed."
@@ -392,6 +398,56 @@ def set_value(runtime_state, config, name, text, validation_context=None, *, con
         "device_active": (
             config_activation(setting.device, config, after_data) if setting.scope == "devices" else True
         ),
+    }
+
+
+def set_installation_value(config, name, text, *, config_path, base_dir=None):
+    """Write one of ``CONFIG_SET_NAMES`` into ``config.json`` as an Admin save would; ``-`` empties it.
+
+    The file is read again and must still be the config emsctl read; it is
+    backed up first (the startup upgrade's automatic config backup) and
+    written in its own key order and blank lines, and refused where it
+    changed in between. Answers as ``set_value`` does, with ``installation``
+    true: the value takes effect at the next EMS start.
+    """
+
+    from ems import config as config_mod
+    from ems.config_mutation import _MISSING as ABSENT
+    from ems.config_mutation import MAINTENANCE_POLICY, ConfigChange, apply_config_changes, copy_config, get_config_path
+    from ems.paths import BASE_DIR
+
+    try:
+        with open(config_path, encoding="utf-8") as handle:
+            raw = handle.read()
+        current = json.loads(raw)
+    except (OSError, ValueError) as exc:
+        raise SettingError(f"set {name}: {config_path} cannot be read ({exc}); nothing was changed") from exc
+    if current != config:
+        raise SettingError(f"set {name}: {config_path} changed since emsctl read it; nothing was changed, run it again")
+    value = "" if value_rules.trimmed(str(text)) == UNSET else text
+    updated = copy_config(current)
+    before = get_config_path(current, name)
+    result = apply_config_changes(updated, [ConfigChange(name, value)], MAINTENANCE_POLICY)
+    refused = [issue.message for issue in result.issues]
+    if refused:
+        raise SettingError(f"set {name}: {'; '.join(refused)}")
+    if result.applied_changes:
+        try:
+            config_mod._create_startup_config_backup(current, config_path, base_dir or BASE_DIR)
+        except Exception as exc:
+            raise SettingError(f"set {name}: no backup of {config_path} could be made ({exc}); nothing was changed") from exc
+        with open(config_path, encoding="utf-8") as handle:
+            if handle.read() != raw:
+                raise SettingError(f"set {name}: {config_path} changed while emsctl wrote it; nothing was changed, run it again")
+        config_mod.write_config_json_atomic(config_path, updated, layout=config_mod._own_layout(raw))
+    after = get_config_path(updated, name)
+    return {
+        "name": name,
+        "before": shown("text", _MISSING if before is ABSENT or before in (None, "") else before),
+        "after": shown("text", _MISSING if after is ABSENT or after in (None, "") else after),
+        "dropped": False,
+        "device_active": True,
+        "installation": True,
     }
 
 

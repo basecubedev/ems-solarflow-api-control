@@ -101,6 +101,7 @@ COPY ems/template_addresses.py ./ems/template_addresses.py
 COPY ems/config_mutation.py ./ems/config_mutation.py
 # The one check of an operator's value every writer and form runs.
 COPY ems/value_rules.py ./ems/value_rules.py
+COPY ems/time_zone.py ./ems/time_zone.py
 # Shared Admin/Core identity and browser/support redaction contracts. Admin
 # derives opaque scoped device tokens and sanitizes diagnostics through these
 # modules; they contain no network client or broker connection code.

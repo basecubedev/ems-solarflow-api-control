@@ -460,7 +460,8 @@ It asks for the grid meter, the Zendure devices on the local API (address,
 serial number, power, PV and battery size, SoC limits; a device switched off in
 `config.json`, an inverter's kept second connection among them, and one
 connected over MQTT stay as they are and are named), an E3/DC meter as a read-only device, the
-total power, the dashboard and analytics, and, on a fresh config or where the
+total power, the dashboard, the time zone (`-` for the host's) and analytics,
+and, on a fresh config or where the
 config still holds them, the starting operating values: control on or off, the
 minimum output limit, winter mode and the full-charge assist. Once a runtime state holds the operating values it asks none of them,
 since the EMS runs the runtime state's: it names them and `emsctl set` instead.
@@ -777,8 +778,10 @@ installation value (`grid_meter.ip`, `devices.WR1.ip`, `dashboard.port`).
   setting `unmanaged`, the forecast's place or broker `-` for none. A refused value changes nothing.
 - `set` refuses an installation value and names the place in `config.json`
   that holds it: it takes effect only at the next start, so it is changed in
-  that file or in the Admin console. A name that is neither is refused with the
-  names close to it.
+  that file or in the Admin console. `system.timezone` is the exception: `set`
+  writes it into `config.json` by the Admin console's rules (`-` empties it, the
+  host's zone then), and it takes effect at the next start. A name that is
+  neither is refused with the names close to it.
 
 `settings` and `get` write nothing. `set` writes the runtime state the way the
 other runtime commands do and creates it where it is missing. Two cases drop

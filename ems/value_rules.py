@@ -31,6 +31,8 @@ import math
 import re
 from dataclasses import dataclass, field as dataclass_field
 
+from ems.time_zone import zone_name
+
 TRUE_WORDS = frozenset({"on", "true", "1", "yes", "enabled"})
 FALSE_WORDS = frozenset({"off", "false", "0", "no", "disabled"})
 
@@ -44,7 +46,19 @@ KIND_ALIASES = {
     "url_or_none": "web_address",
 }
 KINDS = frozenset(
-    {"boolean", "integer", "number", "choice", "time", "month_list", "integer_list", "string_list", "web_address", "text"}
+    {
+        "boolean",
+        "integer",
+        "number",
+        "choice",
+        "time",
+        "month_list",
+        "integer_list",
+        "string_list",
+        "web_address",
+        "time_zone",
+        "text",
+    }
 )
 MONTH_RANGE = (1, 12)
 LARGEST_WHOLE_NUMBER = 2**53 - 1
@@ -173,6 +187,7 @@ PROBLEM_CODES = frozenset(
         "integer_list",
         "string_list",
         "web_address",
+        "time_zone",
     }
 )
 
@@ -187,6 +202,7 @@ _TEXTS = {
     "integer_list": "must be a list of whole numbers",
     "string_list": "must be a list of texts",
     "web_address": "must be an http(s) address",
+    "time_zone": "must be a time zone such as Europe/Berlin",
 }
 
 
@@ -370,6 +386,14 @@ def _web_address(rule, raw):
     return Checked(text)
 
 
+def _time_zone(rule, raw):
+    name = zone_name(trimmed(raw)) if isinstance(raw, str) else None
+    zones = rule.get("zones")
+    if name and (zones is None or name in zones):
+        return Checked(name)
+    return Checked(raw, Problem("time_zone"))
+
+
 def _text(rule, raw):
     return Checked(trimmed(raw) if isinstance(raw, str) else raw)
 
@@ -390,5 +414,6 @@ _READERS = {
     "integer_list": _integer_list,
     "string_list": _string_list,
     "web_address": _web_address,
+    "time_zone": _time_zone,
     "text": _text,
 }

@@ -117,6 +117,11 @@ Below them it lists the EMS behaviours that shape the control right now,
 each with a one-line reason. The rules that are off fold away under
 *"7 rules inactive"*; open it to see them with their reasons.
 
+A note above the status tiles appears only while the EMS keeps its hours in
+UTC because no time zone is set (the host's own zone may be UTC); it names your
+browser's zone and leads to the setting ([Configuration](../../technical/configuration.md)).
+After a zone is set it names the zone the next EMS start takes.
+
 | Rule | Active means |
 | --- | --- |
 | EMS enabled | The control loop is running |

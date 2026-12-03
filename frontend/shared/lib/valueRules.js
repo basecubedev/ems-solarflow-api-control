@@ -23,7 +23,17 @@
 export const TRUE_WORDS = Object.freeze(["on", "true", "1", "yes", "enabled"]);
 export const FALSE_WORDS = Object.freeze(["off", "false", "0", "no", "disabled"]);
 export const KIND_ALIASES = Object.freeze({ bool: "boolean", toggle: "boolean", int: "integer", float: "number", enum: "choice", select: "choice", url_or_none: "web_address" });
-export const KINDS = Object.freeze(["boolean", "integer", "number", "choice", "time", "month_list", "integer_list", "string_list", "web_address", "text"]);
+export const KINDS = Object.freeze(["boolean", "integer", "number", "choice", "time", "month_list", "integer_list", "string_list", "web_address", "time_zone", "text"]);
+/** A time zone's name as the server reads it (ems.time_zone.zone_name): no path, no POSIX rule, at most this long. */
+export const LONGEST_ZONE_NAME = 64;
+const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+)*$/;
+/** Older names a browser's time zone data still gives, by the name the zone database keeps now (ems.time_zone.LEGACY_NAMES). */
+export const LEGACY_ZONE_NAMES = Object.freeze({ "America/Buenos_Aires": "America/Argentina/Buenos_Aires", "America/Catamarca": "America/Argentina/Catamarca", "America/Cordoba": "America/Argentina/Cordoba", "America/Godthab": "America/Nuuk", "America/Indianapolis": "America/Indiana/Indianapolis", "America/Jujuy": "America/Argentina/Jujuy", "America/Louisville": "America/Kentucky/Louisville", "America/Mendoza": "America/Argentina/Mendoza", "Africa/Asmera": "Africa/Asmara", "Asia/Calcutta": "Asia/Kolkata", "Asia/Katmandu": "Asia/Kathmandu", "Asia/Rangoon": "Asia/Yangon", "Asia/Saigon": "Asia/Ho_Chi_Minh", "Atlantic/Faeroe": "Atlantic/Faroe", "Europe/Kiev": "Europe/Kyiv", "Pacific/Enderbury": "Pacific/Kanton", "Pacific/Ponape": "Pacific/Pohnpei", "Pacific/Truk": "Pacific/Chuuk" });
+
+/** A zone name as the zone database keeps it now, for an older one a browser gives. */
+export function currentZoneName(name) {
+  return LEGACY_ZONE_NAMES[name] ?? name;
+}
 export const WEB_ADDRESS_SCHEMES = Object.freeze(["https://", "http://"]);
 export const LONGEST_WEB_ADDRESS = 256;
 export const MONTH_RANGE = Object.freeze([1, 12]);
@@ -107,7 +117,7 @@ export function decimalsOf(number) {
   return (String(number).split(".")[1] || "").length;
 }
 
-const CODE_KEYS = { too_large: "tooLarge", integer_list: "integerList", string_list: "stringList", web_address: "webAddress" };
+const CODE_KEYS = { too_large: "tooLarge", integer_list: "integerList", string_list: "stringList", web_address: "webAddress", time_zone: "timeZone" };
 
 function isNumber(value) {
   return typeof value === "number";
@@ -236,6 +246,20 @@ function readWebAddress(rule, raw) {
   return checked(text);
 }
 
+function readTimeZone(rule, raw) {
+  const typed = typeof raw === "string" ? trimmed(raw) : "";
+  if (!typed || typed.length > LONGEST_ZONE_NAME || !ZONE_NAME.test(typed)) return checked(raw, problem("time_zone"));
+  const name = currentZoneName(typed);
+  if (Array.isArray(rule?.zones)) return rule.zones.includes(name) ? checked(name) : checked(raw, problem("time_zone"));
+  let resolved;
+  try {
+    resolved = new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
+  } catch {
+    return checked(raw, problem("time_zone"));
+  }
+  return currentZoneName(resolved) === name || resolved === name ? checked(name) : checked(raw, problem("time_zone"));
+}
+
 function readText(rule, raw) {
   return checked(typeof raw === "string" ? trimmed(raw) : raw);
 }
@@ -254,5 +278,6 @@ const READERS = {
   integer_list: readIntegerList,
   string_list: readStringList,
   web_address: readWebAddress,
+  time_zone: readTimeZone,
   text: readText,
 };

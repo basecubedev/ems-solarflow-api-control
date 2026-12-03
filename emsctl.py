@@ -2068,9 +2068,17 @@ def handle_settings_command(args, config):
             if row["default_shown"] != "-":
                 print(f"  default {row['default_shown']}")
         return 0
+    if args.name in settings_cli.CONFIG_SET_NAMES:
+        moved = root_config_moved_since_read(args)
+        if moved:
+            return fail(moved, code=2)
     result = settings_cli.set_value(
         runtime_state, config, args.name, args.value, context, config_path=args.config
     )
+    if result.get("installation"):
+        print(f"{result['name']}: {result['before']} -> {result['after']} in {args.config}")
+        print("An installation value: it takes effect at the next EMS start.")
+        return 0
     print(f"{result['name']}: {result['before']} -> {result['after']} in {runtime_path}")
     print("The running EMS takes it at its next cycle.")
     if result["dropped"]:

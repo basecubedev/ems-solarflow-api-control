@@ -114,6 +114,18 @@ CASES = [
     ({"type": "web_address"}, "https://" + "a" * 248, "https://" + "a" * 248, None),
     ({"type": "web_address"}, 5, 5, ("web_address", {})),
     ({"type": "web_address"}, " ", None, None),
+    ({"type": "time_zone"}, " Europe/Berlin ", "Europe/Berlin", None),
+    ({"type": "time_zone"}, "UTC", "UTC", None),
+    ({"type": "time_zone"}, "Mars/Olympus", "Mars/Olympus", ("time_zone", {})),
+    ({"type": "time_zone"}, "/etc/localtime", "/etc/localtime", ("time_zone", {})),
+    ({"type": "time_zone"}, "CET-1CEST,M3.5.0,M10.5.0/3", "CET-1CEST,M3.5.0,M10.5.0/3", ("time_zone", {})),
+    ({"type": "time_zone"}, 5, 5, ("time_zone", {})),
+    ({"type": "time_zone"}, "", None, None),
+    ({"type": "time_zone"}, "Asia/Calcutta", "Asia/Kolkata", None),
+    ({"type": "time_zone"}, "europe/berlin", "europe/berlin", ("time_zone", {})),
+    ({"type": "time_zone"}, "localtime", "localtime", ("time_zone", {})),
+    ({"type": "time_zone", "zones": ["Europe/Berlin"]}, "Europe/Berlin", "Europe/Berlin", None),
+    ({"type": "time_zone", "zones": ["Europe/Berlin"]}, "Asia/Kolkata", "Asia/Kolkata", ("time_zone", {})),
     ({"type": "text"}, "  host.local ", "host.local", None),
     ({"type": "password"}, " secret ", "secret", None),
     ({"type": "text", "required": True}, " ", None, ("required", {})),
@@ -175,7 +187,7 @@ def _agrees(browser, server):
 def test_the_browser_knows_the_servers_kinds_words_and_ranges():
     browser = js_run(
         VALUE_RULES_JS,
-        "process.stdout.write(JSON.stringify({kinds: m.KINDS, aliases: m.KIND_ALIASES, on: m.TRUE_WORDS, off: m.FALSE_WORDS, months: m.MONTH_RANGE, connections: m.CONNECTION_RULES, blanks: m.BLANKS, longest: m.LONGEST_NUMBER_TEXT, schemes: m.WEB_ADDRESS_SCHEMES, longestAddress: m.LONGEST_WEB_ADDRESS}));",
+        "process.stdout.write(JSON.stringify({kinds: m.KINDS, aliases: m.KIND_ALIASES, on: m.TRUE_WORDS, off: m.FALSE_WORDS, months: m.MONTH_RANGE, connections: m.CONNECTION_RULES, blanks: m.BLANKS, longest: m.LONGEST_NUMBER_TEXT, schemes: m.WEB_ADDRESS_SCHEMES, longestAddress: m.LONGEST_WEB_ADDRESS, longestZone: m.LONGEST_ZONE_NAME, legacyZones: m.LEGACY_ZONE_NAMES}));",
     )
 
     assert set(browser["kinds"]) == value_rules.KINDS
@@ -188,6 +200,10 @@ def test_the_browser_knows_the_servers_kinds_words_and_ranges():
     assert browser["longest"] == value_rules.LONGEST_NUMBER_TEXT
     assert tuple(browser["schemes"]) == value_rules.WEB_ADDRESS_SCHEMES
     assert browser["longestAddress"] == value_rules.LONGEST_WEB_ADDRESS
+    from ems.time_zone import LEGACY_NAMES, LONGEST_NAME
+
+    assert browser["longestZone"] == LONGEST_NAME
+    assert browser["legacyZones"] == LEGACY_NAMES
 
 
 def test_every_problem_the_server_names_has_a_text_in_every_language():
@@ -537,6 +553,8 @@ def _samples(field):
         return [["first", "second"]]
     if kind == "web_address":
         return ["https://n.example/search"]
+    if kind == "time_zone":
+        return ["Europe/Berlin", "UTC"]
     return ["a value"]
 
 
@@ -624,3 +642,14 @@ def test_the_admin_serves_its_browser_each_fields_rule_as_the_catalogue_holds_it
     assert differ == []
     assert len(fields) >= 100
     assert any(field.get("accepted") for field in fields)
+
+
+def test_the_admin_serves_a_time_zone_field_the_zones_the_save_takes():
+    from admin.maintenance_config import _catalog
+    from ems.time_zone import zone_choices
+
+    field = next(item for section in _catalog()["feature_sections"] for item in section["fields"] if item["path"] == "system.timezone")
+
+    assert field["zones"] == zone_choices()
+    assert value_rules.problem_of(field, "Europe/Berlin") is None
+    assert value_rules.problem_of(field, "localtime") is not None

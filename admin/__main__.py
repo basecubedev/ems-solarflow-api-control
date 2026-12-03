@@ -22,7 +22,8 @@ from admin.https import (
     ensure_admin_ssl_context,
     wrap_listening_socket,
 )
-from admin.mqtt_broker import follow_builtin_broker_config, reconcile_builtin_broker
+from admin.host_zone import record_from_docker
+from admin.mqtt_broker import admin_image_reference, follow_builtin_broker_config, reconcile_builtin_broker
 from admin.releases import default_admin_data_dir
 from admin.server import (
     create_admin_runtime,
@@ -129,6 +130,18 @@ def session_limits():
     return tuple(value if 0 < value < limit else limit for value, limit in zip(configured, SESSION_LIMITS))
 
 
+def record_host_zone(context_factory=detect_install_context, record=record_from_docker, image=admin_image_reference):
+    """Read the host's time zone through Docker and leave it for the EMS (admin.host_zone); never raises."""
+
+    try:
+        zone = record(context_factory().data_dir, image())
+    except Exception:
+        return None
+    if zone:
+        print(f"Host time zone: {zone}")
+    return zone
+
+
 def main(argv=None):
     args = parse_args(argv)
 
@@ -228,6 +241,8 @@ def main(argv=None):
         follow_builtin_broker_config(runtime.credential_store, compose=compose, start=reconcile)
 
     threading.Thread(target=_reconcile_builtin_broker, daemon=True).start()
+    if not _env_bool("EMS_ADMIN_TEST_MODE"):
+        threading.Thread(target=record_host_zone, daemon=True).start()
 
     try:
         threading.Event().wait()

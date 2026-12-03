@@ -8,6 +8,7 @@
   import TodayTiles from "../widgets/TodayTiles.svelte";
   import PowerChart from "../widgets/PowerChart.svelte";
   import ForecastTile from "../widgets/ForecastTile.svelte";
+  import TimeZoneHint from "../widgets/TimeZoneHint.svelte";
   import { fetchSeries } from "../lib/historyApi.js";
   import { localDayStart } from "../lib/history.js";
   import { systemHardware } from "../state/derived.svelte.js";
@@ -46,6 +47,7 @@
   });
 </script>
 
+<TimeZoneHint />
 <StatusKpis />
 <EnergyFlow span="span-8" />
 <div class="stack span-4 side">

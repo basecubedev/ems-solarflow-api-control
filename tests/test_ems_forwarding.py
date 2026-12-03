@@ -537,7 +537,7 @@ def test_the_dashboard_s_port_answers_in_full_and_names_no_console(short_dir):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         assert _call(f"{base}/api/live")[0] == 200
-        assert json.loads(_call(f"{base}/api/ui-config")[2]) == {"animation_mode": "normal", "flow_links": {"solar": "", "battery": "", "grid": "", "home": ""}, "console_operator": False}
+        assert json.loads(_call(f"{base}/api/ui-config")[2]) == {"animation_mode": "normal", "flow_links": {"solar": "", "battery": "", "grid": "", "home": ""}, "console_operator": False, "time_zone": None}
         assert "connect-src 'self';" in _call(f"{base}/", headers={"Host": "ems.local:8080"})[1]["Content-Security-Policy"]
     finally:
         _stop(server)

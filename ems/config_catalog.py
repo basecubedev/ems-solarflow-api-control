@@ -866,6 +866,15 @@ _SECTIONS = [
                 accepted=tuple(name.lower() for name in logging.getLevelNamesMapping()),
             ),
             _field(
+                "system.timezone",
+                "Time zone",
+                "The zone schedules, the winter step hour, the full-charge assist, the night logic and the forecast's "
+                "days run in, such as Europe/Berlin. Empty: the host's zone, which the Admin console reads under "
+                "Docker. Next EMS start.",
+                "time_zone",
+                level="advanced",
+            ),
+            _field(
                 "system.max_total_power",
                 "Maximum system output",
                 "Maximum combined output of all controlled inverters. Set it where the inverters at one grid "
@@ -3074,6 +3083,7 @@ def get_config_feature_sections(mode=None):
     sections = copy.deepcopy(_SECTIONS)
     switches = {section["id"]: section.get("enabled_path") for section in sections}
     for section in sections:
+        _with_zone_choices(section["fields"])
         needed = SECTION_REQUIRES.get(section["id"])
         if needed is not None:
             section["requires"] = {"section": needed, "path": switches[needed]}
@@ -3094,6 +3104,16 @@ def get_config_feature_sections(mode=None):
         ]
         result.append(section)
     return result
+
+
+def _with_zone_choices(fields):
+    """Give each time-zone field the zones this system knows, so a form checks a name as the save does."""
+
+    from ems.time_zone import zone_choices
+
+    for field in fields:
+        if field.get("type") == "time_zone":
+            field["zones"] = zone_choices()
 
 
 def get_config_feature_field_index():
