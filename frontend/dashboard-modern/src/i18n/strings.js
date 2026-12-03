@@ -1148,7 +1148,7 @@ export const STRINGS = {
   "forecast.calculator.result.net": s("Used in the house", "Im Haus genutzt", "In huis gebruikt", "Utilisé dans la maison"),
   "forecast.calculator.result.standby": s("after {value} standby", "nach {value} Standby", "na {value} stand-by", "après {value} de veille"),
   "forecast.calculator.result.savings": s("Savings", "Ersparnis", "Besparing", "Économie"),
-  "forecast.calculator.result.cycles": s("Full cycles a year", "Volle Zyklen pro Jahr", "Volle cycli per jaar", "Cycles complets par an"),
+  "forecast.calculator.result.cycles": s("Equivalent full cycles a year", "Äquivalente Vollzyklen pro Jahr", "Equivalente volle cycli per jaar", "Cycles complets équivalents par an"),
   "forecast.calculator.result.fullDays": s("full on {days} days", "an {days} Tagen voll", "op {days} dagen vol", "pleine {days} jours"),
   "forecast.calculator.result.payback": s("Pays back after", "Amortisiert nach", "Terugverdiend na", "Amorti après"),
   "forecast.calculator.result.costPerKwh": s("{value} per stored kWh", "{value} je gespeicherte kWh", "{value} per opgeslagen kWh", "{value} par kWh stocké"),

@@ -245,8 +245,9 @@ devices' efficiency, **Measured on your devices** offers it with **Use**. The
 inputs stay in this browser.
 
 The answer: the energy the house would have used from it per year (after the
-standby), the savings, its full cycles and on how many days it was full, the
-payback time and what each stored kWh costs over the battery's lifetime. When
+standby), the savings, its equivalent full cycles (the energy it delivers
+divided by its capacity, so partial cycles add up) and on how many days it was
+full, the payback time and what each stored kWh costs over the battery's lifetime. When
 that cost is above the electricity price, much of the capacity would stay
 empty. The bars below show the same year for sizes from 0.5 to 6 kWh; up to the
 **knee** every added half kWh still delivers at least half of what the
