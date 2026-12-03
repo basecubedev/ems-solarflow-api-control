@@ -9,14 +9,34 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import { t } from "../i18n/i18n.svelte.js";
   import { live } from "../state/live.svelte.js";
-  import { acSwitchStates, ruleStates } from "../lib/status.js";
+  import { acSwitchStates, ruleLink, ruleStates } from "../lib/status.js";
   import { href } from "../app/router.svelte.js";
+  import { useShell } from "../../../shared/shell/context.js";
 
   const rules = $derived(ruleStates(live.snapshot));
   const active = $derived(rules.filter((rule) => rule.active));
   const inactive = $derived(rules.filter((rule) => !rule.active));
   const switches = $derived(acSwitchStates(live.snapshot));
+  const shell = useShell();
+  const settingsHref = shell?.pageSet?.pages?.some((page) => page.id === "settings") ? shell.nav.href("settings") : null;
+  const linkOf = (rule) => ruleLink(rule, href, settingsHref);
 </script>
+
+{#snippet ruleRow(rule, on)}
+  {@const link = linkOf(rule)}
+  {#if link}
+    <a class="rule linked" class:off={!on} href={link.href} title={t("acSwitch.link", { page: t(link.page) })} data-rule-key={rule.key}>
+      {@render ruleBody(rule, on)}
+    </a>
+  {:else}
+    <span class="rule" class:off={!on} data-rule-key={rule.key}>{@render ruleBody(rule, on)}</span>
+  {/if}
+{/snippet}
+
+{#snippet ruleBody(rule, on)}
+  <span class="dot {on ? 'ok' : 'idle'}"></span><Icon name={rule.icon} size="sm" />
+  <span class="rule-text"><span class="rule-name">{t(rule.label)}</span>{#if on && rule.reason && rule.reason !== "active"}<span class="rule-reason">{rule.reasonKey ? t(rule.reasonKey) : rule.reason}</span>{:else if !on && rule.reason && rule.reason !== "inactive"}<span class="rule-reason">{t("rules.inactiveReason", { reason: rule.reasonKey ? t(rule.reasonKey) : rule.reason })}</span>{/if}</span>
+{/snippet}
 
 <Card icon="list-checks" tone="c-out" title={t("rules.title")} subtitle={t("rules.sub")}>
   {#if switches.length}
@@ -33,10 +53,7 @@
   {/if}
   <ul class="rules" data-testid="active-rules">
     {#each active as rule (rule.key)}
-      <li class="rule">
-        <span class="dot ok"></span><Icon name={rule.icon} size="sm" />
-        <span class="rule-text"><span class="rule-name">{t(rule.label)}</span>{#if rule.reason && rule.reason !== "active"}<span class="rule-reason">{rule.reasonKey ? t(rule.reasonKey) : rule.reason}</span>{/if}</span>
-      </li>
+      <li>{@render ruleRow(rule, true)}</li>
     {:else}
       <li class="rule off">{t("rules.none")}</li>
     {/each}
@@ -46,10 +63,7 @@
       <summary><Icon name="chevron-right" />{t("rules.inactive", { n: inactive.length })}</summary>
       <ul class="rules body">
         {#each inactive as rule (rule.key)}
-          <li class="rule off">
-            <span class="dot idle"></span><Icon name={rule.icon} size="sm" />
-            <span class="rule-text"><span class="rule-name">{t(rule.label)}</span>{#if rule.reason && rule.reason !== "inactive"}<span class="rule-reason">{t("rules.inactiveReason", { reason: rule.reasonKey ? t(rule.reasonKey) : rule.reason })}</span>{/if}</span>
-          </li>
+          <li>{@render ruleRow(rule, false)}</li>
         {/each}
       </ul>
     </details>
@@ -66,6 +80,7 @@
   .rule.off .rule-reason { color: var(--m-muted-2); }
   .rule.off { background: transparent; border: 1px dashed var(--m-line); color: var(--m-muted); }
   .switches { margin-bottom: 10px; }
-  .ac-switch { color: inherit; text-decoration: none; }
-  .ac-switch:hover, .ac-switch:focus-visible { background: var(--m-surface-3); }
+  .ac-switch, .linked { color: inherit; text-decoration: none; }
+  .ac-switch:hover, .ac-switch:focus-visible, .linked:hover, .linked:focus-visible { background: var(--m-surface-3); }
+  .rule.off.linked:hover, .rule.off.linked:focus-visible { background: var(--m-surface-2); }
 </style>

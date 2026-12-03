@@ -184,6 +184,7 @@ export const STRINGS = {
   "acSwitch.on": s("On", "An", "Aan", "Activé"),
   "acSwitch.some": s("On · {devices}", "An · {devices}", "Aan · {devices}", "Activé · {devices}"),
   "acSwitch.off": s("Off", "Aus", "Uit", "Désactivé"),
+  "rules.settingsPage": s("Settings", "Einstellungen", "Instellingen", "Paramètres"),
   "acSwitch.link": s("Change on the {page} page", "Auf der Seite {page} ändern", "Wijzigen op de pagina {page}", "Modifier sur la page {page}"),
   "rule.ems_enabled": s("EMS enabled", "EMS aktiviert", "EMS ingeschakeld", "EMS activé"),
   "rule.soc_limit_active": s("SoC limit", "SoC-Grenze", "SoC-limiet", "Limite de SoC"),
