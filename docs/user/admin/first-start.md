@@ -74,9 +74,11 @@ into the sign-in; use that instead.
 
 ### 3 — Sign in
 
-![Sign in card asking for the EMS dashboard password, with the Sign in button and the language choice](../../assets/screenshots/admin/admin-login.png)
+![Sign in card asking for the EMS dashboard password, with the Sign in button, the View the dashboard entry after an or divider, and the language choice](../../assets/screenshots/admin/admin-login.png)
 
 **What you see:** *Sign in* — *Use your EMS dashboard password.*
+Below the button, after *or*, **View the dashboard** — *Read-only, no
+password needed* — opens the dashboard's Overview without signing in.
 
 **What you enter:** the shared password from step 2.
 
