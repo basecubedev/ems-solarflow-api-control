@@ -86,6 +86,7 @@ says nothing about whether the hardware has an AC input for battery charging.
 | yes | SolarFlow 800 Pro 2 | 1000 W | **measured** on real hardware 2026-09-13 |
 | yes | SolarFlow 800 | 800 W | vendor manual: an on-grid input mode sets the AC charging power |
 | yes | SolarFlow 800 Pro | 1000 W | vendor manual |
+| yes | SolarFlow 800 Plus | 1000 W | vendor datasheet: 1000 W AC input |
 | yes | SolarFlow 1600 AC+ | 1600 W | vendor: 1400 W for one unit, 1600 W with additional battery modules |
 | yes | SolarFlow 2400 AC | 2400 W | vendor datasheet |
 | yes | SolarFlow 2400 AC+ | 2400 W | vendor datasheet: the battery takes 2400 W of the 3200 W AC input |
@@ -93,7 +94,6 @@ says nothing about whether the hardware has an AC input for battery charging.
 | yes | SolarFlow 3000 Mix AC+ | 3000 W | vendor datasheet: 800 W by default, 3000 W in Premium mode |
 | yes | SolarFlow 4000 Mix AC+ | 4000 W | vendor: 4000 W hard-wired; on a Schuko plug the device holds 3000 W |
 | yes | Hyper 2000 | 1200 W | vendor manual: AC rated power |
-| no | SolarFlow 800 Plus | — | no Zendure source describes charging the battery from AC |
 | no | AIO 2400 | — | different system architecture |
 | no | Hub 1200, Hub 2000 | — | only via an ACE 1500, which the EMS cannot command |
 | no | ACE 1500, SuperBase | — | telemetry-only: no write path at all |

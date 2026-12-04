@@ -22,6 +22,7 @@ from ems.health import CommHealth
 from ems.runtime_intents import REGULATOR_CHARGE_REASON
 from ems.target_control import detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device, state
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 IMMEDIATE_EXIT = {"charge_hysteresis_w": 50, "exit_confirm_cycles": 1}
 
@@ -197,9 +198,9 @@ def test_charging_never_starts_without_the_per_device_permission():
     assert harness.controller.charge_direction.charging is False
 
 
-def test_charging_never_starts_on_a_model_without_a_charge_path():
+def test_charging_never_starts_on_a_model_without_a_charge_path(monkeypatch):
     harness = Harness(
-        [charging_device(hardware_profile="solarflow_800_plus")], load=-900
+        [charging_device(hardware_profile=register_zensdk_model_without_charge(monkeypatch))], load=-900
     )
     harness.run(cycles=20)
 
@@ -1423,7 +1424,7 @@ def test_a_failed_read_does_not_forget_whose_charge_runs_at_the_floor(
 
 
 @pytest.mark.parametrize("refused_by", ["feature", "device_switch", "model"])
-def test_a_floor_charge_the_ems_could_not_have_started_is_the_firmware_s(refused_by):
+def test_a_floor_charge_the_ems_could_not_have_started_is_the_firmware_s(refused_by, monkeypatch):
     """The one exit is for a charge that may be the EMS's own.
 
     A device the EMS can never charge -- the feature off, its own switch off, a
@@ -1441,7 +1442,7 @@ def test_a_floor_charge_the_ems_could_not_have_started_is_the_firmware_s(refused
     if refused_by == "device_switch":
         dev.ac_charge_enabled = False
     if refused_by == "model":
-        dev.hardware_profile = "solarflow_800_plus"
+        dev.hardware_profile = register_zensdk_model_without_charge(monkeypatch)
 
     harness.run(cycles=4, states=[item])
 
@@ -1873,7 +1874,7 @@ def app_holds_in_ac_input(item):
     item.ac_status = 2
 
 
-def someone_else_s_ac_input(held):
+def someone_else_s_ac_input(held, monkeypatch):
     """A device the vendor app holds in AC input, on the local API.
 
     Either the EMS saw the device in the output direction before the app took
@@ -1888,7 +1889,7 @@ def someone_else_s_ac_input(held):
     if held == "device_switch":
         dev.ac_charge_enabled = False
     if held == "model":
-        dev.hardware_profile = "solarflow_800_plus"
+        dev.hardware_profile = register_zensdk_model_without_charge(monkeypatch)
     harness.controller.device_state_writes_allowed = lambda _dev: False
     harness.run(cycles=2, states=[item])
     if held == "after_the_ems_saw_it_in_output":
@@ -1900,7 +1901,7 @@ SOMEONE_ELSE_S = ["after_the_ems_saw_it_in_output", "feature", "device_switch", 
 
 
 @pytest.mark.parametrize("held", SOMEONE_ELSE_S)
-def test_a_device_someone_else_holds_in_ac_input_gets_no_mode_writes(held):
+def test_a_device_someone_else_holds_in_ac_input_gets_no_mode_writes(held, monkeypatch):
     """A fleet the EMS never charged keeps main's writes.
 
     The vendor app holds a device in AC input above the floor, the EMS has never
@@ -1912,7 +1913,7 @@ def test_a_device_someone_else_holds_in_ac_input_gets_no_mode_writes(held):
     not yet seen out of AC input; neither applies here.
     """
 
-    harness, hardware, item = someone_else_s_ac_input(held)
+    harness, hardware, item = someone_else_s_ac_input(held, monkeypatch)
 
     harness.run(cycles=6, states=[item])
 

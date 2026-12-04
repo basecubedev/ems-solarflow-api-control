@@ -44,6 +44,7 @@ from ems.zendure_mqtt.capability import (
     proposal_output_control,
     resolve_output_control_capability,
 )
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.mqtt,
@@ -51,10 +52,6 @@ pytestmark = [
 ]
 
 ZENSDK_MODEL = "solarflow_800_pro_2"
-# Same write profile, same command shape — but the catalogue records no AC
-# charge path for it, so it is the model to reach for when a test needs an
-# operation the catalogue refuses.
-ZENSDK_MODEL_WITHOUT_CHARGE = "solarflow_800_plus"
 LEGACY_MODEL = "hyper_2000"
 PRODUCT_KEY = "73bkTV"
 ROUTE_DEVICE_ID = "ABCD1234567890"
@@ -274,10 +271,10 @@ def test_power_write_capability_matrix(
         assert cap.write_family is not None
 
 
-def test_unsupported_operation_still_reported_on_a_verified_source():
+def test_unsupported_operation_still_reported_on_a_verified_source(monkeypatch):
     cap = resolve_power_write_capability(
         topic_family=FAMILY_ZENSDK_HA_SCALAR,
-        hardware_profile=ZENSDK_MODEL_WITHOUT_CHARGE,
+        hardware_profile=register_zensdk_model_without_charge(monkeypatch),
         broker_source=BROKER_SOURCE_ZENDURE_CLOUD_MQTT,
         operation="charge",
     )

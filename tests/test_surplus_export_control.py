@@ -24,9 +24,9 @@ pytestmark = [
 ]
 
 
-def managed(name):
-    dev = charging_device(name)
-    dev.resolved_hardware_profile = lambda: "solarflow_800_pro_2"
+def managed(name, profile="solarflow_800_pro_2"):
+    dev = charging_device(name, hardware_profile=profile)
+    dev.resolved_hardware_profile = lambda: profile
     dev.write_properties = Mock(return_value=True)
     return dev
 
@@ -73,6 +73,30 @@ def test_a_full_device_is_allowed_to_export_while_another_can_charge():
 
     assert export_writes(source) == [{"gridReverse": se.EXPORT_ALLOWED}]
     assert export_writes(taker) == []
+
+
+@pytest.mark.parametrize(
+    ("source_profile", "taker_profile"),
+    [
+        ("solarflow_2400_pro", "solarflow_800_plus"),
+        ("solarflow_800_plus", "solarflow_2400_pro"),
+    ],
+)
+def test_a_2400_pro_and_an_800_plus_each_take_in_what_the_other_passes(source_profile, taker_profile):
+    """The forum installation of 2026-12-04: either device full, the other with room.
+
+    Both models charge from AC, so whichever has room takes the PV the full one
+    passes; with the 800 Plus catalogued as no AC charger, a full 2400 Pro was
+    refused its export and curtailed its panels to its share of the house.
+    """
+
+    source, taker = managed("A", source_profile), managed("B", taker_profile)
+    harness = harness_for([source, taker], load=0)
+
+    controller = harness.run(cycles=1, states=[full(), room()])
+
+    assert export_writes(source) == [{"gridReverse": se.EXPORT_ALLOWED}]
+    assert controller.surplus_export_plan.reason == se.REASON_PASSING
 
 
 def test_export_is_refused_when_every_device_is_full():

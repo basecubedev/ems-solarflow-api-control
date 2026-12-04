@@ -16,6 +16,7 @@ from ems.diagnostics import (
     diagnose_ac_charging_text,
     diagnose_format_threshold_watts,
 )
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.contract,
@@ -126,7 +127,7 @@ def mqtt_control(name, profile=None):
     return item
 
 
-def test_a_device_whose_configured_model_refuses_is_not_listed_as_permitted():
+def test_a_device_whose_configured_model_refuses_is_not_listed_as_permitted(monkeypatch):
     """The operator switch is on by default, so "permitted" alone named every
     device -- one that can never charge among them."""
 
@@ -134,7 +135,7 @@ def test_a_device_whose_configured_model_refuses_is_not_listed_as_permitted():
         "ac_charge_control": {"enabled": True},
         "devices": [
             {"name": "LOCAL", "ip": "10.0.0.11"},
-            {"name": "OLD", "ip": "10.0.0.12", "hardware_profile": "solarflow_800_plus"},
+            {"name": "OLD", "ip": "10.0.0.12", "hardware_profile": register_zensdk_model_without_charge(monkeypatch)},
             mqtt_control("PINNED", "solarflow_2400_ac"),
             mqtt_control("TYPO", "solarflow_9000"),
             {"type": "zendure_mqtt", "name": "WATCHED", "mqtt": {"device_id": "W"}},

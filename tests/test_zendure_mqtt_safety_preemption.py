@@ -19,6 +19,7 @@ import pytest
 from ems.mqtt_control.dispatch import WriteDispatchStatus
 from ems.zendure_mqtt.device_client import ZendureMqttDeviceClient
 from ems.zendure_mqtt.topics import FAMILY_LEGACY_JSON
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.mqtt,
@@ -272,17 +273,17 @@ def test_dispatch_queued_result():
     assert bool(result) is True
 
 
-def test_dispatch_rejected_result_is_falsey():
+def test_dispatch_rejected_result_is_falsey(monkeypatch):
     # A model without an AC charge path rejects a charge.
-    dev = _zensdk_device("solarflow_800_plus")
+    dev = _zensdk_device(register_zensdk_model_without_charge(monkeypatch))
     result = dev.dispatch_output_limit(-500)
     assert result.status is WriteDispatchStatus.REJECTED
     assert result.reason
     assert bool(result) is False
 
 
-def test_write_output_limit_wrapper_stays_boolean():
-    dev = _zensdk_device("solarflow_800_plus")
+def test_write_output_limit_wrapper_stays_boolean(monkeypatch):
+    dev = _zensdk_device(register_zensdk_model_without_charge(monkeypatch))
     assert dev.write_output_limit(600) is True
     assert dev.write_output_limit(-500) is False
 

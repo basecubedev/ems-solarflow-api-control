@@ -71,7 +71,7 @@ ZenSDK-compatible HTTP API. Known ZenSDK-compatible models:
 |---|---|---|---|
 | SolarFlow 800 Pro 2 | Validated | **Measured** (1000 W) | Maintainer hardware; ZenSDK local HTTP control **and** Zendure cloud MQTT control confirmed. |
 | SolarFlow 800 | Family-supported | Catalogue (800 W) | Not measured here. |
-| SolarFlow 800 Plus | Validated | No AC charge path | User reported over the Local API. Catalogue: no integrated AC charging. |
+| SolarFlow 800 Plus | Validated | Catalogue (1000 W) | User reported over the Local API. AC charging not measured here. |
 | SolarFlow 800 Pro | Family-supported | Catalogue (1000 W) | Not measured here. |
 | SolarFlow 1600 AC+ | Family-supported | Catalogue (1600 W) | Not measured here. |
 | SolarFlow 2400 AC | Family-supported | Catalogue (2400 W) | Not measured here. |

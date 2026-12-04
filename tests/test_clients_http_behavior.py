@@ -25,6 +25,7 @@ from ems.clients import (
     zendure_write,
     zendure_write_succeeded,
 )
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.power_control,
@@ -655,9 +656,9 @@ def test_http_a_charge_the_ems_did_not_start_is_entered_whole():
     assert _posted(session) == [_charge_set(450)]
 
 
-def test_http_charge_is_refused_for_a_model_without_a_charge_path():
+def test_http_charge_is_refused_for_a_model_without_a_charge_path(monkeypatch):
     session = SessionStub()
-    dev = _zendure(session, hardware_profile="solarflow_800_plus")
+    dev = _zendure(session, hardware_profile=register_zensdk_model_without_charge(monkeypatch))
 
     result = dev.dispatch_output_limit(-300)
 
@@ -689,11 +690,11 @@ def test_http_model_resolves_from_the_device_own_report():
     assert bool(dev.dispatch_output_limit(-300)) is True
 
 
-def test_a_pinned_model_outranks_the_reported_product():
+def test_a_pinned_model_outranks_the_reported_product(monkeypatch):
     """Config is a decisive evidence source; the device report corroborates."""
 
     session = SessionStub(get_response=_report(product="solarFlow800Pro2"))
-    dev = _zendure(session, hardware_profile="solarflow_800_plus")
+    dev = _zendure(session, hardware_profile=register_zensdk_model_without_charge(monkeypatch))
     dev.fetch()
 
     result = dev.dispatch_output_limit(-300)

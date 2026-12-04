@@ -408,7 +408,7 @@ unsupported one with a machine-readable error and no publish:
 | Profile / target           | Result                                            |
 | -------------------------- | ------------------------------------------------- |
 | `solarflow_800_pro_2` −500 | ZenSDK charge command                             |
-| `solarflow_800_plus` −500  | rejected `charge_target_unsupported` (no publish) |
+| `solarflow_800_plus` −500  | ZenSDK charge command                             |
 | `hub_2000` −500            | rejected `charge_target_unsupported` (no publish) |
 | `aio_2400` −500            | rejected `charge_target_unsupported` (no publish) |
 | `hyper_2000` −500          | `function/invoke` charge command                  |
