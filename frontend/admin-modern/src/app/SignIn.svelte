@@ -94,7 +94,12 @@
         </button>
       </form>
       {#if mode === "login"}
-        <a class="link continue" href="#/overview" onclick={() => onContinue?.()} data-testid="sign-in-continue"><Icon name="layout-dashboard" size="sm" />{t("signIn.continue")}</a>
+        <div class="or" aria-hidden="true" data-testid="sign-in-or">{t("signIn.or")}</div>
+        <a class="continue inner" href="#/overview" onclick={() => onContinue?.()} data-testid="sign-in-continue">
+          <span class="icon-tile sm c-out"><Icon name="layout-dashboard" /></span>
+          <span class="continue-text"><strong>{t("signIn.continue")}</strong><span class="muted">{t("signIn.continueHint")}</span></span>
+          <Icon name="chevron-right" size="sm" />
+        </a>
       {/if}
     {/if}
 
@@ -130,5 +135,11 @@
   .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; padding-top: var(--s3); border-top: 1px solid var(--m-line); }
   .link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--m-muted); cursor: pointer; font-size: 12.5px; padding: 4px; }
   .link:hover { color: var(--m-text); }
-  .continue { margin-top: var(--s3); text-decoration: none; }
+  .or { display: flex; align-items: center; gap: var(--s3); color: var(--m-muted-2); font-size: 12px; }
+  .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--m-line); }
+  .continue { display: flex; align-items: center; gap: var(--s3); color: var(--m-text); text-decoration: none; border: 1px solid var(--m-line); }
+  .continue:hover { border-color: var(--m-line-strong); background: var(--m-surface-3); }
+  .continue-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 13.5px; }
+  .continue-text .muted { font-size: 12px; }
+  .continue > :global(svg.i) { color: var(--m-muted); flex: none; }
 </style>

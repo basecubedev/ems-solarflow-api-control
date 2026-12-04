@@ -351,7 +351,9 @@ it: *Protect your Admin console*. The password is stored in
 `config/dashboard-auth.json` and is shared with EMS.
 
 After that, sign in with the EMS Dashboard password. See
-[First start and sign-in](admin/first-start.md).
+[First start and sign-in](admin/first-start.md). Below the password, set
+apart by an *or*, **View the dashboard** opens the dashboard's Overview without
+one, read-only; **Schedule**, **Logs** and every change still ask for it.
 
 ### Networking
 

@@ -312,10 +312,12 @@ text is always text; `{@html}` is not used.
 The Modern Admin console follows every rule above, and a few more that come
 from what the Admin server is.
 
-- **Everything is behind the sign-in.** The Admin has no read-only mode: signed
-  out, the console is one sign-in card (create the first password, sign in, or
-  the recovery state of an unreadable password file) with the language switch
-  on it. A session that ends anywhere brings it back; a different
+- **The console's pages are behind the sign-in.** They have no read-only mode:
+  signed out, opening one shows one sign-in card with the language switch on
+  it, which offers, below an *or*, the way to the dashboard's pages, which read
+  without it. While no password exists yet, or the password file is unreadable,
+  every page shows the card instead, to create the first password or in its
+  recovery state. A session that ends anywhere brings it back; a different
   `admin_instance_id` means another Admin process answers, and the page reloads
   from it.
 - **The server's words, translated by their codes.** Findings, control states,
@@ -435,7 +437,7 @@ from what the Manager is: the recovery console of a Raspberry Pi, served by
   the root by extension, under the Manager's CSP, and
   `packaging/appliance/build-deb.sh` ships the tree and refuses to build
   without it.
-- **Everything is behind the sign-in**, as in the Admin console: create the
+- **Everything is behind the sign-in**, as the Admin console's pages are: create the
   first password, sign in, or the recovery state of a missing password file,
   with the language switch on it. The session is the Manager's own
   (`/api/session`, the `X-Appliance-CSRF` header,

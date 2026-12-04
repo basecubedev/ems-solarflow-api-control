@@ -41,6 +41,10 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
 
     await menu.locator('a[data-page="status"]').click();
     await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await expect(page.getByTestId("sign-in-or")).toBeVisible();
+    await expect(page.getByTestId("sign-in-continue").locator(".icon-tile")).toBeVisible();
+    await expect(page.getByTestId("sign-in-continue")).toContainText("View the dashboard");
+    await expect(page.getByTestId("sign-in-continue")).toContainText("no password needed");
     await page.getByTestId("sign-in-continue").click();
     await expect(page).toHaveURL(/#\/overview$/);
     await expect(page.getByTestId("energy-flow")).toBeVisible();
