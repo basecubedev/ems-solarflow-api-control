@@ -122,20 +122,19 @@ def test_zensdk_device_keeps_existing_properties_write_profile():
     assert prof.supports_charge is True
 
 
-def test_a_shared_command_shape_does_not_decide_which_models_charge():
-    """Every ZenSDK model builds the identical atomic charge set, so the command
-    contract is family-wide — but whether a given device has an AC charge path
-    at all is a per-model fact, and the catalogue is where it is recorded.
+def test_the_800_plus_charges_from_ac_at_1000_w():
+    """Its spec sheet lists a 1000 W AC input, and Zendure-HA gives it the
+    same 1000 W charge limit as the 800 Pro.
 
-    The 800 Plus shares the write profile of models that do charge and still
-    must not be sent a charge command: its spec sheet lists an AC input, but no
-    Zendure source describes charging the battery through it.
+    Catalogued as no AC charger, it was never a device that takes a full one's
+    PV in: a 2400 Pro beside it was refused its export and curtailed its panels.
     """
 
     prof = resolve_hardware_profile("SolarFlow 800 Plus")
     assert prof is not None
-    assert prof.supports_charge is False
-    assert "charge" not in prof.supported_operations
+    assert prof.supports_charge is True
+    assert OPERATION_CHARGE in prof.supported_operations
+    assert prof.rated_charge_power_w == 1000
 
 
 def test_the_2400_pro_charges_from_ac_at_its_catalogue_rating():

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 basecubedev
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A full device hands its PV to another device's AC charge.
+"""A device that cannot store its PV hands it to another device's AC charge.
 
 A Zendure device whose battery is full and whose ``gridReverse`` is 1 (the
 Zendure app's "Export" switch) passes all its PV to its AC output and ignores
@@ -8,14 +8,19 @@ the ``outputLimit`` it is given: the firmware's bypass. With ``gridReverse`` 2
 the same device curtails its panels to the limit instead. Measured on a
 SolarFlow Pro (Zendure-HA #1667, 2026-09-25): ``outputLimit`` 204 W, output
 635 W at 674 W of PV, ``socLimit`` 1. The app switch writes nothing but
-``gridReverse`` (SolarFlow 800 Pro 2, 2026-11-24).
+``gridReverse`` (SolarFlow 800 Pro 2, 2026-11-24). A PV device without a
+battery is where a full one is, for good; how its firmware takes the switch
+has not been measured.
 
 The EMS uses the bypass only while another device can take the PV in: it
-allows export (``gridReverse`` 1) on at most ``devices`` full devices while
-some other device may charge from AC, and refuses it (2) on every device it
-manages otherwise -- every device full, AC charging off, nothing to take it.
-What the bypass passes beyond the house shows on the meter as surplus, and
-the AC charge regulator charges it into the other device.
+allows export (``gridReverse`` 1) on at most ``devices`` devices that cannot
+store their PV -- battery full, or none -- while some other device may charge
+from AC and has room, and refuses it (2) on every device it manages otherwise
+-- every device full, AC charging off, nothing to take it. What the bypass
+passes beyond the house shows on the meter as surplus, and the AC charge
+regulator charges it into the other device. It manages only a model the
+catalogue gives PV inputs: one without has nothing to pass, and its switch is
+not written.
 
 A device in bypass is no actuator: whatever it is given, it delivers its PV.
 It is told its share of the house load, never below ``min_output_limit`` (a
@@ -23,9 +28,9 @@ written 0 W can end the bypass): when the bypass ends -- the battery leaves
 full, or the export is refused -- it falls to the share the house needs, and
 only the charge it fed drops out.
 
-A device is taken for one in bypass when its export is allowed, its battery is
-full and it delivers more than its limit; it stays one until either of the
-first two ends. ``pass`` and ``reverseState`` are recorded, not relied on: what
+A device is taken for one in bypass when its export is allowed, it cannot store
+its PV and it delivers more than its limit from as much PV; it stays one until
+either of the first two ends. ``pass`` and ``reverseState`` are recorded, not relied on: what
 they mean is documented nowhere, and ``pass`` 2 was seen on a device at its
 ``minSoc`` floor whose limit still held (2026-10-05).
 
@@ -36,6 +41,8 @@ from dataclasses import dataclass, field
 
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS, safe_float, safe_int
 from ems.device_settings import DeviceSetting, SettingValue, model_settings
+from ems.mqtt_control.zendure_profiles import device_model_class
+from ems.winter_policies import PV_BATTERY, PV_ONLY
 
 GRID_REVERSE_PROPERTY = "gridReverse"
 EXPORT_ALLOWED = 1
@@ -51,7 +58,7 @@ GRID_EXPORT = DeviceSetting(
     "grid_export",
     "grid-export",
     "Grid export",
-    "Whether a full battery passes all its PV out (the Zendure app's export switch).",
+    "Whether a device that cannot store its PV passes all of it out (the Zendure app's export switch).",
     (
         SettingValue("allow", "Allowed", ((GRID_REVERSE_PROPERTY, EXPORT_ALLOWED),)),
         SettingValue("refuse", "Refused", ((GRID_REVERSE_PROPERTY, EXPORT_REFUSED),)),
@@ -119,7 +126,7 @@ class DeviceView:
     charge now, every permission axis included; ``may_output`` whether it may
     supply the house at all, which a bypass would; ``may_take`` whether the
     operator and the feature let it charge at all, the standing part of that
-    answer.
+    answer; ``full`` that it cannot store its PV: its battery full, or none.
     """
 
     name: str
@@ -167,16 +174,19 @@ class SurplusExportPlan:
 def in_bypass(view, was_in_bypass):
     """Whether ``view`` passes its PV past its limit.
 
-    It enters on evidence -- export allowed, battery full, more delivered than
-    the limit -- and stays while export is allowed and the battery full: once
-    its limit is its share, a device that delivers no more than the house takes
-    is still in bypass, and treating it as an actuator again would hand it a
-    claim it does not follow.
+    It enters on evidence -- export allowed, no room for its PV, more delivered
+    than the limit and as much PV -- and stays while export is allowed and there
+    is none: once its limit is its share, a device that delivers no more than
+    the house takes is still in bypass, and treating it as an actuator again
+    would hand it a claim it does not follow. A battery whose output lags a
+    lowered limit delivers more than it too, but not from PV; one the EMS does
+    not manage may keep the switch at 1, so the PV is what tells them apart.
     """
 
     if not view.online or view.grid_reverse != EXPORT_ALLOWED or not view.full:
         return False
-    return was_in_bypass or view.output_w > view.output_limit_w + OVER_LIMIT_MARGIN_W
+    passed = min(view.output_w, view.solar_w)
+    return was_in_bypass or passed > view.output_limit_w + OVER_LIMIT_MARGIN_W
 
 
 def plan_surplus_export(views, previous, settings, *, grid_power_w, charging, now, beyond_target_w=None):
@@ -189,8 +199,9 @@ def plan_surplus_export(views, previous, settings, *, grid_power_w, charging, no
     they stay full or within ``KEEP_ALLOWED_POINTS`` of their ceiling and have
     any PV, so a SoC or a PV reading flickering at an edge does not switch it
     with every report, and are no taker meanwhile; a device not yet allowed
-    needs more than ``PV_START_W`` of PV. Free places go to the full devices
-    with the most PV that may supply the house. A taker lost while the export
+    needs more than ``PV_START_W`` of PV. Free places go to the full devices,
+    a PV device without a battery among them, with the most PV that may supply
+    the house. A taker lost while the export
     is allowed ends it only after ``TAKER_LOSS_SECONDS`` without one when a
     device that may take PV in and has room is still there -- its charge
     eligibility can flicker; a taker gone because AC charging, the device or
@@ -350,8 +361,14 @@ def house_shares(views, exporting, house_load_w):
 
 
 def grid_export_listed(dev):
-    """Whether ``dev``'s model is one whose local API takes ``gridReverse``: an identified zenSDK model."""
+    """Whether ``dev``'s model is one whose local API takes ``gridReverse`` and has PV to pass.
 
+    An identified zenSDK model the catalogue gives PV inputs; a model without
+    them, or one whose inputs it does not know, is not switched.
+    """
+
+    if device_model_class(dev) not in (PV_BATTERY, PV_ONLY):
+        return ()
     return (GRID_EXPORT.key,) if model_settings(dev) else ()
 
 

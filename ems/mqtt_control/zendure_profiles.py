@@ -172,10 +172,11 @@ _HARDWARE_PROFILES: tuple[ZendureHardwareProfile, ...] = (
         power_write_profile=WRITE_PROFILE_ZENSDK_PROPERTIES,
         supports_discharge=True,
         supports_idle=True,
-        # Catalogue: no integrated AC charging. The spec sheet lists a 1000 W AC
-        # input, but no Zendure source describes a grid-charging mode.
-        supports_charge=False,
-        charge_evidence=CHARGE_EVIDENCE_NONE,
+        # Vendor spec sheet: 1000 W AC input; Zendure-HA gives it the same
+        # 1000 W charge limit as the 800 Pro.
+        supports_charge=True,
+        charge_evidence=CHARGE_EVIDENCE_VENDOR_CATALOGUE,
+        rated_charge_power_w=1000,
         validation_status=VALIDATION_EXISTING_SUPPORT,
         state_property_writes=_ZENSDK_STATE_PROPERTIES,
         device_settings=_ZENSDK_DEVICE_SETTINGS,

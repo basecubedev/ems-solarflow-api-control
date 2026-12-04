@@ -16,6 +16,7 @@ import pytest
 
 from ems.zendure_mqtt.device_client import ZendureMqttDeviceClient
 from ems.zendure_mqtt.topics import FAMILY_LEGACY_JSON
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.mqtt,
@@ -56,10 +57,10 @@ def _device(hardware_profile, *, max_power=2000, **kwargs):
 # --- Phase 2: operation support before adapter -------------------------------
 
 
-def test_a_zensdk_model_without_a_charge_path_is_rejected_without_publish():
+def test_a_zensdk_model_without_a_charge_path_is_rejected_without_publish(monkeypatch):
     # The command shape is family-wide; whether a model has an AC charge path is
     # a per-model fact, and a model without one must not be sent a charge command.
-    dev = _device("solarflow_800_plus")
+    dev = _device(register_zensdk_model_without_charge(monkeypatch))
     assert dev.write_output_limit(-500) is False
     assert dev._service.published == []
     assert dev.write_health.last_error == "charge_target_unsupported"
@@ -167,8 +168,8 @@ def test_zensdk_never_publishes_negative_output_limit():
     assert properties["acMode"] == 1
 
 
-def test_a_zensdk_model_without_a_charge_path_publishes_nothing():
-    dev = _device("solarflow_800_plus")
+def test_a_zensdk_model_without_a_charge_path_publishes_nothing(monkeypatch):
+    dev = _device(register_zensdk_model_without_charge(monkeypatch))
     dev.write_output_limit(-300)
     assert dev._service.published == []
 

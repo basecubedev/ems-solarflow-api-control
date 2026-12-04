@@ -1018,16 +1018,20 @@ SolarFlow 800 Pro 2 on 2026-11-24) passes all its PV to its AC output and
 ignores the `outputLimit` it is given: the firmware's bypass. A report of a
 full SolarFlow Pro shows it (Zendure-HA #1667): `outputLimit` 204 W, output
 635 W at 674 W of PV. With `gridReverse = 2` the same device curtails its panels
-to the limit. Not measured on our own hardware yet: whether a limit above the
-PV draws on the battery during the bypass, and whether `inverseMaxPower` caps
-the bypass.
+to the limit. The bypass itself is seen only in that report; it has not been
+measured here, on the SolarFlow 800 Pro 2, 800 Plus or 2400 Pro. Not measured
+on our own hardware either: whether a limit above the PV draws on the battery
+during the bypass, and whether `inverseMaxPower` caps the bypass. A PV device
+without a battery (`packNum = 0`) cannot store its PV for good and is taken
+like a full one; how its firmware takes the switch is not measured.
 
 The EMS uses the bypass only while another device can take that PV in
 (`ems/surplus_export.py`):
 
 - It allows the export (`gridReverse = 1`) on at most
-  `ac_charge_control.surplus_export_devices` full devices (default 1) while
-  another device may charge from AC and is not full; the first one waits for
+  `ac_charge_control.surplus_export_devices` devices that cannot store their
+  PV -- battery full, or none -- (default 1) while another device may charge
+  from AC and is not full; the first one waits for
   `surplus_export_min_headroom_percent` of room in that device. A device keeps
   its place while it stays full or within two points of its ceiling, so a SoC
   flickering at the top does not switch it with every report, and is no taker
@@ -1055,13 +1059,18 @@ The EMS uses the bypass only while another device can take that PV in
   With `surplus_export_limit_w` set, feed-in above it for
   `surplus_export_limit_seconds` while a device passes its PV refuses the
   export for `surplus_export_hold_minutes`. Off by default.
-- `surplus_export_devices: 0` stops the EMS setting the switch; the device
-  keeps the value it last wrote.
+- `surplus_export_devices: 0` stops the EMS setting the switch: an export it
+  allowed is refused once more, otherwise the device keeps the value last
+  written, by the app or by the EMS.
 
 The switch is written like the device settings: over the local API only, to an
-identified model whose report carries `gridReverse`, behind
+identified model the catalogue gives PV inputs whose report carries
+`gridReverse`, behind
 `allow_state_reconciliation_writes`, and nothing while the EMS or the device is
-switched off. While the report does not show it, it goes out again after 30 s,
+switched off. An AC battery without PV inputs, and the 4000 Mix AC+, whose
+inputs the catalogue does not name, are not switched: they keep the value last
+written, by the app or by an earlier release that refused it there, and still
+take the PV in. While the report does not show it, it goes out again after 30 s,
 three times, then after an hour. Where the EMS stops supervising a device it
 allowed the export on, it refuses it once more behind the write gates alone,
 as it ends a charge it started: control or the device switched off, failed
@@ -1077,9 +1086,11 @@ What the bypass passes beyond the house shows on the meter as export, and the
 [AC charge regulator](#ac-charging-from-surplus) charges it into the other
 device. The device in bypass is no actuator then:
 
-- **It is taken for one** when its export is allowed, its battery is full and it
-  delivers more than its limit plus 25 W; it stays one until its export is
-  refused or its battery leaves full. `pass` and `reverseState` are recorded,
+- **It is taken for one** when its export is allowed, it cannot store its PV
+  (battery full, or none) and it delivers more than its limit plus 25 W from as
+  much PV; it stays one until its export is refused or it can store again. The
+  PV tells it apart from a battery lagging a lowered limit, which an AC battery
+  left at the app's switch would otherwise be taken for. `pass` and `reverseState` are recorded,
   not relied on: their meaning is documented nowhere, and `pass = 2` was seen on
   a device at its `minSoc` floor whose limit still held.
 - **It gets no allocation.** The integrator's total is what the other devices

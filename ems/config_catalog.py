@@ -2025,8 +2025,8 @@ _SECTIONS = [
             ),
             _field(
                 "ac_charge_control.surplus_export_devices",
-                "Full devices passing PV",
-                "How many full devices may pass all their PV out at once (the app's export switch) while another device can charge it from AC. EMS refuses export everywhere else and when nothing can charge. 0: EMS stops setting the switch.",
+                "Devices passing PV",
+                "How many devices that cannot store their PV (full or no battery) may pass all of it out at once (the app's export switch) while another can charge it from AC. Refused elsewhere; models without PV are not switched. 0: EMS stops setting it.",
                 "integer",
                 minimum=0,
                 maximum=4,
@@ -2035,7 +2035,7 @@ _SECTIONS = [
             _field(
                 "ac_charge_control.surplus_export_min_headroom_percent",
                 "Room before passing",
-                "How much room the charging device needs before a full device starts passing its PV; once passing, any room keeps it going.",
+                "How much room the charging device needs before a device that cannot store its PV starts passing it; once passing, any room keeps it going.",
                 "integer",
                 unit="%",
                 level="advanced",

@@ -31,6 +31,7 @@ from ems.zendure_mqtt.topics import (
     FAMILY_UNKNOWN,
     FAMILY_ZENSDK_HA_SCALAR,
 )
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.mqtt,
@@ -103,7 +104,7 @@ def test_zensdk_supports_discharge_and_idle():
     assert ok.write_profile == WRITE_PROFILE_ZENSDK_PROPERTIES
 
 
-def test_charge_support_is_decided_per_model_not_per_write_profile():
+def test_charge_support_is_decided_per_model_not_per_write_profile(monkeypatch):
     """Both models build the identical charge command; only one may send it."""
 
     measured = resolve_power_write_capability(
@@ -116,7 +117,7 @@ def test_charge_support_is_decided_per_model_not_per_write_profile():
 
     no_charge_path = resolve_power_write_capability(
         topic_family=FAMILY_LEGACY_JSON,
-        hardware_profile="solarflow_800_plus",
+        hardware_profile=register_zensdk_model_without_charge(monkeypatch),
         operation="charge",
         broker_source=BROKER_SOURCE_ZENDURE_CLOUD_MQTT,
     )

@@ -52,8 +52,8 @@ Three features in the template act without an operator; turn off any you do not 
   battery from midnight of the due day; with `enable_ac_charge_mode: true` it
   charges from the grid at 600 W from `force_time` (14:00 local time; in Docker
   the container's [time zone](../docker.md#time-zone)) if it is not full yet.
-- **Export of a full battery** (`ac_charge_control.surplus_export_devices`): the app's export switch (`gridReverse`) is allowed on one
-  full device only while another can charge its PV, else refused; `0` stops EMS setting it ([details](../technical/control-logic.md#a-full-device-passes-its-pv-to-the-charge)).
+- **Export of PV a device cannot store** (`ac_charge_control.surplus_export_devices`): the app's export switch (`gridReverse`) is allowed on one PV device with a full battery or none
+  only while another can charge its PV, else refused; `0` stops EMS setting it. AC batteries are not switched; not measured here ([details](../technical/control-logic.md#a-full-device-passes-its-pv-to-the-charge)).
 
 ## Before the first live run
 
@@ -160,7 +160,7 @@ costs nothing like drawing from the grid on one does.
 
 ### What happens if the EMS stops while charging
 
-**Stopping the EMS leaves the devices as they are**, but for refusing a full battery's export it allowed. That is deliberate: a stop
+**Stopping the EMS leaves the devices as they are**, but for refusing an export it allowed. That is deliberate: a stop
 by SIGTERM or SIGHUP — `docker stop`, `docker compose down`, `systemctl stop` —
 is usually a restart, and resetting every device for the length of an update
 would drop the house's cover and throw away a charge that then has to re-confirm

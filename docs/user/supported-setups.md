@@ -71,7 +71,7 @@ ZenSDK-compatible HTTP API. Known ZenSDK-compatible models:
 |---|---|---|---|
 | SolarFlow 800 Pro 2 | Validated | **Measured** (1000 W) | Maintainer hardware; ZenSDK local HTTP control **and** Zendure cloud MQTT control confirmed. |
 | SolarFlow 800 | Family-supported | Catalogue (800 W) | Not measured here. |
-| SolarFlow 800 Plus | Validated | No AC charge path | User reported over the Local API. Catalogue: no integrated AC charging. |
+| SolarFlow 800 Plus | Validated | Catalogue (1000 W) | User reported over the Local API. AC charging not measured here. |
 | SolarFlow 800 Pro | Family-supported | Catalogue (1000 W) | Not measured here. |
 | SolarFlow 1600 AC+ | Family-supported | Catalogue (1600 W) | Not measured here. |
 | SolarFlow 2400 AC | Family-supported | Catalogue (2400 W) | Not measured here. |
@@ -102,6 +102,10 @@ A model enabled from the catalogue that turns out not to charge fails quietly:
 the command is accepted and no current flows. The EMS watches for exactly that
 and logs `ac_charge_not_delivered` — if you see it, please open a report with the
 trace so the row can be corrected.
+
+A full battery passing all its PV to another device's AC charge (the app's
+export switch, see [Safety](safety.md)) has not been measured here on any of
+these models; the EMS relies on one report in Zendure-HA (#1667) for it.
 
 ### Device settings
 

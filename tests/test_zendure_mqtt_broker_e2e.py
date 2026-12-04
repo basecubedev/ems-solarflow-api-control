@@ -14,6 +14,7 @@ import pytest
 
 from ems.zendure_mqtt.control_runtime import build_zendure_mqtt_control_runtime
 from tests.helpers.fake_mqtt import FakeClock, FakeMqttNetwork
+from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
 pytestmark = [
     pytest.mark.mqtt,
@@ -263,8 +264,8 @@ def test_unknown_profile_is_rejected_and_publishes_nothing():
     assert broker.publish_calls == []
 
 
-def test_negative_target_publishes_nothing_without_a_charge_path_e2e():
-    runtime, network = _build(_config("solarflow_800_plus"))
+def test_negative_target_publishes_nothing_without_a_charge_path_e2e(monkeypatch):
+    runtime, network = _build(_config(register_zensdk_model_without_charge(monkeypatch)))
     dev = runtime.devices[0]
     broker = network.broker("local_a")
     # Same write profile and same command shape as models that do charge, but

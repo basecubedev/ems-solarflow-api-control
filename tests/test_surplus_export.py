@@ -139,7 +139,7 @@ def test_a_device_the_ems_does_not_write_is_given_no_value():
 
 
 def test_a_device_enters_bypass_on_evidence_and_stays_while_full_and_allowed():
-    entering = full("A", grid_reverse=se.EXPORT_ALLOWED, output_w=600, output_limit_w=200)
+    entering = full("A", grid_reverse=se.EXPORT_ALLOWED, solar_w=650, output_w=600, output_limit_w=200)
     at_its_share = replace(entering, output_w=200)
 
     assert se.in_bypass(entering, was_in_bypass=False)
@@ -165,16 +165,27 @@ def test_bypass_ends_when_the_battery_leaves_full_or_export_is_refused(change):
 
 
 def test_a_device_within_25_w_of_its_limit_is_not_taken_for_bypass():
-    within = full("A", grid_reverse=se.EXPORT_ALLOWED, output_w=225, output_limit_w=200)
+    within = full("A", grid_reverse=se.EXPORT_ALLOWED, solar_w=700, output_w=225, output_limit_w=200)
     beyond = replace(within, output_w=226)
 
     assert not se.in_bypass(within, was_in_bypass=False)
     assert se.in_bypass(beyond, was_in_bypass=False)
 
 
+def test_output_past_the_limit_without_the_pv_for_it_is_not_taken_for_bypass():
+    """A battery lagging a lowered limit delivers more than it, but not from PV."""
+
+    lagging = full("A", grid_reverse=se.EXPORT_ALLOWED, solar_w=0, output_w=600, output_limit_w=200)
+    short = replace(lagging, solar_w=225)
+
+    assert not se.in_bypass(lagging, was_in_bypass=False)
+    assert not se.in_bypass(short, was_in_bypass=False)
+    assert se.in_bypass(replace(lagging, solar_w=226), was_in_bypass=False)
+
+
 def test_bypass_is_seen_on_a_device_the_ems_does_not_manage():
     device = full(
-        "A", managed=False, grid_reverse=se.EXPORT_ALLOWED, output_w=600, output_limit_w=35
+        "A", managed=False, grid_reverse=se.EXPORT_ALLOWED, solar_w=650, output_w=600, output_limit_w=35
     )
 
     result = plan([device], settings=replace(SETTINGS, devices=0))

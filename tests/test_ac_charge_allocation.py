@@ -219,6 +219,7 @@ def test_the_charge_catalogue_matches_the_owner_device_list():
 
     assert charging == {
         "SolarFlow 800": 800,
+        "SolarFlow 800 Plus": 1000,
         "SolarFlow 800 Pro": 1000,
         "SolarFlow 800 Pro 2": 1000,
         "SolarFlow 1600 AC+": 1600,
