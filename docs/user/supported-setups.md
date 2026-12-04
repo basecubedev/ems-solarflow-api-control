@@ -103,6 +103,10 @@ the command is accepted and no current flows. The EMS watches for exactly that
 and logs `ac_charge_not_delivered` — if you see it, please open a report with the
 trace so the row can be corrected.
 
+A full battery passing all its PV to another device's AC charge (the app's
+export switch, see [Safety](safety.md)) has not been measured here on any of
+these models; the EMS relies on one report in Zendure-HA (#1667) for it.
+
 ### Device settings
 
 Every ZenSDK model above can have its light, fan, buzzer and battery heating

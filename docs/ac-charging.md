@@ -297,7 +297,7 @@ again while the charge is on record, and a cycle that runs through lets the
 regulator charge again after its entry confirmation. The charge is bounded by
 the device's own maximum SoC either way. See [user/safety.md](user/safety.md).
 
-An export the EMS allowed a full device (`gridReverse = 1`, see
+An export the EMS allowed a device that cannot store its PV (`gridReverse = 1`, see
 [control-logic.md](technical/control-logic.md#a-full-device-passes-its-pv-to-the-charge))
 is refused again on every clean stop, a requested restart included, and when
 control or the device is switched off or cycles keep failing: unlike a charge,

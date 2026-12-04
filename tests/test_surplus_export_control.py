@@ -46,6 +46,13 @@ def room(grid_reverse=se.EXPORT_REFUSED, soc=50):
     return reported(state(soc=soc, solar=0, output=0, soc_limit=0, pack_num=2), grid_reverse)
 
 
+def no_battery(grid_reverse=se.EXPORT_REFUSED, output=0, output_limit=0, solar=700):
+    return reported(
+        state(soc=0, solar=solar, output=output, output_limit=output_limit, soc_limit=0, pack_num=0),
+        grid_reverse,
+    )
+
+
 def export_writes(dev):
     return [
         call.args[0]
@@ -97,6 +104,81 @@ def test_a_2400_pro_and_an_800_plus_each_take_in_what_the_other_passes(source_pr
 
     assert export_writes(source) == [{"gridReverse": se.EXPORT_ALLOWED}]
     assert controller.surplus_export_plan.reason == se.REASON_PASSING
+
+
+def test_a_pv_device_without_a_battery_is_allowed_to_export_while_another_can_charge():
+    source, taker = managed("A", "solarflow_800"), managed("B")
+    harness = harness_for([source, taker], load=0)
+
+    harness.run(cycles=1, states=[no_battery(), room()])
+
+    assert export_writes(source) == [{"gridReverse": se.EXPORT_ALLOWED}]
+    assert export_writes(taker) == []
+
+
+def test_a_pv_device_without_a_battery_is_refused_its_export_once_its_taker_is_full():
+    source, taker = managed("A", "solarflow_800"), managed("B")
+    harness = harness_for([source, taker], load=0)
+
+    harness.run(cycles=1, states=[no_battery(), room()])
+    harness.run(cycles=1, states=[no_battery(se.EXPORT_ALLOWED), full(se.EXPORT_REFUSED)])
+
+    assert export_writes(source) == [
+        {"gridReverse": se.EXPORT_ALLOWED},
+        {"gridReverse": se.EXPORT_REFUSED},
+    ]
+
+
+def test_a_pv_device_without_a_battery_passing_past_its_limit_is_one_in_bypass():
+    source, taker = managed("A", "solarflow_800"), managed("B")
+    harness = harness_for([source, taker], load=-400)
+    passing = no_battery(se.EXPORT_ALLOWED, output=700, output_limit=200)
+
+    controller = harness.run(cycles=1, states=[passing, room()])
+
+    assert controller.surplus_export_plan.exporting == frozenset({"A"})
+
+
+@pytest.mark.parametrize(
+    "profile",
+    [
+        "solarflow_1600_ac_plus",
+        "solarflow_2400_ac",
+        "solarflow_2400_ac_plus",
+        "solarflow_3000_ac_plus",
+        "solarflow_4000_ac_plus",
+    ],
+)
+def test_the_export_switch_of_a_model_without_known_pv_inputs_is_left_alone(profile):
+    """A model with no PV input never passes PV, so its switch is not the EMS's.
+
+    The 4000 Mix AC+ has no energy class in the catalogue: what it is not known
+    to have, the EMS does not switch. Such a device still takes the PV in.
+    """
+
+    source, battery = managed("A"), managed("B", profile)
+    harness = harness_for([source, battery], load=0)
+
+    harness.run(cycles=3, states=[full(), room(se.EXPORT_ALLOWED)])
+
+    assert export_writes(battery) == []
+    assert export_writes(source) == [{"gridReverse": se.EXPORT_ALLOWED}]
+
+
+def test_a_full_ac_battery_whose_output_lags_its_limit_is_not_one_in_bypass():
+    """With its switch left at the app's 1, a lag above a lowered limit is no bypass.
+
+    Without PV there is nothing to pass: taken for one in bypass, the battery was
+    parked at the standby floor for as long as it stayed full.
+    """
+
+    source, battery = managed("A"), managed("B", "solarflow_2400_ac")
+    harness = harness_for([source, battery], load=-400)
+    lagging = full(se.EXPORT_ALLOWED, output=500, output_limit=200, solar=0)
+
+    controller = harness.run(cycles=1, states=[room(), lagging])
+
+    assert controller.surplus_export_plan.exporting == frozenset()
 
 
 def test_export_is_refused_when_every_device_is_full():

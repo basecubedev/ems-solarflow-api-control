@@ -92,10 +92,10 @@ from ems.target_control import (
     apply_min_output_limit,
     battery_presence,
     calculate_targets,
+    cannot_absorb_pv,
     detect_capabilities,
     derive_soc_runtime_state,
     firmware_recovery_or_ac_charge_active,
-    is_full_soc_device,
     uncommanded_delivery_ceiling,
     min_soc_ramp_cap_w,
     pv_power,
@@ -5557,12 +5557,12 @@ class EMSController:
             )
 
     def plan_surplus_export(self, states, chargeable, load, interval):
-        """Decide which full device may pass its PV out this cycle, and who does.
+        """Decide which device that cannot store its PV may pass it out this cycle, and who does.
 
         ``ems.surplus_export`` decides; this reads the devices for it. A device
         is managed when its export switch is one the state reconciler writes:
-        state reconciliation on its transport, an identified local model whose
-        report carries ``gridReverse``, the device active and control on, and
+        state reconciliation on its transport, an identified local model with
+        PV inputs whose report carries ``gridReverse``, the device active and control on, and
         no run of failed cycles that returned the charges: a cycle failing
         after this one's writes would otherwise allow and refuse in turn.
         Returns the plan; the devices that left their bypass this cycle are in
@@ -5592,7 +5592,7 @@ class EMSController:
                     and self.device_active(dev)
                     and self.device_intent_allows_command(dev)
                     and not self.full_charge_assist_holds_direction(dev),
-                    full=online and is_full_soc_device(state),
+                    full=online and cannot_absorb_pv(state),
                     chargeable=bool(may_charge),
                     headroom_percent=max(0.0, float(state.max_soc) - float(state.soc)),
                     solar_w=float(pv_power(state)),
