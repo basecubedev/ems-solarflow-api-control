@@ -72,12 +72,15 @@ def write_log_context(log_fields):
 def zendure_write(dev, field, properties, error_event, timeout=2, **fields):
     """POST a Zendure properties write, record write health, return success.
 
-    Records latency and success/failure on ``dev.write_health`` when present.
-    On transport exceptions the failure is recorded before re-raising so callers
-    keep their existing error logging and control flow.
+    Records latency and success/failure on ``dev.write_health`` when present,
+    and hands the properties and the outcome to ``dev.write_observer`` when
+    set (``ems.frost_recorder``). On transport exceptions the failure is
+    recorded before re-raising so callers keep their existing error logging
+    and control flow.
     """
 
     health = getattr(dev, "write_health", None)
+    observer = getattr(dev, "write_observer", None)
     start = time.monotonic()
 
     try:
@@ -93,10 +96,14 @@ def zendure_write(dev, field, properties, error_event, timeout=2, **fields):
                 latency_ms=(time.monotonic() - start) * 1000.0,
                 field=field,
             )
+        if observer is not None:
+            observer(properties, False)
         raise
 
     latency_ms = (time.monotonic() - start) * 1000.0
     ok = zendure_write_succeeded(error_event, dev, response, **fields)
+    if observer is not None:
+        observer(properties, ok)
 
     if health is not None:
         if ok:
@@ -542,6 +549,8 @@ class ZendureClient:
         self.max_charge_power_w = max_charge_power_w or 0
         self.observed_product = None
         self.observed_settings = {}
+        self.last_report = None
+        self.write_observer = None
         self._charge = ChargeRecord()
         self.observed_in_charge_mode = False
         self._ignored_report_values_named = set()
@@ -596,6 +605,7 @@ class ZendureClient:
 
             if data.get("product"):
                 self.observed_product = str(data["product"])
+            self.last_report = data
             report = data["properties"]
             properties = observable_metrics(report)
             self._note_ignored_report_values(report, properties)

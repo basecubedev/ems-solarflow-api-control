@@ -905,6 +905,7 @@ def test_emsctl_diagnose_support_bundle_redacts_secrets(tmp_path):
             "control-quality.txt",
             "redacted-config.json",
             "runtime-state.json",
+            "frost-trace.jsonl",
             "bundle-metadata.json",
         }
         for name in names:

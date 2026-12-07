@@ -115,6 +115,8 @@ COPY ems/influx_setup.py ./ems/influx_setup.py
 COPY ems/influx_image.py ./ems/influx_image.py
 COPY ems/build_info.py ./ems/build_info.py
 COPY ems/diagnostics.py ./ems/diagnostics.py
+# Where the support bundle finds the frost trace's older file; it imports no controller.
+COPY ems/frost_recorder.py ./ems/frost_recorder.py
 # The schema of the live control snapshot diagnose reads; it imports no controller.
 COPY ems/control_status.py ./ems/control_status.py
 # The full-charge assist's phase diagnose names; the store imports no controller.

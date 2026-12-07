@@ -146,7 +146,9 @@ Modes:
 - `--support-bundle` creates a redacted ZIP with a stable file layout:
   `diagnosis.json`, `diagnosis.txt`, `control-diagnostics.json`,
   `control-diagnostics.txt`, `control-quality.json`, `control-quality.txt`,
-  `redacted-config.json`, `runtime-state.json`, and `bundle-metadata.json`.
+  `redacted-config.json`, `runtime-state.json`, `frost-trace.jsonl` (what a
+  cold battery and the EMS did, empty when none was cold) and
+  `bundle-metadata.json`.
   Without `--output` it is written to `data/support/ems-diagnose-<time>.zip`,
   the directory Docker keeps on the host.
   It collects the control and control-quality sections whether or not you also

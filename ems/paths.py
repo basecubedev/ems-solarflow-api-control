@@ -351,6 +351,15 @@ def resolve_pv_input_watch_path(runtime_state_path):
     return Path(runtime_state_path).with_name(PV_INPUT_WATCH_FILENAME)
 
 
+FROST_TRACE_FILENAME = "frost-trace.jsonl"
+
+
+def resolve_frost_trace_path(runtime_state_path):
+    """Resolve the frost recorder's trace (ems/frost_recorder.py) beside the runtime-state file."""
+
+    return Path(runtime_state_path).with_name(FROST_TRACE_FILENAME)
+
+
 SCHEDULES_FILENAME = "schedules.json"
 
 

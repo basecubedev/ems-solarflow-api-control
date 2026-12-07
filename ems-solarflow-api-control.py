@@ -21,6 +21,7 @@ from ems.clients import (
     wait_for_grid_meter,
 )
 from ems.control_status import ControlStatusWriter
+from ems.frost_recorder import build as build_frost_recorder
 from ems.pv_input_watch import PvInputWatch
 from ems.pv_inputs import unused_pv_inputs
 from ems.controller import EMSController
@@ -652,6 +653,11 @@ def main():
     except Exception as e:
         log_event(logging.WARNING, "zendure_mqtt_runtime_start_failed", error=e)
 
+    frost_recorder = build_frost_recorder(
+        paths.resolve_frost_trace_path(cfg.runtime_state_path()),
+        devices,
+        enabled=not cfg.SIMULATION_MODE and not getattr(args, "replay", None),
+    )
     ems = EMSController(
         devices,
         shelly,
@@ -663,6 +669,7 @@ def main():
         winter_store=None if cfg.SIMULATION_MODE else build_winter_store(),
         scheduler=scheduler,
         power_limits=runtime_validation,
+        frost_recorder=frost_recorder,
     )
     pv_input_watch = None
     if not cfg.SIMULATION_MODE and not getattr(args, "replay", None):

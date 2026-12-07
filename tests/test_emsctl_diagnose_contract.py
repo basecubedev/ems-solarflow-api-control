@@ -26,6 +26,7 @@ REQUIRED_BUNDLE_FILES = {
     "control-quality.txt",
     "redacted-config.json",
     "runtime-state.json",
+    "frost-trace.jsonl",
     "bundle-metadata.json",
 }
 ROOT_CAUSE_FIELDS = {
@@ -234,7 +235,7 @@ def test_support_bundle_contract_files_and_metadata(tmp_path):
         quality = json.loads(bundle.read("control-quality.json"))
 
     assert diagnosis["schema_version"] == 1
-    assert metadata["bundle_version"] == 1
+    assert metadata["bundle_version"] == 2
     assert metadata["schema_version"] == 1
     assert metadata["generated_at"] == diagnosis["generated_at"]
     # ems_version is present but honest: null for a local/dev build, never a
@@ -419,3 +420,36 @@ def test_support_bundle_defaults_to_the_data_directory(tmp_path, monkeypatch):
     path = diagnostics.diagnose_support_bundle_path(None)
     assert Path(path).parent == tmp_path / "data" / "support"
     assert Path(path).name.startswith("ems-diagnose-")
+
+
+def test_the_support_bundle_carries_the_frost_trace_oldest_first_with_serial_numbers_redacted(tmp_path):
+    """What a cold battery and the EMS did, from the recorder beside the runtime state."""
+
+    write_runtime(tmp_path)
+    older = {"at": 1, "device": "WR1", "event": "cold", "report": {"properties": {"sn": "HOA1234"}, "packData": [{"sn": "PACK-1", "maxTemp": 2741}]}}
+    newer = {"at": 2, "device": "WR1", "event": "write", "properties": {"acMode": 1}, "ok": True}
+    (tmp_path / "frost-trace.1.jsonl").write_text(json.dumps(older) + "\n", encoding="utf-8")
+    (tmp_path / "frost-trace.jsonl").write_text("not json\n" + json.dumps(newer) + "\n", encoding="utf-8")
+    output_path = tmp_path / "support-bundle.zip"
+
+    result = run_emsctl(tmp_path, "diagnose", "--support-bundle", "--output", str(output_path))
+
+    assert result.returncode in (0, 1), result.stderr
+    with zipfile.ZipFile(output_path) as bundle:
+        lines = [json.loads(line) for line in bundle.read("frost-trace.jsonl").decode("utf-8").splitlines()]
+    assert [line["at"] for line in lines] == [1, 2]
+    assert lines[0]["report"]["properties"]["sn"] == "<redacted>"
+    assert lines[0]["report"]["packData"][0]["sn"] == "<redacted>"
+    assert lines[0]["report"]["packData"][0]["maxTemp"] == 2741
+    assert lines[1] == newer
+
+
+def test_a_support_bundle_without_a_frost_trace_carries_an_empty_one(tmp_path):
+    write_runtime(tmp_path)
+    output_path = tmp_path / "support-bundle.zip"
+
+    result = run_emsctl(tmp_path, "diagnose", "--support-bundle", "--output", str(output_path))
+
+    assert result.returncode in (0, 1), result.stderr
+    with zipfile.ZipFile(output_path) as bundle:
+        assert bundle.read("frost-trace.jsonl") == b""

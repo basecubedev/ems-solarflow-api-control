@@ -214,8 +214,10 @@ class EMSController:
         read_only_devices=None,
         scheduler=None,
         power_limits=None,
+        frost_recorder=None,
     ):
         self.devices = devices
+        self.frost_recorder = frost_recorder
         self._power_limits = power_limits
         self._power_limit_said = set()
         self.shelly = shelly
@@ -6332,6 +6334,8 @@ class EMSController:
 
             if state:
 
+                if self.frost_recorder is not None:
+                    self.frost_recorder.observe(dev.name, state, getattr(dev, "last_report", None))
                 self.last_states[dev.name] = state
                 self.last_seen[dev.name] = self.last_fetch_at
                 self.device_online[dev.name] = True

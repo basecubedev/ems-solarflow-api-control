@@ -1908,3 +1908,29 @@ def test_a_numeric_device_maximum_is_the_device_ceiling(monkeypatch, max_power, 
         max_power=max_power,
     )
     assert zendure.max_power == expected
+
+
+def test_a_write_is_handed_to_the_write_observer_with_its_outcome():
+    """The frost recorder learns of every write the EMS sends, a failed one included."""
+
+    seen = []
+    client = _zendure_client(SessionStub(post_response=ResponseStub(status_code=200)))
+    client.write_observer = lambda properties, ok: seen.append((properties, ok))
+
+    zendure_write(client, "outputLimit", {"outputLimit": 100}, "write_output_limit_error", target_w=100)
+    client.session = SessionStub(post_response=ResponseStub(status_code=500, text="boom"))
+    zendure_write(client, "acMode", {"acMode": 1}, "write_ac_mode_error")
+    client.session = SessionStub(post_response=ConnectionError("down"))
+    with pytest.raises(ConnectionError):
+        zendure_write(client, "inputLimit", {"inputLimit": 50}, "write_input_limit_error")
+
+    assert seen == [({"outputLimit": 100}, True), ({"acMode": 1}, False), ({"inputLimit": 50}, False)]
+
+
+def test_a_report_is_kept_whole_for_the_frost_recorder():
+    response = _report(heatState=1, lowTemperature=1)
+    client = _zendure_client(SessionStub(get_response=response))
+
+    client.fetch()
+
+    assert client.last_report == response.json()

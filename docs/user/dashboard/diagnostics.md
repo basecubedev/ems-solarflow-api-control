@@ -59,7 +59,8 @@ moment.* means one is still running.
 
 The bundle contains a fixed file list: `diagnosis.json`,
 `control-diagnostics.json`, `control-quality.json`, `redacted-config.json`,
-`runtime-state.json`, `bundle-metadata.json`, plus `.txt` variants.
+`runtime-state.json`, `frost-trace.jsonl` (what a cold battery and the EMS
+did, empty when no device was cold or reported a cold, heating or error flag), `bundle-metadata.json`, plus `.txt` variants.
 
 > **The config in the bundle is redacted, but the bundle still describes your
 > installation.** Before attaching one to a public issue, remove serial numbers,
