@@ -212,3 +212,19 @@ def test_a_support_bundle_never_carries_the_installations_place():
     redacted = diagnostics.diagnose_redact_value({"forecast": {"enabled": True, "latitude": 52.52, "longitude": 13.41}})
 
     assert redacted == {"forecast": {"enabled": True, "latitude": "<redacted>", "longitude": "<redacted>"}}
+
+
+def test_the_terminal_view_names_the_weather_models_and_until_when_each_was_used():
+    status = _status(issued_at=1781506800)
+    status["snapshot"]["status"]["weather_models"] = [
+        {"model": "meteofrance_arome_france", "name": "Météo-France AROME", "km": 2.5, "start": 1781506800, "end": 1781701200},
+        {"model": "best_match", "name": "Open-Meteo best match", "km": None, "start": 1781701200, "end": 1782079200},
+    ]
+
+    text = cli.render_text(status)
+
+    assert "  weather: Météo-France AROME (2.5 km) until 2026-06-17 15:00, then Open-Meteo best match" in text.splitlines()
+
+
+def test_the_terminal_view_leaves_out_the_weather_models_an_older_status_does_not_name():
+    assert "weather:" not in cli.render_text(_status(issued_at=1781506800))

@@ -3,8 +3,10 @@
 """One forecast: the learned models and the weather put together into the snapshot everything else reads.
 
 Quarter-hour steps from now to the end of the seventh local day. The first
-two days use ICON-D2's quarter hours where it has them; later steps (and gaps)
-take the best model's hourly values and count as coarse. Each step gets each
+two days use the forecast's quarter hours where it has them; later steps (and
+gaps) take its hourly values and count as coarse, as do quarter hours only
+``best_match`` gave, whichever model it draws on. The status names the weather
+models the steps came from (``weather_models``). Each step gets each
 device's PV from the PV model, the house's load from the load model and its
 day's temperature, and the batteries are run through it (``scenarios``).
 
@@ -22,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 from ems.forecast import battery as battery_module
 from ems.forecast import pv_model as pv_model_module
 from ems.forecast import scenarios, sun
+from ems.forecast.weather import FALLBACK_MODEL, WEATHER_MODELS
 
 SCHEMA_VERSION = 1
 STEP_SECONDS = 900
@@ -75,11 +78,14 @@ def _weather_by_step(inputs, starts):
             position += 1
         hour = hourly[position] if hourly and hourly[position].start <= start < hourly[position].start + hourly[position].seconds else None
         fine = quarter.get(start)
-        ghi = fine.ghi if fine is not None and fine.ghi is not None else (hour.ghi if hour is not None else None)
+        quarter_value = fine is not None and fine.ghi is not None
+        ghi = fine.ghi if quarter_value else (hour.ghi if hour is not None else None)
+        source = fine if quarter_value else hour
         steps.append(
             {
                 "ghi": ghi,
-                "fine": fine is not None and fine.ghi is not None,
+                "fine": quarter_value and fine.model != FALLBACK_MODEL,
+                "model": source.model if source is not None else "",
                 "temperature": hour.temperature if hour is not None else None,
                 "cloud_cover": hour.cloud_cover if hour is not None else None,
                 "precipitation": hour.precipitation if hour is not None else None,
@@ -87,6 +93,30 @@ def _weather_by_step(inputs, starts):
             }
         )
     return steps
+
+
+def _weather_models(starts, steps):
+    """The models the steps' weather came from, as runs ``{model, name, km, start, end}`` in time order."""
+
+    runs = []
+    for start, step in zip(starts, steps):
+        model = step.get("model")
+        if not model:
+            continue
+        if runs and runs[-1]["model"] == model and runs[-1]["end"] == start:
+            runs[-1]["end"] = start + STEP_SECONDS
+            continue
+        known = WEATHER_MODELS.get(model)
+        runs.append(
+            {
+                "model": model,
+                "name": known.name if known else model,
+                "km": known.km if known else None,
+                "start": start,
+                "end": start + STEP_SECONDS,
+            }
+        )
+    return runs
 
 
 def _round(value, digits=2):
@@ -243,7 +273,13 @@ def build(inputs):
         "schema_version": SCHEMA_VERSION,
         "issued_at": now,
         "zone": str(getattr(zone, "key", zone)),
-        "status": {**inputs.status, "coverage": coverage, "sources": dict(sources), "error_days": inputs.errors.learned_days},
+        "status": {
+            **inputs.status,
+            "coverage": coverage,
+            "sources": dict(sources),
+            "error_days": inputs.errors.learned_days,
+            "weather_models": _weather_models(starts, weather_steps),
+        },
         "now": {"surplus_w": surplus_now, "level": summaries[0]["level"] if summaries else None},
         "days": summaries,
         "devices": device_days,

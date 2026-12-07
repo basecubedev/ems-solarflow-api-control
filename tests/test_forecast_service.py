@@ -90,11 +90,24 @@ def test_a_new_name_for_the_same_place_keeps_the_worker():
     harness = Harness(_on(place_name="Berlin, Land Berlin, DE"))
     harness.service.follow()
 
-    harness.settings = _on(place_name="Berlin")
+    harness.settings = _on(place_name="Berlin Mitte, Berlin, DE")
     harness.service.follow()
 
     assert len(harness.started) == 1
     assert harness.started[0].stopped == 0
+
+
+def test_a_name_that_names_another_country_restarts_the_worker_with_its_weather_models():
+    """The country after the name picks the weather models (``weather.place_country``)."""
+
+    harness = Harness(_on(place_name="Berlin, Land Berlin, DE"))
+    harness.service.follow()
+
+    harness.settings = _on(place_name="Berlin")
+    harness.service.follow()
+
+    assert len(harness.started) == 2
+    assert harness.started[0].stopped == 1
 
 
 def test_where_the_place_search_looks_keeps_the_worker():

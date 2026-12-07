@@ -9,7 +9,7 @@ when asked, MQTT; the control loop never waits on it and never reads it.
 
 Each tick (``TICK_SECONDS``) does what is due and nothing else:
 
-- the weather forecast every hour (ICON-D2 quarter hours and a week of hours);
+- the weather forecast every hour (quarter hours and a week of hours, from the place's regional models and Open-Meteo's best match);
 - what the satellites saw over the last two days, every hour;
 - the history's weather, one run of missing days (``BACKFILL_CHUNK_DAYS`` at
   most) per tick, for every UTC day of ``history_days`` from the oldest
@@ -47,7 +47,7 @@ from ems.file_io import atomic_write_bytes
 from ems.forecast import assemble, efficiency, load_model, pv_model, scenarios, sun, unused
 from ems.forecast import battery as battery_module
 from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST, ForecastStore
-from ems.forecast.weather import HISTORY_MODEL, RECENT_MODEL, OpenMeteoClient, WeatherError, on_grid, place_tag
+from ems.forecast.weather import HISTORY_MODEL, RECENT_MODEL, OpenMeteoClient, WeatherError, on_grid, place_country, place_tag
 from ems.logging_utils import log_event
 
 STATUS_SCHEMA_VERSION = 1
@@ -323,7 +323,12 @@ class ForecastWorker:
     def _weather_client(self):
         if self._weather is None:
             factory = self._weather_factory or (
-                lambda: OpenMeteoClient(self.settings["latitude"], self.settings["longitude"], api_key=self.settings.get("apikey", ""))
+                lambda: OpenMeteoClient(
+                    self.settings["latitude"],
+                    self.settings["longitude"],
+                    api_key=self.settings.get("apikey", ""),
+                    country=place_country(self.settings.get("place_name")),
+                )
             )
             self._weather = factory()
         return self._weather
@@ -381,9 +386,10 @@ class ForecastWorker:
         self.weather_at = now
         self._weather_changed = True
         self._solved("forecast_weather_failed")
-        store.write_weather("weather_forecast", quarter, {"model": "icon_d2", "place": self.place})
-        store.write_weather("weather_forecast", hourly, {"model": "best_match", "place": self.place})
-        log_event(logging.INFO, "forecast_weather_fetched", quarter_hours=len(quarter), hours=len(hourly))
+        store.write_weather("weather_forecast", quarter, {"series": "fine", "place": self.place})
+        store.write_weather("weather_forecast", hourly, {"series": "hourly", "place": self.place})
+        models = ",".join(sorted({sample.model for sample in quarter + hourly if sample.model}))
+        log_event(logging.INFO, "forecast_weather_fetched", quarter_hours=len(quarter), hours=len(hourly), models=models)
         self._done("weather", now, WEATHER_SECONDS)
 
     def _fetch_actuals(self, store, now):

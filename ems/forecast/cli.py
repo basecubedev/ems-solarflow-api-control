@@ -73,6 +73,17 @@ def _window(window, zone):
     return f"{_clock(window['start'], zone)}-{_clock(window['end'], zone)}"
 
 
+def _weather_models(runs, zone):
+    """``AROME (2.5 km) until …, then …``: the models the forecast's weather came from, in time order."""
+
+    parts = []
+    for index, run in enumerate(runs):
+        km = f" ({run['km']:g} km)" if run.get("km") else ""
+        until = f" until {_when(run.get('end'), zone)}" if index < len(runs) - 1 else ""
+        parts.append(f"{run.get('name') or run.get('model')}{km}{until}")
+    return ", then ".join(parts)
+
+
 def render_text(status):
     """The status as lines for a terminal."""
 
@@ -92,6 +103,9 @@ def render_text(status):
     zone = _zone(snapshot.get("zone"))
     weather_at = (snapshot.get("status") or {}).get("weather_at")
     lines[0] += f", issued {_when(snapshot.get('issued_at'), zone)}, weather {_when(weather_at, zone)}"
+    runs = (snapshot.get("status") or {}).get("weather_models") or []
+    if runs:
+        lines.append(f"  weather: {_weather_models(runs, zone)}")
     for index, day in enumerate(snapshot.get("days") or []):
         name = "Today" if index == 0 else ("Tomorrow" if index == 1 else day["date"])
         coarse = " (rough)" if day.get("coarse") else ""

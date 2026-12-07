@@ -51,6 +51,9 @@ page says the same (in the console with an **Enter the place** button).
    installation**, by its name and coordinates; **Change** searches again.
    Or open **Enter the coordinates by hand** and type **Latitude** and
    **Longitude**; a coordinate entered by hand clears the name.
+   A place picked from the search also tells the forecast its country, which
+   picks the weather service's high-resolution model for it. Without one,
+   the forecast tries every regional model it knows.
 3. Switch **Forecast** on and save. It starts within seconds; the EMS does not
    restart. While **Analytics** is off, the switch is held off and the section
    says **Needs Analytics**: switch on Analytics first.
@@ -158,8 +161,11 @@ With **Device** you can narrow the PV and the charge to one device.
 
 Seven days as columns: PV and consumption with their ranges, the sky, the day
 level and the chance of a full battery. Today and tomorrow come from the
-fine forecast (15-minute steps of the German weather service's ICON-D2 model);
-the days after are **rough**, from the best hourly model for your place.
+fine forecast, 15-minute steps of a high-resolution regional model where one
+covers your place, such as Météo-France AROME or DWD ICON-D2. The days after,
+and today and tomorrow where no regional model covers the place, are
+**rough**, from Open-Meteo's best model for your place. Under the page,
+**Weather model** names the models used and until when.
 Click today or tomorrow to open it.
 
 ### Weather

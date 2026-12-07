@@ -60,12 +60,46 @@ and what it sends where. The user's view is in
 
 | Use | Request | Step |
 | --- | --- | --- |
-| Forecast, today and tomorrow | `api.open-meteo.com/v1/forecast`, `models=dwd_icon_d2`, `minutely_15` GHI, direct, diffuse | 15 min |
-| Outlook and conditions, 7 days | the same, `models=best_match`, `hourly` irradiance, `cloud_cover`, `temperature_2m`, `precipitation`, `snowfall`, `snow_depth` | 1 h |
+| Forecast, today and tomorrow | `api.open-meteo.com/v1/forecast`, `models=` the place's models (below), `minutely_15` GHI, direct, diffuse | 15 min |
+| Outlook and conditions, 7 days | the same, `hourly` irradiance, `cloud_cover`, `temperature_2m`, `precipitation`, `snowfall`, `snow_depth` | 1 h |
 | What the satellites saw, last two days | `satellite-api.open-meteo.com/v1/archive`, `models=eumetsat_lsa_saf_msg`, `temporal_resolution=native` | 15 min, about 2 h late |
 | History for learning | the same, `models=eumetsat_sarah3` | 30 min, 2–3 days late |
 | Daily temperatures for the load | the forecast API, `past_days=56` | 1 h |
 | Place search (Admin) | `geocoding-api.open-meteo.com/v1/search`; a postal code alone: `nominatim.openstreetmap.org/search`, `postalcode`, `countrycodes` | — |
+
+Both forecast requests ask the high-resolution models of the place's country
+first and Open-Meteo's `best_match` last, in one request
+(`weather.COUNTRY_MODELS`); each value comes from the first model that gives
+it, so `best_match` fills what lies outside a regional model's grid or beyond
+its reach (about 1 to 3 days ahead, MeteoSwiss ICON-CH2 about 5). Open-Meteo leaves out a model whose grid
+misses the place instead of refusing the request.
+
+| Country | Models, in order |
+| --- | --- |
+| France | Météo-France AROME (2.5 km), DWD ICON-D2 (2.2 km) |
+| Spain | Météo-France AROME (north and centre) |
+| Italy | ItaliaMeteo ICON-2I (2.2 km), DWD ICON-D2 |
+| Germany | DWD ICON-D2 |
+| Netherlands | KNMI HARMONIE-AROME (2 km), DWD ICON-D2 |
+| Belgium | KNMI HARMONIE-AROME, DWD ICON-D2, Météo-France AROME |
+| Poland | DWD ICON-D2 (west), DMI HARMONIE-AROME (2 km) |
+| Austria | DWD ICON-D2 |
+| Switzerland, Liechtenstein | MeteoSwiss ICON-CH1 (1 km), MeteoSwiss ICON-CH2 (2.1 km) |
+| United Kingdom, Ireland | UK Met Office UKV (2 km) |
+| Denmark | DMI HARMONIE-AROME, MET Nordic (1 km) |
+| Norway, Sweden, Finland | MET Nordic, DMI HARMONIE-AROME |
+| any other, or unknown | every regional model above, in the order ICON-D2, AROME, ICON-2I, KNMI, ICON-CH1, ICON-CH2, UKV, MET Nordic, DMI |
+
+The country is the two-letter code the place search writes after the place's
+name (`weather.place_country`); a place entered as coordinates has none. Only
+ICON-D2 has native quarter hours; Open-Meteo interpolates the hourly
+models. Quarter hours only `best_match` gave count as coarse, like the days
+after tomorrow, even where `best_match` itself draws on a regional model the
+table does not list.
+Météo-France AROME France HD (1.5 km) is not asked: Open-Meteo gives no
+irradiance for it. The snapshot's `status.weather_models` names the models
+the steps came from, in time order, as the Forecast page and `emsctl
+forecast` show them.
 
 `satellite_radiation_seamless` is not used: before February 2026 it answers
 the MTG grid, which holds nothing for those dates. A value Open-Meteo gives at
@@ -149,7 +183,7 @@ once ten days of a class are scored (defaults: clear 10 %, mixed 25 %, overcast
 ## One forecast
 
 Quarter-hour steps from now to the end of the seventh local day. Each step
-takes ICON-D2's quarter hour where there is one and the hourly model's value
+takes the forecast's quarter hour where there is one and its hourly value
 otherwise; a day beyond tomorrow, or without fine values, is `coarse` and its
 PV spread widened by half.
 
@@ -195,7 +229,7 @@ half-hours the model learns from. `<prefix>_forecast`:
 | Measurement | Tags | Fields |
 | --- | --- | --- |
 | `weather_actual` | `source` (`msg`, `sarah3`) | `ghi`, `direct`, `diffuse`, `seconds` |
-| `weather_forecast` | `model` (`icon_d2`, `best_match`) | irradiance, `cloud_cover`, `temperature`, `precipitation`, `snowfall`, `snow_depth`, `seconds` |
+| `weather_forecast` | `series` (`fine`, `hourly`) | irradiance, `cloud_cover`, `temperature`, `precipitation`, `snowfall`, `snow_depth`, `seconds` |
 | `pv_model` | `device`, `input`, `az`, `el`, `sky` | `k`, `n`, `spread` (at the fit's time) |
 | `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days) |
 | `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour |
