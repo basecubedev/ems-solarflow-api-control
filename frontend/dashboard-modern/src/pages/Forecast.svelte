@@ -54,6 +54,16 @@
 
   const viewId = $derived(forecastView.view);
   const snapshot = $derived(status?.status?.snapshot || null);
+  /** The weather models the forecast's steps came from, in time order: "AROME (2.5 km) until 13:00, then best match". */
+  const weatherModels = $derived.by(() => {
+    const runs = snapshot?.status?.weather_models || [];
+    return runs
+      .map((run, index) => {
+        const name = run.km ? `${run.name} (${f.number(run.km, Number.isInteger(run.km) ? 0 : 1)} km)` : run.name;
+        return index < runs.length - 1 ? t("forecast.weatherModels.until", { model: name, time: f.when(run.end * 1000) }) : name;
+      })
+      .join(t("forecast.weatherModels.then"));
+  });
   const state = $derived(status?.status?.state || null);
   const problems = $derived(Object.entries(status?.status?.problems || {}));
   const publishing = $derived(publishProblem(status?.status));
@@ -238,6 +248,12 @@
     <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a>
     <span>· CC BY 4.0</span>
   </p>
+  {#if weatherModels}
+    <p class="attribution muted span-12" data-testid="forecast-weather-models">
+      <Icon name="globe" size="sm" />
+      <span>{t("forecast.weatherModels", { models: weatherModels })}</span>
+    </p>
+  {/if}
   <p class="attribution muted span-12" data-testid="forecast-privacy">
     <Icon name="shield-check" size="sm" />
     <span>{t("forecast.privacy")}</span>

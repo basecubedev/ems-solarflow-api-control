@@ -63,8 +63,113 @@ def test_only_coordinates_rounded_to_the_model_grid_leave_the_installation():
     assert call["headers"]["User-Agent"] == "ems-solarflow-api-control (+https://github.com/basecubedev/ems-solarflow-api-control)"
     assert set(call["params"]) == {"latitude", "longitude", "minutely_15", "models", "past_days", "forecast_days", "timeformat", "timezone"}
     assert call["url"] == weather.FORECAST_URL
-    assert call["params"]["models"] == "dwd_icon_d2"
+    assert call["params"]["models"] == ",".join((*weather.ANY_REGION_MODELS, weather.FALLBACK_MODEL))
     assert call["timeout"] == weather.FORECAST_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize(
+    ("place_name", "country"),
+    [
+        ("La Rochelle, Nouvelle-Aquitaine, FR", "FR"),
+        ("Berlin, DE", "DE"),
+        ("Kassel", ""),
+        ("Somewhere, Region, fr", ""),
+        ("Somewhere, Region, FRA", ""),
+        (None, ""),
+        ("", ""),
+    ],
+)
+def test_the_country_is_the_code_the_place_search_wrote_after_the_name(place_name, country):
+    assert weather.place_country(place_name) == country
+
+
+@pytest.mark.parametrize(
+    ("country", "asked"),
+    [
+        ("FR", "meteofrance_arome_france,dwd_icon_d2,best_match"),
+        ("ES", "meteofrance_arome_france,best_match"),
+        ("IT", "italia_meteo_arpae_icon_2i,dwd_icon_d2,best_match"),
+        ("DE", "dwd_icon_d2,best_match"),
+        ("NL", "knmi_harmonie_arome_netherlands,dwd_icon_d2,best_match"),
+        ("BE", "knmi_harmonie_arome_netherlands,dwd_icon_d2,meteofrance_arome_france,best_match"),
+        ("PL", "dwd_icon_d2,dmi_harmonie_arome_europe,best_match"),
+        ("AT", "dwd_icon_d2,best_match"),
+        ("GB", "ukmo_uk_deterministic_2km,best_match"),
+        ("IE", "ukmo_uk_deterministic_2km,best_match"),
+        ("CH", "meteoswiss_icon_ch1,meteoswiss_icon_ch2,best_match"),
+        ("LI", "meteoswiss_icon_ch1,meteoswiss_icon_ch2,best_match"),
+        ("DK", "dmi_harmonie_arome_europe,metno_nordic,best_match"),
+        ("NO", "metno_nordic,dmi_harmonie_arome_europe,best_match"),
+        ("SE", "metno_nordic,dmi_harmonie_arome_europe,best_match"),
+        ("FI", "metno_nordic,dmi_harmonie_arome_europe,best_match"),
+        ("PT", ",".join((*weather.ANY_REGION_MODELS, "best_match"))),
+        ("", ",".join((*weather.ANY_REGION_MODELS, "best_match"))),
+    ],
+)
+def test_a_place_asks_its_country_s_models_first_and_best_match_last(country, asked):
+    session = _Session(_fixture("forecast_quarter_hours.json"))
+
+    weather.OpenMeteoClient(46.16, -1.15, country=country, session=session).forecast_quarter_hours()
+
+    assert session.calls[0]["params"]["models"] == asked
+
+
+def test_every_model_asked_is_one_the_table_names():
+    asked = {model for models in weather.COUNTRY_MODELS.values() for model in models} | set(weather.ANY_REGION_MODELS)
+
+    assert asked <= set(weather.WEATHER_MODELS)
+    assert weather.FALLBACK_MODEL in weather.WEATHER_MODELS
+    assert set(weather.ANY_REGION_MODELS) == set(weather.WEATHER_MODELS) - {weather.FALLBACK_MODEL}
+
+
+def _two_models(block, variables, step, regional, fallback, model="meteofrance_arome_france"):
+    times = [1_800_000_000 + (index + 1) * step for index in range(len(regional))]
+    data = {"time": times}
+    for variable in variables:
+        data[f"{variable}_{model}"] = [None if value is None else value.get(variable) for value in regional]
+        data[f"{variable}_best_match"] = [value.get(variable) for value in fallback]
+    return {block: data}
+
+
+def test_a_step_takes_the_country_s_model_and_best_match_beyond_its_reach():
+    regional = [{"shortwave_radiation": 400.0, "direct_radiation": 300.0, "diffuse_radiation": 100.0}, None, None]
+    fallback = [{"shortwave_radiation": 380.0, "direct_radiation": 270.0, "diffuse_radiation": 110.0}] * 3
+    session = _Session(_two_models("minutely_15", weather.RADIATION, 900, regional, fallback))
+
+    samples = weather.OpenMeteoClient(46.16, -1.15, country="FR", session=session).forecast_quarter_hours()
+
+    assert [(sample.model, sample.ghi, sample.direct) for sample in samples] == [
+        ("meteofrance_arome_france", 400.0, 300.0),
+        ("best_match", 380.0, 270.0),
+        ("best_match", 380.0, 270.0),
+    ]
+
+
+def test_a_value_the_country_s_model_lacks_comes_from_best_match_in_the_same_step():
+    regional = [{"shortwave_radiation": 400.0, "temperature_2m": 12.0, "snow_depth": None}] * 3
+    fallback = [{"shortwave_radiation": 380.0, "temperature_2m": 11.0, "snow_depth": 0.1}] * 3
+    payload = _two_models("hourly", ("shortwave_radiation", "temperature_2m", "snow_depth"), 3600, regional, fallback)
+
+    samples = weather.OpenMeteoClient(46.16, -1.15, country="FR", session=_Session(payload)).forecast_hours()
+
+    assert (samples[0].model, samples[0].ghi, samples[0].temperature, samples[0].snow_depth) == (
+        "meteofrance_arome_france",
+        400.0,
+        12.0,
+        0.1,
+    )
+
+
+def test_a_place_no_regional_model_covers_is_answered_by_best_match_alone():
+    """Open-Meteo leaves out a model whose grid misses the place, and with one model left drops the suffix (#480)."""
+
+    payload = _fixture("forecast_quarter_hours.json")
+
+    samples = weather.OpenMeteoClient(37.39, -5.98, country="ES", session=_Session(payload)).forecast_quarter_hours()
+
+    assert samples
+    assert {sample.model for sample in samples} == {"best_match"}
+    assert samples[0].ghi == payload["minutely_15"]["shortwave_radiation"][0]
 
 
 def test_a_quarter_hour_value_is_keyed_by_the_start_of_the_quarter_it_averages():

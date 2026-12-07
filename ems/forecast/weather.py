@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Weather from Open-Meteo: the irradiance forecast, the irradiance the satellites saw, and a place search.
 
+The forecast asks the high-resolution models of the place's country first
+(``COUNTRY_MODELS``; every regional model where the country is unknown or has
+no entry) and Open-Meteo's ``best_match`` last, all in one request: each value
+comes from the first model that gives it, so ``best_match`` fills what lies
+outside a regional model's grid or beyond its reach. The country is the code
+the place search writes after the place's name (``place_country``).
+
 Only rounded coordinates leave the installation (``ROUND_DEGREES``, about two
 kilometres, the forecast model's own grid), with a User-Agent that names the
 program and nothing else. Every request has a timeout; an error is raised as
@@ -18,7 +25,7 @@ import math
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 
 import requests
@@ -35,13 +42,65 @@ PLACE_NAME_KEYS = ("city", "town", "village", "municipality", "suburb", "county"
 NOMINATIM_PAUSE_SECONDS = 1.0
 CUSTOMER_HOST_PREFIX = "customer-"
 
-FORECAST_MODEL = "dwd_icon_d2"
-OUTLOOK_MODEL = "best_match"
+FALLBACK_MODEL = "best_match"
 HISTORY_MODEL = "eumetsat_sarah3"
 RECENT_MODEL = "eumetsat_lsa_saf_msg"
 
 RADIATION = ("shortwave_radiation", "direct_radiation", "diffuse_radiation")
 CONDITIONS = ("cloud_cover", "temperature_2m", "precipitation", "snowfall", "snow_depth")
+
+COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
+
+
+@dataclass(frozen=True)
+class WeatherModel:
+    """A forecast model Open-Meteo serves: the name its weather service gives it and its grid in kilometres."""
+
+    name: str
+    km: float | None = None
+
+
+WEATHER_MODELS = {
+    "dwd_icon_d2": WeatherModel("DWD ICON-D2", 2.2),
+    "meteofrance_arome_france": WeatherModel("Météo-France AROME", 2.5),
+    "italia_meteo_arpae_icon_2i": WeatherModel("ItaliaMeteo ICON-2I", 2.2),
+    "knmi_harmonie_arome_netherlands": WeatherModel("KNMI HARMONIE-AROME", 2.0),
+    "meteoswiss_icon_ch1": WeatherModel("MeteoSwiss ICON-CH1", 1.0),
+    "meteoswiss_icon_ch2": WeatherModel("MeteoSwiss ICON-CH2", 2.1),
+    "ukmo_uk_deterministic_2km": WeatherModel("UK Met Office UKV", 2.0),
+    "metno_nordic": WeatherModel("MET Nordic", 1.0),
+    "dmi_harmonie_arome_europe": WeatherModel("DMI HARMONIE-AROME", 2.0),
+    FALLBACK_MODEL: WeatherModel("Open-Meteo best match"),
+}
+ANY_REGION_MODELS = (
+    "dwd_icon_d2",
+    "meteofrance_arome_france",
+    "italia_meteo_arpae_icon_2i",
+    "knmi_harmonie_arome_netherlands",
+    "meteoswiss_icon_ch1",
+    "meteoswiss_icon_ch2",
+    "ukmo_uk_deterministic_2km",
+    "metno_nordic",
+    "dmi_harmonie_arome_europe",
+)
+COUNTRY_MODELS = {
+    "FR": ("meteofrance_arome_france", "dwd_icon_d2"),
+    "ES": ("meteofrance_arome_france",),
+    "IT": ("italia_meteo_arpae_icon_2i", "dwd_icon_d2"),
+    "DE": ("dwd_icon_d2",),
+    "NL": ("knmi_harmonie_arome_netherlands", "dwd_icon_d2"),
+    "BE": ("knmi_harmonie_arome_netherlands", "dwd_icon_d2", "meteofrance_arome_france"),
+    "PL": ("dwd_icon_d2", "dmi_harmonie_arome_europe"),
+    "AT": ("dwd_icon_d2",),
+    "CH": ("meteoswiss_icon_ch1", "meteoswiss_icon_ch2"),
+    "LI": ("meteoswiss_icon_ch1", "meteoswiss_icon_ch2"),
+    "GB": ("ukmo_uk_deterministic_2km",),
+    "IE": ("ukmo_uk_deterministic_2km",),
+    "DK": ("dmi_harmonie_arome_europe", "metno_nordic"),
+    "NO": ("metno_nordic", "dmi_harmonie_arome_europe"),
+    "SE": ("metno_nordic", "dmi_harmonie_arome_europe"),
+    "FI": ("metno_nordic", "dmi_harmonie_arome_europe"),
+}
 
 FORECAST_TIMEOUT_SECONDS = 20.0
 ARCHIVE_TIMEOUT_SECONDS = 150.0
@@ -77,6 +136,7 @@ class Sample:
     precipitation: float | None = None
     snowfall: float | None = None
     snow_depth: float | None = None
+    model: str = ""
 
 
 @dataclass(frozen=True)
@@ -132,6 +192,21 @@ def valid_coordinates(latitude, longitude):
     return math.isfinite(lat) and math.isfinite(lon) and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
 
 
+def place_country(place_name):
+    """The two-letter code the place search writes after a place's name and region, or ``""``."""
+
+    if not isinstance(place_name, str) or "," not in place_name:
+        return ""
+    code = place_name.rsplit(",", 1)[1].strip()
+    return code if COUNTRY_CODE.fullmatch(code) else ""
+
+
+def forecast_models(country):
+    """The models a forecast for a place in ``country`` asks, in the order its values are taken."""
+
+    return (*COUNTRY_MODELS.get(country, ANY_REGION_MODELS), FALLBACK_MODEL)
+
+
 def _customer(url, api_key):
     if not api_key:
         return url
@@ -172,18 +247,10 @@ def parse_block(payload, block):
     """
 
     data = payload.get(block) if isinstance(payload, dict) else None
-    if not isinstance(data, dict):
+    timing = _timing(data)
+    if timing is None:
         return []
-    times = data.get("time")
-    if not isinstance(times, list) or len(times) < 2:
-        return []
-    stamps = [int(t) for t in times if isinstance(t, (int, float)) and not isinstance(t, bool)]
-    if len(stamps) != len(times):
-        raise WeatherError("weather_answer_malformed", "time is not unixtime")
-    steps = sorted({b - a for a, b in zip(stamps, stamps[1:]) if b > a})
-    if not steps:
-        return []
-    step = steps[0]
+    stamps, step = timing
     samples = []
     for index, end in enumerate(stamps):
         values = {}
@@ -196,14 +263,70 @@ def parse_block(payload, block):
     return samples
 
 
-class OpenMeteoClient:
-    """Requests against Open-Meteo for one place; a commercial key switches to the customer hosts."""
+def _timing(data):
+    """``(interval ends, step)`` of one block, or ``None`` where it holds fewer than two times."""
 
-    def __init__(self, latitude, longitude, *, api_key="", session=None, user_agent=USER_AGENT):
+    if not isinstance(data, dict):
+        return None
+    times = data.get("time")
+    if not isinstance(times, list) or len(times) < 2:
+        return None
+    stamps = [int(t) for t in times if isinstance(t, (int, float)) and not isinstance(t, bool)]
+    if len(stamps) != len(times):
+        raise WeatherError("weather_answer_malformed", "time is not unixtime")
+    steps = sorted({b - a for a, b in zip(stamps, stamps[1:]) if b > a})
+    return (stamps, steps[0]) if steps else None
+
+
+def parse_models(payload, block, models):
+    """``Sample``s of a forecast asked of ``models``, each value from the first of them that gives it.
+
+    Open-Meteo leaves out a model whose grid misses the place, names each
+    variable after its model while two or more answer, and drops that suffix
+    when one is left. ``FALLBACK_MODEL`` covers every place, so an answer
+    without suffixes is its own. A sample is named after the model its
+    irradiance came from.
+    """
+
+    data = payload.get(block) if isinstance(payload, dict) else None
+    answered = [model for model in models if isinstance(data, dict) and any(f"{variable}_{model}" in data for variable in _FIELD_BY_VARIABLE)]
+    if not answered:
+        return [replace(sample, model=FALLBACK_MODEL) for sample in parse_block(payload, block)]
+    timing = _timing(data)
+    if timing is None:
+        return []
+    stamps, step = timing
+    samples = []
+    for index, end in enumerate(stamps):
+        values = {}
+        sources = {}
+        for variable, field in _FIELD_BY_VARIABLE.items():
+            for model in answered:
+                value = _number(data.get(f"{variable}_{model}"), index)
+                if value is not None:
+                    values[field] = value
+                    sources[field] = model
+                    break
+        if not values:
+            continue
+        model = sources.get("ghi") or next(iter(sources.values()))
+        samples.append(Sample(start=end - step, seconds=step, model=model, **values))
+    return samples
+
+
+class OpenMeteoClient:
+    """Requests against Open-Meteo for one place; a commercial key switches to the customer hosts.
+
+    ``country`` is the place's two-letter code, which picks the forecast models
+    (``forecast_models``); empty asks every regional model.
+    """
+
+    def __init__(self, latitude, longitude, *, api_key="", country="", session=None, user_agent=USER_AGENT):
         if not valid_coordinates(latitude, longitude):
             raise WeatherError("forecast_location_invalid")
         self.latitude = rounded(latitude)
         self.longitude = rounded(longitude)
+        self.models = forecast_models(country)
         self._api_key = str(api_key or "").strip()
         self._session = session or requests.Session()
         self._user_agent = user_agent
@@ -237,30 +360,24 @@ class OpenMeteoClient:
         return payload
 
     def forecast_quarter_hours(self, past_days=1, forecast_days=2):
-        """The ICON-D2 irradiance forecast in quarter hours, from ``past_days`` ago to ``forecast_days`` ahead."""
+        """The irradiance forecast in quarter hours, from ``past_days`` ago to ``forecast_days`` ahead.
 
-        payload = self._get(
-            FORECAST_URL,
-            {
-                "minutely_15": ",".join(RADIATION),
-                "models": FORECAST_MODEL,
-                "past_days": int(past_days),
-                "forecast_days": int(forecast_days),
-                "timeformat": "unixtime",
-                "timezone": "GMT",
-            },
-            FORECAST_TIMEOUT_SECONDS,
-        )
-        return parse_block(payload, "minutely_15")
+        A model without a native quarter-hour step is interpolated by Open-Meteo.
+        """
+
+        return self._forecast("minutely_15", RADIATION, past_days, forecast_days)
 
     def forecast_hours(self, past_days=1, forecast_days=7):
-        """Hourly irradiance and conditions of the best model for each place and time, up to seven days."""
+        """Hourly irradiance and conditions, up to seven days."""
 
+        return self._forecast("hourly", RADIATION + CONDITIONS, past_days, forecast_days)
+
+    def _forecast(self, block, variables, past_days, forecast_days):
         payload = self._get(
             FORECAST_URL,
             {
-                "hourly": ",".join(RADIATION + CONDITIONS),
-                "models": OUTLOOK_MODEL,
+                block: ",".join(variables),
+                "models": ",".join(self.models),
                 "past_days": int(past_days),
                 "forecast_days": int(forecast_days),
                 "timeformat": "unixtime",
@@ -268,7 +385,7 @@ class OpenMeteoClient:
             },
             FORECAST_TIMEOUT_SECONDS,
         )
-        return parse_block(payload, "hourly")
+        return parse_models(payload, block, self.models)
 
     def satellite(self, start_day, end_day, model=HISTORY_MODEL):
         """What the satellites saw between two UTC days (both included), at the source's native step."""

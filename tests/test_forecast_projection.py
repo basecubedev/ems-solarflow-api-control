@@ -11,6 +11,7 @@ from a seeded generator so the same inputs give the same answer.
 """
 
 import calendar
+from dataclasses import replace
 from datetime import date
 from zoneinfo import ZoneInfo
 
@@ -361,3 +362,44 @@ def test_a_deficit_a_capped_battery_cannot_cover_goes_to_the_battery_with_room_b
     assert run.devices["a"].discharge_wh[0] == pytest.approx(100.0)
     assert run.devices["b"].discharge_wh[0] == pytest.approx(400.0)
     assert run.import_wh[0] == pytest.approx(0.0)
+
+
+def test_the_snapshot_names_the_weather_models_its_steps_came_from_in_time_order():
+    now = _utc(2026, 6, 15, 4, 0)
+    inputs = _inputs(now)
+    reach = now + 86400
+    quarter = [replace(sample, model="meteofrance_arome_france" if sample.start < reach else "best_match") for sample in inputs.quarter_weather]
+    hourly = [replace(sample, ghi=400.0, model="best_match") for sample in inputs.hourly_weather]
+
+    snapshot = assemble.build(replace(inputs, quarter_weather=quarter, hourly_weather=hourly))
+    runs = snapshot["status"]["weather_models"]
+
+    assert [(run["model"], run["name"], run["km"]) for run in runs] == [
+        ("meteofrance_arome_france", "Météo-France AROME", 2.5),
+        ("best_match", "Open-Meteo best match", None),
+    ]
+    assert runs[0]["start"] == now
+    assert runs[0]["end"] == runs[1]["start"] == reach
+    assert runs[1]["end"] == snapshot["days"][-1]["end"]
+
+
+def test_quarter_hours_only_best_match_gave_are_rough_like_the_days_after():
+    """Without a regional model for the place, today and tomorrow are no finer than the week."""
+
+    now = _utc(2026, 6, 15, 4, 0)
+    inputs = _inputs(now)
+    quarter = [replace(sample, model="best_match") for sample in inputs.quarter_weather]
+
+    snapshot = assemble.build(replace(inputs, quarter_weather=quarter))
+
+    assert [day["coarse"] for day in snapshot["days"][:3]] == [True, True, True]
+
+
+def test_a_model_s_steps_on_both_sides_of_a_gap_are_two_runs():
+    steps = [{"model": "dwd_icon_d2"}, {"model": "dwd_icon_d2"}, {"model": ""}, {"model": "dwd_icon_d2"}]
+    starts = [0, 900, 1800, 2700]
+
+    runs = assemble._weather_models(starts, steps)
+
+    assert [(run["start"], run["end"]) for run in runs] == [(0, 1800), (2700, 3600)]
+    assert [(run["start"], run["end"]) for run in assemble._weather_models([0, 900, 2700], steps[:2] + steps[3:])] == [(0, 1800), (2700, 3600)]

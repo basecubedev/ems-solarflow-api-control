@@ -15,15 +15,22 @@ import copy
 import logging
 import threading
 
+from ems.forecast.weather import place_country
 from ems.logging_utils import log_event
 
 POLL_SECONDS = 5.0
 SHOWN_ONLY = frozenset({"place_name", "nominatim_enabled", "nominatim_url"})
-"""Settings the forecast never reads: a change to them alone keeps the worker running."""
+"""Settings the worker never reads but for the country the name ends with: a change to them alone keeps it running."""
 
 
 def _running(settings):
-    return {key: value for key, value in settings.items() if key not in SHOWN_ONLY} if isinstance(settings, dict) else settings
+    """The settings the worker runs on: those it reads, and the country its weather models follow from the name."""
+
+    if not isinstance(settings, dict):
+        return settings
+    running = {key: value for key, value in settings.items() if key not in SHOWN_ONLY}
+    running["weather_country"] = place_country(settings.get("place_name"))
+    return running
 
 
 def worker_starter(build_publisher, build_worker):

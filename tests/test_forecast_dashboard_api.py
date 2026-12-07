@@ -167,7 +167,7 @@ def test_the_weather_places_forecast_seen_and_cloudless_irradiance_on_one_grid(t
     fine = ",result,table,_time,ghi,seconds\n,_result,0,2026-06-15T09:00:00Z,500,900\n"
     hours = ",result,table,_time,ghi,temperature,cloud_cover,precipitation,snowfall,seconds\n,_result,0,2026-06-15T09:00:00Z,480,18,20,0.4,0,3600\n"
     seen = ",result,table,_time,ghi,seconds\n,_result,0,2026-06-15T09:00:00Z,450,1800\n"
-    client = Client([('r["model"] == "icon_d2"', fine), ('r["model"] == "best_match"', hours), ("weather_actual", seen)])
+    client = Client([('r["series"] == "fine"', fine), ('r["series"] == "hourly"', hours), ("weather_actual", seen)])
 
     data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["weather"], "range": ["24h"]}, now=NOW)
 

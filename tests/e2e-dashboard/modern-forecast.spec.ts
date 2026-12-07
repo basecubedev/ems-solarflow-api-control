@@ -30,6 +30,7 @@ test("today shows the day's figures, the power with its range, where the energy 
   await expect(page.getByTestId("forecast-flows").locator("svg g.hour").first()).toBeVisible();
   await expect(page.getByTestId("forecast-soc").locator("canvas").first()).toBeVisible();
   await expect(page.getByText("Weather data by")).toBeVisible();
+  await expect(page.getByTestId("forecast-weather-models")).toHaveText(/Weather model: DWD ICON-D2 \(2\.2 km\) until .+, then Open-Meteo best match$/);
   await expect(page.getByTestId("forecast-privacy")).toHaveText("For the weather only the place goes to Open-Meteo, rounded to about 2 km: no name, serial number or measured value.");
 });
 

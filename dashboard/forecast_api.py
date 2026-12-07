@@ -216,8 +216,8 @@ def weather_series(store, settings, range_name, now):
     end = now + after
     grid = _grid(start, end, step)
     place = {"place": place_tag(settings["latitude"], settings["longitude"]) or ""}
-    forecast_fine = store.weather("weather_forecast", start - 3600, end, {"model": "icon_d2", **place})
-    forecast_hours = store.weather("weather_forecast", start - 3600, end, {"model": "best_match", **place})
+    forecast_fine = store.weather("weather_forecast", start - 3600, end, {"series": "fine", **place})
+    forecast_hours = store.weather("weather_forecast", start - 3600, end, {"series": "hourly", **place})
     actual = store.weather("weather_actual", start - 3600, min(now, end), place)
 
     def mean_by_slot(samples, attribute):

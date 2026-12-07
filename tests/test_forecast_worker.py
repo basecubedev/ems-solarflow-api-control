@@ -1523,3 +1523,40 @@ def test_days_without_readings_are_modelled_in_runs_of_consecutive_days(tmp_path
 
     assert len(runs) == 2
     assert runs[0][0] == days[0] and runs[0][-1] < days[3] and runs[1][0] == days[3]
+
+
+class _RegionalWeather(FakeWeather):
+    def forecast_quarter_hours(self, past_days=1, forecast_days=2):
+        return [dataclasses.replace(sample, model="meteofrance_arome_france") for sample in super().forecast_quarter_hours(past_days, forecast_days)]
+
+    def forecast_hours(self, past_days=1, forecast_days=7):
+        return [dataclasses.replace(sample, model="best_match") for sample in super().forecast_hours(past_days, forecast_days)]
+
+
+def test_the_stored_forecast_keeps_its_two_series_apart_and_its_model_out_of_the_series_key(tmp_path):
+    """A step whose model changed between two fetches must still be overwritten by the newer one."""
+
+    now = _utc(2026, 6, 15, 8, 0)
+    instance, _clock, store, _weather = _worker(tmp_path, now, weather=_RegionalWeather())
+
+    instance.tick()
+
+    written = {tags for name, tags in store.weather_written if name == "weather_forecast"}
+    assert written == {(("place", PLACE), ("series", "fine")), (("place", PLACE), ("series", "hourly"))}
+    assert [run["model"] for run in instance.snapshot["status"]["weather_models"]] == ["meteofrance_arome_france", "best_match"]
+
+
+def test_the_weather_client_asks_the_models_of_the_country_the_place_name_ends_with(tmp_path):
+    config = normalize_forecast_config(
+        {"enabled": True, "latitude": 46.16, "longitude": -1.15, "place_name": "La Rochelle, Nouvelle-Aquitaine, FR"}
+    )
+    instance = worker.ForecastWorker(
+        config,
+        {"bucket_prefix": "ems", "org": "ems"},
+        [worker.ForecastDevice(name="east", battery_kwh=2.0, pv_kwp=1.0)],
+        BERLIN,
+        tmp_path / "forecast-status.json",
+        client_factory=lambda: object(),
+    )
+
+    assert instance._weather_client().models == ("meteofrance_arome_france", "dwd_icon_d2", "best_match")

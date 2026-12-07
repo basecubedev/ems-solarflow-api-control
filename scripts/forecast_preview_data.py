@@ -112,9 +112,9 @@ def forecast_answers(now=None):
     model = pv_model.fit(slots, irradiance, latitude=LATITUDE, longitude=LONGITUDE, now=hour, kwp=kwp)
     loads = load_model.fit(_load_samples(hour), zone=zone, now=hour)
     start = hour - hour % DAY - DAY
-    quarter = [Sample(start=t, seconds=STEP, ghi=_ghi(t)) for t in range(start, hour + 2 * DAY, STEP)]
+    quarter = [Sample(start=t, seconds=STEP, model="dwd_icon_d2", ghi=_ghi(t)) for t in range(start, hour + 2 * DAY, STEP)]
     hourly = [
-        Sample(start=t, seconds=3600, ghi=_ghi(t, 3600), temperature=8.0 + 6.0 * math.sin((t % DAY) / DAY * 2 * math.pi - 2.0), cloud_cover=round((1 - _sky(t)) * 100), precipitation=0.4 if _sky(t) < 0.3 else 0.0, snowfall=0.0)
+        Sample(start=t, seconds=3600, model="best_match", ghi=_ghi(t, 3600), temperature=8.0 + 6.0 * math.sin((t % DAY) / DAY * 2 * math.pi - 2.0), cloud_cover=round((1 - _sky(t)) * 100), precipitation=0.4 if _sky(t) < 0.3 else 0.0, snowfall=0.0)
         for t in range(start, hour + 8 * DAY, 3600)
     ]
     batteries = [battery.Battery(name=name, soc=46.0 if index == 0 else 38.0, capacity_kwh=kwh, min_soc=10.0, max_soc=100.0) for index, (name, _kwp, kwh, _facing) in enumerate(DEVICES)]
