@@ -9,7 +9,7 @@ path per target; it is an installation setting, read at the next EMS start.
 | Target | Key | Default | Written | A reboot in RAM loses |
 | --- | --- | --- | --- | --- |
 | Live files | `storage.live_dir` | `live/` beside the runtime state | every cycle (5 s): `control-status.json`, and `zendure-mqtt-status.json` with MQTT; `forecast-status.json` when the forecast or its state changes | nothing: the running EMS writes them again, the forecast's once it has issued one |
-| Runtime state | `storage.runtime_state_path` | `data/runtime-state.json` | when a value changes: `runtime-state.json` and its last good copy, `schedules.json` beside it; `pv-input-watch.json` beside it at most every 10 minutes | the operating values, the schedules and the PV input hints |
+| Runtime state | `storage.runtime_state_path` | `data/runtime-state.json` | when a value changes: `runtime-state.json` and its last good copy, `schedules.json` beside it; `pv-input-watch.json` beside it at most every 10 minutes; `frost-trace.jsonl` beside it while a device is cold or reports its battery too cold, heating or in error: on a change, every 10 minutes and for every write over the local API (up to one a cycle), at most 2 MB plus one older file | the operating values, the schedules, the PV input hints and the frost trace |
 | Dashboard history | `storage.history_database_path` | `data/ems_dashboard.sqlite` | every `dashboard.write_interval_seconds` (5 s); by far the largest writer | the dashboard history and the daily energy statistics |
 | EMS state database | `storage.state_database_path` | `data/ems_state.sqlite` | rarely | the winter step and the full-charge assist progress |
 
@@ -75,7 +75,7 @@ by contrast, only refuses its next write.
 | Live files | about 10 KB, about 50 KB with the forecast | yes, on a RAM disk with `size=16m` |
 | EMS process | about 55 MB, flat after two minutes | (it runs there anyway) |
 | Dashboard history | about 50 MB a day with two inverters, so about 100 MB with the default `dashboard.history_hours` of 48 | no: a USB drive spares the card instead |
-| Runtime state, EMS state database | a few KB to a few hundred KB | no: a reboot loses them |
+| Runtime state, EMS state database | a few KB to a few hundred KB, and up to 4 MB of frost trace | no: a reboot loses them |
 
 Rough values from short runs on a PC (2026-12-01: the dashboard database grew
 from 77 to 151 KB in two minutes with two inverters; a development database

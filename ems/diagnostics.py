@@ -36,6 +36,7 @@ from urllib.request import Request, urlopen
 from dashboard import auth as dashboard_auth
 from ems import config as config_mod
 from ems import storage as storage_mod
+from ems.frost_recorder import older_path as frost_trace_older_path
 from ems.time_zone import UTC_NAMES, chosen_zone, read_config
 from ems.runtime_state import CONTROL_OFF_START_KEY
 from ems.external_status import sanitize_external_mqtt_status
@@ -51,6 +52,7 @@ from ems.paths import (
     resolve_config_path,
     resolve_control_status_path,
     resolve_forecast_status_path,
+    resolve_frost_trace_path,
     resolve_data_dir,
     resolve_project_path,
     resolve_runtime_path,
@@ -109,7 +111,7 @@ DIAGNOSE_REDACT_KEYWORDS = (
 DIAGNOSE_REDACT_TOKEN_PAIRS = (("device", "id"), ("place", "name"))
 
 DIAGNOSE_SCHEMA_VERSION = 1
-SUPPORT_BUNDLE_VERSION = 1
+SUPPORT_BUNDLE_VERSION = 2
 ROOT_CAUSE_SEVERITIES = ("info", "warning", "error")
 
 @dataclass
@@ -4515,6 +4517,30 @@ def diagnose_control_quality_text(report):
     return "\n".join(lines) + "\n"
 
 
+def diagnose_frost_trace(runtime_path):
+    """The frost recorder's trace beside the runtime state, oldest first, one redacted JSON line per entry.
+
+    A line that is no JSON, such as one a crash cut short, is left out.
+    """
+
+    if not runtime_path:
+        return ""
+    current = resolve_frost_trace_path(runtime_path)
+    lines = []
+    for path in (frost_trace_older_path(current), current):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            lines.append(json.dumps(diagnose_redact_value(entry), sort_keys=True, separators=(",", ":")))
+    return "".join(f"{line}\n" for line in lines)
+
+
 def diagnose_write_support_bundle(report, args, config_data, runtime_path):
     output_path = diagnose_support_bundle_path(args.output)
     parent = os.path.dirname(os.path.abspath(output_path))
@@ -4596,6 +4622,7 @@ def diagnose_write_support_bundle(report, args, config_data, runtime_path):
                 sort_keys=True,
             ),
         )
+        bundle.writestr("frost-trace.jsonl", diagnose_frost_trace(runtime_path))
         bundle.writestr(
             "bundle-metadata.json",
             json.dumps(metadata, indent=2, sort_keys=True),

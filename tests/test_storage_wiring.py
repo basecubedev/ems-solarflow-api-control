@@ -20,7 +20,7 @@ import pytest
 
 from admin import ems_device_states, zendure_mqtt_runtime_status
 from ems import config as cfg
-from ems import diagnostics, paths, storage
+from ems import diagnostics, frost_recorder, paths, storage
 from ems.zendure_mqtt import builtin_broker
 from tests.test_stop_signal_unwinds import entry_module
 
@@ -619,3 +619,18 @@ def test_the_diagnosis_counts_the_forecast_by_the_runtime_state_it_reads(tmp_pat
     assert result["profile_users"] == ["forecast"]
     assert "mqtt_broker_stopped_in_use" in [cause["code"] for cause in result["root_causes"]]
     assert "mqtt_broker_stopped_in_use" in [check.get("code") for check in checks]
+
+
+def test_the_frost_trace_is_built_beside_the_runtime_state_and_left_out_of_simulation_and_replay():
+    source = (ROOT / "ems-solarflow-api-control.py").read_text(encoding="utf-8")
+
+    assert "build_frost_recorder(\n        paths.resolve_frost_trace_path(cfg.runtime_state_path())," in source
+    assert 'enabled=not cfg.SIMULATION_MODE and not getattr(args, "replay", None),' in source
+    assert "frost_recorder=frost_recorder," in source
+
+
+def test_the_runtime_state_storage_lists_the_frost_trace_beside_it():
+    state = next(target for target in storage.TARGETS if target.key == "runtime_state_path")
+
+    assert {paths.FROST_TRACE_FILENAME, frost_recorder.older_path(paths.FROST_TRACE_FILENAME).name} <= set(state.files)
+    assert "frost trace" in state.loss

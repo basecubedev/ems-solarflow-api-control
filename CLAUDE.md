@@ -153,6 +153,7 @@ construction, controller startup, main loop. All real implementation lives in `e
 - `simulation.py` — simulation, replay, preflight, self-test helpers
 - `diagnostics.py` — read-only `diagnose` service layer (versioned contract); imported by both `emsctl.py` and the dashboard
 - `control_status.py` — per-cycle live control snapshot (`control-status.json` beside runtime-state) that `diagnose --control` reads; non-authoritative, never raises into the loop
+- `frost_recorder.py` — while a battery is cold (pack ≤ 2 °C, or too cold, heating or error reported), what the device reported and every write the EMS sent it over the local API, change-only, in `frost-trace.jsonl` beside runtime-state (≤ 2 MB plus one older file); the support bundle carries it; never raises into the loop; import-side-effect-free
 - `device_fingerprints.py` — one fingerprint per device entry of `config.json`; the EMS writes those it read at start into the control snapshot, the Admin compares them with the file as saved (`admin/ems_device_states.py`); import-side-effect-free
 - `paths.py` — shared project-path resolvers (`BASE_DIR`, `resolve_*_path`); import-side-effect-free
 - `runtime_commands.py` — the one command path for runtime-state edits (whitelist, validators, emsctl-named commands); emsctl, the dashboard, the Admin console and the scheduler all write through it
@@ -315,8 +316,8 @@ Root causes use a stable shape: `{code, severity, title, message, suggested_next
 with `severity` in `info|warning|error` and lowercase underscore-separated `code`.
 Support bundle (`diagnose --support-bundle`) has a fixed file list
 (`diagnosis.json`, `control-diagnostics.json`, `control-quality.json`,
-`redacted-config.json`, `runtime-state.json`, `bundle-metadata.json`, plus
-`.txt` variants). Bump `schema_version`/`bundle_version` and add/update
+`redacted-config.json`, `runtime-state.json`, `frost-trace.jsonl`,
+`bundle-metadata.json`, plus `.txt` variants). Bump `schema_version`/`bundle_version` and add/update
 contract tests for any incompatible change to these.
 
 ## Dashboard UI Work

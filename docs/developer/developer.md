@@ -101,14 +101,21 @@ control-quality.json
 control-quality.txt
 redacted-config.json
 runtime-state.json
+frost-trace.jsonl
 bundle-metadata.json
 ```
+
+`frost-trace.jsonl` is the frost recorder's trace (`ems/frost_recorder.py`),
+oldest entry first, one redacted JSON object per line: what each device
+reported and what the EMS wrote to it over the local API while one of its packs was cold or it
+reported a battery too cold, heating or in error. It is empty when no device
+was cold.
 
 `bundle-metadata.json` includes:
 
 ```json
 {
-  "bundle_version": 1,
+  "bundle_version": 2,
   "generated_at": "ISO-8601 timestamp",
   "ems_version": null,
   "build_label": "v0.6.3-12-gabcdef-dirty",
@@ -123,8 +130,8 @@ id) or `null`. Both are derived at runtime by `ems.build_info.collect_build_info
 from CI build env vars or the local Git checkout — never hardcoded.
 
 Secret redaction is applied to common token, password, dashboard auth, MQTT,
-API, serial, and credential fields. The bundle intentionally excludes logs and
-unstructured project metadata so external tooling can validate the expected
+API, serial, and credential fields. The bundle intentionally excludes logs
+(the frost trace is structured, not a log) and unstructured project metadata so external tooling can validate the expected
 file list exactly.
 
 ## Contract Changes

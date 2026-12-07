@@ -65,8 +65,8 @@ TARGETS = (
         STATE,
         None,
         ("system", "runtime_state_path"),
-        ("runtime-state.json", "runtime-state.json.last-good", "schedules.json", "pv-input-watch.json"),
-        "the operating values, the schedules and the PV input hints",
+        ("runtime-state.json", "runtime-state.json.last-good", "schedules.json", "pv-input-watch.json", "frost-trace.jsonl", "frost-trace.1.jsonl"),
+        "the operating values, the schedules, the PV input hints and the frost trace",
     ),
     StorageTarget(
         "history_database_path",

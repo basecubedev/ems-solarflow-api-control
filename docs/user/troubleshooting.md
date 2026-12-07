@@ -129,6 +129,11 @@ See [Admin Maintenance](admin-maintenance.md).
 Create a support bundle and attach it to your report. It is redacted and does
 not contain your passwords, tokens, or serial numbers.
 
+A battery that stopped in frost: create the bundle after the cold night, before
+you power-cycle the device if you can. While a pack is cold, the EMS keeps what
+the device reported and every command it sent it over the local API, and the bundle carries that
+record (`frost-trace.jsonl`).
+
 Create it on the EMS host with the command in the section below, or signed in
 to the dashboard with **Support bundle** on its **Diagnose** page (see
 [Diagnostics](dashboard/diagnostics.md#3--export)). The Admin Console's
