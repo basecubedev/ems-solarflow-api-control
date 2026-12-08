@@ -219,6 +219,7 @@
     },
     links: [],
     about: { notices: [{ name: "uPlot", license: "MIT", file: "/uPlot.LICENSE" }, { name: "Vite", license: "MIT", file: "/Vite.LICENSE" }] },
+    help: { support: { page: "diagnostics" } },
   });
 </script>
 

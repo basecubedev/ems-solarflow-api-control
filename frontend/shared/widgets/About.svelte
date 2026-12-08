@@ -14,8 +14,9 @@
     COMMUNITY_CHAT_GUIDE,
     COPYRIGHT,
     DEVICE_REPORT,
+    DISCUSSIONS,
+    ISSUES,
     PROJECT_LICENSE,
-    REPOSITORY,
     SHARED_NOTICES,
     SUPPORTED_SETUPS,
     noticeEntries,
@@ -127,10 +128,10 @@
     </div>
   </div>
   <div class="row-wrap">
-    <a class="ghost-link" href={`${REPOSITORY}/discussions`} target="_blank" rel="noopener" data-testid="about-discussions">
+    <a class="ghost-link" href={DISCUSSIONS} target="_blank" rel="noopener" data-testid="about-discussions">
       <Icon name="arrow-up-right" /><span>{t("about.discussions")}</span>
     </a>
-    <a class="ghost-link" href={`${REPOSITORY}/issues`} target="_blank" rel="noopener" data-testid="about-issues">
+    <a class="ghost-link" href={ISSUES} target="_blank" rel="noopener" data-testid="about-issues">
       <Icon name="arrow-up-right" /><span>{t("about.issues")}</span>
     </a>
   </div>

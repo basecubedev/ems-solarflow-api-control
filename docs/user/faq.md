@@ -403,8 +403,8 @@ discovery can see the real LAN. See [troubleshooting.md](troubleshooting.md) for
 ### How do I create a support bundle?
 
 Signed in to the app, **Support bundle** on its **Diagnostics** page downloads
-one. In the EMS's own copy on port 8080 the button is on its **Diagnose**
-page; see
+one; **Help** in the top bar leads there. In the EMS's own copy on port 8080
+the button is on its **Diagnose** page; see
 [Diagnostics](dashboard/diagnostics.md#3--export). On the appliance, use
 **Create support archive** on the Appliance Manager's **Diagnostics** page.
 

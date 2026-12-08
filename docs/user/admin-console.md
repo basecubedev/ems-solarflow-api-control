@@ -71,7 +71,8 @@ was; the **Admin** pages need it. Its foot holds **Hide menu text**. The top
 bar names the page and shows the EMS's live state and, signed in, in one word
 how the installation is — **All good**, **A note**, **Needs a look**, **Needs
 attention**, **Not installed**, **Checking…** or **Unknown state** — a pill
-that leads to **Status**, beside **Sign out** and the **Appearance** button.
+that leads to **Status**, beside **Sign out**, [**Help**](#help) and the
+**Appearance** button.
 
 The **Overview** answers whether everything is in order: one verdict, what
 needs your attention, ranked and with the way out of each, tiles for EMS, the
@@ -181,6 +182,15 @@ older MQTT setup that waits for migration, a guided workflow that can no longer
 finish, and the way into the guided setup. See
 [MQTT](admin/mqtt.md) and
 [Diagnostics and recovery](admin/diagnostics-recovery.md#unfinished-setup-or-update).
+
+### Help
+
+**Help** at the right of the top bar opens *Need help?* on every page: the
+community chat with its QR code, **Ask a question** (Discussions on GitHub),
+**Report a problem** (a new issue on GitHub), **Read the documentation** and
+**Support bundle**, which opens **Diagnostics**: its **Support bundle** button
+downloads the bundle a report needs. The sign-in page shows the same help beside
+its form, without the support bundle.
 
 ### Language, colour scheme and density
 

@@ -75,6 +75,7 @@
     },
     links: [{ href: INSTALL_CONSOLE, icon: "arrow-up-right", label: "nav.installConsole", testid: "install-console", external: true }],
     about: { notices: [{ name: "uPlot", license: "MIT", file: "/uPlot.LICENSE" }, { name: "Vite", license: "MIT", file: "/Vite.LICENSE" }] },
+    help: { support: { page: "diagnose" } },
   });
 </script>
 

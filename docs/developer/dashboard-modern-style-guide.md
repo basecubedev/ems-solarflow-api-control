@@ -68,18 +68,20 @@ app adds only what is its own:
 | --- | --- |
 | `styles/tokens.css`, `styles/base.css`: every colour, distance and the base classes | its pages and widgets |
 | `ui/`: Card, Segmented, Fact, Status, Bar, ConfirmDialog, Dialog, Sheet, Empty, SearchField, Icon, BrandMark | its own `src/icons.json` beside `shared/icons.json` |
-| `shell/`: side menu, top bar, phone bar, Appearance, the router and the page set | `app/pages.js` (the pages and the four of the phone bar) |
-| `widgets/DiagnosisReport.svelte`: one EMS diagnosis, drawn once; `widgets/About.svelte`: the About & licenses page every app registers as its hidden `about` page | its own `src/i18n/strings.js` |
+| `shell/`: side menu, top bar (with **Help** and **Appearance**), phone bar, Appearance, the router and the page set | `app/pages.js` (the pages and the four of the phone bar) |
+| `widgets/DiagnosisReport.svelte`: one EMS diagnosis, drawn once; `widgets/About.svelte`: the About & licenses page every app registers as its hidden `about` page; `widgets/Help.svelte`: *Need help?*, the community chat with its QR code (only the link on a phone), the Discussions, a new issue, the documentation and the app's support-bundle page, in the top bar's **Help** and beside the sign-in | its own `src/i18n/strings.js` |
 | `i18n/`: `t`, `tn` (plural forms), `fmt` and the shell's own strings | the auth model of its server |
-| `lib/`: `format.js`, `api.js`, `download.js`, `about.js` (the source links and notice list of the About page, and `versionText`, the line that names the running build where the side menu and the phone's **More** end: a release by its version, a `latest` build by its build number and short commit, a feature build as `dev` and its short commit; `format.js`'s `list` joins names as the reader's language does) | |
+| `lib/`: `format.js`, `api.js`, `download.js`, `about.js` (the source links and notice list of the About page, the community links: `COMMUNITY_CHAT` and `DISCUSSIONS` for About and Help, `ISSUES` for About, `NEW_ISSUE` for Help, and `versionText`, the line that names the running build where the side menu and the phone's **More** end: a release by its version, a `latest` build by its build number and short commit, a feature build as `dev` and its short commit; `format.js`'s `list` joins names as the reader's language does) | |
 | `state/`: `prefs.svelte.js` (appearance and language, per browser), `build.svelte.js` (the image's `build.json`, read once and shared by that line and the About page; an app that names its version itself, the Appliance Manager, passes it to the side menu and the phone bar instead) | |
 | `vite/page.js`: the tab icon, the icon sprite, the licence notices and the build settings | |
 
 - **The shell** gets what it needs from the app through one context
   (`shell/context.js`): the page set and router, the word under the folded mark,
   which pages need a sign-in, the session (signed-in state, its label and icon,
-  sign in and out), and
-  extra links (the Admin console's link to the dashboard). The top bar takes the app's status pills as a snippet.
+  sign in and out),
+  extra links (the Admin console's link to the dashboard), and `help.support`, the
+  page that writes a support bundle, which Help links (with its own words where
+  the app calls it something else, as the Appliance Manager's support archive). The top bar takes the app's status pills as a snippet.
 - **Strings** live in one table each: the shared parts' table and the app's.
   A key lives in one of them only; `app.name` and `app.sub` are the two every
   app defines for the shell. A text that depends on a count is a plural pair

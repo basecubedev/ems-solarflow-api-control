@@ -1469,6 +1469,46 @@ test.describe("Modern dashboard: About & licenses", () => {
   });
 });
 
+test.describe("Modern dashboard: help", () => {
+  test("Help in the top bar offers the chat, a question, a problem and the documentation, and leads to the support bundle", async ({ page }) => {
+    await openModern(page);
+    await page.getByTestId("help-button").click();
+    const panel = page.getByTestId("help-panel");
+    await expect(panel.getByText("Need help?")).toBeVisible();
+    await expect(panel.getByTestId("help-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
+    await expect.poll(() => panel.getByTestId("help-chat-qr").evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
+    await expect(panel.getByTestId("help-question")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/discussions");
+    await expect(panel.getByTestId("help-problem")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new/choose");
+    await expect(panel.getByTestId("help-docs")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control");
+    await expect(panel.getByTestId("help-support")).toContainText("Support bundle");
+    await panel.getByTestId("help-support").click();
+    await expect(page).toHaveURL(/#\/diagnose$/);
+    await expect(panel).toBeHidden();
+  });
+
+  test("on a low screen, the panel scrolls, so its last way is still reached", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openModern(page);
+    await page.getByTestId("help-button").click();
+    const panel = page.getByTestId("help-panel");
+    const box = await panel.boundingBox();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(390);
+    await panel.getByTestId("help-support").click();
+    await expect(page).toHaveURL(/#\/diagnose$/);
+  });
+
+  test("on a phone, Help keeps its name without its word and offers the chat's link without its code", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openModern(page);
+    const button = page.getByRole("button", { name: "Help", exact: true });
+    await expect(button.getByText("Help")).toBeHidden();
+    await button.click();
+    const panel = page.getByTestId("help-panel");
+    await expect(panel.getByTestId("help-chat-link")).toBeVisible();
+    await expect(panel.getByTestId("help-chat-qr")).toBeHidden();
+  });
+});
+
 test.describe("Modern dashboard: a page an update made out of date @smoke", () => {
   const FIRST = { version: "dev-feat-reload", revision: "a".repeat(40), build_id: "1", build_serial: 1, channel: "dev" };
   const NEXT = { ...FIRST, revision: "b".repeat(40), build_id: "2" };

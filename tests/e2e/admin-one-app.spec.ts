@@ -259,3 +259,52 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(page.getByTestId("browser-too-old")).toContainText("Chrome or Edge 114");
   });
 });
+
+test.describe("One app: help on the sign-in and in the top bar", { tag: ["@smoke"] }, () => {
+  test("the sign-in offers help beside its form: the chat with its code, a question, a problem and the documentation", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto("/#/status");
+    await expect(page.getByTestId("sign-in-screen")).toHaveAttribute("data-mode", "login");
+    const help = page.getByTestId("sign-in-help");
+    await expect(help.getByRole("heading", { name: "Need help?" })).toBeVisible();
+    await expect(help.getByTestId("help-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
+    await expect(help.getByTestId("help-chat-element")).toHaveAttribute("href", "https://app.element.io/#/room/#ems-solarflow-api-control:matrix.org");
+    await expect.poll(() => help.getByTestId("help-chat-qr").evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+    await expect(help.getByTestId("help-question")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/discussions");
+    await expect(help.getByTestId("help-problem")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new/choose");
+    await expect(help.getByTestId("help-problem")).toHaveAttribute("target", "_blank");
+    await expect(help.getByTestId("help-docs")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control");
+    await expect(help.getByTestId("help-support")).toHaveCount(0);
+    const form = await page.getByTestId("sign-in-submit").boundingBox();
+    const card = await help.boundingBox();
+    expect(card!.x).toBeGreaterThan(form!.x + form!.width);
+  });
+
+  test("on a phone, the sign-in's help sits under the form with the chat's link and without its code", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/status");
+    const help = page.getByTestId("sign-in-help");
+    await expect(help.getByTestId("help-chat-link")).toBeVisible();
+    await expect(help.getByTestId("help-chat-qr")).toBeHidden();
+    const about = await page.getByTestId("sign-in-about").boundingBox();
+    const card = await help.boundingBox();
+    expect(card!.y).toBeGreaterThan(about!.y + about!.height);
+  });
+
+  test("Help in the top bar leads to the support bundle on Diagnostics, behind the console's sign-in", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.goto("/");
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
+    await page.getByTestId("help-button").click();
+    const panel = page.getByTestId("help-panel");
+    await expect(panel.getByTestId("help-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
+    await expect(panel.getByTestId("help-support")).toContainText("Support bundle");
+    await panel.getByTestId("help-support").click();
+    await expect(page).toHaveURL(/#\/diagnostics$/);
+    await signIn(page);
+    await expect(page).toHaveURL(/#\/diagnostics$/);
+    await expect(page.getByRole("button", { name: "Support bundle" })).toBeVisible();
+  });
+});

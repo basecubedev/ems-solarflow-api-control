@@ -3,6 +3,7 @@
 <script>
   import Icon from "../ui/Icon.svelte";
   import BrandMark from "../ui/BrandMark.svelte";
+  import Help from "../widgets/Help.svelte";
   import { t } from "../i18n/i18n.svelte.js";
   import { useShell } from "./context.js";
   import { build } from "../state/build.svelte.js";
@@ -14,6 +15,7 @@
   const session = shell.session;
 
   let signOutFailed = $state(false);
+  let helpPanel = $state();
 
   async function signOut() {
     signOutFailed = false;
@@ -45,13 +47,24 @@
     {:else}
       <button class="btn small" type="button" onclick={() => session.signIn()} data-testid="sign-in">{t("auth.signIn")}</button>
     {/if}
+    <button class="btn secondary small" type="button" popovertarget="help" aria-label={t("help.button")} title={t("help.title")} data-testid="help-button">
+      <Icon name="life-buoy" size="sm" /><span class="hide-sm">{t("help.button")}</span>
+    </button>
     <button class="icon-btn" type="button" popovertarget="appearance" aria-label={t("appearance.title")} title={t("appearance.title")} data-testid="appearance-button">
       <Icon name="settings-2" />
     </button>
+  </div>
+  <div class="popover help-panel" popover id="help" bind:this={helpPanel} data-testid="help-panel">
+    <div class="pop-title">{t("help.title")}</div>
+    <Help onleave={() => helpPanel?.hidePopover()} />
   </div>
 </header>
 
 <style>
   .update { cursor: pointer; font: inherit; font-size: 12.5px; color: var(--m-text); border-color: color-mix(in srgb, var(--c) 45%, var(--m-line)); }
   .update:hover { background: color-mix(in srgb, var(--c) 8%, var(--m-surface-1)); }
+  .help-panel { width: 360px; }
+  @media (max-width: 760px) {
+    .help-panel { width: auto; }
+  }
 </style>

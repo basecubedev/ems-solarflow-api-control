@@ -30,6 +30,7 @@ Every day. **Overview** is the page to leave open.
 | **Live · updated 4 s ago** | How the values arrive and how old the newest is. **Live** is the event stream; **Polling** a fallback that asks every 2 s; **Reconnecting**, **Offline** or **Stale** mean the values are not current |
 | **All good**, signed in | In one word how the installation is; it leads to the Admin's **Status**, see [Admin console](../admin-console.md) |
 | **Sign in** / **Sign out** | Starts or ends the app's one session, for the Dashboard and the Admin pages; the Dashboard pages stay readable either way, see [Runtime settings](runtime-settings.md#1--sign-in) |
+| **Help** | *Need help?*: the community chat, a question in the Discussions, a problem report, the documentation and the **Support bundle** on the **Diagnostics** page (in the EMS's own copy on port 8080: **Diagnose**), see [Community chat](../community-chat.md) |
 | The settings button at the right end | The **Appearance** menu, see [Appearance and language](appearance.md) |
 
 The EMS's own copy on port 8080 shows a **Read-only** / **Write mode** pill

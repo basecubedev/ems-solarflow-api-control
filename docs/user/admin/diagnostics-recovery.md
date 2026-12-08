@@ -109,7 +109,7 @@ sanitize it before sharing.
 ## Support bundles
 
 Signed in to the app, **Support bundle** on the **Diagnostics** page downloads
-one. On the host:
+one; **Help** in the top bar leads there. On the host:
 
 ```bash
 docker compose exec ems python3 emsctl.py diagnose --support-bundle
