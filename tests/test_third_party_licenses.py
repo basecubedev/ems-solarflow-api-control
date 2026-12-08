@@ -30,6 +30,7 @@ from tools.check_third_party_licenses import (
     VENDORED,
     collect_problems,
     component_keys,
+    fix_optional_platform,
     fix_versions,
     python_version_cell,
     workflow_action_versions,
@@ -525,6 +526,73 @@ def test_an_undocumented_optional_platform_package_is_rejected(repo_copy):
         encoding="utf-8",
     )
     assert any("other-watcher" in problem for problem in collect_problems(repo_copy))
+
+
+def test_the_optional_platform_table_follows_the_lockfile_when_fixed(repo_copy):
+    """A Dependabot bump adds or drops platform packages of the build tools; the refresh writes them.
+
+    Every cell of a new row comes from the lockfile, the npm page standing in for
+    the upstream; a row whose package the lockfile no longer marks optional goes.
+    """
+
+    lock = repo_copy / "package-lock.json"
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    dropped = sorted(component_keys(parse_inventory((repo_copy / "THIRD_PARTY_LICENSES.md").read_text(encoding="utf-8"))[OPTIONAL_PLATFORM]))[0]
+    data["packages"] = {location: entry for location, entry in data["packages"].items() if location.split("node_modules/")[-1] != dropped}
+    data["packages"]["node_modules/other-watcher"] = {"version": "1.2.3", "license": "MIT", "dev": True, "optional": True, "os": ["win32"]}
+    lock.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert collect_problems(repo_copy)
+
+    assert fix_optional_platform(repo_copy) == (1, 1)
+
+    assert collect_problems(repo_copy) == []
+    section = parse_inventory((repo_copy / "THIRD_PARTY_LICENSES.md").read_text(encoding="utf-8"))[OPTIONAL_PLATFORM]
+    keys = component_keys(section)
+    assert "other-watcher" in keys and dropped not in keys
+    assert keys == sorted(keys)
+    row = next(row for row in section.tables[0]["rows"] if "other-watcher" in row["Component"])
+    assert (row["Version"], row["License (SPDX)"], row["Upstream"]) == ("1.2.3", "MIT", "https://www.npmjs.com/package/other-watcher")
+    assert "win32" in row["Used for"]
+    assert fix_optional_platform(repo_copy) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "location, entry",
+    [
+        ("node_modules/odd-watcher", {"version": "1.0.0", "license": "MIT |\n\n## Injected [link](https://example.invalid)", "optional": True, "os": ["win32"]}),
+        ("node_modules/odd-watcher", {"version": "1.0.0", "license": "MIT", "optional": True, "os": ["win32 | linux"]}),
+        ("node_modules/odd-watcher", {"version": "1.0.0 |", "license": "MIT", "optional": True, "os": ["win32"]}),
+        ("node_modules/odd`watcher", {"version": "1.0.0", "license": "MIT", "optional": True, "os": ["win32"]}),
+    ],
+    ids=["license", "platform", "version", "name"],
+)
+def test_a_lockfile_value_that_is_more_than_a_plain_name_gets_no_row_and_stays_for_a_person(repo_copy, location, entry):
+    """The refresh commits the table with a deploy key; the updated packages' metadata writes no Markdown into it."""
+
+    lock = repo_copy / "package-lock.json"
+    inventory = repo_copy / "THIRD_PARTY_LICENSES.md"
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    data["packages"][location] = entry
+    lock.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    before = inventory.read_text(encoding="utf-8")
+
+    assert fix_optional_platform(repo_copy) == (0, 0)
+
+    assert inventory.read_text(encoding="utf-8") == before
+    assert any(location.split("node_modules/")[-1] in problem for problem in collect_problems(repo_copy))
+
+
+def test_the_command_rewrites_the_optional_platform_table_when_told(monkeypatch, capsys):
+    import tools.check_third_party_licenses as checker
+
+    called = []
+    monkeypatch.setattr(checker, "fix_optional_platform", lambda root: called.append(root) or (2, 3))
+
+    assert checker.main(["--quiet"]) == 0
+    assert called == []
+    assert checker.main(["--quiet", "--fix-optional-platform"]) == 0
+    assert called == [checker.ROOT]
+    assert "2 optional platform rows added, 3 removed." in capsys.readouterr().out
 
 
 def test_a_duplicate_entry_is_rejected(repo_copy):

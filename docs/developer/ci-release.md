@@ -554,28 +554,41 @@ a checked-in workflow file. Updates still require passing tests and review.
 
 ### Dependency refresh
 
-A Dependabot pull request changes manifests and nothing else, while three
+A Dependabot pull request changes manifests and nothing else, while five
 committed things follow from them: the Modern builds under
 `dashboard/static/modern/`, `admin/static/modern/` and
 `appliance/static/modern/`, which **Repo browser dashboard (chromium)**
-rebuilds and compares, the inventory's Version cells, which
-`tools/check_third_party_licenses.py` compares, and the copies of the bundled
-InfluxDB pin, which `tools/bundled_influxdb.py` compares. Workflow
+rebuilds and compares; the brand assets in `docs/assets/brand/`, whose chat
+icons carry Lucide icons and which `frontend/shared/tests/brand-assets.test.js`
+compares; the inventory's Version cells and its optional platform packages,
+which `tools/check_third_party_licenses.py` compares; the copyright years
+`REUSE.toml` names for the bundles, which `tools/reuse_bundle_holders.py` and
+`tests/test_reuse_compliance.py` compare with the `licenses.json` each build
+writes; and the copies of the bundled InfluxDB pin, which
+`tools/bundled_influxdb.py` compares. Workflow
 `.github/workflows/dependency-refresh.yml`, named **Repo dependency refresh**,
-makes all three on every Dependabot push and pushes them as one commit onto
+makes all five on every Dependabot push and pushes them as one commit onto
 the Dependabot branch; the pull request's checks then run on that commit.
 
 - `Repo dependency refresh build` checks out the Dependabot commit, runs
-  `npm ci` and `npm run build:modern`, and hands the build output on as a
-  patch. It runs the updated packages' code and therefore holds no secret and
+  `npm ci` and `npm run build:modern`, draws the brand assets again with
+  `node tools/build_brand_assets.mjs` when `--check` finds an SVG that no
+  longer matches the Lucide icons (only then is Chromium installed, which
+  renders the PNG files), and hands the output on as a patch. A drawing that
+  fails leaves the brand as it was, with a warning, and the rest of the
+  refresh still goes out. It runs the updated packages' code and therefore holds no secret and
   no write permission.
 - `Repo dependency refresh push` holds the deploy key and runs no action at
   all, so a Dependabot update of an action never reaches the key; it fetches
   the patch through the REST API and the commit with plain `git`. It stages
   from the patch only regular files with plain names inside the three build
-  directories, rewrites the inventory itself with
-  `python3 -I tools/check_third_party_licenses.py --fix-versions` from the
-  Dependabot commit, carries a moved InfluxDB pin into the installers, the
+  directories and SVG, PNG and ICO files inside the brand directory, writes
+  them to the working tree once every check has passed, rewrites the
+  inventory itself with
+  `python3 -I tools/check_third_party_licenses.py --fix-optional-platform --fix-versions`
+  from the Dependabot commit, moves a copyright year a bundled package moved
+  (Svelte each January) in `REUSE.toml` with
+  `python3 -I tools/reuse_bundle_holders.py --fix`, carries a moved InfluxDB pin into the installers, the
   root and developer compose files and the inventory with
   `python3 -I tools/bundled_influxdb.py --sync`, and pushes. A push made with `GITHUB_TOKEN` would start
   no workflow, so the checks would never report on it. The push is a
@@ -586,7 +599,10 @@ the Dependabot branch; the pull request's checks then run on that commit.
   has, so the gate also fails a push that was skipped after a build that ran.
 
 What the rewrite cannot settle stays red for a person: a changed license of a
-locked npm package and a Docker base image (a new Python or InfluxDB changes
+locked npm package, an optional package whose lockfile entry holds more than
+a plain name, version, licence or platform, a new package in a bundle, whose
+holder `REUSE.toml` does not name under any year, a brand drawing that fails,
+and a Docker base image (a new Python or InfluxDB changes
 what the images ship). The hand-kept tables (Python transitive, distributed
 binaries) are not checked against the update and need a person's look when it
 matters.

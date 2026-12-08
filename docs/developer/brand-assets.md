@@ -60,7 +60,11 @@ node tools/build_brand_assets.mjs --check  # compares the files with the mark
 
 Draw them again after a change to the mark, to its colours in `tokens.css` or
 to the Lucide version: `frontend/shared/tests/brand-assets.test.js` fails
-until the SVG files match. Playwright's Chromium renders the PNG files
+until the SVG files match. On a Dependabot pull request the dependency refresh
+draws them again when a Lucide update redrew one of the icons
+(`docs/developer/ci-release.md`); the
+room avatars in the chat then still show the old icon until they are uploaded
+again. Playwright's Chromium renders the PNG files
 (`npx playwright install chromium`). The tool removes no file: one it no
 longer writes, after an icon is renamed or dropped, is removed by hand, and
 `--check` names it. A change to the mark also needs `scripts/build_app_icons.mjs`

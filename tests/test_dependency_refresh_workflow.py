@@ -4,11 +4,11 @@
 
 The workflow pushes what a Dependabot update makes onto the Dependabot branch.
 Three lists have to agree for that to be complete: the directories the Vite
-configs build into, the directories the browser job compares after its own
-build, and the paths the push job accepts. The push job holds a deploy key, so
+configs and the brand tool write into, the directories the browser job
+compares after its own build, and the paths the push job accepts. The push job holds a deploy key, so
 the tests also hold it to running no action and none of the updated packages'
-code, to rewriting the inventory itself, and to staging nothing from the build
-but plain regular files in those directories.
+code, to rewriting the inventory and the bundles' copyright years itself, and
+to staging nothing from the build but plain regular files in those directories.
 """
 
 import json
@@ -26,6 +26,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "dependency-refresh.yml"
 BROWSER_WORKFLOW = ROOT / ".github" / "workflows" / "playwright-e2e.yml"
 INVENTORY = "THIRD_PARTY_LICENSES.md"
 _OUT_DIR = re.compile(r'outDir:\s*resolve\(ROOT,\s*"([^"]+)"\)')
+_BRAND_DIR = re.compile(r'export const BRAND_DIR = resolve\(ROOT, "([^"]+)"\)')
 _SECRET = re.compile(r"secrets\.([A-Z0-9_]+)")
 _STAGE_STEP = "Stage only the build output"
 
@@ -45,30 +46,76 @@ def build_directories():
     return found
 
 
+def generated_directories():
+    """The build directories and the brand directory, which a Lucide update draws again."""
+
+    tool = (ROOT / "tools" / "build_brand_assets.mjs").read_text(encoding="utf-8")
+    return build_directories() | set(_BRAND_DIR.findall(tool))
+
+
 def test_the_vite_configs_name_the_three_modern_builds():
     assert build_directories() == {"dashboard/static/modern", "admin/static/modern", "appliance/static/modern"}
 
 
-def test_the_build_job_collects_every_build_directory():
+def test_the_build_job_collects_every_generated_directory():
     run = step(workflow()["jobs"]["build"], "Collect the build output")["run"]
     added = next(line for line in run.splitlines() if "git add" in line).split(" -- ", 1)[1].split()
 
-    assert sorted(added) == sorted(build_directories())
+    assert generated_directories() == build_directories() | {"docs/assets/brand"}
+    assert sorted(added) == sorted(generated_directories())
 
 
-def test_the_push_job_accepts_exactly_the_build_directories():
+def test_the_build_job_draws_the_brand_assets_again_only_when_they_differ_from_the_icons():
+    """Chromium renders the PNG files; it is installed only when an SVG no longer matches what Lucide draws."""
+
+    steps = workflow()["jobs"]["build"]["steps"]
+    names = [entry.get("name") for entry in steps]
+    compare = step({"steps": steps}, "Compare the brand assets with the Lucide icons")
+    install = step({"steps": steps}, "Install Playwright browser")
+    draw = step({"steps": steps}, "Draw the brand assets again")
+
+    assert "node tools/build_brand_assets.mjs --check" in compare["run"]
+    assert 'echo "stale=true" >> "$GITHUB_OUTPUT"' in compare["run"]
+    assert install["uses"] == "./.github/actions/playwright-browsers"
+    assert install["with"] == {"browsers": "chromium"}
+    assert install["if"] == draw["if"] == "steps.brand.outputs.stale == 'true'"
+    assert install["continue-on-error"] is True
+    assert "if ! node tools/build_brand_assets.mjs; then" in draw["run"]
+    assert "git checkout -- docs/assets/brand" in draw["run"]
+    assert "git clean -fdq -- docs/assets/brand" in draw["run"]
+    assert "continue-on-error" not in draw
+    order = [names.index(name) for name in ("Install Node dependencies", compare["name"], install["name"], draw["name"], "Collect the build output")]
+    assert order == sorted(order)
+
+
+def test_the_push_job_accepts_exactly_the_generated_directories():
     run = step(workflow()["jobs"]["push"], _STAGE_STEP)["run"]
-    case = next(line for line in run.splitlines() if "static/modern/*" in line)
-    accepted = [pattern.strip().removesuffix("/*") for pattern in case.strip().rstrip(") ;").split("|")]
+    cases = [line.strip().removesuffix(") ;;") for line in run.splitlines() if line.strip().endswith(") ;;")]
+    patterns = [pattern.strip() for case in cases for pattern in case.split("|")]
+    accepted = {re.sub(r"/\*(?:\.[a-z]+)?$", "", pattern) for pattern in patterns}
 
-    assert sorted(accepted) == sorted(build_directories())
+    assert sorted(accepted) == sorted(generated_directories())
+    assert [pattern for pattern in patterns if pattern.startswith("docs/")] == [
+        "docs/assets/brand/*.svg",
+        "docs/assets/brand/*.png",
+        "docs/assets/brand/*.ico",
+    ]
 
 
 def test_the_push_job_writes_the_inventory_itself_with_the_isolated_checker():
-    run = step(workflow()["jobs"]["push"], "Rewrite the inventory's Version cells")["run"]
+    run = step(workflow()["jobs"]["push"], "Rewrite the inventory's Version cells and optional platform packages")["run"]
 
-    assert "python3 -I tools/check_third_party_licenses.py --fix-versions" in run
+    assert "python3 -I tools/check_third_party_licenses.py --fix-optional-platform --fix-versions" in run
     assert "git add -- THIRD_PARTY_LICENSES.md" in run
+
+
+def test_the_push_job_moves_the_bundles_copyright_years_itself():
+    """Svelte moves its year each January; the bundles' annotation follows the licenses.json the build wrote."""
+
+    run = step(workflow()["jobs"]["push"], "Move the bundles' copyright years in REUSE.toml")["run"]
+
+    assert "python3 -I tools/reuse_bundle_holders.py --fix" in run
+    assert "git add -- REUSE.toml" in run
 
 
 def test_the_browser_job_compares_every_build_directory():
@@ -105,7 +152,8 @@ def test_the_push_job_runs_no_action_and_none_of_the_updated_code():
     assert job["permissions"] == {"actions": "read", "contents": "read"}
     assert [entry["name"] for entry in job["steps"] if "uses" in entry] == []
     assert interpreters == [
-        "python3 -I tools/check_third_party_licenses.py --fix-versions; then",
+        "python3 -I tools/check_third_party_licenses.py --fix-optional-platform --fix-versions; then",
+        "python3 -I tools/reuse_bundle_holders.py --fix; then",
         "python3 -I tools/bundled_influxdb.py --sync",
     ]
 
@@ -213,6 +261,75 @@ def test_the_guard_stages_a_changed_and_a_new_build_file(checkout):
         "admin/static/modern/admin.js",
         "admin/static/modern/chunk.js",
     ]
+    assert (checkout / "target" / "admin" / "static" / "modern" / "admin.js").read_text(encoding="utf-8") == "new\n"
+    assert (checkout / "target" / "admin" / "static" / "modern" / "chunk.js").read_text(encoding="utf-8") == "chunk\n"
+
+
+def test_the_guard_stages_a_brand_file_drawn_again(checkout):
+    def change(work):
+        (work / "docs" / "assets" / "brand" / "chat").mkdir(parents=True)
+        (work / "docs" / "assets" / "brand" / "chat" / "welcome-128.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\xff")
+
+    result = stage(checkout, make_patch(checkout, change))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert git(checkout / "target", "diff", "--cached", "--name-only").split() == ["docs/assets/brand/chat/welcome-128.png"]
+
+
+def test_the_stage_step_writes_the_patch_to_the_working_tree_only_after_every_check():
+    run = step(workflow()["jobs"]["push"], _STAGE_STEP)["run"]
+    lines = [line.strip() for line in run.splitlines()]
+
+    assert lines.count('git apply "$PATCH"') == 1
+    assert lines.index('git apply --cached "$PATCH"') < lines.index('git apply "$PATCH"')
+    assert max(index for index, line in enumerate(lines) if line == "exit 1") < lines.index('git apply "$PATCH"')
+
+
+def test_the_guard_refuses_a_brand_file_no_drawing_writes(checkout):
+    def change(work):
+        (work / "docs" / "assets" / "brand").mkdir(parents=True)
+        (work / "docs" / "assets" / "brand" / "welcome.js").write_text("alert(1)\n", encoding="utf-8")
+
+    result = stage(checkout, make_patch(checkout, change))
+
+    assert result.returncode != 0
+    assert "docs/assets/brand/welcome.js" in result.stdout
+
+
+def test_the_push_job_moves_a_year_the_build_s_licenses_json_moved(tmp_path):
+    """The REUSE step reads the licenses.json the patch brings, not the Dependabot commit's own."""
+
+    from tests.test_reuse_bundle_holders import write_root
+
+    (tmp_path / "origin").mkdir()
+    origin = write_root(tmp_path / "origin", svelte="2016-2025 Svelte Contributors")
+    (origin / "tools").mkdir()
+    (origin / "tools" / "reuse_bundle_holders.py").write_bytes((ROOT / "tools" / "reuse_bundle_holders.py").read_bytes())
+    git(tmp_path, "init", "-q", "-b", "main", str(origin))
+    git(origin, "add", "--all")
+    git(origin, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base")
+    git(tmp_path, "clone", "-q", str(origin), "work")
+    git(tmp_path, "clone", "-q", str(origin), "target")
+
+    def change(work):
+        for listed in work.glob("*/static/modern/licenses.json"):
+            listed.write_text(listed.read_text(encoding="utf-8").replace("2016-2025", "2016-2026"), encoding="utf-8")
+
+    staged = stage(tmp_path, make_patch(tmp_path, change))
+    moved = subprocess.run(
+        ["bash", "-c", step(workflow()["jobs"]["push"], "Move the bundles' copyright years in REUSE.toml")["run"]],
+        cwd=tmp_path / "target",
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert staged.returncode == 0, staged.stdout + staged.stderr
+    assert moved.returncode == 0, moved.stdout + moved.stderr
+    reuse = git(tmp_path / "target", "show", ":REUSE.toml")
+    assert reuse.count('"2016-2026 Svelte Contributors"') == 2
+    assert reuse.count('"2016-2025 Svelte Contributors"') == 1
 
 
 def test_the_guard_stages_nothing_when_the_build_changed_nothing(checkout):

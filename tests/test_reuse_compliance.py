@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from tools.reuse_bundle_holders import BUNDLES, TEMPLATE, annotation_index, holders
+
 pytestmark = [
     pytest.mark.contract,
     pytest.mark.documentation,
@@ -30,11 +32,6 @@ pytestmark = [
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT_LICENSE = "AGPL-3.0-or-later.txt"
 HEADER = "".join(Path(__file__).read_text(encoding="utf-8").splitlines(keepends=True)[:2])
-BUNDLES = {
-    "dashboard": "dashboard/static/modern/assets/vendor.js",
-    "admin": "admin/static/modern/assets/vendor.js",
-    "appliance": "appliance/static/modern/assets/appliance.js",
-}
 NEW_SOURCE_FILES = (
     "ems/added.py",
     "admin/added.py",
@@ -63,34 +60,12 @@ def annotations():
     return tomllib.loads((ROOT / "REUSE.toml").read_text(encoding="utf-8"))["annotations"]
 
 
-def _pattern(glob):
-    parts = re.split(r"(\*\*/|\*\*|\*)", glob)
-    wildcard = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
-    return re.compile("".join(wildcard.get(part, re.escape(part)) for part in parts))
-
-
 def annotation_for(path):
     """The annotation REUSE applies to ``path``: the last one that matches."""
 
-    found = None
-    for annotation in annotations():
-        paths = annotation["path"] if isinstance(annotation["path"], list) else [annotation["path"]]
-        if any(_pattern(glob).fullmatch(path) for glob in paths):
-            found = annotation
-    return found
-
-
-_COPYRIGHT_LINE = re.compile(r"\s*Copyright(?:\s*\([cC]\)|\s*\u00a9)?\s+(?![a-z])(.+)")
-_TEMPLATE = re.compile(r"\[yyyy\]|<year>|\[name of copyright owner\]", re.IGNORECASE)
-
-
-def holders(text):
-    for line in text.splitlines():
-        match = _COPYRIGHT_LINE.match(line)
-        if match and not _TEMPLATE.search(line):
-            holder = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", match.group(1))
-            holder = re.sub(r"\s*<[^>]*>", "", holder)
-            yield re.sub(r"\s*\([^)]*\)\s*$", "", holder).strip()
+    found = annotations()
+    index = annotation_index(found, path)
+    return None if index is None else found[index]
 
 
 @pytest.fixture
@@ -153,7 +128,7 @@ def test_each_bundle_declares_every_package_its_licenses_json_lists(app):
         for package in listed:
             assert package["identifier"] in expression, (path, package["name"])
             found = list(holders(package["text"]))
-            stock_text = _TEMPLATE.search(package["text"]) is not None
+            stock_text = TEMPLATE.search(package["text"]) is not None
             assert found or stock_text, (path, package["name"], "its license text names no holder to compare")
             for holder in found:
                 assert holder in declared, (path, package["name"], holder)
