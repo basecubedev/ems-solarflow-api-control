@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROJECT_LICENSE = "AGPL-3.0-or-later.txt"
 HEADER = "".join(Path(__file__).read_text(encoding="utf-8").splitlines(keepends=True)[:2])
 BUNDLES = {
-    "dashboard": "dashboard/static/modern/assets/modern.js",
+    "dashboard": "dashboard/static/modern/assets/vendor.js",
     "admin": "admin/static/modern/assets/vendor.js",
     "appliance": "appliance/static/modern/assets/appliance.js",
 }
@@ -127,6 +127,17 @@ def test_a_source_file_with_the_two_lines_passes(project):
     path.write_text(HEADER + '"""A module with its header."""\n', encoding="utf-8")
     result = lint(project)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("app", sorted(BUNDLES))
+def test_the_svelte_runtime_sits_only_in_the_file_its_annotation_names(app):
+    """The annotation names the packages for one file; a split that moves the runtime elsewhere leaves it under the project's header."""
+
+    assets = ROOT / app / "static" / "modern" / "assets"
+    carrying = sorted(path.relative_to(ROOT).as_posix() for path in assets.glob("*.js") if "svelte.dev/e/" in path.read_text(encoding="utf-8"))
+
+    assert (ROOT / BUNDLES[app]).is_file()
+    assert carrying in ([], [BUNDLES[app]])
 
 
 @pytest.mark.parametrize("app", sorted(BUNDLES))
