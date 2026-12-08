@@ -189,8 +189,8 @@ finish, and the way into the guided setup. See
 community chat with its QR code, **Ask a question** (Discussions on GitHub),
 **Report a problem** (a new issue on GitHub), **Read the documentation** and
 **Support bundle**, which opens **Diagnostics**: its **Support bundle** button
-downloads the bundle a report needs. The sign-in page shows the same help beside
-its form, without the support bundle.
+downloads the bundle a report needs. The sign-in page shows the same help at the
+foot of its card, without the support bundle.
 
 ### Language, colour scheme and density
 

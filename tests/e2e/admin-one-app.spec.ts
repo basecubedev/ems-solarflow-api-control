@@ -261,13 +261,13 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
 });
 
 test.describe("One app: help on the sign-in and in the top bar", { tag: ["@smoke"] }, () => {
-  test("the sign-in offers help beside its form: the chat with its code, a question, a problem and the documentation", async ({ page, baseURL }) => {
+  test("the sign-in offers help under its form in the same card, below the language: the chat with its code, a question, a problem and the documentation", async ({ page, baseURL }) => {
     await installConfig(baseURL);
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto("/#/status");
     await expect(page.getByTestId("sign-in-screen")).toHaveAttribute("data-mode", "login");
     const help = page.getByTestId("sign-in-help");
-    await expect(help.getByRole("heading", { name: "Need help?" })).toBeVisible();
+    await expect(help.getByRole("heading", { name: "Questions or ideas?" })).toBeVisible();
     await expect(help.getByTestId("help-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
     await expect(help.getByTestId("help-chat-element")).toHaveAttribute("href", "https://app.element.io/#/room/#ems-solarflow-api-control:matrix.org");
     await expect.poll(() => help.getByTestId("help-chat-qr").evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
@@ -276,9 +276,16 @@ test.describe("One app: help on the sign-in and in the top bar", { tag: ["@smoke
     await expect(help.getByTestId("help-problem")).toHaveAttribute("target", "_blank");
     await expect(help.getByTestId("help-docs")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control");
     await expect(help.getByTestId("help-support")).toHaveCount(0);
+    await expect(help.getByTestId("help-chat-link")).toHaveClass(/\bsecondary\b/);
+    await expect(page.locator(".btn:not(.secondary)")).toHaveCount(1);
     const form = await page.getByTestId("sign-in-submit").boundingBox();
+    const dashboard = await page.getByTestId("sign-in-continue").boundingBox();
+    const about = await page.getByTestId("sign-in-about").boundingBox();
     const card = await help.boundingBox();
-    expect(card!.x).toBeGreaterThan(form!.x + form!.width);
+    expect(about!.y).toBeGreaterThan(dashboard!.y + dashboard!.height);
+    expect(card!.y).toBeGreaterThan(about!.y + about!.height);
+    expect(card!.x).toBeLessThanOrEqual(form!.x);
+    expect(card!.x + card!.width).toBeGreaterThanOrEqual(form!.x + form!.width);
   });
 
   test("on a phone, the sign-in's help sits under the form with the chat's link and without its code", async ({ page, baseURL }) => {

@@ -12,9 +12,11 @@
    * for a phone beside a wide screen, then the Discussions, a new issue, the
    * documentation and the app's own page that writes a support bundle, which
    * the shell's ``help.support`` names and ``support`` false leaves out.
-   * ``onleave`` runs when that page is opened, so a popover can close.
+   * ``quiet`` draws the code smaller and the chat link as a secondary button,
+   * for a page whose own action stays its one primary button. ``onleave`` runs
+   * when that page is opened, so a popover can close.
    */
-  let { support = true, onleave = undefined } = $props();
+  let { support = true, quiet = false, onleave = undefined } = $props();
   const shell = useShell();
 
   const bundle = $derived(supportWay());
@@ -35,12 +37,12 @@
 
 <div class="help" data-testid="help">
   <div class="chat">
-    <img class="qr" src={chatQr} width="96" height="96" alt={t("about.chat.qr")} data-testid="help-chat-qr" />
+    <img class="qr" class:small={quiet} src={chatQr} width={quiet ? 80 : 96} height={quiet ? 80 : 96} alt={t("about.chat.qr")} data-testid="help-chat-qr" />
     <div class="chat-text">
       <strong>{t("about.chat.title")}</strong>
       <span class="muted hint">{t("help.chat.text")}</span>
       <div class="row-wrap">
-        <a class="btn small" href={COMMUNITY_CHAT} target="_blank" rel="noopener" data-testid="help-chat-link">
+        <a class={quiet ? "btn secondary small" : "btn small"} href={COMMUNITY_CHAT} target="_blank" rel="noopener" data-testid="help-chat-link">
           <Icon name="messages-square" size="sm" /><span>{t("about.chat.open")}</span>
         </a>
         <a class="btn secondary small" href={COMMUNITY_CHAT_ELEMENT} target="_blank" rel="noopener" data-testid="help-chat-element">
@@ -66,6 +68,7 @@
   .help { display: flex; flex-direction: column; gap: var(--s3); }
   .chat { display: flex; align-items: center; gap: var(--s3); }
   .qr { flex: none; width: 96px; height: 96px; border-radius: var(--m-radius-control); }
+  .qr.small { width: 80px; height: 80px; }
   .chat-text { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; font-size: 13.5px; }
   .hint { font-size: 12px; }
   .ways { list-style: none; margin: 0; padding: var(--s2) 0 0; border-top: 1px solid var(--m-line); display: flex; flex-direction: column; gap: 2px; }

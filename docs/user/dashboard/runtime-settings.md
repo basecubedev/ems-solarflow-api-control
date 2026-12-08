@@ -38,7 +38,7 @@ hope you do not press it.
 
 **What you select:** **Sign in**, in the card or in the top bar.
 
-![The app's sign-in with the password entered, its Sign in button and the link back to the dashboard's pages; beside it the Need help? card](../../assets/screenshots/dashboard/dashboard-sign-in.png)
+![The app's sign-in with the password entered, its Sign in button and the link back to the dashboard's pages; under it the Questions or ideas? part](../../assets/screenshots/dashboard/dashboard-sign-in.png)
 
 **What you enter:** the shared EMS/Admin password in the app's sign-in, then
 **Sign in**. It is the one sign-in of the app: it opens the dashboard's
