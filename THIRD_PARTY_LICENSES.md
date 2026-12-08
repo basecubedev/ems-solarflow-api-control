@@ -164,10 +164,10 @@ Inter and Lucide are copied into the output.
 |---|---|---|---|:---:|:---:|---|
 | `@playwright/test` | `^1.65.1` (locked 1.65.1) | Apache-2.0 | Admin Console end-to-end test runner | ❌ | ❌ | https://github.com/microsoft/playwright |
 | `@fontsource-variable/inter` | `5.3.0` | OFL-1.1 | Source of the Inter variable font copied into the Modern builds | ❌ | ❌ | https://github.com/fontsource/font-files |
-| `@sveltejs/vite-plugin-svelte` | `7.3.2` | MIT | Compiles the Modern front ends' Svelte components during the Vite build | ❌ | ❌ | https://github.com/sveltejs/vite-plugin-svelte |
-| `lucide-static` | `1.78.0` | ISC | Source of the icon paths copied into the Modern sprites | ❌ | ❌ | https://github.com/lucide-icons/lucide |
-| `svelte` | `5.59.1` | MIT | Component compiler of the Modern front ends; its runtime is bundled (Vendored Components) | ❌ | ❌ | https://github.com/sveltejs/svelte |
-| `vite` | `8.3.8` | MIT | Builds the Modern front ends into `dashboard/static/modern/`, `admin/static/modern/` and `appliance/static/modern/` | ❌ | ❌ | https://github.com/vitejs/vite |
+| `@sveltejs/vite-plugin-svelte` | `7.3.3` | MIT | Compiles the Modern front ends' Svelte components during the Vite build | ❌ | ❌ | https://github.com/sveltejs/vite-plugin-svelte |
+| `lucide-static` | `1.88.0` | ISC | Source of the icon paths copied into the Modern sprites | ❌ | ❌ | https://github.com/lucide-icons/lucide |
+| `svelte` | `5.60.2` | MIT | Component compiler of the Modern front ends; its runtime is bundled (Vendored Components) | ❌ | ❌ | https://github.com/sveltejs/svelte |
+| `vite` | `8.4.1` | MIT | Builds the Modern front ends into `dashboard/static/modern/`, `admin/static/modern/` and `appliance/static/modern/` | ❌ | ❌ | https://github.com/vitejs/vite |
 | `playwright` | 1.65.1 | Apache-2.0 | Browser automation library behind the test runner | ❌ | ❌ | https://github.com/microsoft/playwright |
 | `playwright-core` | 1.65.1 | Apache-2.0 | Browser protocol driver used by `playwright` | ❌ | ❌ | https://github.com/microsoft/playwright |
 
@@ -231,11 +231,11 @@ the table.
 | Component | Version | License (SPDX) | Used for | Runtime | Distributed | Upstream | Files |
 |---|---|---|---|:---:|:---:|---|---|
 | `uPlot` | 1.6.31 | MIT | Canvas charts on the Dashboard History and Analytics tabs | ✅ | ✅ | https://github.com/leeoniya/uPlot | `dashboard/static/uPlot.iife.min.js`, `dashboard/static/uPlot.min.css`, `dashboard/static/uPlot.LICENSE` |
-| `svelte` | 5.59.1 (runtime) | MIT | Component runtime bundled into the Modern dashboard, Admin console and Appliance Manager | ✅ | ✅ | https://github.com/sveltejs/svelte | `dashboard/static/modern/assets/vendor.js`, `admin/static/modern/assets/vendor.js`, `appliance/static/modern/assets/appliance.js`, notices in `dashboard/static/modern/licenses.json`, `admin/static/modern/licenses.json` and `appliance/static/modern/licenses.json` |
+| `svelte` | 5.60.2 (runtime) | MIT | Component runtime bundled into the Modern dashboard, Admin console and Appliance Manager | ✅ | ✅ | https://github.com/sveltejs/svelte | `dashboard/static/modern/assets/vendor.js`, `admin/static/modern/assets/vendor.js`, `appliance/static/modern/assets/appliance.js`, notices in `dashboard/static/modern/licenses.json`, `admin/static/modern/licenses.json` and `appliance/static/modern/licenses.json` |
 | `clsx` | 2.1.1 | MIT | Class-name helper the Svelte runtime bundles | ✅ | ✅ | https://github.com/lukeed/clsx | `dashboard/static/modern/assets/vendor.js`, `admin/static/modern/assets/vendor.js`, `appliance/static/modern/assets/appliance.js`, notices in `dashboard/static/modern/licenses.json`, `admin/static/modern/licenses.json` and `appliance/static/modern/licenses.json` |
-| `vite` (module-preload helper) | 8.3.8 | MIT | The few lines Vite writes into the Admin console's and the dashboard's entry chunks to preload the page chunks they import | ✅ | ✅ | https://github.com/vitejs/vite | `admin/static/modern/assets/admin.js`, `dashboard/static/modern/assets/modern.js` (Copyright (c) 2019-present, VoidZero Inc. and Vite contributors), notice in `admin/static/modern/Vite.LICENSE`, `dashboard/static/modern/Vite.LICENSE` |
+| `vite` (module-preload helper) | 8.4.1 | MIT | The few lines Vite writes into the Admin console's and the dashboard's entry chunks to preload the page chunks they import | ✅ | ✅ | https://github.com/vitejs/vite | `admin/static/modern/assets/admin.js`, `dashboard/static/modern/assets/modern.js` (Copyright (c) 2019-present, VoidZero Inc. and Vite contributors), notice in `admin/static/modern/Vite.LICENSE`, `dashboard/static/modern/Vite.LICENSE` |
 | `Inter` (`@fontsource-variable/inter`) | 4.1 via 5.3.0 | OFL-1.1 | The Modern front ends' typeface, latin subset | ✅ | ✅ | https://github.com/rsms/inter | `dashboard/static/modern/assets/inter-latin-wght-normal.woff2`, `dashboard/static/modern/assets/modern.css` (`@font-face`), `dashboard/static/modern/Inter.LICENSE`, `admin/static/modern/assets/inter-latin-wght-normal.woff2`, `admin/static/modern/assets/admin.css` (`@font-face`), `admin/static/modern/Inter.LICENSE`, `appliance/static/modern/assets/inter-latin-wght-normal.woff2`, `appliance/static/modern/assets/appliance.css` (`@font-face`), `appliance/static/modern/Inter.LICENSE` |
-| `Lucide` (`lucide-static`) | 1.78.0 | ISC AND MIT (Feather-derived icons) | Icon paths of the Modern front ends' inline sprites and the centre of seven chat icons | ✅ | ✅ | https://github.com/lucide-icons/lucide | `dashboard/static/modern/index.html`, `admin/static/modern/index.html` and `appliance/static/modern/index.html` (the `<svg class="icon-sprite">` block), `dashboard/static/modern/Lucide.LICENSE`, `admin/static/modern/Lucide.LICENSE`, `appliance/static/modern/Lucide.LICENSE`, `docs/assets/brand/chat/{welcome,releases,testing,ideas,devices,off-topic,developer}*` (REUSE.toml) |
+| `Lucide` (`lucide-static`) | 1.88.0 | ISC AND MIT (Feather-derived icons) | Icon paths of the Modern front ends' inline sprites and the centre of seven chat icons | ✅ | ✅ | https://github.com/lucide-icons/lucide | `dashboard/static/modern/index.html`, `admin/static/modern/index.html` and `appliance/static/modern/index.html` (the `<svg class="icon-sprite">` block), `dashboard/static/modern/Lucide.LICENSE`, `admin/static/modern/Lucide.LICENSE`, `appliance/static/modern/Lucide.LICENSE`, `docs/assets/brand/chat/{welcome,releases,testing,ideas,devices,off-topic,developer}*` (REUSE.toml) |
 | `DejaVu Sans Bold` (glyph outlines) | 2.37 | Bitstream-Vera AND Public-Domain | The outlines of D, E, N and ? that three chat icons show | ❌ | ✅ | https://github.com/dejavu-fonts/dejavu-fonts | `tools/build_brand_assets.mjs` (`LETTERS`), `docs/assets/brand/chat/{german,english,help}*`, `LICENSES/Bitstream-Vera.txt` |
 | `rpi-image-gen` | v2.7.0 | BSD-3-Clause | Upstream files copied verbatim as the image contract the appliance is built against (`image-rpios`) | ❌ | ❌ | https://github.com/raspberrypi/rpi-image-gen | `tests/fixtures/rpi_image_gen/` (seventeen files, listed with their SHA-256 in `source-manifest.json`), `tests/fixtures/rpi_image_gen/UPSTREAM.LICENSE` |
 
@@ -467,27 +467,22 @@ the build machine.
 
 | Component | Version | License (SPDX) | Used for | Runtime | Distributed | Upstream |
 |---|---|---|---|:---:|:---:|---|
-| `@emnapi/core` | 2.0.0-beta.2 | MIT | Node-API core for Rolldown's WebAssembly bundler | ❌ | ❌ | https://github.com/toyobayashi/emnapi |
-| `@emnapi/runtime` | 2.0.0-beta.2 | MIT | Node-API runtime for Rolldown's WebAssembly bundler | ❌ | ❌ | https://github.com/toyobayashi/emnapi |
-| `@emnapi/wasi-threads` | 2.2.0 | MIT | WASI threads for Rolldown's WebAssembly bundler | ❌ | ❌ | https://github.com/toyobayashi/emnapi |
-| `@napi-rs/wasm-runtime` | 1.2.6 | MIT | WebAssembly runtime for Rolldown's WebAssembly bundler | ❌ | ❌ | https://github.com/napi-rs/napi-rs |
-| `@rolldown/binding-android-arm-eabi` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-android-arm64` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-darwin-arm64` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-darwin-x64` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-freebsd-x64` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-arm-gnueabihf` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-arm64-gnu` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-arm64-musl` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-ppc64-gnu` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-s390x-gnu` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-x64-gnu` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-linux-x64-musl` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-openharmony-arm64` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-wasm32-wasi` | 1.2.19 | MIT | Rolldown bundler as WebAssembly, for a machine no native one fits, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-win32-arm64-msvc` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@rolldown/binding-win32-x64-msvc` | 1.2.19 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
-| `@tybys/wasm-util` | 0.10.5 | MIT | WASI support for Rolldown's WebAssembly bundler | ❌ | ❌ | https://github.com/toyobayashi/wasm-util |
+| `@rolldown/binding-android-arm-eabi` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-android-arm64` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-darwin-arm64` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-darwin-x64` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-freebsd-x64` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-arm-gnueabihf` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-arm64-gnu` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-arm64-musl` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-ppc64-gnu` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-s390x-gnu` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-x64-gnu` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-linux-x64-musl` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-openharmony-arm64` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-wasm32-wasi` | 1.3.4 | MIT | Rolldown bundler as WebAssembly, for a machine no native one fits, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-win32-arm64-msvc` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
+| `@rolldown/binding-win32-x64-msvc` | 1.3.4 | MIT | Native Rolldown bundler for this platform, used by Vite at build time | ❌ | ❌ | https://github.com/rolldown/rolldown |
 | `fsevents` | 2.3.3 | MIT | macOS file watcher, used by Vite's development server | ❌ | ❌ | https://github.com/fsevents/fsevents |
 | `lightningcss-android-arm64` | 1.33.0 | MPL-2.0 | Native CSS minifier for this platform, used by Vite at build time; never modified or shipped | ❌ | ❌ | https://github.com/parcel-bundler/lightningcss |
 | `lightningcss-darwin-arm64` | 1.33.0 | MPL-2.0 | Native CSS minifier for this platform, used by Vite at build time; never modified or shipped | ❌ | ❌ | https://github.com/parcel-bundler/lightningcss |
@@ -500,7 +495,7 @@ the build machine.
 | `lightningcss-linux-x64-musl` | 1.33.0 | MPL-2.0 | Native CSS minifier for this platform, used by Vite at build time; never modified or shipped | ❌ | ❌ | https://github.com/parcel-bundler/lightningcss |
 | `lightningcss-win32-arm64-msvc` | 1.33.0 | MPL-2.0 | Native CSS minifier for this platform, used by Vite at build time; never modified or shipped | ❌ | ❌ | https://github.com/parcel-bundler/lightningcss |
 | `lightningcss-win32-x64-msvc` | 1.33.0 | MPL-2.0 | Native CSS minifier for this platform, used by Vite at build time; never modified or shipped | ❌ | ❌ | https://github.com/parcel-bundler/lightningcss |
-| `tslib` | 2.9.1 | 0BSD | TypeScript helper functions for Rolldown's WebAssembly bundler | ❌ | ❌ | https://github.com/microsoft/tslib |
+| `napi-windows-process-start-time` | 0.1.0 | MIT | Platform-specific package of the build tools, installed only on win32 | ❌ | ❌ | https://www.npmjs.com/package/napi-windows-process-start-time |
 
 At the Python level, `typing-extensions` is the equivalent case: a conditional
 `cryptography` dependency for `python_full_version < 3.11`, never installed on
