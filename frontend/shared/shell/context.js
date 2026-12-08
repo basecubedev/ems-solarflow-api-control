@@ -24,6 +24,9 @@ const SHELL = Symbol("shell");
  *             notice files beside the bundle beyond the shared ones, the version
  *             when the app knows it better than build.json, the prefix of its
  *             release tags, and extra source links
+ *   help      optional { support: { page, label, hint } } for the help panel:
+ *             the page that writes a support bundle, and the keys of its
+ *             words when they are not the shared "help.support" ones
  */
 export function provideShell(shell) {
   setContext(SHELL, shell);

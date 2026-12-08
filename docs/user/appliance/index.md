@@ -71,7 +71,9 @@ System: Diagnostics · Settings
 The top bar always names the page and says how the appliance is — **Healthy**,
 **Attention**, **Problem**, **Not readable**, **Unclear** or **Reading**, a
 pill that leads to the Overview — and carries **Basic** / **Expert**, the
-refresh button, **Sign out** and the **Appearance** button. A dot beside a menu
+refresh button, **Sign out**, **Help** (the community chat, a question, a
+problem report, the documentation and the support archive) and the
+**Appearance** button. A dot beside a menu
 entry marks a page with something waiting. The foot of the side menu holds
 **Open EMS Admin** (the EMS Admin console in a new tab, once it is
 installed), **Hide menu text**, **About & licenses**

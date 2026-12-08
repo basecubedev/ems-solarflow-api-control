@@ -178,6 +178,7 @@
       tagPrefix: "appliance-manager-v",
       links: [{ href: `${REPOSITORY}/releases`, label: "about.imageSources", testid: "about-image-sources" }],
     },
+    help: { support: { page: "diagnostics", label: "diag.archive", hint: "help.archive.hint" } },
   });
 </script>
 

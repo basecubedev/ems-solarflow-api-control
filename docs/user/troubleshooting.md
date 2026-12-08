@@ -135,10 +135,9 @@ the device reported and every command it sent it over the local API, and the bun
 record (`frost-trace.jsonl`).
 
 Create it on the EMS host with the command in the section below, or signed in
-to the dashboard with **Support bundle** on its **Diagnose** page (see
-[Diagnostics](dashboard/diagnostics.md#3--export)). The Admin Console's
-**Diagnostics** page runs the same read-only checks and shows their result, but
-writes no bundle.
+to the app with **Support bundle** on its **Diagnostics** page, where **Help**
+in the top bar leads (in the EMS's own copy on port 8080: its **Diagnose**
+page, see [Diagnostics](dashboard/diagnostics.md#3--export)).
 
 More help: [Getting help](../../README.md#getting-help) and the
 [FAQ](faq.md).

@@ -9,8 +9,9 @@ room address `#ems-solarflow-api-control:matrix.org`
 
 <img src="../assets/community-chat-qr.svg" alt="QR code of the community chat" width="160">
 
-Scan the code with your phone; the About page of the dashboard, the Admin
-Console and the Appliance Manager shows it too.
+Scan the code with your phone. In the app, **Help** at the right of the top
+bar shows it on every page, and the sign-in page shows it beside the form; on a
+phone both offer the link instead. The About page has it too.
 
 ## What is Matrix?
 

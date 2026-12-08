@@ -1650,6 +1650,24 @@ test.describe("About & licenses", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("the sign-in offers help beside its form, and Help in the top bar leads to the support archive", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto("/");
+    await expect(page.getByTestId("sign-in-screen")).toHaveAttribute("data-mode", "create");
+    const help = page.getByTestId("sign-in-help");
+    await expect(help.getByTestId("help-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
+    await expect(help.getByTestId("help-chat-qr")).toBeVisible();
+    await expect(help.getByTestId("help-problem")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new/choose");
+    await expect(help.getByTestId("help-support")).toHaveCount(0);
+    await createPassword(page);
+    await page.getByTestId("help-button").click();
+    const panel = page.getByTestId("help-panel");
+    await expect(panel.getByTestId("help-support")).toContainText("Support archive");
+    await panel.getByTestId("help-support").click();
+    await expect(page).toHaveURL(/#\/diagnostics$/);
+    await expect(panel).toBeHidden();
+  });
+
   test("the page links the source of the running Manager and of the image, and every component it is built from", async ({ page }) => {
     await createPassword(page);
     await page.getByTestId("nav-about").click();

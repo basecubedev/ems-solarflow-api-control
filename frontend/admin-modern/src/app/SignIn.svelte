@@ -4,7 +4,9 @@
   import BrandMark from "../../../shared/ui/BrandMark.svelte";
   import Icon from "../../../shared/ui/Icon.svelte";
   import Segmented from "../../../shared/ui/Segmented.svelte";
+  import Card from "../../../shared/ui/Card.svelte";
   import AboutDialog from "../../../shared/widgets/AboutDialog.svelte";
+  import Help from "../../../shared/widgets/Help.svelte";
   import { t } from "../i18n/i18n.svelte.js";
   import { prefs, setPref, LANGUAGES } from "../state/prefs.svelte.js";
   import { auth, createPassword, loadAuth, login, SESSION_ERRORS } from "../state/auth.svelte.js";
@@ -52,60 +54,65 @@
 </script>
 
 <main class="sign-in" data-testid="sign-in-screen" data-mode={mode}>
-  <div class="panel">
-    <div class="head">
-      <BrandMark />
-      <div>
-        <div class="product">{t("app.name")}</div>
-        <div class="muted">{t("app.sub")}</div>
+  <div class="sides">
+    <div class="panel">
+      <div class="head">
+        <BrandMark />
+        <div>
+          <div class="product">{t("app.name")}</div>
+          <div class="muted">{t("app.sub")}</div>
+        </div>
+      </div>
+
+      {#if mode === "loading"}
+        <p class="lead" role="status"><Icon name="loader" />{t("signIn.checking")}</p>
+      {:else if mode === "unreachable"}
+        <h1 class="title">{t("signIn.unreachableTitle")}</h1>
+        <p class="lead" role="status">{t("signIn.unreachable")}</p>
+        <button class="btn" type="button" onclick={loadAuth}><Icon name="refresh-cw" />{t("common.retry")}</button>
+      {:else if mode === "recovery"}
+        <h1 class="title">{auth.recoveryError === "config_unreadable" ? t("signIn.recoveryConfigTitle") : t("signIn.recoveryTitle")}</h1>
+        <p class="lead">{auth.recoveryError === "config_unreadable" ? t("signIn.recoveryConfig") : t("signIn.recovery")}</p>
+        {#if auth.recoveryMessage}<p class="server-note muted" lang="en">{auth.recoveryMessage}</p>{/if}
+        <button class="btn" type="button" onclick={loadAuth} data-testid="recovery-retry"><Icon name="refresh-cw" />{t("common.retry")}</button>
+      {:else}
+        <h1 class="title">{mode === "create" ? t("signIn.createTitle") : t("signIn.title")}</h1>
+        <p class="lead">{mode === "create" ? t("signIn.createLead") : t("signIn.lead")}</p>
+        {#if auth.notice && mode === "login"}<p class="notice" role="status" data-testid="sign-in-notice"><Icon name="info" size="sm" />{t(auth.notice)}</p>{/if}
+        <form onsubmit={submit} autocomplete="off">
+          <label class="field" for="admin-password">
+            <span>{t("auth.password")}</span>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="input" id="admin-password" type="password" autocomplete={mode === "create" ? "new-password" : "current-password"} bind:value={password} required autofocus />
+          </label>
+          {#if mode === "create"}
+            <label class="field" for="admin-password-confirm">
+              <span>{t("signIn.confirm")}</span>
+              <input class="input" id="admin-password-confirm" type="password" autocomplete="new-password" bind:value={confirm} required />
+            </label>
+          {/if}
+          {#if error}<p class="form-error" role="alert" lang={error.lang}>{error.text}</p>{/if}
+          <button class="btn submit" type="submit" disabled={busy || !password || (mode === "create" && !confirm)} data-testid="sign-in-submit">
+            {mode === "create" ? t("signIn.create") : t("auth.signIn")}
+          </button>
+        </form>
+        {#if mode === "login"}
+          <div class="or" aria-hidden="true" data-testid="sign-in-or">{t("signIn.or")}</div>
+          <a class="continue inner" href="#/overview" onclick={() => onContinue?.()} data-testid="sign-in-continue">
+            <span class="icon-tile sm c-out"><Icon name="layout-dashboard" /></span>
+            <span class="continue-text"><strong>{t("signIn.continue")}</strong><span class="muted">{t("signIn.continueHint")}</span></span>
+            <Icon name="chevron-right" size="sm" />
+          </a>
+        {/if}
+      {/if}
+
+      <div class="foot">
+        <Segmented options={languages} value={prefs.lang} label={t("appearance.language")} onchange={(value) => setPref("lang", value)} />
+        <button class="link" type="button" onclick={() => (aboutOpen = true)} data-testid="sign-in-about"><Icon name="info" size="sm" />{t("nav.about")}</button>
       </div>
     </div>
-
-    {#if mode === "loading"}
-      <p class="lead" role="status"><Icon name="loader" />{t("signIn.checking")}</p>
-    {:else if mode === "unreachable"}
-      <h1 class="title">{t("signIn.unreachableTitle")}</h1>
-      <p class="lead" role="status">{t("signIn.unreachable")}</p>
-      <button class="btn" type="button" onclick={loadAuth}><Icon name="refresh-cw" />{t("common.retry")}</button>
-    {:else if mode === "recovery"}
-      <h1 class="title">{auth.recoveryError === "config_unreadable" ? t("signIn.recoveryConfigTitle") : t("signIn.recoveryTitle")}</h1>
-      <p class="lead">{auth.recoveryError === "config_unreadable" ? t("signIn.recoveryConfig") : t("signIn.recovery")}</p>
-      {#if auth.recoveryMessage}<p class="server-note muted" lang="en">{auth.recoveryMessage}</p>{/if}
-      <button class="btn" type="button" onclick={loadAuth} data-testid="recovery-retry"><Icon name="refresh-cw" />{t("common.retry")}</button>
-    {:else}
-      <h1 class="title">{mode === "create" ? t("signIn.createTitle") : t("signIn.title")}</h1>
-      <p class="lead">{mode === "create" ? t("signIn.createLead") : t("signIn.lead")}</p>
-      {#if auth.notice && mode === "login"}<p class="notice" role="status" data-testid="sign-in-notice"><Icon name="info" size="sm" />{t(auth.notice)}</p>{/if}
-      <form onsubmit={submit} autocomplete="off">
-        <label class="field" for="admin-password">
-          <span>{t("auth.password")}</span>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="input" id="admin-password" type="password" autocomplete={mode === "create" ? "new-password" : "current-password"} bind:value={password} required autofocus />
-        </label>
-        {#if mode === "create"}
-          <label class="field" for="admin-password-confirm">
-            <span>{t("signIn.confirm")}</span>
-            <input class="input" id="admin-password-confirm" type="password" autocomplete="new-password" bind:value={confirm} required />
-          </label>
-        {/if}
-        {#if error}<p class="form-error" role="alert" lang={error.lang}>{error.text}</p>{/if}
-        <button class="btn submit" type="submit" disabled={busy || !password || (mode === "create" && !confirm)} data-testid="sign-in-submit">
-          {mode === "create" ? t("signIn.create") : t("auth.signIn")}
-        </button>
-      </form>
-      {#if mode === "login"}
-        <div class="or" aria-hidden="true" data-testid="sign-in-or">{t("signIn.or")}</div>
-        <a class="continue inner" href="#/overview" onclick={() => onContinue?.()} data-testid="sign-in-continue">
-          <span class="icon-tile sm c-out"><Icon name="layout-dashboard" /></span>
-          <span class="continue-text"><strong>{t("signIn.continue")}</strong><span class="muted">{t("signIn.continueHint")}</span></span>
-          <Icon name="chevron-right" size="sm" />
-        </a>
-      {/if}
-    {/if}
-
-    <div class="foot">
-      <Segmented options={languages} value={prefs.lang} label={t("appearance.language")} onchange={(value) => setPref("lang", value)} />
-      <button class="link" type="button" onclick={() => (aboutOpen = true)} data-testid="sign-in-about"><Icon name="info" size="sm" />{t("nav.about")}</button>
+    <div class="help-side">
+      <Card icon="life-buoy" tone="c-out" title={t("help.title")} testid="sign-in-help"><Help support={false} /></Card>
     </div>
   </div>
 </main>
@@ -114,6 +121,8 @@
 
 <style>
   .sign-in { min-height: 100vh; display: grid; place-items: center; padding: var(--s4); }
+  .sides { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s4); width: 100%; }
+  .help-side { width: min(360px, 100%); }
   .panel {
     width: min(420px, 100%); padding: var(--s6) var(--s5); border-radius: var(--m-radius-card);
     border: 1px solid var(--m-line); background: linear-gradient(180deg, color-mix(in srgb, var(--m-surface-2) 55%, var(--m-surface-1)), var(--m-surface-1));

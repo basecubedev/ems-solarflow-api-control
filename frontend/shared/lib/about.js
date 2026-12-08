@@ -22,6 +22,12 @@ export const COMMUNITY_CHAT = "https://matrix.to/#/#ems-solarflow-api-control:ma
 export const COMMUNITY_CHAT_ELEMENT = "https://app.element.io/#/room/#ems-solarflow-api-control:matrix.org";
 /** What Matrix is and how to join the chat. */
 export const COMMUNITY_CHAT_GUIDE = `${DOCS_SITE}/user/community-chat.html`;
+/** Questions, ideas and setups other users share: the Discussions on GitHub. */
+export const DISCUSSIONS = `${REPOSITORY}/discussions`;
+/** The issues on GitHub. */
+export const ISSUES = `${REPOSITORY}/issues`;
+/** A new issue: GitHub's choice of the bug report, the device report and the chat. */
+export const NEW_ISSUE = `${REPOSITORY}/issues/new/choose`;
 
 /**
  * The notice files every Modern build copies beside its bundle; an app adds

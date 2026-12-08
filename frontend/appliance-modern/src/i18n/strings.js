@@ -1010,6 +1010,7 @@ export const STRINGS = {
   "diag.archive": s("Support archive", "Support-Archiv", "Supportarchief", "Archive de support"),
   "diag.archiveSub": s("Bounded, redacted diagnostics for support", "Begrenzte, bereinigte Diagnose für den Support", "Beperkte, opgeschoonde diagnose voor support", "Diagnostic limité et expurgé pour le support"),
   "diag.archiveRedacted": s("Passwords, tokens, private keys and EMS secrets are left out.", "Passwörter, Tokens, private Schlüssel und EMS-Geheimnisse bleiben draußen.", "Wachtwoorden, tokens, privésleutels en EMS-geheimen blijven erbuiten.", "Les mots de passe, jetons, clés privées et secrets EMS sont exclus."),
+  "help.archive.hint": s("Create it in Diagnostics for your report", "In der Diagnose für deinen Bericht erstellen", "Maak het in Diagnose voor je melding", "Créez-la dans Diagnostic pour votre rapport"),
   "diag.createArchive": s("Create support archive", "Support-Archiv erstellen", "Supportarchief maken", "Créer l’archive de support"),
   "diag.archiveDownload": s("When it is ready, the download appears in the operation shown at the top of the page.", "Sobald es fertig ist, erscheint der Download im Vorgang oben auf der Seite.", "Zodra het klaar is, verschijnt de download bij de bewerking bovenaan de pagina.", "Une fois prête, le téléchargement apparaît dans l’opération affichée en haut de la page."),
   "diag.logs": s("Logs", "Protokolle", "Logboeken", "Journaux"),

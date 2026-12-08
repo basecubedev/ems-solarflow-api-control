@@ -12,8 +12,9 @@ Every day. **Overview** is the page to leave open.
 
 ## Prerequisites
 
-- The EMS running, and the app reachable at `http://<host>:8090`; without an
-  Admin Console the EMS's own dashboard at `http://<host>:8080`.
+- The EMS running, and the app reachable at `http://<host>:8090`. The EMS's
+  own copy of the dashboard answers at port 8080 on the host itself, see
+  [EMS Dashboard](index.md).
 - No sign-in needed for this page.
 
 ## What you see
@@ -29,10 +30,11 @@ Every day. **Overview** is the page to leave open.
 | **Live · updated 4 s ago** | How the values arrive and how old the newest is. **Live** is the event stream; **Polling** a fallback that asks every 2 s; **Reconnecting**, **Offline** or **Stale** mean the values are not current |
 | **All good**, signed in | In one word how the installation is; it leads to the Admin's **Status**, see [Admin console](../admin-console.md) |
 | **Sign in** / **Sign out** | Starts or ends the app's one session, for the Dashboard and the Admin pages; the Dashboard pages stay readable either way, see [Runtime settings](runtime-settings.md#1--sign-in) |
+| **Help** | *Need help?*: the community chat, a question in the Discussions, a problem report, the documentation and the **Support bundle** on the **Diagnostics** page (in the EMS's own copy on port 8080: **Diagnose**), see [Community chat](../community-chat.md) |
 | The settings button at the right end | The **Appearance** menu, see [Appearance and language](appearance.md) |
 
-The EMS's own dashboard on port 8080, without an Admin Console, shows a
-**Read-only** / **Write mode** pill in place of **All good**.
+The EMS's own copy on port 8080 shows a **Read-only** / **Write mode** pill
+in place of **All good**.
 
 ### 2 — The four status tiles
 
@@ -120,7 +122,8 @@ where its rule is changed: the **Control** page (control on or off, winter,
 battery care, a device's PV priority, the minimum output), the **Devices**
 page (offline devices), or, signed in to the Admin console, its settings (the
 SoC limits under **Devices**, the full-charge assist, the battery balance
-under **Expert › System**); without the console those rows stay text.
+under **Expert › System**); in the EMS's own copy on port 8080 those rows
+stay text.
 
 A note above the status tiles appears only while the EMS keeps its hours in
 UTC because no time zone is set (the host's own zone may be UTC); it names your

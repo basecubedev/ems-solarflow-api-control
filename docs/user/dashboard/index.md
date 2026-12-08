@@ -37,7 +37,7 @@ above the **Admin** group (see [Admin console](../admin-console.md)):
 Dashboard: Overview · Devices · Consumers · Energy · Analytics · Forecast · Control · Schedule · Logs
 ```
 
-On port 8080 without an Admin Console the menu has its own two groups:
+In the EMS's own copy on port 8080 the menu has its own two groups:
 
 ```text
 Overview · Devices · Consumers · Energy · Analytics · Forecast · Control · Schedule
@@ -86,7 +86,7 @@ The dashboard is a view onto the EMS, not a second controller.
   usable. It is the app's one sign-in, and **Sign out** ends it for both.
 - The password is the **same one as the Admin Console's**, stored in
   `config/dashboard-auth.json`; the console's first start creates it.
-- On port 8080 without an Admin Console the top bar carries a **Read-only** /
+- In the EMS's own copy on port 8080 the top bar carries a **Read-only** /
   **Write mode** pill, and signing in there opens **Diagnose** and
   **Maintenance** as well. If no password is set, its sign-in dialog says
   *"No dashboard password is set. Set one with: python3 emsctl.py dashboard

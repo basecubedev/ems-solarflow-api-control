@@ -326,7 +326,8 @@ table.data .r { text-align: right; }
 
 .popover {
   margin: 0; inset: auto; position: fixed; top: 64px; right: 24px;
-  width: 320px; max-width: calc(100vw - 24px); padding: var(--s4); border-radius: 14px; border: 1px solid var(--m-line-strong);
+  width: 320px; max-width: calc(100vw - 24px); max-height: calc(100vh - 76px); max-height: calc(100dvh - 76px); overflow-y: auto;
+  padding: var(--s4); border-radius: 14px; border: 1px solid var(--m-line-strong);
   background: var(--m-surface-2); color: var(--m-text); box-shadow: var(--m-shadow-pop);
 }
 .pop-title { font-weight: 620; margin-bottom: var(--s3); }
