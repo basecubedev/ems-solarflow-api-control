@@ -104,6 +104,7 @@ export const SHARED_STRINGS = {
   "about.issues": s("Issues on GitHub", "Issues auf GitHub", "Issues op GitHub", "Issues sur GitHub"),
   "help.button": s("Help", "Hilfe", "Hulp", "Aide"),
   "help.title": s("Need help?", "Brauchst du Hilfe?", "Hulp nodig?", "Besoin d’aide ?"),
+  "help.signInTitle": s("Questions or ideas?", "Fragen oder Ideen?", "Vragen of ideeën?", "Des questions ou des idées ?"),
   "help.chat.text": s(
     "Ask questions and get tips from other users.",
     "Stell Fragen und hol dir Tipps von anderen Nutzern.",

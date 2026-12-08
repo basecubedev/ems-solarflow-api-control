@@ -1650,7 +1650,7 @@ test.describe("About & licenses", () => {
     await expect(dialog).toBeHidden();
   });
 
-  test("the sign-in offers help beside its form, and Help in the top bar leads to the support archive", async ({ page }) => {
+  test("the sign-in offers help under its form in the same card, and Help in the top bar leads to the support archive", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto("/");
     await expect(page.getByTestId("sign-in-screen")).toHaveAttribute("data-mode", "create");
@@ -1659,6 +1659,12 @@ test.describe("About & licenses", () => {
     await expect(help.getByTestId("help-chat-qr")).toBeVisible();
     await expect(help.getByTestId("help-problem")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new/choose");
     await expect(help.getByTestId("help-support")).toHaveCount(0);
+    const form = await page.getByTestId("sign-in-submit").boundingBox();
+    const about = await page.getByTestId("sign-in-about").boundingBox();
+    const card = await help.boundingBox();
+    expect(card!.y).toBeGreaterThan(about!.y + about!.height);
+    expect(card!.x).toBeLessThanOrEqual(form!.x);
+    expect(card!.x + card!.width).toBeGreaterThanOrEqual(form!.x + form!.width);
     await createPassword(page);
     await page.getByTestId("help-button").click();
     const panel = page.getByTestId("help-panel");

@@ -47,7 +47,7 @@ The language can be chosen right on the card: **EN**, **DE**, **NL** or **FR**.
 
 ### 2 — Create the password (first start only)
 
-![Protect your Admin console card with empty Password and Repeat the password fields, the Create password and continue button and the language choice; beside it the Need help? card with the chat's QR code](../../assets/screenshots/admin/admin-first-start-password.png)
+![Protect your Admin console card with empty Password and Repeat the password fields, the Create password and continue button and the language choice; under it the Questions or ideas? part with the chat's QR code](../../assets/screenshots/admin/admin-first-start-password.png)
 
 **What you see:** *Protect your Admin console* — *This password is shared with
 the EMS dashboard. It protects setup, maintenance, backups, restores and
@@ -74,14 +74,15 @@ into the sign-in; use that instead.
 
 ### 3 — Sign in
 
-![Sign in card asking for the EMS dashboard password, with the Sign in button, the View the dashboard entry after an or divider, and the language choice; beside it the Need help? card with the chat's QR code](../../assets/screenshots/admin/admin-login.png)
+![Sign in card asking for the EMS dashboard password, with the Sign in button, the View the dashboard entry after an or divider, and the language choice; under it the Questions or ideas? part with the chat's QR code](../../assets/screenshots/admin/admin-login.png)
 
 **What you see:** *Sign in* — *Use your EMS dashboard password.*
 Below the button, after *or*, **View the dashboard** — *Read-only, no
 password needed* — opens the dashboard's Overview without signing in.
-Beside the card, **Need help?** offers the community chat with its QR code, a
-question in the Discussions, a problem report and the documentation; on a phone
-it sits under the card, with the chat's link instead of the code.
+Under the language choice, at the foot of the card, **Questions or ideas?**
+offers the community chat with its QR code, a question in the Discussions, a
+problem report and the documentation; on a phone with the chat's link instead
+of the code.
 
 **What you enter:** the shared password from step 2.
 

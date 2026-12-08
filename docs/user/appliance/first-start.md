@@ -43,7 +43,7 @@ always works.
 
 ### 2 — Create the password
 
-![The first-visit page: Create the appliance password, with New appliance password and Repeat password, the hint that the EMS Admin console and the dashboard use the same password, Create password and the language choice; beside it the Need help? card with the chat's QR code](../../assets/screenshots/appliance/appliance-first-start-password.png)
+![The first-visit page: Create the appliance password, with New appliance password and Repeat password, the hint that the EMS Admin console and the dashboard use the same password, Create password and the language choice; under it the Questions or ideas? part with the chat's QR code](../../assets/screenshots/appliance/appliance-first-start-password.png)
 
 **What you see:** *Create the appliance password* — *No password exists yet.
 Create one to finish the first-run setup.* — with **New appliance password**
@@ -138,7 +138,7 @@ up the EMS itself.
 
 ## Signing in later
 
-![The sign-in page of an appliance that already has a password: Sign in, Appliance password and the Sign in button; beside it the Need help? card with the chat's QR code](../../assets/screenshots/appliance/appliance-login.png)
+![The sign-in page of an appliance that already has a password: Sign in, Appliance password and the Sign in button; under it the Questions or ideas? part with the chat's QR code](../../assets/screenshots/appliance/appliance-login.png)
 
 Every visit after the first asks for the password once, under **Sign in**,
 without the second field. A session ends after 30 minutes without activity and
