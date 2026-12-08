@@ -161,8 +161,8 @@ Three surfaces, same underlying EMS/Core implementation.
 | | Dashboard | Admin Console | CLI |
 | --- | --- | --- | --- |
 | Diagnostics | Yes, read-only | Yes, read-only | Yes, full |
-| Support bundle | Yes | — | Yes |
-| Logs | Recent, in-memory | — | Full, via Docker |
+| Support bundle | Yes | Yes, on Diagnostics | Yes |
+| Logs | Recent, in-memory | Recent, in-memory | Full, via Docker |
 | Backup / restore | Yes | Yes | Yes |
 | Config upgrade | Check and apply | Yes | Yes |
 | EMS image change | **No** | Guided Upgrade | Yes |

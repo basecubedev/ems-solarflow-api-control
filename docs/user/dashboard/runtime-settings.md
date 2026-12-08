@@ -52,7 +52,7 @@ to **Sign out**, and the runtime settings appear.
 
 - *Wrong password.* — try again. *Too many attempts. Wait a moment and try
   again.* — the server slows down repeated attempts.
-- On port 8080 without an Admin Console the sign-in is the dashboard's own
+- In the EMS's own copy on port 8080 the sign-in is the dashboard's own
   dialog, **Sign in to the dashboard**. There *No dashboard password is set*
   means none exists yet; create one with
   `python3 emsctl.py dashboard set-password`. Its rate limit reads *Too many
