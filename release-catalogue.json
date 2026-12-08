@@ -1,7 +1,15 @@
 {
-  "generated_at": "2026-12-08T22:29:45Z",
+  "generated_at": "2026-12-08T22:39:05Z",
   "main_resources_present": true,
   "releases": [
+    {
+      "channel": "stable",
+      "name": "v0.11.3",
+      "prerelease": false,
+      "published_at": "2026-12-08T22:38:30Z",
+      "resources_present": true,
+      "tag": "v0.11.3"
+    },
     {
       "channel": "stable",
       "name": "v0.11.2",
