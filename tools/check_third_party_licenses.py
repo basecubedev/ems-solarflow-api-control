@@ -260,6 +260,18 @@ def read_package_json(path):
     return declared
 
 
+def _lock_entries(data):
+    """``(name, entry)`` of every package a parsed lockfile locks, nested ones under their own name."""
+
+    for location, entry in (data.get("packages") or {}).items():
+        if location:
+            yield location.split("node_modules/")[-1], entry
+
+
+def _optional(entry):
+    return bool(entry.get("optional") or entry.get("os"))
+
+
 def read_package_lock(path):
     """Return ``(all_names, optional_names)`` from a lockfile."""
 
@@ -267,12 +279,9 @@ def read_package_lock(path):
         return set(), set()
     data = json.loads(path.read_text(encoding="utf-8"))
     names, optional = set(), set()
-    for location, entry in (data.get("packages") or {}).items():
-        if not location:
-            continue
-        name = location.split("node_modules/")[-1]
+    for name, entry in _lock_entries(data):
         names.add(name)
-        if entry.get("optional") or entry.get("os"):
+        if _optional(entry):
             optional.add(name)
     for name in (data.get("dependencies") or {}):
         names.add(name)
@@ -945,6 +954,86 @@ def fix_versions(root=ROOT):
     return len(stale)
 
 
+def _optional_entries(path):
+    """Lockfile entry of every package the lockfile marks optional or platform-specific, by name."""
+
+    if not path.is_file():
+        return {}
+    entries = {}
+    for name, entry in _lock_entries(json.loads(path.read_text(encoding="utf-8"))):
+        if _optional(entry):
+            entries.setdefault(name, entry)
+    return entries
+
+
+_ROW_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*")
+_ROW_VERSION = re.compile(r"[0-9A-Za-z.+-]+")
+_ROW_LICENSE = re.compile(r"[A-Za-z0-9.+() -]+")
+_ROW_SYSTEM = re.compile(r"[a-z0-9]+")
+
+
+def _optional_row(name, entry):
+    """The inventory row of an optional package, or ``None`` where a lockfile value is more than a plain name."""
+
+    version = str(entry.get("version", ""))
+    license_ = entry.get("license") or "NOASSERTION"
+    systems = entry.get("os") or []
+    plain = (
+        _ROW_NAME.fullmatch(name)
+        and _ROW_VERSION.fullmatch(version)
+        and isinstance(license_, str)
+        and _ROW_LICENSE.fullmatch(license_)
+        and isinstance(systems, list)
+        and all(isinstance(system, str) and _ROW_SYSTEM.fullmatch(system) for system in systems)
+    )
+    if not plain:
+        return None
+    where = ", ".join(systems) or "the platforms its lockfile entry names"
+    return (
+        f"| `{name}` | {version} | {license_} "
+        f"| Platform-specific package of the build tools, installed only on {where} | ❌ | ❌ "
+        f"| https://www.npmjs.com/package/{name} |\n"
+    )
+
+
+def fix_optional_platform(root=ROOT):
+    """Bring the Optional Platform Dependencies table in line with package-lock.json.
+
+    A row whose package the lockfile no longer marks optional goes; a package
+    it marks optional without a row gets one from its lockfile entry, the npm
+    page standing in for the upstream. A lockfile value that is more than a
+    plain name, version, licence or platform gets no row, so the check names
+    the package for a person. The rows stay sorted by name. Returns
+    ``(added, removed)``.
+    """
+
+    path = Path(root) / INVENTORY
+    text = path.read_text(encoding="utf-8")
+    section = parse_inventory(text).get(OPTIONAL_PLATFORM)
+    if section is None or not section.tables or not section.tables[0]["lines"]:
+        return 0, 0
+    table = section.tables[0]
+    entries = _optional_entries(Path(root) / "package-lock.json")
+    lines = text.splitlines(keepends=True)
+    kept, removed = {}, 0
+    for number, row in zip(table["lines"], table["rows"]):
+        span = _CODE_SPAN.search(row.get("Component", ""))
+        key = span.group(1) if span else row.get("Component", "")
+        if key in entries:
+            kept[key] = lines[number]
+        else:
+            removed += 1
+    added = {name: _optional_row(name, entry) for name, entry in entries.items() if name not in kept}
+    added = {name: row for name, row in added.items() if row is not None}
+    if not added and not removed:
+        return 0, 0
+    rows = {**kept, **added}
+    first, last = table["lines"][0], table["lines"][-1]
+    lines[first : last + 1] = [rows[name] for name in sorted(rows)]
+    path.write_text("".join(lines), encoding="utf-8")
+    return len(added), removed
+
+
 def collect_problems(root=ROOT):
     """Return every inventory problem as a human-readable line."""
 
@@ -974,8 +1063,16 @@ def main(argv=None):
     parser.add_argument(
         "--fix-versions", action="store_true", help="rewrite the Version cells the manifests decide, then check"
     )
+    parser.add_argument(
+        "--fix-optional-platform",
+        action="store_true",
+        help="rewrite the optional platform table from package-lock.json, then check",
+    )
     args = parser.parse_args(argv)
 
+    if args.fix_optional_platform:
+        added, removed = fix_optional_platform(Path(args.root))
+        print(f"{INVENTORY}: {added} optional platform rows added, {removed} removed.")
     if args.fix_versions:
         print(f"{INVENTORY}: rewrote {fix_versions(Path(args.root))} Version cells.")
     problems = collect_problems(Path(args.root))

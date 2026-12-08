@@ -21,7 +21,7 @@ export default defineConfig({
   base: "/",
   publicDir: false,
   plugins: [svelte(), modernPage({ name: "ems-modern-page", icons: resolve(HERE, "src/icons.json"), vendored: VENDORED, unsupported: true })],
-  build: modernBuild({ outDir: resolve(ROOT, "dashboard/static/modern"), entry: "modern" }),
+  build: modernBuild({ outDir: resolve(ROOT, "dashboard/static/modern"), entry: "modern", split: true }),
   server: {
     fs: { allow: [ROOT] },
     proxy: {

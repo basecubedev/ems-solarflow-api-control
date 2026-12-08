@@ -36,18 +36,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
 
 [[annotations]]
-path = "dashboard/static/modern/assets/modern.js"
-precedence = "override"
-SPDX-FileCopyrightText = [
-  "2026 basecubedev",
-  "2016-2025 Svelte Contributors",
-  "Luke Edwards",
-  "2019-present VoidZero Inc. and Vite contributors",
-]
-SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
-
-[[annotations]]
-path = ["admin/static/modern/assets/vendor.js", "*/static/modern/licenses.json"]
+path = ["admin/static/modern/assets/vendor.js", "dashboard/static/modern/assets/vendor.js", "*/static/modern/licenses.json"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2016-2025 Svelte Contributors", "Luke Edwards"]
 SPDX-License-Identifier = "MIT"
@@ -107,7 +96,7 @@ SPDX-FileCopyrightText = ["2026 Lucide Icons and Contributors", "2013-present Co
 SPDX-License-Identifier = "ISC AND MIT"
 
 [[annotations]]
-path = "admin/static/modern/assets/admin.js"
+path = ["admin/static/modern/assets/admin.js", "dashboard/static/modern/assets/modern.js"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2019-present VoidZero Inc. and Vite contributors"
 SPDX-License-Identifier = "MIT"

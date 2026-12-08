@@ -2,16 +2,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: Repo dependency refresh
 
-# Dependabot changes manifests and nothing else, while two committed things
-# follow from them: the Modern builds and the inventory's Version cells. This
-# workflow makes both and pushes them onto the Dependabot branch.
+# Dependabot changes manifests and nothing else, while committed things follow
+# from them: the Modern builds, the brand assets drawn from Lucide icons, the
+# inventory's Version cells and optional platform packages, and the copyright
+# years REUSE.toml names for the bundles. This workflow makes them and pushes
+# them onto the Dependabot branch.
 #
 # The build runs the freshly updated packages' code, so it holds no secret and
 # no write permission, and only its build output is taken from it. The push job
 # holds the deploy key and therefore runs no action at all: a Dependabot update
 # of an action would otherwise hand the key to the new version. It rewrites the
-# inventory itself, with the standard-library checker from the Dependabot
-# commit. It pushes with a deploy key because a push made with GITHUB_TOKEN
+# inventory and REUSE.toml itself, with the standard-library tools from the
+# Dependabot commit. It pushes with a deploy key because a push made with GITHUB_TOKEN
 # starts no workflow and the pull request's checks would never report.
 "on":
   pull_request:
@@ -54,13 +56,40 @@ jobs:
       - name: Build the Modern front ends
         run: npm run build:modern
 
+      - name: Compare the brand assets with the Lucide icons
+        id: brand
+        run: |
+          if node tools/build_brand_assets.mjs --check; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A brand that cannot be drawn again stays as it was, for a person;
+      # the rebuild and the rest of the refresh still go out.
+      - name: Install Playwright browser
+        if: steps.brand.outputs.stale == 'true'
+        continue-on-error: true
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+
+      - name: Draw the brand assets again
+        if: steps.brand.outputs.stale == 'true'
+        run: |
+          if ! node tools/build_brand_assets.mjs; then
+            git checkout -- docs/assets/brand
+            git clean -fdq -- docs/assets/brand
+            echo "::warning::The brand assets could not be drawn again; frontend/shared/tests/brand-assets.test.js names them."
+          fi
+
       - name: Collect the build output
         id: collect
         env:
           PATCH: ${{ runner.temp }}/dependency-refresh.patch
         run: |
           set -euo pipefail
-          git add --all -- dashboard/static/modern admin/static/modern appliance/static/modern
+          git add --all -- dashboard/static/modern admin/static/modern appliance/static/modern docs/assets/brand
           git diff --cached --stat
           git diff --cached --binary --full-index > "$PATCH"
           if [ -s "$PATCH" ]; then
@@ -141,6 +170,7 @@ jobs:
                 exit 1
                 ;;
               dashboard/static/modern/* | admin/static/modern/* | appliance/static/modern/*) ;;
+              docs/assets/brand/*.svg | docs/assets/brand/*.png | docs/assets/brand/*.ico) ;;
               *)
                 echo "::error::The patch changes $path, which this workflow never pushes."
                 exit 1
@@ -151,15 +181,24 @@ jobs:
             echo "::error::The patch sets a file mode other than a regular file's."
             exit 1
           fi
+          git apply "$PATCH"
           git diff --cached --stat
 
-      - name: Rewrite the inventory's Version cells
+      - name: Rewrite the inventory's Version cells and optional platform packages
         working-directory: dependabot
         run: |
-          if ! python3 -I tools/check_third_party_licenses.py --fix-versions; then
+          if ! python3 -I tools/check_third_party_licenses.py --fix-optional-platform --fix-versions; then
             echo "::warning::The inventory has problems a rewrite cannot settle; Repo static checks names them."
           fi
           git add -- THIRD_PARTY_LICENSES.md
+
+      - name: Move the bundles' copyright years in REUSE.toml
+        working-directory: dependabot
+        run: |
+          if ! python3 -I tools/reuse_bundle_holders.py --fix; then
+            echo "::warning::REUSE.toml could not be brought in line with the bundles' licenses.json; tests/test_reuse_compliance.py names what is left."
+          fi
+          git add -- REUSE.toml
 
       # A Dependabot bump of the bundled InfluxDB moves its one pin; the
       # installers, two compose files and the inventory repeat it.
