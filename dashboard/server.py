@@ -898,6 +898,10 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self._handle_support_bundle()
             return
 
+        if parsed.path == "/api/storage":
+            self._handle_storage()
+            return
+
         if parsed.path == "/api/logs":
             self._handle_logs(parse_qs(parsed.query))
             return
@@ -1418,6 +1422,18 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 self.server, redacted, drop_secrets=False
             )
         )
+
+    def _handle_storage(self):
+        """Where every write target goes, as this EMS writes it (ems.diagnostics.storage_overview); signed in only."""
+
+        auth_error = self._require_read_auth()
+        if auth_error:
+            self._send_json(auth_error[0], status=auth_error[1])
+            return
+        from ems import diagnostics
+
+        config_data, _error = diagnostics.diagnose_json_file(self.server.config_path) if self.server.config_path else (None, None)
+        self._send_json(diagnostics.storage_overview(config_data, self.server.runtime_state_path))
 
     def _handle_support_bundle(self):
         auth_error = self._require_read_auth()

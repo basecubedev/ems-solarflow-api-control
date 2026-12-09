@@ -38,6 +38,7 @@ EMS_API_PATHS = frozenset(
         "/api/maintenance/status",
         "/api/runtime",
         "/api/schedule",
+        "/api/storage",
         "/api/ui-config",
     }
 )

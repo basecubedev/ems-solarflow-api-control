@@ -645,20 +645,19 @@ Examples:
 
     frost = subparsers.add_parser(
         "frost-recorder",
-        help="Switch and place the frost recorder.",
+        help="Switch the frost recorder on or off.",
         description=(
-            "Switch the frost recorder on or off and say where it keeps its trace: while a battery is "
-            "cold it records what the device reports and every write the EMS sends it, for a support "
-            "bundle. On by default, in RAM."
+            "Switch the frost recorder on or off: while a battery is cold it records what the device "
+            "reports and every write the EMS sends it, for a support bundle. On by default, in RAM; "
+            "its place is storage.frost_trace_location in config.json (the Admin console's Storage "
+            "settings), and status names the file it writes to."
         ),
         epilog="""\
 Actions:
   enable, disable, status
-  location PLACE   disk (data/diagnostics), ram, or path (storage.frost_trace_dir)
 
 Examples:
   python3 emsctl.py frost-recorder enable
-  python3 emsctl.py frost-recorder location ram
   python3 emsctl.py frost-recorder status
 """,
         formatter_class=EMSHelpFormatter,
@@ -666,9 +665,9 @@ Examples:
     frost.add_argument(
         "action",
         choices=list(runtime_commands.SECTION_COMMAND_TABLES["diagnostics"]) + ["status"],
-        help="One of: enable, disable, location, status.",
+        help="One of: enable, disable, status.",
     )
-    frost.add_argument("value", nargs="?", help="Required for location: disk, ram or path.")
+    frost.add_argument("value", nargs="?", help=argparse.SUPPRESS)
 
     dashboard = subparsers.add_parser(
         "dashboard",
@@ -2094,7 +2093,9 @@ def handle_settings_command(args, config):
                 print(f"  {DEVICE_SWITCHED_OFF_NOTE.format(config=args.config)}")
         else:
             print(f"  installation value in {where}; a change takes effect at the next EMS start")
-            if row.get("held_under"):
+            if row.get("held_under") and row.get("held_in_runtime"):
+                print(f"  held under {row['held_under']} in the runtime state, where an earlier build kept it; the EMS uses it until config.json names one")
+            elif row.get("held_under"):
                 print(f"  held under {row['held_under']}, where an older release kept it; a config upgrade moves it")
             if row["default_shown"] != "-":
                 print(f"  default {row['default_shown']}")

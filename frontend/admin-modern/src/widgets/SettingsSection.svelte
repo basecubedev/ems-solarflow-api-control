@@ -8,6 +8,9 @@
   import SettingField from "./SettingField.svelte";
   import CatalogText from "./CatalogText.svelte";
   import PlaceSearch from "./PlaceSearch.svelte";
+  import StorageOverview from "../../../shared/widgets/StorageOverview.svelte";
+  import WritesTo from "../../../shared/widgets/WritesTo.svelte";
+  import { FEATURE_TARGETS, FROST_PLACE_SETTING, TARGET_SETTINGS, storage } from "../../../shared/lib/storage.svelte.js";
   import { t, catalogText } from "../i18n/i18n.svelte.js";
   import { AUTOMATIC_FEATURES, FEATURE_IDS, FEATURE_LOOKS, PUBLISH_BROKER_PATH, REQUIRED_WHEN_ON, SECTION_LOOK, arrivalFocus, brokerChoice, fieldMatches, levelled, missingRequired, publishNote, sharedRisk, switchLock, switchPath, switchedOn } from "../lib/settings.js";
   import { settings, setValue, operatingLine } from "../state/settings.svelte.js";
@@ -46,6 +49,11 @@
   const lock = $derived(switchLock(section, values));
   const title = (id) => (FEATURE_IDS.includes(id) ? t(`feature.${id}`) : id);
   const lockId = $derived(`${bodyId}-lock`);
+  const cards = $derived(section.id === "storage" && !given && !searching);
+  const listed = $derived(new Set(storage.failed ? [] : (storage.overview?.targets || []).map((entry) => entry.key)));
+  const carded = $derived(new Set(Object.entries(TARGET_SETTINGS).filter(([key]) => listed.has(key)).flatMap(([key, path]) => (key === "frost_trace_dir" ? [path, FROST_PLACE_SETTING] : [path]))));
+  const loose = $derived(cards ? Object.fromEntries(Object.entries(shown).map(([level, list]) => [level, list.filter((field) => !carded.has(field.path))])) : shown);
+  let changing = $state({});
 
   /** Switched on without what it needs, the section opens on the fields that are missing and brings the first into view. */
   function switchTo(checked) {
@@ -71,6 +79,23 @@
     if (named && values[required.name]) set(named, null);
   }
 </script>
+
+{#snippet storageControl(entry)}
+  {@const field = fieldAt(TARGET_SETTINGS[entry.key])}
+  {#if entry.key === "frost_trace_dir"}
+    {@const place = fieldAt(FROST_PLACE_SETTING)}
+    {#if place}{@render fields([place])}{/if}
+    {#if field && ((values[place?.path] ?? place?.default) === "path" || values[field.path])}{@render fields([field])}{/if}
+  {:else if field}
+    {#if changing[entry.key] || field.path in settings.edits}
+      {@render fields([field])}
+    {:else}
+      <button class="btn small secondary change" type="button" data-testid={`change-path-${entry.key}`} onclick={() => (changing[entry.key] = true)}><Icon name="pencil" size="sm" />{t("writes.changePath")}</button>
+    {/if}
+  {:else}
+    <p class="muted small" data-testid={`config-only-${entry.key}`}>{t("writes.configOnly", { key: TARGET_SETTINGS[entry.key] })}</p>
+  {/if}
+{/snippet}
 
 {#snippet fields(list)}
   {@const risk = sharedRisk(list)}
@@ -110,6 +135,8 @@
         </p>
       {/if}
       {#if required && missing.length && !searching}<p class="note warn" data-testid={`section-needs-${section.id}`}><Icon name="triangle-alert" />{t(required.note)}</p>{/if}
+      {#if cards}<StorageOverview control={storageControl} />{/if}
+      {#if !given && !searching && FEATURE_TARGETS[section.id]}<WritesTo target={FEATURE_TARGETS[section.id]} href={sectionHref ? sectionHref("storage") : null} />{/if}
       {#if section.id === "forecast" && !searching}
         {@const placeFields = shown.normal.filter((field) => required?.paths.includes(field.path))}
         {@const others = shown.normal.filter((field) => !required?.paths.includes(field.path))}
@@ -131,16 +158,16 @@
             {/if}
           </div>
         {/if}
-      {:else if shown.normal.length}{@render fields(shown.normal)}{/if}
+      {:else if loose.normal.length}{@render fields(loose.normal)}{/if}
       {#each ["advanced", "expert"] as level (level)}
-        {#if shown[level].length}
+        {#if loose[level].length}
           <details class="level" open={searching}>
-            <summary>{t(`settings.edit.level.${level}`)} <span class="muted num">({shown[level].length})</span></summary>
-            {@render fields(shown[level])}
+            <summary>{t(`settings.edit.level.${level}`)} <span class="muted num">({loose[level].length})</span></summary>
+            {@render fields(loose[level])}
           </details>
         {/if}
       {/each}
-      {#if !shown.normal.length && !shown.advanced.length && !shown.expert.length}<p class="muted small">{t("settings.edit.onlySwitch")}</p>{/if}
+      {#if !cards && !shown.normal.length && !shown.advanced.length && !shown.expert.length}<p class="muted small">{t("settings.edit.onlySwitch")}</p>{/if}
   </div>
 </section>
 
@@ -161,6 +188,7 @@
   .body { display: flex; flex-direction: column; gap: var(--s3); }
   .body[hidden] { display: none; }
   .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s5); }
+  .change { align-self: flex-start; }
   .level summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-bottom: var(--s3); }
   .group { display: flex; flex-direction: column; gap: var(--s3); }
   .group + .group { border-top: 1px solid var(--m-line); padding-top: var(--s4); }

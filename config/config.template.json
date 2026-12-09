@@ -347,15 +347,13 @@
       "log_level (debug, info, warning, error), log_buffer_lines and",
       "log_redaction are read at each start. frost_recorder (on by default)",
       "keeps what a cold battery reports and every write the EMS sends it;",
-      "frost_recorder_location puts it in ram (the default, lost at a reboot),",
-      "on disk (data/diagnostics) or at path (storage.frost_trace_dir). The",
-      "first live start moves these two to data/runtime-state.json."
+      "storage.frost_trace_location says where. The first live start moves",
+      "frost_recorder to data/runtime-state.json."
     ],
     "log_level": "info",
     "log_buffer_lines": 5000,
     "log_redaction": false,
-    "frost_recorder": true,
-    "frost_recorder_location": "ram"
+    "frost_recorder": true
   },
 
   "influxdb": {
@@ -456,8 +454,9 @@
       "and stop.",
       "runtime_state_path and state_database_path keep settings and progress,",
       "history_database_path the dashboard history and energy statistics: keep",
-      "them on storage that survives a reboot. frost_trace_dir is where the",
-      "frost recorder writes when diagnostics.frost_recorder_location is path.",
+      "them on storage that survives a reboot. frost_trace_location (empty:",
+      "ram, lost at a reboot) puts the frost recorder's trace in ram, on disk",
+      "(data/diagnostics) or at path, the directory frost_trace_dir names.",
       "See docs/technical/storage.md."
     ],
     "runtime_state_path": "data/runtime-state.json",

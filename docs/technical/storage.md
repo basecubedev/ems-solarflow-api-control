@@ -12,7 +12,7 @@ path per target; it is an installation setting, read at the next EMS start.
 | Runtime state | `storage.runtime_state_path` | `data/runtime-state.json` | when a value changes: `runtime-state.json` and its last good copy, `schedules.json` beside it; `pv-input-watch.json` beside it at most every 10 minutes | the operating values, the schedules and the PV input hints |
 | Dashboard history | `storage.history_database_path` | `data/ems_dashboard.sqlite` | every `dashboard.write_interval_seconds` (5 s); by far the largest writer | the dashboard history and the daily energy statistics |
 | EMS state database | `storage.state_database_path` | `data/ems_state.sqlite` | rarely | the winter step and the full-charge assist progress |
-| Frost trace | `storage.frost_trace_dir`, used when `diagnostics.frost_recorder_location` is `path` | RAM, or `data/diagnostics/`, as `diagnostics.frost_recorder_location` says | only while the frost recorder is on (as it is by default) and a device is cold or reports its battery too cold, heating or in error: on a change, every 10 minutes and for every write over the local API (up to one a cycle), at most 2 MB plus one older file | the frost trace |
+| Frost trace | `storage.frost_trace_location`, and `storage.frost_trace_dir` for `path` | RAM, or `data/diagnostics/`, as `storage.frost_trace_location` says | only while the frost recorder is on (as it is by default) and a device is cold or reports its battery too cold, heating or in error: on a change, every 10 minutes and for every write over the local API (up to one a cycle), at most 2 MB plus one older file | the frost trace |
 
 A path is as written; a relative one is resolved against the installation
 (the directory holding `config/` and `data/`). Measured on a PC with two
@@ -77,7 +77,7 @@ by contrast, only refuses its next write.
 | EMS process | about 55 MB, flat after two minutes | (it runs there anyway) |
 | Dashboard history | about 50 MB a day with two inverters, so about 100 MB with the default `dashboard.history_hours` of 48 | no: a USB drive spares the card instead |
 | Runtime state, EMS state database | a few KB to a few hundred KB | no: a reboot loses them |
-| Frost trace | up to 4 MB, only while the frost recorder is on and a battery is cold | yes, by default (`diagnostics.frost_recorder_location` `ram`), if a reboot may lose it |
+| Frost trace | up to 4 MB, only while the frost recorder is on and a battery is cold | yes, by default (`storage.frost_trace_location` `ram`), if a reboot may lose it |
 
 Rough values from short runs on a PC (2026-12-01: the dashboard database grew
 from 77 to 151 KB in two minutes with two inverters; a development database
@@ -130,6 +130,43 @@ example `data/usb`) before Docker starts, and name the path there
 stays unseen inside it, and the EMS writes to the SD card under the mount
 point.
 
+## The Storage settings
+
+The Admin console's **Settings → Storage** gives every one of these targets
+one card, as the running EMS answers it (`/api/storage`,
+`ems.diagnostics.storage_overview`): the path, whether that is RAM (a tmpfs or
+ramfs) or an SD card or disk, how large its files are, how often it is written
+and what a reboot loses in RAM. The setting that places a target sits in its
+card; nothing on the page is folded away. Saved changes take effect at the next
+EMS start. While the EMS does not answer (stopped, or its dashboard off), the
+page says so and lists the settings without cards.
+
+The cards come in two groups, by what a reboot does to them:
+
+- **May live in RAM**: the frost trace and the live files. The frost trace's
+  card chooses its place: RAM, the data folder (`data/diagnostics/`) or an own path
+  (`storage.frost_trace_location`, empty means RAM); the path field
+  (`storage.frost_trace_dir`) appears once the own path is chosen. The live
+  files get no such choice: the Admin console runs in Docker on every
+  installation and sees only `data/`, so live files in RAM need a RAM disk
+  mounted at `data/live` on the host
+  ([Putting the live files in RAM](#putting-the-live-files-in-ram)), which
+  their card says how to mount; **Change path** in the card opens their path
+  field (`storage.live_dir`).
+- **Must survive a reboot**: the runtime state and the two databases. Moving
+  one means moving its file along, so their paths are set in `config.json`
+  only, and each card names its key.
+
+A card that chooses a place offers, in this order, RAM (only where a reboot
+may lose the file), the data folder under `data/` and an own path; today that is
+the frost trace's card.
+
+A feature that writes a target of its own names it in one line under its
+settings, with a link here: **Diagnostics & logging** the frost trace,
+**Dashboard** the history, **Winter mode** and **Battery full-charge assist**
+the state database; the dashboard's **Diagnose** page does the same for the
+frost trace.
+
 ## The frost trace
 
 The frost recorder is on by default, in RAM. While it is on
@@ -142,8 +179,8 @@ it over the local API, in every month. The support bundle carries the record
 as `frost-trace.jsonl`. It holds at most 2 MB plus one older file, and
 nothing is written while no battery is cold.
 
-Its place is an operating value, `diagnostics.frost_recorder_location`, set
-in the same places and taken at the next report without a restart:
+Its place is `storage.frost_trace_location` in `config.json`, chosen under
+**Settings → Storage** in the Admin console and taken at the next EMS start:
 
 - `ram` (the default): `/dev/shm/ems-solarflow-<id>/`, one directory per installation that
   only the user the EMS runs as may use; a directory there that another user

@@ -485,25 +485,21 @@ def test_a_disk_trace_that_cannot_be_kept_while_the_recorder_writes_to_ram_names
 def test_the_diagnostics_settings_read_the_recorder_on_and_in_ram_unless_they_say_otherwise():
     from ems import config as cfg
 
-    assert cfg.diagnostics_operating_values({}) == {"frost_recorder": True, "frost_recorder_location": "ram"}
-    spelled = cfg.diagnostics_operating_values({"frost_recorder": "no", "frost_recorder_location": "disk"})
-    assert spelled == {"frost_recorder": False, "frost_recorder_location": "disk"}
-    unreadable = cfg.diagnostics_operating_values({"frost_recorder": "maybe", "frost_recorder_location": "usb"})
-    assert unreadable == {"frost_recorder": True, "frost_recorder_location": "ram"}
+    assert cfg.diagnostics_operating_values({}) == {"frost_recorder": True}
+    assert cfg.diagnostics_operating_values({"frost_recorder": "no"}) == {"frost_recorder": False}
+    assert cfg.diagnostics_operating_values({"frost_recorder": "maybe", "frost_recorder_location": "disk"}) == {"frost_recorder": True}
     assert cfg.default_runtime_config()["diagnostics"]["frost_recorder"] is True
+    assert "frost_trace_location" not in cfg.default_runtime_config()["storage"]
 
 
 def test_the_runtime_writer_takes_the_recorder_settings_and_refuses_any_other_place():
     from ems import runtime_commands
 
-    assert {"diagnostics.frost_recorder", "diagnostics.frost_recorder_location"} <= runtime_commands.OPERATION_SETTING_PATHS
-    assert not {path for path in runtime_commands.OPERATION_SETTING_PATHS if path.startswith("diagnostics.log")}
-    assert runtime_commands.validate_section_values("diagnostics", {"frost_recorder": True, "frost_recorder_location": "ram"}) == {
-        "frost_recorder": True,
-        "frost_recorder_location": "ram",
-    }
+    assert "diagnostics.frost_recorder" in runtime_commands.OPERATION_SETTING_PATHS
+    assert not {path for path in runtime_commands.OPERATION_SETTING_PATHS if path.startswith("diagnostics.") and path != "diagnostics.frost_recorder"}
+    assert runtime_commands.validate_section_values("diagnostics", {"frost_recorder": False}) == {"frost_recorder": False}
     with pytest.raises(runtime_commands.RuntimeWriteError):
-        runtime_commands.validate_section_values("diagnostics", {"frost_recorder_location": "usb"})
+        runtime_commands.validate_section_values("diagnostics", {"frost_recorder_location": "ram"})
 
 
 def test_the_template_starts_with_the_recorder_on_in_ram():
@@ -511,7 +507,11 @@ def test_the_template_starts_with_the_recorder_on_in_ram():
 
     template = json.loads(render_default_template())
 
-    assert (template["diagnostics"]["frost_recorder"], template["diagnostics"]["frost_recorder_location"]) == (True, "ram")
+    assert template["diagnostics"]["frost_recorder"] is True and "frost_recorder_location" not in template["diagnostics"]
+    assert "frost_trace_location" not in template["storage"]
+    from ems.config_catalog import get_config_feature_field_index
+
+    assert get_config_feature_field_index()["storage.frost_trace_location"]["default"] == "ram"
     assert not {"frost_recorder", "frost_recorder_location"} & set(template["winter"])
 
 

@@ -134,7 +134,10 @@ def test_the_upgrade_moves_a_chosen_path_and_never_trades_it_for_the_default():
     assert upgraded["storage"]["runtime_state_path"] == "state/rt.json"
     assert "database_path" not in upgraded["dashboard"]
     added = [item["path"] for item in plan["add"]]
-    assert not [path for path in added if path.startswith("storage.") and not path.startswith("storage._")]
+    assert not [
+        path for path in added
+        if path.startswith("storage.") and not path.startswith("storage._") and path != "storage.frost_trace_location"
+    ]
     assert [change["value"] for change in plan["migrate"] if change["path"] == "storage"] == [
         'system.runtime_state_path -> storage.runtime_state_path ("state/rt.json")',
         'dashboard.database_path -> storage.history_database_path ("/mnt/usb/history.sqlite")',

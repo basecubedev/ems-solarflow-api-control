@@ -27,7 +27,6 @@ from ems.config import (
 )
 from ems.config import OFFGRID_SOCKET_MODES as FIRMWARE_OFFGRID_SOCKET_MODES
 from ems.config_catalog import SECTION_REQUIRES, STEPPER_BAR_RANGES
-from ems.frost_recorder import LOCATIONS as FROST_RECORDER_LOCATIONS
 from ems.logging_utils import log_event
 from ems.winter_policies import MAX_RAISE_ABOVE_SOC
 
@@ -93,7 +92,6 @@ SECTION_FIELDS = {
     },
     "diagnostics": {
         "frost_recorder": ("bool", None),
-        "frost_recorder_location": ("enum", FROST_RECORDER_LOCATIONS),
     },
     OUTPUT_CONTROL_SECTION: {
         "load_deadband_w": ("int", (0, 500)),
@@ -241,9 +239,6 @@ SECTION_COMMAND_TABLES = {
     "diagnostics": {
         "enable": RuntimeCommand("frost_recorder", True),
         "disable": RuntimeCommand("frost_recorder", False),
-        "location": RuntimeCommand(
-            "frost_recorder_location", choices=tuple((place, place) for place in FROST_RECORDER_LOCATIONS)
-        ),
     },
 }
 
