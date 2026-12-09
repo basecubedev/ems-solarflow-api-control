@@ -102,6 +102,7 @@ def test_catalog_reports_setup_mode_and_expected_section_order():
         "ac_charge_control",
         "energy_savings",
         "dashboard",
+        "diagnostics",
         "influxdb",
         "forecast",
     ]

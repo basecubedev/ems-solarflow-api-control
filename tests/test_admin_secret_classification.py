@@ -137,7 +137,7 @@ CATALOGUED_NEAR_SECRETS = (
     "dashboard.auth_file",
     "dashboard.ssl_cert_file",
     "dashboard.ssl_key_file",
-    "dashboard.log_redaction",
+    "diagnostics.log_redaction",
     "influxdb.secret_file",
     "influxdb.token_env",
 )

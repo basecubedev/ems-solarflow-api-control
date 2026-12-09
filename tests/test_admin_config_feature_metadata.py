@@ -99,11 +99,12 @@ def test_sections_have_stable_required_metadata():
         "ac_charge_control",
         "energy_savings",
         "dashboard",
+        "diagnostics",
         "influxdb",
         "storage",
         "forecast",
     ]
-    assert [section["order"] for section in sections] == list(range(1, 15))
+    assert [section["order"] for section in sections] == list(range(1, 16))
     for section in sections:
         assert SECTION_KEYS <= section.keys()
         assert section["level"] in LEVELS

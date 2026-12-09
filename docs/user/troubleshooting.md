@@ -129,10 +129,17 @@ See [Admin Maintenance](admin-maintenance.md).
 Create a support bundle and attach it to your report. It is redacted and does
 not contain your passwords, tokens, or serial numbers.
 
-A battery that stopped in frost: create the bundle after the cold night, before
-you power-cycle the device if you can. While a pack is cold, the EMS keeps what
-the device reported and every command it sent it over the local API, and the bundle carries that
-record (`frost-trace.jsonl`).
+A battery that stopped in frost: create the bundle after the cold night,
+before you restart the EMS host, update the EMS or power-cycle the device if
+you can. While a
+pack is cold, the **Frost recorder** (on by default) keeps what the device
+reported and every command the EMS sent it over the local API, and the bundle
+carries that record (`frost-trace.jsonl`). It keeps it in RAM by default,
+which a restart of the host loses, and under Docker also an update of the
+EMS; for a record that survives both, choose
+**Disk** on the dashboard's **Diagnose** page or under **Diagnostics &
+logging** in the Admin console
+([The frost trace](../technical/storage.md#the-frost-trace)).
 
 Create it on the EMS host with the command in the section below, or signed in
 to the app with **Support bundle** on its **Diagnostics** page, where **Help**

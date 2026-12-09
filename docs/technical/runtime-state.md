@@ -117,6 +117,10 @@ Example:
     "ramp_step_percent": 3,
     "adjust_hour": 12
   },
+  "diagnostics": {
+    "frost_recorder": true,
+    "frost_recorder_location": "ram"
+  },
   "ac_charge_control": {
     "enabled": true,
     "charge_start_w": 150,
@@ -689,6 +693,19 @@ The EMS reads them every cycle, so a change applies without a restart.
 Like every operating value they live here alone; the first start moves them
 out of `config.json`. The Admin console changes them; the scheduler offers
 none of them. The policy per device type stays in `config.json`.
+
+## Diagnostics Fields
+
+| Field | Meaning |
+|---|---|
+| `frost_recorder` | Records what a cold battery reports and every write the EMS sends it, for the support bundle; on by default, in every month while on |
+| `frost_recorder_location` | Where that record lives: `ram` (the default), `disk` (`data/diagnostics/`) or `path` (`storage.frost_trace_dir`) |
+
+The EMS reads them at every report and moves the record when its place
+changes ([The frost trace](storage.md#the-frost-trace)). The dashboard's
+**Diagnose** page, the Admin console and `emsctl frost-recorder` change them;
+the scheduler offers none of them. The log settings of the same section stay
+in `config.json`.
 
 ## Full-Charge Assist Fields
 

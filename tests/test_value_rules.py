@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from ems import config_catalog, runtime_commands, value_rules
+from ems import config_catalog, frost_recorder, runtime_commands, value_rules
 from tests.modern_frontend import js_run
 
 pytestmark = [pytest.mark.unit, pytest.mark.config]
@@ -369,13 +369,14 @@ def _loader_choices():
     return {
         "config_upgrade.on_startup": cfg.CONFIG_UPGRADE_STARTUP_MODES,
         "config_upgrade.backup_failure_policy": cfg.CONFIG_UPGRADE_BACKUP_FAILURE_POLICIES,
-        "system.log_level": [name.lower() for name in logging.getLevelNamesMapping()],
+        "diagnostics.log_level": [name.lower() for name in logging.getLevelNamesMapping()],
         "system.output_control.filter_method": ["median_ema"],
         "grid_meter.type": config_catalog.grid_meter_types(),
         "grid_meter.mqtt.payload_format": PAYLOAD_FORMATS,
         "devices[].winter_policy": winter_policies.device_policy_options(),
         "winter.policies.pv_battery": winter_policies.policy_names_for(winter_policies.PV_BATTERY),
         "winter.policies.battery_only": winter_policies.policy_names_for(winter_policies.BATTERY_ONLY),
+        "diagnostics.frost_recorder_location": frost_recorder.LOCATIONS,
         "dashboard.animation_mode": cfg.DASHBOARD_ANIMATION_MODES,
         "influxdb.mode": cfg.INFLUXDB_MODES,
     }

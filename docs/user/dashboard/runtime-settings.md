@@ -228,6 +228,7 @@ with values set by hand: [Schedules](../../scheduler.md).
 | Off-grid socket | Yes | Yes | No |
 | Light, fan, buzzer, battery heating | Yes | Yes | No |
 | Winter mode | Yes | Yes | No |
+| Frost recorder and its location (**Diagnose** page) | Yes | Yes | No |
 | AC charging (installation and device) | Yes | Yes | No |
 | Schedule rules | Yes, at their switch points | Yes, `schedules.json` | No |
 | Adding or removing a device | — | — | **Admin Console + restart** |

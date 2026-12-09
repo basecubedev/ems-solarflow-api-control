@@ -522,6 +522,7 @@ def _runtime(devices):
             "grid_target_charge_w": 0,
         },
         "winter": {"enabled": False},
+        "diagnostics": {"frost_recorder": True, "frost_recorder_location": "ram"},
         "ac_charge_control": {"enabled": False},
         "devices": runtime_devices,
         "_limits": {

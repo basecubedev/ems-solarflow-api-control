@@ -36,7 +36,7 @@ from urllib.request import Request, urlopen
 from dashboard import auth as dashboard_auth
 from ems import config as config_mod
 from ems import storage as storage_mod
-from ems.frost_recorder import older_path as frost_trace_older_path
+from ems import frost_recorder
 from ems.time_zone import UTC_NAMES, chosen_zone, read_config
 from ems.runtime_state import CONTROL_OFF_START_KEY
 from ems.external_status import sanitize_external_mqtt_status
@@ -52,7 +52,6 @@ from ems.paths import (
     resolve_config_path,
     resolve_control_status_path,
     resolve_forecast_status_path,
-    resolve_frost_trace_path,
     resolve_data_dir,
     resolve_project_path,
     resolve_runtime_path,
@@ -3085,6 +3084,7 @@ def _diagnose_storage(checks, config_data, runtime_path):
         "runtime_state_path": lambda: runtime_path,
         "history_database_path": lambda: resolve_project_path(storage_mod.path_setting(config_data, "history_database_path")),
         "state_database_path": lambda: resolve_project_path(storage_mod.path_setting(config_data, "state_database_path")),
+        "frost_trace_dir": lambda: diagnose_frost_trace_dir(config_data, runtime_path),
     }
     written = storage_mod.written_targets(config_data)
     paths = {target.key: resolvers[target.key]() for target in storage_mod.TARGETS if target.key in written}
@@ -3120,6 +3120,32 @@ def _diagnose_storage(checks, config_data, runtime_path):
         )
     for level, code, message, details in storage_mod.ram_findings(paths):
         diagnose_add(checks, "data", level, code, message, docs="docs/technical/storage.md", **details)
+
+
+def diagnose_frost_placement(config_data, runtime_path):
+    """Where the running EMS keeps the frost trace (ems.frost_recorder.placement): the runtime state's diagnostics settings over the config's."""
+
+    config_data = config_data if isinstance(config_data, dict) else {}
+    section = config_mod.diagnostics_section.SECTION
+    settings = dict(config_data[section]) if isinstance(config_data.get(section), dict) else {}
+    runtime_data, _error = diagnose_json_file(runtime_path)
+    if isinstance(runtime_data, dict) and isinstance(runtime_data.get(section), dict):
+        settings.update(runtime_data[section])
+    own = storage_mod.configured(config_data, "frost_trace_dir")
+    return frost_recorder.placement(
+        config_mod.diagnostics_operating_values(settings),
+        runtime_path,
+        storage_mod.resolved(own, BASE_DIR) if own else None,
+    )
+
+
+def diagnose_frost_trace_dir(config_data, runtime_path):
+    """The directory the frost recorder writes to while it is on, else ``None``."""
+
+    if not runtime_path:
+        return None
+    placed = diagnose_frost_placement(config_data, runtime_path)
+    return str(placed.path.parent) if placed.enabled else None
 
 
 def diagnose_live_snapshot(runtime_path, loop_interval=None, live_dir=None):
@@ -4517,27 +4543,29 @@ def diagnose_control_quality_text(report):
     return "\n".join(lines) + "\n"
 
 
-def diagnose_frost_trace(runtime_path):
-    """The frost recorder's trace beside the runtime state, oldest first, one redacted JSON line per entry.
+def diagnose_frost_trace(config_data, runtime_path):
+    """The frost recorder's trace where the diagnostics settings place it, oldest first, one redacted JSON line per entry.
 
-    A line that is no JSON, such as one a crash cut short, is left out.
+    Read whether the recorder is on or off, so a trace it kept before it was
+    switched off still comes along; while it writes to RAM, merged with the one
+    it keeps on disk (ems.frost_recorder.Placement.traces). A line that is no entry, such as one a
+    crash cut short, is left out (ems.frost_recorder.entries); so is a trace
+    that is no regular file, and one in a RAM directory another user holds.
     """
 
     if not runtime_path:
         return ""
-    current = resolve_frost_trace_path(runtime_path)
-    lines = []
-    for path in (frost_trace_older_path(current), current):
-        try:
-            text = path.read_text(encoding="utf-8")
-        except OSError:
+    found = []
+    for current in diagnose_frost_placement(config_data, runtime_path).traces():
+        if not frost_recorder.readable(current):
             continue
-        for line in text.splitlines():
+        for path in (frost_recorder.older_path(current), current):
             try:
-                entry = json.loads(line)
-            except ValueError:
+                found += frost_recorder.entries(path)
+            except OSError:
                 continue
-            lines.append(json.dumps(diagnose_redact_value(entry), sort_keys=True, separators=(",", ":")))
+    entries = sorted((json.loads(line) for line in dict.fromkeys(found)), key=lambda entry: entry["at"])
+    lines = [json.dumps(diagnose_redact_value(entry), sort_keys=True, separators=(",", ":")) for entry in entries]
     return "".join(f"{line}\n" for line in lines)
 
 
@@ -4622,7 +4650,7 @@ def diagnose_write_support_bundle(report, args, config_data, runtime_path):
                 sort_keys=True,
             ),
         )
-        bundle.writestr("frost-trace.jsonl", diagnose_frost_trace(runtime_path))
+        bundle.writestr("frost-trace.jsonl", diagnose_frost_trace(config_data, runtime_path))
         bundle.writestr(
             "bundle-metadata.json",
             json.dumps(metadata, indent=2, sort_keys=True),

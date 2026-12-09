@@ -150,19 +150,19 @@ def install_stop_signal_handlers():
     return stopped_by
 
 
-def report_storage(*, live_start):
+def report_storage(*, live_start, runtime_state=None):
     """Log where every write target goes and what the memory holds; warn for a target that must survive a reboot but is written to RAM, a RAM disk that may take too much of the memory or is nearly full, and a memory nearly used up; at a live start remove the live files an older release wrote elsewhere (docs/technical/storage.md)."""
 
     try:
-        _report_storage(live_start)
+        _report_storage(live_start, runtime_state)
     except Exception as exc:
         log_event(logging.WARNING, "storage_report_failed", error=exc)
 
 
-def _report_storage(live_start):
-    targets = cfg.storage_paths()
-    log_event(logging.INFO, "storage_paths", **targets)
-    written = {key: path for key, path in targets.items() if key in storage_mod.written_targets(cfg.CONFIG)}
+def _report_storage(live_start, runtime_state=None):
+    targets = cfg.storage_paths(runtime_state)
+    log_event(logging.INFO, "storage_paths", **{key: path for key, path in targets.items() if path})
+    written = {key: path for key, path in targets.items() if path and key in storage_mod.written_targets(cfg.CONFIG)}
     for target, path, filesystem in storage_mod.volatile_targets(written):
         log_event(
             logging.WARNING,
@@ -217,11 +217,7 @@ def main():
         from ems.log_buffer import install_log_buffer
 
         install_log_buffer(
-            capacity=cfg.safe_int(
-                cfg.DASHBOARD_CONFIG.get("log_buffer_lines", 5000),
-                5000,
-                minimum=1,
-            )
+            capacity=cfg.DIAGNOSTICS_CONFIG["log_buffer_lines"]
         )
 
     log_event(
@@ -430,7 +426,7 @@ def main():
     cfg.move_startup_operating_values(
         runtime_state.data, runtime_state.save_unless_changed, loaded=not runtime_state.load_failed
     )
-    report_storage(live_start=cfg.START_MAY_MOVE_RUNTIME_STATE)
+    report_storage(live_start=cfg.START_MAY_MOVE_RUNTIME_STATE, runtime_state=runtime_state)
     runtime_validation = LiveValidationContext(cfg.config_path(), cfg.CONFIG, runtime_state)
     schedule_zone = local_zone()
     schedule_store = ScheduleStore(paths.resolve_schedules_path(cfg.runtime_state_path()))
@@ -494,10 +490,7 @@ def main():
                 config_path=cfg.config_path(),
                 runtime_state_path=cfg.runtime_state_path(),
                 log_buffer=get_log_buffer(),
-                log_redaction=cfg.safe_bool(
-                    cfg.DASHBOARD_CONFIG.get("log_redaction", False),
-                    False
-                ),
+                log_redaction=cfg.DIAGNOSTICS_CONFIG["log_redaction"],
                 animation_mode=str(
                     cfg.DASHBOARD_CONFIG.get("animation_mode", "normal")
                 ),
@@ -654,7 +647,7 @@ def main():
         log_event(logging.WARNING, "zendure_mqtt_runtime_start_failed", error=e)
 
     frost_recorder = build_frost_recorder(
-        paths.resolve_frost_trace_path(cfg.runtime_state_path()),
+        lambda: cfg.frost_placement(runtime_state),
         devices,
         enabled=not cfg.SIMULATION_MODE and not getattr(args, "replay", None),
     )

@@ -142,6 +142,21 @@ def _the_control_tuning_a_test_runs_is_put_back():
 
 
 @pytest.fixture(autouse=True)
+def _the_frost_recorder_ram_stays_in_the_test(monkeypatch, tmp_path_factory):
+    """Put the frost recorder's RAM root (``ems.frost_recorder.RAM_ROOT``, ``/dev/shm``) in a scratch directory.
+
+    The recorder runs in RAM by default, so a test that builds one from the
+    defaults would otherwise leave a directory in the host's ``/dev/shm``. A
+    test may still point the root at a directory of its own.
+    """
+
+    from ems import frost_recorder
+
+    root = tmp_path_factory.mktemp("shm")
+    monkeypatch.setattr(frost_recorder, "RAM_ROOT", str(root))
+
+
+@pytest.fixture(autouse=True)
 def _repository_secrets_stay_untouched(monkeypatch):
     """Refuse any credential-store write into the checkout's ``config/secrets``.
 

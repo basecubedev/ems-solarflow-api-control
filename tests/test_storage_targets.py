@@ -34,30 +34,39 @@ def test_every_target_has_a_kind_and_says_what_a_reboot_in_ram_loses():
         "runtime_state_path",
         "history_database_path",
         "state_database_path",
+        "frost_trace_dir",
     ]
-    assert {target.kind for target in storage.TARGETS} == {storage.LIVE, storage.HISTORY, storage.STATE}
+    assert {target.kind for target in storage.TARGETS} == {storage.LIVE, storage.HISTORY, storage.STATE, storage.TRACE}
     assert all(target.loss for target in storage.TARGETS)
-    assert set(cfg.STORAGE_DEFAULTS) == {target.key for target in storage.TARGETS if target.kind != storage.LIVE}
+    assert set(cfg.STORAGE_DEFAULTS) == {
+        target.key for target in storage.TARGETS if target.kind not in (storage.LIVE, storage.TRACE)
+    }
 
 
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
-        ({}, {"live_dir": None, "runtime_state_path": None, "history_database_path": None, "state_database_path": None}),
+        ({}, {
+            "live_dir": None, "runtime_state_path": None, "history_database_path": None, "state_database_path": None,
+            "frost_trace_dir": None,
+        }),
         (LEGACY, {
             "live_dir": None,
             "runtime_state_path": "state/rt.json",
             "history_database_path": "/mnt/usb/history.sqlite",
             "state_database_path": "state/ems_state.sqlite",
+            "frost_trace_dir": None,
         }),
-        ({**LEGACY, "storage": {"history_database_path": "/mnt/ssd/h.sqlite", "live_dir": "/run/ems"}}, {
+        ({**LEGACY, "storage": {"history_database_path": "/mnt/ssd/h.sqlite", "live_dir": "/run/ems", "frost_trace_dir": "/mnt/usb/frost"}}, {
             "live_dir": "/run/ems",
             "runtime_state_path": "state/rt.json",
             "history_database_path": "/mnt/ssd/h.sqlite",
             "state_database_path": "state/ems_state.sqlite",
+            "frost_trace_dir": "/mnt/usb/frost",
         }),
-        ({"storage": {"live_dir": "  ", "runtime_state_path": None}}, {
+        ({"storage": {"live_dir": "  ", "runtime_state_path": None, "frost_trace_dir": " "}}, {
             "live_dir": None, "runtime_state_path": None, "history_database_path": None, "state_database_path": None,
+            "frost_trace_dir": None,
         }),
     ],
 )
@@ -461,3 +470,15 @@ def test_a_file_without_the_time_an_ems_writes_is_never_removed(tmp_path):
     (tmp_path / "zendure-mqtt-status.json").write_text(json.dumps({"status": {}}))
 
     assert paths.retire_legacy_live_files(tmp_path / "runtime-state.json", tmp_path, tmp_path / "live") == []
+
+
+def test_a_frost_trace_in_ram_is_neither_a_volatile_target_nor_a_ram_disk_finding(tmp_path):
+    mountinfo = _ram_disk(tmp_path)
+    paths = {"frost_trace_dir": tmp_path / "ram" / "frost", "history_database_path": tmp_path / "ram" / "h.sqlite"}
+
+    volatile = storage.volatile_targets(paths, mountinfo)
+    found = storage.ram_findings(paths, mountinfo, _meminfo(tmp_path, 1024, 600), space=lambda path: (512, 500))
+
+    assert [target.key for target, _path, _filesystem in volatile] == ["history_database_path"]
+    assert all(details.get("targets", ["history_database_path"]) == ["history_database_path"] for _level, _code, _message, details in found)
+    assert {code for _level, code, _message, _details in found} >= {"storage_ram_unbounded"}

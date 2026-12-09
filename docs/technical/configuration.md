@@ -305,6 +305,7 @@ scheduler, and taken at once:
 - `winter.enabled`, `ac_charge_control.enabled`
 - `winter.months`, `summer_min_soc`, `winter_min_soc`, `ramp_step_percent`,
   `adjust_hour`
+- `diagnostics.frost_recorder`, `frost_recorder_location`
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
@@ -414,15 +415,6 @@ ignored for hardware writes. Without one, or after `ac-charge-power max`, an
 `system.reconcile_smart_mode` allows smart mode reconciliation and is required
 for the intended Zendure runtime/RAM mode behavior. A device whose report
 carries no `smartMode` is not written one (`unknown_state_field`).
-
-`system.log_level` controls log verbosity. Common values are `info` and
-`debug`. The default `info` level focuses on lifecycle events (startup,
-dashboard/Influx start), actual hardware/state writes, and warnings/errors
-(unreachable devices, write failures, invalid config, stale telemetry). Normal
-per-cycle control-loop traces (`output_control_state`,
-`output_control_deadband_hold`, `output_control_ramp_limited`, unchanged
-reconciliation events, repeated `winter_mode_state`) are emitted at `debug`;
-set `log_level` to `debug` to see them.
 
 `system.timezone` names the zone the EMS keeps its hours in: schedules, the
 winter step hour, the full-charge assist's `force_time`, the night logic and
@@ -634,12 +626,6 @@ reads them when it starts and takes a value only where it is shorter than its
 own 30 min / 12 h (never `0`), and they time the EMS's own sign-in on port
 8080 while the console is down.
 
-`dashboard.log_buffer_lines` (default `5000`) sizes the in-memory log ring buffer
-that backs the dashboard's Logs page. It is count-based, so quieter systems retain a longer
-window; ~5000 lines covers well over 15 minutes at typical settings and costs a
-few MB of RAM. `dashboard.log_redaction` (default `false`) masks secret-looking
-values in served log lines; enable it for shared/remote deployments.
-
 `dashboard.signpost`, which v0.10.7 to v0.10.10 offered to make the
 dashboard's own port only point to the Admin console, ended with v0.11.0; a
 config that still holds it is not read for it. The console reaches the EMS
@@ -701,6 +687,54 @@ The dashboard also sends browser security headers, caps JSON request bodies,
 and limits concurrent Server-Sent Events connections. These protections are for
 local hardening; public exposure should use a VPN, reverse proxy, strong TLS,
 and external access control.
+
+## Diagnostics and Logging
+
+```json
+"diagnostics": {
+  "log_level": "info",
+  "log_buffer_lines": 5000,
+  "log_redaction": false,
+  "frost_recorder": true,
+  "frost_recorder_location": "ram"
+}
+```
+
+The Admin console shows them under **Diagnostics & logging**.
+
+`diagnostics.log_level` controls log verbosity. Common values are `info` and
+`debug`. The default `info` level focuses on lifecycle events (startup,
+dashboard/Influx start), actual hardware/state writes, and warnings/errors
+(unreachable devices, write failures, invalid config, stale telemetry). Normal
+per-cycle control-loop traces (`output_control_state`,
+`output_control_deadband_hold`, `output_control_ramp_limited`, unchanged
+reconciliation events, repeated `winter_mode_state`) are emitted at `debug`;
+set `log_level` to `debug` to see them.
+
+`diagnostics.log_buffer_lines` (default `5000`) sizes the in-memory log ring buffer
+that backs the dashboard's Logs page. It is count-based, so quieter systems retain a longer
+window; ~5000 lines covers well over 15 minutes at typical settings and costs a
+few MB of RAM. `diagnostics.log_redaction` (default `false`) masks secret-looking
+values in served log lines; enable it for shared/remote deployments.
+
+These three are read at each start. Releases before this one kept them as
+`system.log_level`, `dashboard.log_buffer_lines` and `dashboard.log_redaction`:
+such a config is read as if it named them here, and a value `diagnostics`
+already holds stays. A live start whose `config_upgrade.on_startup` is not
+`disabled` moves them into `diagnostics` behind the upgrade backup, as does
+the config upgrade; otherwise the file keeps them where they are. A value
+missing or unreadable here takes its default; a log level that names no level
+reads as `info`.
+
+`diagnostics.frost_recorder` (on by default) records, while a battery is
+cold, what the device reports and every write the EMS sends it, for the
+support bundle; `diagnostics.frost_recorder_location` puts that record in
+`ram` (the default, which a reboot loses), on `disk` (`data/diagnostics/`) or
+at `path`, the directory `storage.frost_trace_dir` names. An unreadable value
+takes its default; `path` without that directory reads as `disk`. Both are operating values: the first live
+start moves them to the runtime state, and the dashboard's **Diagnose** page,
+the Admin console and `emsctl frost-recorder` change them without a restart
+(see [The frost trace](storage.md#the-frost-trace)).
 
 ## Energy Savings
 

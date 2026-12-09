@@ -373,7 +373,7 @@ def test_emsctl_completion_bash_contains_commands_and_configured_device(tmp_path
     result = run_emsctl(tmp_path, "completion", "bash")
 
     assert result.returncode == 0, result.stderr
-    assert "status settings get set system device winter ac-charge battery-care full-charge-assist schedule forecast dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
+    assert "status settings get set system device winter ac-charge battery-care frost-recorder full-charge-assist schedule forecast dashboard influx diagnose grid-meter backup config interactive menu examples completion help" in result.stdout
     assert "set-password change-password disable-auth auth-status" in result.stdout
     assert "off eco standard" in result.stdout
     assert "output input" in result.stdout
@@ -671,7 +671,7 @@ def test_emsctl_completion_zsh_contains_commands_and_configured_device(tmp_path)
     result = run_emsctl(tmp_path, "completion", "zsh")
 
     assert result.returncode == 0, result.stderr
-    assert "commands=(status settings get set system device winter ac-charge battery-care full-charge-assist schedule forecast dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
+    assert "commands=(status settings get set system device winter ac-charge battery-care frost-recorder full-charge-assist schedule forecast dashboard influx diagnose grid-meter backup config interactive menu examples completion help)" in result.stdout
     assert "devices=(WR1)" in result.stdout
     assert not (tmp_path / "runtime-state.json").exists()
 
@@ -2493,3 +2493,22 @@ def test_the_forecast_is_switched_with_emsctl_only_while_influxdb_is_on(tmp_path
     assert runtime_state(tmp_path)["forecast"]["enabled"] is False
 
     assert run_emsctl(tmp_path, "forecast").stdout.startswith("Forecast: switched off")
+
+
+def test_frost_recorder_status_names_the_file_the_recorder_writes_to(tmp_path, capsys):
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps({"storage": {"frost_trace_dir": str(tmp_path / "usb")}}))
+    runtime_path = tmp_path / "runtime-state.json"
+    common = ["--config", str(config_path), "--runtime-state", str(runtime_path)]
+
+    assert emsctl.main([*common, "frost-recorder", "enable"]) == 0
+    assert emsctl.main([*common, "frost-recorder", "location", "path"]) == 0
+    capsys.readouterr()
+    assert emsctl.main([*common, "frost-recorder", "status"]) == 0
+    shown = json.loads(capsys.readouterr().out)
+
+    assert shown["state"]["diagnostics"] == {"frost_recorder": True, "frost_recorder_location": "path"}
+    assert shown["frost_trace"] == str(tmp_path / "usb" / "frost-trace.jsonl")
+    config_path.write_text("{}")
+    assert emsctl.main([*common, "frost-recorder", "status"]) == 0
+    assert json.loads(capsys.readouterr().out)["frost_trace"] == str(tmp_path / "diagnostics" / "frost-trace.jsonl")
