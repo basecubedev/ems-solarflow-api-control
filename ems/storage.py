@@ -7,7 +7,8 @@ rewritten every cycle and may live in RAM: a reboot loses nothing the running
 EMS does not write again within a cycle. ``history`` is the dashboard's
 history and daily energy statistics, which a reboot loses where they live in
 RAM. ``state`` is what the operator and the EMS set and must survive a
-reboot.
+reboot. ``trace`` is a record kept for a support bundle, which may live in
+RAM, where a reboot loses it.
 
 A path is as written; a relative one is resolved against the installation.
 Releases before this one kept three of them in other sections
@@ -26,6 +27,7 @@ STORAGE_SECTION = "storage"
 LIVE = "live"
 HISTORY = "history"
 STATE = "state"
+TRACE = "trace"
 VOLATILE_FILESYSTEMS = frozenset({"tmpfs", "ramfs"})
 LIVE_DIR_NAME = "live"
 MOUNTINFO = "/proc/self/mountinfo"
@@ -65,8 +67,8 @@ TARGETS = (
         STATE,
         None,
         ("system", "runtime_state_path"),
-        ("runtime-state.json", "runtime-state.json.last-good", "schedules.json", "pv-input-watch.json", "frost-trace.jsonl", "frost-trace.1.jsonl"),
-        "the operating values, the schedules, the PV input hints and the frost trace",
+        ("runtime-state.json", "runtime-state.json.last-good", "schedules.json", "pv-input-watch.json"),
+        "the operating values, the schedules and the PV input hints",
     ),
     StorageTarget(
         "history_database_path",
@@ -85,6 +87,15 @@ TARGETS = (
         ("battery_full_charge_assist", "state_database_path"),
         ("ems_state.sqlite",),
         "the winter step and the full-charge assist progress",
+    ),
+    StorageTarget(
+        "frost_trace_dir",
+        "Frost trace",
+        TRACE,
+        None,
+        (),
+        ("frost-trace.jsonl", "frost-trace.1.jsonl"),
+        "the frost trace",
     ),
 )
 TARGET = {target.key: target for target in TARGETS}
@@ -239,15 +250,15 @@ def mount_of(path, mountinfo=MOUNTINFO):
 def volatile_targets(paths, mountinfo=MOUNTINFO):
     """Each target that must survive a reboot but is written to RAM: ``(target, path, filesystem)``.
 
-    ``paths`` maps a target's key to the path it runs. A live target may live
-    in RAM; the history and the state may not without losing what the target
-    names as lost.
+    ``paths`` maps a target's key to the path it runs. A live target and a
+    trace may live in RAM; the history and the state may not without losing
+    what the target names as lost.
     """
 
     found = []
     for key, path in paths.items():
         target = TARGET[key]
-        if target.kind == LIVE or not path:
+        if target.kind in (LIVE, TRACE) or not path:
             continue
         filesystem = mount_filesystem(path, mountinfo)
         if filesystem in VOLATILE_FILESYSTEMS:
@@ -335,7 +346,7 @@ def ram_findings(paths, mountinfo=MOUNTINFO, meminfo=MEMINFO, space=filesystem_s
             ))
     disks = {}
     for key, path in paths.items():
-        if not path:
+        if not path or TARGET[key].kind == TRACE:
             continue
         mount_point, filesystem = mount_of(path, mountinfo)
         if filesystem not in VOLATILE_FILESYSTEMS:

@@ -7,6 +7,7 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import OperatorGate from "../ui/OperatorGate.svelte";
   import DiagnosisReport from "../../../shared/widgets/DiagnosisReport.svelte";
+  import FrostRecorderSettings from "../widgets/FrostRecorderSettings.svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { errorText } from "../lib/errors.js";
   import { saveBlob } from "../../../shared/lib/download.js";
@@ -88,6 +89,8 @@
     </div>
     {#if message}<p class="note" role="status">{message}</p>{/if}
   </Card>
+
+  <FrostRecorderSettings />
 
   {#if diagnosis}
     <Card icon="file-text" tone={tone(diagnosis?.status)} title={t(`diagnose.profile.${report.profile || "install"}`)} subtitle={diagnosis.timestamp ? f.dateTime(diagnosis.timestamp) : ""} span="span-12" actions={reportActions}>

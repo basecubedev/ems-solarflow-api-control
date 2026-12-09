@@ -28,7 +28,6 @@ Use this for standalone EMS operation with one inverter.
     "allow_hardware_writes": true,
     "allow_state_reconciliation_writes": true,
     "reconcile_smart_mode": true,
-    "log_level": "info",
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,

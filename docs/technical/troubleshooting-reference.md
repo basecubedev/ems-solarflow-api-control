@@ -421,7 +421,7 @@ switch forbade while it was parked.
 `control_unavailable`, or `ac_charge_surplus` when a confirmed surplus is about
 to be charged from AC.
 `night_min_soc_idle_hold_skip_write` only confirms a device is already parked, so
-it is a `debug` trace; set `system.log_level=debug` to see it.
+it is a `debug` trace; set `diagnostics.log_level=debug` to see it.
 
 Related docs: [configuration.md](configuration.md),
 [winter-mode.md](../winter-mode.md), [safety-model.md](safety-model.md).
@@ -517,7 +517,9 @@ More detail: [configuration.md](configuration.md).
 | `device_unused_pv_inputs_invalid` in `diagnose` | `unused_pv_inputs` holds something other than a list of input numbers from 1 to 4; the EMS reads only the valid numbers in a list, and the Admin console shows and saves just those |
 | `pv_input_watch_unreadable`, `pv_input_watch_save_failed`, `pv_input_watch_failed` | `data/pv-input-watch.json` could not be read or written, or a cycle's inputs could not be taken; the control loop goes on, and only the hints are affected (see [runtime-state.md](runtime-state.md#the-pv-input-watch)) |
 | `pv_input_watch_clock_back` | the clock went back more than a day behind the day the watch held for a device, as after a wrong clock was corrected; the watch takes the new date and goes on |
-| `frost_trace_unwritten`, `frost_trace_failed` | `frost-trace.jsonl` beside the runtime state could not be written, or a report could not be read into it; named once, the control loop and every write to a device go on, and the support bundle carries what was written before |
+| `frost_trace_unwritten`, `frost_trace_failed` | `frost-trace.jsonl` where `diagnostics.frost_recorder_location` places it could not be written (also a RAM directory another user could reach), or a report could not be read into it; named once, the control loop and every write to a device go on, and the support bundle carries what was written before |
+| `frost_trace_unmoved` | a frost trace found at another place could not be moved to where `diagnostics.frost_recorder_location` places it; it stays where it was, and the next start tries again |
+| `frost_recorder` | the frost recorder was switched on or off or given another place (`enabled`, `path`); at the first report after a start too |
 
 ## Control loop diagnostics
 
@@ -680,7 +682,7 @@ Control-chain details: [control-logic.md](control-logic.md) and
 [control-flow.md](control-flow.md).
 
 Relevant events (per-cycle control-loop traces; emitted at `debug`, set
-`system.log_level=debug` to see them):
+`diagnostics.log_level=debug` to see them):
 
 ```text
 output_control_state
@@ -1148,7 +1150,7 @@ visible at `info`. `winter_summer_reset` is
 `debug` while its raise waits for the battery, except the first one that drops
 a target remembered in winter, which is `info`; otherwise it is `info`.
 `winter_raise_waits_for_battery` is `info` at the step and when a waiting raise
-starts, and `debug` while it lasts. Enable `system.log_level=debug` to see every
+starts, and `debug` while it lasts. Enable `diagnostics.log_level=debug` to see every
 reconcile.
 
 ### Preflight fails

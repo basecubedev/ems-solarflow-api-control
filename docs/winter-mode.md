@@ -337,5 +337,5 @@ day). `winter_policy_invalid` is a `warning` once per device, and
 `winter_summer_reset` is `debug` while its raise waits, except the first one
 that drops a target remembered in winter, which is `info`; otherwise it is
 `info`. `winter_min_soc_unknown` is a `warning` once per device until its report
-carries `minSoc` again. Set `system.log_level=debug` to see every reconcile
+carries `minSoc` again. Set `diagnostics.log_level=debug` to see every reconcile
 interval.

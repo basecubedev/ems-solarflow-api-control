@@ -108,8 +108,11 @@ bundle-metadata.json
 `frost-trace.jsonl` is the frost recorder's trace (`ems/frost_recorder.py`),
 oldest entry first, one redacted JSON object per line: what each device
 reported and what the EMS wrote to it over the local API while one of its packs was cold or it
-reported a battery too cold, heating or in error. It is empty when no device
-was cold.
+reported a battery too cold, heating or in error, read from where
+`diagnostics.frost_recorder_location` places it, the recorder on or off. It is
+empty when the recorder kept no trace: it records only while it is on (the
+default) and a device is cold, and a trace in RAM (the default) is lost at a
+reboot.
 
 `bundle-metadata.json` includes:
 

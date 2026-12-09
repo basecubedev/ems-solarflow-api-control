@@ -24,7 +24,7 @@ import difflib
 import json
 from dataclasses import dataclass
 
-from ems import device_settings
+from ems import device_settings, diagnostics_section
 from ems import runtime_commands as rc
 from ems import storage as storage_mod
 from ems import value_rules
@@ -286,6 +286,8 @@ def describe(name, runtime_data, config, validation_context=None):
         raise SettingError(f"{name} is a group of installation values: emsctl get {name}.<name> reads one of {keys}")
     secret = is_secret_catalog_field(field) or name.rsplit(".", 1)[-1].lower() in SECRET_KEYS
     legacy_value, held_under = _legacy_storage_value(name, config)
+    if not held_under:
+        legacy_value, held_under = diagnostics_section.legacy_value(config, name)
     if held_under:
         value = legacy_value
     held = value is not _MISSING

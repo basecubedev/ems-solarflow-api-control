@@ -19,7 +19,7 @@ restore a backup — without a shell.
 
 ## Diagnose
 
-![Diagnose page with the five diagnosis cards Installation, Deep, Hardware, Control and Control quality, the Support bundle and Copy JSON buttons, and the Hardware report with its counts, root cause, warnings and sections](../../assets/screenshots/dashboard/dashboard-diagnose.png)
+![Diagnose page with the five diagnosis cards Installation, Deep, Hardware, Control and Control quality, the Support bundle and Copy JSON buttons, and under them Recording for the support bundle with the Frost recorder switched on and its location in RAM; the Hardware report follows below](../../assets/screenshots/dashboard/dashboard-diagnose.png)
 
 **What you see:** **Run a diagnosis** — *Read-only checks; nothing is written* —
 with one card per diagnosis and the **Support bundle** button.
@@ -60,13 +60,25 @@ moment.* means one is still running.
 The bundle contains a fixed file list: `diagnosis.json`,
 `control-diagnostics.json`, `control-quality.json`, `redacted-config.json`,
 `runtime-state.json`, `frost-trace.jsonl` (what a cold battery and the EMS
-did, empty when no device was cold or reported a cold, heating or error flag), `bundle-metadata.json`, plus `.txt` variants.
+did, empty when the [frost recorder](../../technical/storage.md#the-frost-trace) kept no trace), `bundle-metadata.json`, plus `.txt` variants.
 
 > **The config in the bundle is redacted, but the bundle still describes your
 > installation.** Before attaching one to a public issue, remove serial numbers,
 > API keys, MQTT credentials, tokens, backup passwords, public IPs, personal
 > hostnames and exact private paths. See
 > [Diagnostics and recovery](../admin/diagnostics-recovery.md#support-bundles).
+
+### 4 — Frost recorder
+
+Under the diagnosis cards, above a report, **Recording for the support bundle** holds the
+**Frost recorder**: on by default; while on, it records while a battery is
+cold what the device reports and every write the EMS sends it, and the bundle
+carries that as `frost-trace.jsonl`. **Recorder location** keeps the record in
+**RAM** (the default; spares the SD card, a reboot loses it), on **Disk**
+(`data/diagnostics`, survives a reboot) or at **Own path** (`storage.frost_trace_dir` in `config.json`). **Save**
+applies both at the EMS's next report; the record moves along, except that a
+record on disk never moves into RAM
+([The frost trace](../../technical/storage.md#the-frost-trace)).
 
 ## Logs
 

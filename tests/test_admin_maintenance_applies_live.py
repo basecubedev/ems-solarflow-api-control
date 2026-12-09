@@ -62,7 +62,7 @@ def test_the_mirrored_keys_take_effect_without_a_restart(path):
         "system.allow_mqtt_local_control_writes",
         "system.allow_mqtt_zendure_control_writes",
         "system.allow_state_reconciliation_writes",
-        "system.log_level",
+        "diagnostics.log_level",
         "system.output_control",
         "ac_charge_control.max_total_charge_power_w",
         "system.max_device_power",

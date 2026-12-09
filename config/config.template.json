@@ -38,7 +38,6 @@
     "allow_mqtt_zendure_control_writes": true,
     "allow_state_reconciliation_writes": true,
     "reconcile_smart_mode": true,
-    "log_level": "info",
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
@@ -332,8 +331,6 @@
     "ssl_auto_generate": true,
     "session_idle_timeout_seconds": 1800,
     "session_absolute_max_seconds": 43200,
-    "log_buffer_lines": 5000,
-    "log_redaction": false,
     "_comment_animation_mode": [
       "Visual animation cost for the dashboard.",
       "'normal' keeps the full animated energy-flow view.",
@@ -342,6 +339,23 @@
       "This does not affect control behavior or authentication."
     ],
     "animation_mode": "normal"
+  },
+
+  "diagnostics": {
+    "_comment": [
+      "What the EMS logs and records for a support bundle.",
+      "log_level (debug, info, warning, error), log_buffer_lines and",
+      "log_redaction are read at each start. frost_recorder (on by default)",
+      "keeps what a cold battery reports and every write the EMS sends it;",
+      "frost_recorder_location puts it in ram (the default, lost at a reboot),",
+      "on disk (data/diagnostics) or at path (storage.frost_trace_dir). The",
+      "first live start moves these two to data/runtime-state.json."
+    ],
+    "log_level": "info",
+    "log_buffer_lines": 5000,
+    "log_redaction": false,
+    "frost_recorder": true,
+    "frost_recorder_location": "ram"
   },
 
   "influxdb": {
@@ -442,7 +456,9 @@
       "and stop.",
       "runtime_state_path and state_database_path keep settings and progress,",
       "history_database_path the dashboard history and energy statistics: keep",
-      "them on storage that survives a reboot. See docs/technical/storage.md."
+      "them on storage that survives a reboot. frost_trace_dir is where the",
+      "frost recorder writes when diagnostics.frost_recorder_location is path.",
+      "See docs/technical/storage.md."
     ],
     "runtime_state_path": "data/runtime-state.json",
     "history_database_path": "data/ems_dashboard.sqlite",

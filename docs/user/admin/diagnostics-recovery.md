@@ -118,7 +118,7 @@ docker compose exec ems python3 emsctl.py diagnose --support-bundle
 The bundle has a fixed file list: `diagnosis.json`,
 `control-diagnostics.json`, `control-quality.json`, `redacted-config.json`,
 `runtime-state.json`, `frost-trace.jsonl` (what a cold battery and the EMS
-did, empty when no device was cold or reported a cold, heating or error flag), `bundle-metadata.json`, plus `.txt` variants.
+did, empty when the [frost recorder](../../technical/storage.md#the-frost-trace) kept no trace), `bundle-metadata.json`, plus `.txt` variants.
 
 **The config in the bundle is redacted**, but a bundle still describes your
 installation. **Before attaching one to a public issue, check for and remove:**

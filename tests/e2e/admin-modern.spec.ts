@@ -633,15 +633,15 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await page.addInitScript(() => window.localStorage.setItem("ems-modern.lang", "de"));
     await seededAt(page, seedAdminScenario, "#/settings/expert");
     const expert = page.getByTestId("settings-expert");
-    await expert.getByRole("button", { name: /Systemgrundlagen/ }).click();
-    const level = expert.locator('[data-path="system.log_level"]');
+    await expert.getByRole("button", { name: /Diagnose & Protokoll/ }).click();
+    const level = expert.locator('[data-path="diagnostics.log_level"]');
     await expect(level).toContainText("Protokollstufe");
     await expect(level).toContainText("Legt fest, wie ausführlich das EMS protokolliert.");
     await expect(level.locator("option")).toContainText(["Debug", "Info", "Warnung", "Fehler"]);
     await expect(level.locator(".label")).not.toHaveAttribute("lang", "en");
     await page.getByTestId("settings-search").fill("Schleifenintervall");
     await expect(expert.locator('[data-path="system.loop_interval"]')).toBeVisible();
-    await expect(expert.locator('[data-path="system.log_level"]')).toHaveCount(0);
+    await expect(expert.locator('[data-path="diagnostics.log_level"]')).toHaveCount(0);
     await page.getByTestId("settings-search").fill("");
     await page.goto("/#/settings/safety");
     await expect(page.getByTestId("settings-safety")).toContainText("Was das EMS ändern darf");
@@ -678,6 +678,39 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await page.reload();
     await expect(page.locator('[data-section="winter"]').getByRole("switch", { name: "Winter mode on or off" })).toBeChecked({ checked: !before });
     await expect(page.getByTestId("settings-changes")).toHaveCount(0);
+  });
+
+  test("the frost recorder sits in Diagnostics & logging with the log settings, on and in RAM, and is saved switched off on disk", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/expert");
+    const section = () => page.locator('[data-section="diagnostics"]');
+    const open = () => section().locator(".summary").click();
+    await open();
+    await expect(section().locator(".summary .name")).toHaveText("Diagnostics & logging");
+    await section().locator("details.level > summary", { hasText: "Advanced" }).click();
+    for (const path of ["diagnostics.log_level", "diagnostics.log_buffer_lines", "diagnostics.log_redaction"]) {
+      await expect(section().locator(`[data-path="${path}"]`)).toBeVisible();
+    }
+    const recorder = section().locator('[data-path="diagnostics.frost_recorder"]').getByRole("switch");
+    const place = section().locator('[data-path="diagnostics.frost_recorder_location"]');
+    await expect(recorder).toBeChecked();
+    await expect(place.getByRole("button")).toHaveText(["Disk (data/diagnostics)", "RAM", "Own path"]);
+    await expect(place.getByRole("button", { name: "RAM" })).toHaveAttribute("aria-pressed", "true");
+
+    await recorder.click();
+    await place.getByRole("button", { name: "Disk (data/diagnostics)" }).click();
+    await expect(page.getByTestId("change-count")).toHaveText("2 unsaved changes");
+    await page.getByTestId("review").click();
+    const review = page.getByTestId("settings-review");
+    await expect(review).toContainText("Settings are valid");
+    await expect(review).toContainText("diagnostics.frost_recorder_location");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toContainText("Saved");
+
+    await page.reload();
+    await open();
+    await expect(section().locator('[data-path="diagnostics.frost_recorder"]').getByRole("switch")).not.toBeChecked();
+    await expect(section().locator('[data-path="diagnostics.frost_recorder_location"]').getByRole("button", { name: "Disk (data/diagnostics)" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("Saved shows only once the saved settings have been read back", async ({ page, seedAdminScenario }) => {
@@ -970,10 +1003,10 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(minimum.locator(".badge.default")).toHaveCount(0);
 
     await page.goto("/#/settings/expert");
-    const system = page.locator('[data-section="system"]');
-    await system.locator(".summary").click();
-    await system.locator("details.level summary").first().click();
-    const level = system.locator('[data-path="system.log_level"]');
+    const diagnostics = page.locator('[data-section="diagnostics"]');
+    await diagnostics.locator(".summary").click();
+    await diagnostics.locator("details.level summary").first().click();
+    const level = diagnostics.locator('[data-path="diagnostics.log_level"]');
     await level.locator("select").selectOption("debug");
     await expect(level.locator('option[value="info"]')).toHaveText(/\(default\)$/);
     await expect(level.locator("option", { hasText: "(default)" })).toHaveCount(1);

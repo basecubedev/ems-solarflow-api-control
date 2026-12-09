@@ -110,7 +110,7 @@ def test_every_command_sets_a_whitelisted_key():
     for section, section_fields in runtime_commands.SECTION_FIELDS.items():
         if section in runtime_commands.SUBSECTIONS:
             continue
-        for action, command in SECTION_COMMANDS.items():
+        for action, command in runtime_commands.SECTION_COMMAND_TABLES.get(section, SECTION_COMMANDS).items():
             assert command.key in section_fields, (section, action)
 
 

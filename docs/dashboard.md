@@ -407,7 +407,7 @@ change the EMS refuses says why, and the choice goes back to the level the
 service runs at. Like
 Diagnose the page is **operator-only**. Lines are control-character sanitized
 server-side and rendered as text in the browser; an optional redaction setting
-(`dashboard.log_redaction`) masks secret-looking values for shared/remote
+(`diagnostics.log_redaction`) masks secret-looking values for shared/remote
 deployments (raw by default for authenticated operators).
 
 ![Logs page demo screenshot with the level filter, Follow, the service level and the log lines, among them an error and a warning about an offline device](assets/preview-logs.jpg)
@@ -510,7 +510,9 @@ The dashboard section in `config.json` controls startup:
     "ssl_key_file": "config/dashboard.key",
     "ssl_auto_generate": true,
     "session_idle_timeout_seconds": 1800,
-    "session_absolute_max_seconds": 43200,
+    "session_absolute_max_seconds": 43200
+  },
+  "diagnostics": {
     "log_buffer_lines": 5000,
     "log_redaction": false
   },

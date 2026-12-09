@@ -9,9 +9,10 @@ path per target; it is an installation setting, read at the next EMS start.
 | Target | Key | Default | Written | A reboot in RAM loses |
 | --- | --- | --- | --- | --- |
 | Live files | `storage.live_dir` | `live/` beside the runtime state | every cycle (5 s): `control-status.json`, and `zendure-mqtt-status.json` with MQTT; `forecast-status.json` when the forecast or its state changes | nothing: the running EMS writes them again, the forecast's once it has issued one |
-| Runtime state | `storage.runtime_state_path` | `data/runtime-state.json` | when a value changes: `runtime-state.json` and its last good copy, `schedules.json` beside it; `pv-input-watch.json` beside it at most every 10 minutes; `frost-trace.jsonl` beside it while a device is cold or reports its battery too cold, heating or in error: on a change, every 10 minutes and for every write over the local API (up to one a cycle), at most 2 MB plus one older file | the operating values, the schedules, the PV input hints and the frost trace |
+| Runtime state | `storage.runtime_state_path` | `data/runtime-state.json` | when a value changes: `runtime-state.json` and its last good copy, `schedules.json` beside it; `pv-input-watch.json` beside it at most every 10 minutes | the operating values, the schedules and the PV input hints |
 | Dashboard history | `storage.history_database_path` | `data/ems_dashboard.sqlite` | every `dashboard.write_interval_seconds` (5 s); by far the largest writer | the dashboard history and the daily energy statistics |
 | EMS state database | `storage.state_database_path` | `data/ems_state.sqlite` | rarely | the winter step and the full-charge assist progress |
+| Frost trace | `storage.frost_trace_dir`, used when `diagnostics.frost_recorder_location` is `path` | RAM, or `data/diagnostics/`, as `diagnostics.frost_recorder_location` says | only while the frost recorder is on (as it is by default) and a device is cold or reports its battery too cold, heating or in error: on a change, every 10 minutes and for every write over the local API (up to one a cycle), at most 2 MB plus one older file | the frost trace |
 
 A path is as written; a relative one is resolved against the installation
 (the directory holding `config/` and `data/`). Measured on a PC with two
@@ -75,7 +76,8 @@ by contrast, only refuses its next write.
 | Live files | about 10 KB, about 50 KB with the forecast | yes, on a RAM disk with `size=16m` |
 | EMS process | about 55 MB, flat after two minutes | (it runs there anyway) |
 | Dashboard history | about 50 MB a day with two inverters, so about 100 MB with the default `dashboard.history_hours` of 48 | no: a USB drive spares the card instead |
-| Runtime state, EMS state database | a few KB to a few hundred KB, and up to 4 MB of frost trace | no: a reboot loses them |
+| Runtime state, EMS state database | a few KB to a few hundred KB | no: a reboot loses them |
+| Frost trace | up to 4 MB, only while the frost recorder is on and a battery is cold | yes, by default (`diagnostics.frost_recorder_location` `ram`), if a reboot may lose it |
 
 Rough values from short runs on a PC (2026-12-01: the dashboard database grew
 from 77 to 151 KB in two minutes with two inverters; a development database
@@ -127,6 +129,46 @@ example `data/usb`) before Docker starts, and name the path there
 (`data/usb/ems_dashboard.sqlite`): a drive mounted while the container runs
 stays unseen inside it, and the EMS writes to the SD card under the mount
 point.
+
+## The frost trace
+
+The frost recorder is on by default, in RAM. While it is on
+(`diagnostics.frost_recorder`: **Frost recorder** on the dashboard's
+**Diagnose** page, under **Diagnostics & logging** in the Admin console, or
+`emsctl frost-recorder enable` and `disable`), the EMS records, while a
+battery is cold (a pack at or below 2 °C, or the device reports it too cold,
+heating or in error), what the device reports and every write the EMS sends
+it over the local API, in every month. The support bundle carries the record
+as `frost-trace.jsonl`. It holds at most 2 MB plus one older file, and
+nothing is written while no battery is cold.
+
+Its place is an operating value, `diagnostics.frost_recorder_location`, set
+in the same places and taken at the next report without a restart:
+
+- `ram` (the default): `/dev/shm/ems-solarflow-<id>/`, one directory per installation that
+  only the user the EMS runs as may use; a directory there that another user
+  could reach is neither written nor read. Under Docker this is the EMS
+  container's own `/dev/shm`, which the support bundle reads from the same
+  container. A reboot, or a recreated container, loses the trace; so may a
+  logout where a native EMS runs as a login user (systemd-logind's
+  `RemoveIPC`). A host without `/dev/shm` (not Linux) cannot keep it there:
+  choose `disk`.
+- `disk`: `data/diagnostics/`, beside the runtime state; it survives a reboot.
+- `path`: the directory `storage.frost_trace_dir` names in `config.json`,
+  read at start, such as a USB drive. Under Docker it follows the rule above:
+  keep it below `data/`.
+
+At every change of place the trace moves along, merged with one already
+there, oldest entries first, the recorder on or off; a trace an older release
+kept beside the runtime state moves at the first start. A trace on disk never
+moves into RAM: while the recorder writes to RAM, one found beside the runtime
+state or at the own path goes to `data/diagnostics/` and stays there, and the
+support bundle carries it merged with the one in RAM. One that cannot be
+read stays where it is (`event=frost_trace_unmoved`) and is tried again at the
+next start. Switching the recorder off keeps the trace, and the support
+bundle still carries it. While the recorder is on, `event=storage_paths` and
+`emsctl diagnose` name its directory; the recorder logs `event=frost_recorder`
+with where it writes whenever that changes.
 
 ## Older configs
 

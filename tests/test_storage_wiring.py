@@ -31,11 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def ems_globals(monkeypatch, tmp_path):
-    def load(config):
+    def load(config, winter=None):
         monkeypatch.setattr(cfg, "CONFIG", config)
         monkeypatch.setattr(cfg, "BASE_DIR", str(tmp_path))
         monkeypatch.setattr(cfg, "RUNTIME_STATE_PATH", storage.configured(config, "runtime_state_path"))
-        return cfg.storage_paths()
+        monkeypatch.setattr(cfg, "DIAGNOSTICS_CONFIG", cfg.normalize_diagnostics_config(config.get("diagnostics")))
+        return cfg.storage_paths(SimpleNamespace(data={"diagnostics": winter or {}}))
 
     return load
 
@@ -46,13 +47,15 @@ def test_the_running_ems_runs_every_path_storage_names(ems_globals, tmp_path):
         "runtime_state_path": "state/rt.json",
         "history_database_path": "/mnt/usb/h.sqlite",
         "state_database_path": "state/s.sqlite",
-    }})
+        "frost_trace_dir": "usb/frost",
+    }}, {"frost_recorder": True, "frost_recorder_location": "path"})
 
     assert targets == {
         "live_dir": "/run/ems",
         "runtime_state_path": str(tmp_path / "state" / "rt.json"),
         "history_database_path": "/mnt/usb/h.sqlite",
         "state_database_path": str(tmp_path / "state" / "s.sqlite"),
+        "frost_trace_dir": str(tmp_path / "usb" / "frost"),
     }
     assert cfg.dashboard_database_path() == "/mnt/usb/h.sqlite"
     assert cfg.battery_full_charge_state_database_path() == str(tmp_path / "state" / "s.sqlite")
@@ -63,6 +66,27 @@ def test_without_a_storage_section_the_live_files_go_to_live_beside_the_runtime_
 
     assert targets["live_dir"] == str(tmp_path / "data" / "live")
     assert targets["runtime_state_path"] == str(tmp_path / "data" / "runtime-state.json")
+    assert targets["frost_trace_dir"] == str(frost_recorder.ram_dir(tmp_path / "data" / "runtime-state.json"))
+
+
+@pytest.mark.parametrize(
+    ("winter", "expected"),
+    [
+        ({}, "ram"),
+        ({"frost_recorder": True, "frost_recorder_location": "path"}, "data/diagnostics"),
+        ({"frost_recorder": "on", "frost_recorder_location": "disk"}, "data/diagnostics"),
+        ({"frost_recorder": False, "frost_recorder_location": "ram"}, None),
+    ],
+    ids=["default_ram", "own_path_unnamed", "spelled_switch", "off"],
+)
+def test_the_frost_trace_target_is_where_the_recorder_writes_and_only_while_it_is_on(ems_globals, tmp_path, winter, expected):
+    targets = ems_globals({}, winter)
+
+    ram = str(frost_recorder.ram_dir(tmp_path / "data" / "runtime-state.json"))
+    if expected is None:
+        assert targets["frost_trace_dir"] is None
+    else:
+        assert targets["frost_trace_dir"] == (ram if expected == "ram" else str(tmp_path / expected))
 
 
 def test_every_live_writer_takes_the_live_directory():
@@ -72,7 +96,7 @@ def test_every_live_writer_takes_the_live_directory():
     assert "os.path.join(cfg.live_dir(), paths.ZENDURE_MQTT_STATUS_FILENAME)" in source
     assert "paths.resolve_forecast_status_path(cfg.runtime_state_path(), cfg.live_dir())" in source
     assert "resolve_zendure_mqtt_status_path()" not in source
-    assert re.search(r"report_storage\(live_start=cfg\.START_MAY_MOVE_RUNTIME_STATE\)", source)
+    assert re.search(r"report_storage\(live_start=cfg\.START_MAY_MOVE_RUNTIME_STATE, runtime_state=runtime_state\)", source)
 
 
 def test_the_live_files_storage_lists_are_the_ones_the_ems_writes_there():
@@ -621,16 +645,18 @@ def test_the_diagnosis_counts_the_forecast_by_the_runtime_state_it_reads(tmp_pat
     assert "mqtt_broker_stopped_in_use" in [check.get("code") for check in checks]
 
 
-def test_the_frost_trace_is_built_beside_the_runtime_state_and_left_out_of_simulation_and_replay():
+def test_the_frost_recorder_follows_the_winter_settings_and_is_left_out_of_simulation_and_replay():
     source = (ROOT / "ems-solarflow-api-control.py").read_text(encoding="utf-8")
 
-    assert "build_frost_recorder(\n        paths.resolve_frost_trace_path(cfg.runtime_state_path())," in source
+    assert "build_frost_recorder(\n        lambda: cfg.frost_placement(runtime_state)," in source
     assert 'enabled=not cfg.SIMULATION_MODE and not getattr(args, "replay", None),' in source
     assert "frost_recorder=frost_recorder," in source
 
 
-def test_the_runtime_state_storage_lists_the_frost_trace_beside_it():
-    state = next(target for target in storage.TARGETS if target.key == "runtime_state_path")
+def test_the_frost_trace_storage_lists_the_files_the_recorder_writes():
+    trace = storage.TARGET["frost_trace_dir"]
+    state = storage.TARGET["runtime_state_path"]
 
-    assert {paths.FROST_TRACE_FILENAME, frost_recorder.older_path(paths.FROST_TRACE_FILENAME).name} <= set(state.files)
-    assert "frost trace" in state.loss
+    assert set(trace.files) == {frost_recorder.TRACE_FILENAME, frost_recorder.older_path(frost_recorder.TRACE_FILENAME).name}
+    assert trace.kind == storage.TRACE and "frost trace" in trace.loss
+    assert not set(trace.files) & set(state.files) and "frost" not in state.loss

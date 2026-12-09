@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from ems.device_fingerprints import device_fingerprints
+from ems import diagnostics_section, frost_recorder
 from ems.logging_utils import log_event
 from ems.modbus_meters import PROFILES_BY_TYPE as MODBUS_METER_PROFILES
 from ems.paths import (
@@ -91,7 +92,6 @@ SYSTEM_DEFAULTS = {
     "allow_mqtt_zendure_control_writes": True,
     "allow_state_reconciliation_writes": True,
     "reconcile_smart_mode": True,
-    "log_level": "info",
     "max_total_power": 800,
     "max_device_power": 800,
     "deadband": 2,
@@ -132,8 +132,8 @@ SIMULATION_SYSTEM_OVERRIDES = {
     "allow_mqtt_local_control_writes": False,
     "allow_mqtt_zendure_control_writes": False,
     "allow_state_reconciliation_writes": False,
-    "log_level": "debug",
 }
+SIMULATION_DIAGNOSTICS_OVERRIDES = {"log_level": "debug"}
 
 WINTER_DEFAULTS = {
     "enabled": True,
@@ -143,6 +143,15 @@ WINTER_DEFAULTS = {
     "ramp_step_percent": 3,
     "adjust_hour": 12,
     "policies": configurable_class_defaults()
+}
+
+LOG_LEVEL_NAMES = frozenset(name.lower() for name in logging.getLevelNamesMapping())
+DIAGNOSTICS_DEFAULTS = {
+    "log_level": "info",
+    "log_buffer_lines": 5000,
+    "log_redaction": False,
+    "frost_recorder": True,
+    "frost_recorder_location": frost_recorder.DEFAULT_LOCATION,
 }
 
 DASHBOARD_DEFAULTS = {
@@ -158,8 +167,6 @@ DASHBOARD_DEFAULTS = {
     "ssl_auto_generate": True,
     "session_idle_timeout_seconds": 1800,
     "session_absolute_max_seconds": 43200,
-    "log_buffer_lines": 5000,
-    "log_redaction": False,
     # Dashboard animation cost. "normal" keeps the full animated flow view;
     # "reduced" trims glows/filters and slows pipe motion; "off" disables
     # continuous pipe animations and glow/blur filters. Browser-level
@@ -1119,7 +1126,7 @@ def default_safe_config():
     and every write switched off.
     """
 
-    return _default_config(SIMULATION_SYSTEM_OVERRIDES)
+    return _default_config(SIMULATION_SYSTEM_OVERRIDES, SIMULATION_DIAGNOSTICS_OVERRIDES)
 
 
 def default_runtime_config():
@@ -1140,7 +1147,7 @@ def default_runtime_config():
     return _default_config({"simulation_mode": False, **RELEASE_WRITE_GATE_DEFAULTS})
 
 
-def _default_config(system_overrides):
+def _default_config(system_overrides, diagnostics_overrides=None):
     return {
         "config_schema_version": CURRENT_CONFIG_SCHEMA_VERSION,
         "system": {
@@ -1151,6 +1158,7 @@ def _default_config(system_overrides):
         "storage": {**STORAGE_DEFAULTS, **MISSING_KEY_STORAGE_DEFAULTS},
         "winter": copy.deepcopy(WINTER_DEFAULTS),
         "dashboard": copy.deepcopy(DASHBOARD_DEFAULTS),
+        "diagnostics": {**DIAGNOSTICS_DEFAULTS, **(diagnostics_overrides or {})},
         "energy_savings": copy.deepcopy(ENERGY_SAVINGS_DEFAULTS),
         "battery_full_charge_assist": copy.deepcopy(
             BATTERY_FULL_CHARGE_ASSIST_DEFAULTS
@@ -1391,15 +1399,18 @@ def rewrite_retired_config_shapes(config):
     MQTT grid meter kept beside ``grid_meter.mqtt`` move into that block, where
     a key it already holds keeps its value. The paths kept in other sections
     before the ``storage`` section move into it
-    (ems.storage.rewrite_storage_keys). A config with none of them comes back
-    unchanged, with no lines.
+    (ems.storage.rewrite_storage_keys), and the log settings kept in ``system``
+    and ``dashboard`` into ``diagnostics``
+    (ems.diagnostics_section.rewrite_diagnostics_keys). A config with none of
+    them comes back unchanged, with no lines.
     """
 
     if not isinstance(config, dict):
         return config, []
     rewritten, changes = storage_mod.rewrite_storage_keys(config)
+    rewritten, diagnostics_changes = diagnostics_section.rewrite_diagnostics_keys(rewritten)
     rewritten, grid_changes = rewrite_retired_grid_meter_shapes(rewritten)
-    return rewritten, changes + grid_changes
+    return rewritten, changes + diagnostics_changes + grid_changes
 
 
 def rewrite_retired_grid_meter_shapes(config):
@@ -2050,6 +2061,12 @@ def build_config_upgrade_plan(
         and migrated_config[target.legacy[0]][target.legacy[1]].strip()
     }
     migrated_config, storage_moves = storage_mod.rewrite_storage_keys(migrated_config)
+    diagnostics_moved = {
+        f"{diagnostics_section.SECTION}.{name}"
+        for section_name, name in diagnostics_section.MOVED_KEYS
+        if isinstance(migrated_config.get(section_name), dict) and name in migrated_config[section_name]
+    }
+    migrated_config, diagnostics_moves = diagnostics_section.rewrite_diagnostics_keys(migrated_config)
     refreshed_defaults = []
     if refresh_defaults and _template_defaults_revision(base_dir) >= DEFAULTS_REVISION:
         migrated_config, refreshed_defaults = refresh_config_defaults(migrated_config, template)
@@ -2076,7 +2093,7 @@ def build_config_upgrade_plan(
         for step in schema_steps
         for change in step.get("changes", [])
         if "path" in change
-    } | storage_moved
+    } | storage_moved | diagnostics_moved
     added = [
         item for item in _items_from_paths(upgraded, added_paths)
         if item["path"] not in migration_paths and item["path"] != CONFIG_REVISION_KEY
@@ -2100,6 +2117,9 @@ def build_config_upgrade_plan(
         ] + [
             {"path": storage_mod.STORAGE_SECTION, "value": line, "reason": "moved into the storage section"}
             for line in storage_moves
+        ] + [
+            {"path": diagnostics_section.SECTION, "value": line, "reason": "moved into the diagnostics section"}
+            for line in diagnostics_moves
         ],
         "changed": without_defaults_revision(upgraded) != without_defaults_revision(user_config),
     }
@@ -3024,6 +3044,7 @@ BATTERY_KWH_WEIGHTING = True
 SOC_RECONCILE_INTERVAL = 10
 WINTER_CONFIG = WINTER_DEFAULTS.copy()
 DASHBOARD_CONFIG = DASHBOARD_DEFAULTS.copy()
+DIAGNOSTICS_CONFIG = DIAGNOSTICS_DEFAULTS.copy()
 INFLUXDB_CONFIG = None
 ENERGY_SAVINGS_CONFIG = ENERGY_SAVINGS_DEFAULTS.copy()
 FORECAST_CONFIG = copy.deepcopy(FORECAST_DEFAULTS)
@@ -3376,7 +3397,7 @@ def initialize(args, base_dir):
     global ALLOW_MQTT_LOCAL_CONTROL_WRITES, ALLOW_MQTT_ZENDURE_CONTROL_WRITES
     global ALLOW_STATE_RECONCILIATION_WRITES
     global RECONCILE_SMART_MODE, LOG_LEVEL
-    global WINTER_CONFIG, DASHBOARD_CONFIG
+    global WINTER_CONFIG, DASHBOARD_CONFIG, DIAGNOSTICS_CONFIG
     global INFLUXDB_CONFIG
     global ENERGY_SAVINGS_CONFIG, BATTERY_FULL_CHARGE_ASSIST_CONFIG, FORECAST_CONFIG
     global BATTERY_CARE_CONFIG
@@ -3418,7 +3439,8 @@ def initialize(args, base_dir):
         system_config, "allow_state_reconciliation_writes"
     )
     RECONCILE_SMART_MODE = runtime_control_flag(system_config, "reconcile_smart_mode")
-    LOG_LEVEL = CONFIG["system"].get("log_level", SYSTEM_DEFAULTS["log_level"]).lower()
+    DIAGNOSTICS_CONFIG = normalize_diagnostics_config(CONFIG.get(diagnostics_section.SECTION))
+    LOG_LEVEL = DIAGNOSTICS_CONFIG["log_level"]
 
     if args.simulate or args.replay:
         LOG_LEVEL = "debug"
@@ -4111,14 +4133,41 @@ def live_dir():
     return storage_mod.live_dir(CONFIG, runtime_state_path(), BASE_DIR)
 
 
-def storage_paths():
-    """The path every write target runs, absolute, keyed like ``storage`` (ems.storage.TARGETS)."""
+def frost_trace_dir():
+    """The directory ``storage.frost_trace_dir`` names, absolute; ``None`` where it names none."""
+
+    named = storage_mod.configured(CONFIG, "frost_trace_dir")
+    return storage_mod.resolved(named, BASE_DIR) if named else None
+
+
+def frost_placement(runtime_state=None):
+    """Where the frost recorder writes now (ems.frost_recorder.placement), under the diagnostics settings as they hold now."""
+
+    return frost_recorder.placement(
+        diagnostics_operating_values(diagnostics_settings(runtime_state)), runtime_state_path(), frost_trace_dir()
+    )
+
+
+def frost_trace_written_dir(runtime_state=None):
+    """The directory the frost recorder writes to while it is on, else ``None``."""
+
+    placed = frost_placement(runtime_state)
+    return str(placed.path.parent) if placed.enabled else None
+
+
+def storage_paths(runtime_state=None):
+    """The path every write target runs, absolute, keyed like ``storage`` (ems.storage.TARGETS).
+
+    The frost trace's only while the recorder is on, under the winter settings
+    ``runtime_state`` holds; ``None`` otherwise.
+    """
 
     resolvers = {
         "live_dir": live_dir,
         "runtime_state_path": runtime_state_path,
         "history_database_path": dashboard_database_path,
         "state_database_path": battery_full_charge_state_database_path,
+        "frost_trace_dir": lambda: frost_trace_written_dir(runtime_state),
     }
     return {target.key: resolvers[target.key]() for target in storage_mod.TARGETS}
 
@@ -4403,6 +4452,43 @@ def safe_session_timeout(value, default):
     return parsed
 
 
+def normalize_diagnostics_config(config):
+    """The ``diagnostics`` section as the EMS reads it: every key read safely, its default where missing or unreadable.
+
+    A log level that names no level of ``logging`` reads as the default.
+    """
+
+    config = config if isinstance(config, dict) else {}
+    level = config.get("log_level")
+    level = level.strip().lower() if isinstance(level, str) else ""
+    return {
+        "log_level": level if level in LOG_LEVEL_NAMES else DIAGNOSTICS_DEFAULTS["log_level"],
+        "log_buffer_lines": safe_int(config.get("log_buffer_lines"), DIAGNOSTICS_DEFAULTS["log_buffer_lines"], minimum=1),
+        "log_redaction": safe_bool(config.get("log_redaction"), DIAGNOSTICS_DEFAULTS["log_redaction"]),
+        **diagnostics_operating_values(config),
+    }
+
+
+def diagnostics_operating_values(settings):
+    """The frost recorder's operating values ``settings`` holds, each read as the EMS reads it; the default where missing or unreadable."""
+
+    settings = settings if isinstance(settings, dict) else {}
+    return {
+        "frost_recorder": safe_bool(settings.get("frost_recorder"), DIAGNOSTICS_DEFAULTS["frost_recorder"]),
+        "frost_recorder_location": frost_recorder.location(settings.get("frost_recorder_location")),
+    }
+
+
+def diagnostics_settings(runtime_state=None):
+    """The diagnostics section as it holds now: the runtime section's operating values over the config."""
+
+    settings = dict(DIAGNOSTICS_CONFIG)
+    data = getattr(runtime_state, "data", None)
+    if isinstance(data, dict) and isinstance(data.get(diagnostics_section.SECTION), dict):
+        settings.update(data[diagnostics_section.SECTION])
+    return settings
+
+
 def normalize_dashboard_config(config):
     if not isinstance(config, dict):
         config = {}
@@ -4419,15 +4505,6 @@ def normalize_dashboard_config(config):
     merged["session_absolute_max_seconds"] = safe_session_timeout(
         merged.get("session_absolute_max_seconds"),
         DASHBOARD_DEFAULTS["session_absolute_max_seconds"],
-    )
-    merged["log_buffer_lines"] = safe_int(
-        merged.get("log_buffer_lines"),
-        DASHBOARD_DEFAULTS["log_buffer_lines"],
-        minimum=1,
-    )
-    merged["log_redaction"] = safe_bool(
-        merged.get("log_redaction"),
-        DASHBOARD_DEFAULTS["log_redaction"],
     )
     mode = str(merged.get("animation_mode", "")).strip().lower()
     merged["animation_mode"] = (

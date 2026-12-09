@@ -147,7 +147,8 @@ Modes:
   `diagnosis.json`, `diagnosis.txt`, `control-diagnostics.json`,
   `control-diagnostics.txt`, `control-quality.json`, `control-quality.txt`,
   `redacted-config.json`, `runtime-state.json`, `frost-trace.jsonl` (what a
-  cold battery and the EMS did, empty when none was cold) and
+  cold battery and the EMS did, empty when the frost recorder, off by
+  default, kept no trace) and
   `bundle-metadata.json`.
   Without `--output` it is written to `data/support/ems-diagnose-<time>.zip`,
   the directory Docker keeps on the host.
@@ -841,6 +842,26 @@ off for that season), PV only up to `pv-only`. `min-discharge` is in watts:
 what a battery may discharge one point above PV only. Up to `pv-only` a battery
 adds `pv-margin` percent of its PV on top of it, at least `pv-margin-min` watts
 and never more than the PV itself.
+
+## Frost Recorder Commands
+
+```bash
+python3 emsctl.py frost-recorder status
+python3 emsctl.py frost-recorder enable
+python3 emsctl.py frost-recorder disable
+python3 emsctl.py frost-recorder location ram
+```
+
+The [frost recorder](technical/storage.md#the-frost-trace) is on by default.
+While on, it records while a battery is cold what the device reports and
+every write the EMS sends it, for the support bundle. `location` puts that
+record in `ram` (the default, which a reboot loses), on `disk`
+(`data/diagnostics/`), or at `path`, the directory
+`storage.frost_trace_dir` names in `config.json`. Both are
+`diagnostics.frost_recorder` and `diagnostics.frost_recorder_location` in the
+runtime state, and the running EMS takes them at its next report. `status`
+also names the file the recorder writes to (`frost_trace`): `path` without
+`storage.frost_trace_dir` is `disk`.
 
 ## Full-Charge Assist Commands
 

@@ -191,11 +191,18 @@ def test_config_template_dashboard_matches_code_defaults():
     assert without_comment_keys(template["dashboard"]) == DASHBOARD_DEFAULTS
 
 
-def test_dashboard_defaults_include_session_and_log_settings():
+def test_dashboard_defaults_include_session_settings_and_the_log_settings_are_diagnostics():
     assert DASHBOARD_DEFAULTS["session_idle_timeout_seconds"] == 1800
     assert DASHBOARD_DEFAULTS["session_absolute_max_seconds"] == 43200
-    assert DASHBOARD_DEFAULTS["log_buffer_lines"] == 5000
-    assert DASHBOARD_DEFAULTS["log_redaction"] is False
+    assert not {"log_buffer_lines", "log_redaction"} & set(DASHBOARD_DEFAULTS)
+    assert "log_level" not in cfg.SYSTEM_DEFAULTS
+    assert cfg.DIAGNOSTICS_DEFAULTS == {
+        "log_level": "info",
+        "log_buffer_lines": 5000,
+        "log_redaction": False,
+        "frost_recorder": True,
+        "frost_recorder_location": "ram",
+    }
 
 
 NO_FLOW_LINKS = {"solar": "", "battery": "", "grid": "", "home": ""}
@@ -2050,8 +2057,9 @@ def test_dashboard_config_missing_keys_fall_back_to_defaults(tmp_path):
         assert cfg.DASHBOARD_CONFIG["host"] == "127.0.0.1"
         assert cfg.DASHBOARD_CONFIG["session_idle_timeout_seconds"] == 1800
         assert cfg.DASHBOARD_CONFIG["session_absolute_max_seconds"] == 43200
-        assert cfg.DASHBOARD_CONFIG["log_buffer_lines"] == 5000
-        assert cfg.DASHBOARD_CONFIG["log_redaction"] is False
+        assert cfg.DIAGNOSTICS_CONFIG["log_buffer_lines"] == 5000
+        assert cfg.DIAGNOSTICS_CONFIG["log_redaction"] is False
+        assert cfg.LOG_LEVEL == "info"
     finally:
         restore_config_module(snapshot)
 
@@ -2126,3 +2134,130 @@ def test_a_device_switched_off_in_the_config_keeps_no_placeholder_and_forces_no_
     config["devices"][1]["enabled"] = True
     assert cfg.template_placeholder_paths(config) == ["devices[1].ip", "devices[1].sn"]
     assert cfg.apply_template_placeholder_safety(config)["system"]["dry_run"] is True
+
+
+def test_the_log_settings_an_older_config_keeps_in_system_and_dashboard_run_from_diagnostics(tmp_path):
+    snapshot = snapshot_config_module()
+    values = base_minimal_config()
+    values["system"] = {**values.get("system", {}), "log_level": "WARNING"}
+    values["dashboard"] = {"enabled": True, "log_buffer_lines": 300, "log_redaction": "yes"}
+
+    try:
+        initialize_config_from_dict(tmp_path, values)
+
+        assert cfg.LOG_LEVEL == "warning"
+        assert cfg.DIAGNOSTICS_CONFIG["log_buffer_lines"] == 300
+        assert cfg.DIAGNOSTICS_CONFIG["log_redaction"] is True
+        assert not {"log_buffer_lines", "log_redaction"} & set(cfg.DASHBOARD_CONFIG)
+    finally:
+        restore_config_module(snapshot)
+
+
+def test_the_log_settings_move_into_diagnostics_and_one_diagnostics_names_stays():
+    from ems.diagnostics_section import rewrite_diagnostics_keys
+
+    config = {
+        "system": {"log_level": "debug", "dry_run": False},
+        "dashboard": {"log_buffer_lines": 300, "log_redaction": True, "port": 8080},
+        "diagnostics": {"log_redaction": False},
+    }
+
+    rewritten, changes = rewrite_diagnostics_keys(config)
+
+    assert rewritten["system"] == {"dry_run": False}
+    assert rewritten["dashboard"] == {"port": 8080}
+    assert rewritten["diagnostics"] == {"log_redaction": False, "log_level": "debug", "log_buffer_lines": 300}
+    assert changes == [
+        'system.log_level -> diagnostics.log_level ("debug")',
+        "dashboard.log_buffer_lines -> diagnostics.log_buffer_lines (300)",
+        "dashboard.log_redaction removed; diagnostics.log_redaction kept",
+    ]
+    assert config["system"]["log_level"] == "debug"
+    assert rewrite_diagnostics_keys({"system": {"dry_run": False}}) == ({"system": {"dry_run": False}}, [])
+
+
+def test_the_config_upgrade_moves_the_log_settings_and_offers_none_of_them_as_new():
+    plan = cfg.build_config_upgrade_plan({"system": {"log_level": "debug"}, "dashboard": {"log_redaction": True}}, None)
+
+    assert plan["upgraded_config"]["diagnostics"]["log_level"] == "debug"
+    assert plan["upgraded_config"]["diagnostics"]["log_redaction"] is True
+    assert "log_level" not in plan["upgraded_config"]["system"]
+    added = [item["path"] for item in plan["add"]]
+    assert "diagnostics.log_level" not in added and "diagnostics.log_redaction" not in added
+    assert "diagnostics.log_buffer_lines" in added
+    assert [item["value"] for item in plan["migrate"] if item["path"] == "diagnostics"] == [
+        'system.log_level -> diagnostics.log_level ("debug")',
+        "dashboard.log_redaction -> diagnostics.log_redaction (true)",
+    ]
+
+
+def test_emsctl_get_names_a_log_setting_an_older_config_still_holds_and_where():
+    from ems import settings_cli
+
+    config = {"system": {"log_level": "debug"}, "dashboard": {"log_redaction": True}, "diagnostics": {"log_redaction": False}}
+
+    level = settings_cli.describe("diagnostics.log_level", {}, config)
+    redaction = settings_cli.describe("diagnostics.log_redaction", {}, config)
+    buffer = settings_cli.describe("diagnostics.log_buffer_lines", {}, config)
+
+    assert (level["value"], level["held_under"]) == ("debug", "system.log_level")
+    assert redaction["value"] is False and "held_under" not in redaction
+    assert buffer["shown"] == "(not set)" and "held_under" not in buffer
+
+
+@pytest.mark.parametrize(
+    ("extra", "level", "buffer", "redaction"),
+    [
+        ({}, "info", 5000, False),
+        ({"diagnostics": None}, "info", 5000, False),
+        ({"diagnostics": "verbose"}, "info", 5000, False),
+        ({"diagnostics": {}}, "info", 5000, False),
+        ({"diagnostics": {"log_level": 5, "log_buffer_lines": "many", "log_redaction": "maybe", "frost_recorder": "x", "frost_recorder_location": 3}}, "info", 5000, False),
+        ({"diagnostics": {"log_level": "verbose"}}, "info", 5000, False),
+        ({"diagnostics": {"log_level": " Warning "}}, "warning", 5000, False),
+        ({"system": {"log_level": "DEBUG"}, "dashboard": {"log_buffer_lines": 300, "log_redaction": "on"}}, "debug", 300, True),
+    ],
+    ids=["no_section", "null", "text", "empty", "wrong_types", "unknown_level", "spelled_level", "older_keys"],
+)
+def test_a_hand_kept_config_starts_with_the_diagnostics_defaults_for_whatever_it_lacks(tmp_path, extra, level, buffer, redaction):
+    from ems import frost_recorder
+
+    snapshot = snapshot_config_module()
+    values = {**base_minimal_config(), **extra}
+
+    try:
+        initialize_config_from_dict(tmp_path, values)
+
+        assert (cfg.LOG_LEVEL, cfg.DIAGNOSTICS_CONFIG["log_buffer_lines"], cfg.DIAGNOSTICS_CONFIG["log_redaction"]) == (level, buffer, redaction)
+        placed = cfg.frost_placement(None)
+        assert placed.enabled is True and placed.private is True
+        assert placed.path == frost_recorder.ram_dir(cfg.runtime_state_path()) / "frost-trace.jsonl"
+    finally:
+        restore_config_module(snapshot)
+
+
+@pytest.mark.parametrize(
+    ("section", "enabled"),
+    [(None, True), ("x", True), ("NULL", True), ({"frost_recorder": "no", "frost_recorder_location": 7}, False)],
+    ids=["missing", "text", "null", "spelled"],
+)
+def test_a_hand_kept_runtime_state_runs_the_recorder_on_and_in_ram_for_whatever_it_lacks(tmp_path, section, enabled):
+    from ems import runtime_state
+
+    snapshot = snapshot_config_module()
+    try:
+        initialize_config_from_dict(tmp_path, base_minimal_config())
+        data = {"system": {"enabled": True}}
+        if section is not None:
+            data["diagnostics"] = None if section == "NULL" else section
+        path = tmp_path / "runtime-state.json"
+        path.write_text(json.dumps(data))
+        state = runtime_state.RuntimeState(str(path), runtime_state.build_runtime_defaults([]))
+        state.load_if_changed(force=True)
+
+        placed = cfg.frost_placement(state)
+
+        assert placed.enabled is enabled
+        assert placed.private is True and placed.path.parent.name.startswith("ems-solarflow-")
+    finally:
+        restore_config_module(snapshot)

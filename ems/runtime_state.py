@@ -1398,6 +1398,7 @@ def build_runtime_defaults(devices, config_devices=None):
             "enabled": cfg.winter_config_bool("enabled", False),
             **cfg.winter_operating_values(cfg.winter_settings()),
         },
+        "diagnostics": cfg.diagnostics_operating_values(cfg.diagnostics_settings()),
         "ac_charge_control": {
             "enabled": cfg.ac_charge_control_enabled(),
             **tuning_ac_charge_control,

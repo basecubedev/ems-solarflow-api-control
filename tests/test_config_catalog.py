@@ -256,6 +256,7 @@ def test_default_template_order_and_legacy_ha_defaults():
         "ac_charge_control",
         "energy_savings",
         "dashboard",
+        "diagnostics",
         "influxdb",
         "storage",
         "forecast",

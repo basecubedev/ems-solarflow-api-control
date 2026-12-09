@@ -37,7 +37,7 @@ Admin Console screenshots live in [`../admin/`](../admin/).
 | `dashboard-control-readonly.png` | Control signed out with a password set — the runtime card asks for a sign-in | `auth-readonly` |
 | `dashboard-sign-in.png` | The app's sign-in, opened from the Control page | `auth-readonly` |
 | `dashboard-schedule.png` | Schedule — one saved rule and the next seven days | `write-mode` |
-| `dashboard-diagnose.png` | Diagnose — the five diagnosis cards and a Hardware report | `write-mode` |
+| `dashboard-diagnose.png` | Diagnose — the five diagnosis cards, the frost recorder and a Hardware report below | `write-mode` |
 | `dashboard-logs.png` | Logs — level filter, Follow, Service level, the log lines | `write-mode` |
 | `dashboard-maintenance.png` | Maintenance — status, safety notes, backups | `write-mode` |
 | `dashboard-appearance-menu.png` | Overview with the Appearance menu open | `normal` |

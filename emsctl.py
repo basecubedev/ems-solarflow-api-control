@@ -47,6 +47,7 @@ from ems.schedule_store import ScheduleStore
 from ems.scheduler import local_zone
 
 from ems.diagnostics import (
+    diagnose_frost_placement,
     diagnose_json_file,
     diagnose_live_dir,
     diagnose_live_snapshot,
@@ -75,6 +76,7 @@ TOP_LEVEL_COMMANDS = (
     "winter",
     "ac-charge",
     "battery-care",
+    "frost-recorder",
     "full-charge-assist",
     "schedule",
     "forecast",
@@ -127,6 +129,7 @@ RUNTIME_EDIT_COMMANDS = frozenset(
         "winter",
         "ac-charge",
         "battery-care",
+        "frost-recorder",
         "full-charge-assist",
         "schedule",
         "set",
@@ -639,6 +642,33 @@ Examples:
         nargs="?",
         help="Required for summer-full, winter-full, pv-only, min-discharge, pv-margin and pv-margin-min.",
     )
+
+    frost = subparsers.add_parser(
+        "frost-recorder",
+        help="Switch and place the frost recorder.",
+        description=(
+            "Switch the frost recorder on or off and say where it keeps its trace: while a battery is "
+            "cold it records what the device reports and every write the EMS sends it, for a support "
+            "bundle. On by default, in RAM."
+        ),
+        epilog="""\
+Actions:
+  enable, disable, status
+  location PLACE   disk (data/diagnostics), ram, or path (storage.frost_trace_dir)
+
+Examples:
+  python3 emsctl.py frost-recorder enable
+  python3 emsctl.py frost-recorder location ram
+  python3 emsctl.py frost-recorder status
+""",
+        formatter_class=EMSHelpFormatter,
+    )
+    frost.add_argument(
+        "action",
+        choices=list(runtime_commands.SECTION_COMMAND_TABLES["diagnostics"]) + ["status"],
+        help="One of: enable, disable, location, status.",
+    )
+    frost.add_argument("value", nargs="?", help="Required for location: disk, ram or path.")
 
     dashboard = subparsers.add_parser(
         "dashboard",
@@ -1871,6 +1901,7 @@ def runtime_defaults(config, existing=None):
             ),
             **config_mod.winter_operating_values(config_section(config, "winter")),
         },
+        "diagnostics": config_mod.diagnostics_operating_values(config_section(config, "diagnostics")),
         "ac_charge_control": {
             "enabled": config_mod.normalize_ac_charge_control_config(
                 config.get("ac_charge_control", {})
@@ -2147,11 +2178,13 @@ def run_runtime_command(runtime_state, config, command, action, value=None, devi
         raise ValueError(f"{label}: {exc}") from exc
 
 
-def print_status(path, state, device_settings=None, builtin_broker=None):
+def print_status(path, state, device_settings=None, builtin_broker=None, frost_trace=None):
     payload = {
         "runtime_state_path": path,
         "state": state
     }
+    if frost_trace is not None:
+        payload["frost_trace"] = frost_trace
     if device_settings:
         payload["device_settings"] = device_settings
     if builtin_broker is not None:
@@ -4955,6 +4988,17 @@ def main(argv=None):
             print_status(runtime_path, {
                 "battery_care": state.get("battery_care", {})
             })
+            return 0
+
+        if args.command == "frost-recorder" and args.action == "status":
+            ensure_no_value(args)
+            if created:
+                runtime_state.save_atomic()
+            print_status(
+                runtime_path,
+                {"diagnostics": state.get("diagnostics", {})},
+                frost_trace=str(diagnose_frost_placement(config, runtime_path).path),
+            )
             return 0
 
         if args.command == "full-charge-assist" and args.action == "status":
