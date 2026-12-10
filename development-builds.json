@@ -1,6 +1,21 @@
 {
   "builds": [
     {
+      "admin_digest": "sha256:229cf70dc73f9915bae3fc12d6b8aa70114e8782ada56a2ffd978b0ff1bd4edd",
+      "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-storage-overview-28ab665ea2-0966649-48564122943-1",
+      "build_id": "dev-feat-storage-overview-28ab665ea2-0966649-48564122943-1",
+      "channel": "development",
+      "created_at": "2026-12-10T14:24:02Z",
+      "display_name": "Feature feat-storage-overview",
+      "ems_digest": "sha256:c8468787e6c36ce9c934c52ddfa145a77fb783cce000044a19ac1e4535e5f15a",
+      "ems_image": "ghcr.io/basecubedev/ems-solarflow-api-control:dev-feat-storage-overview-28ab665ea2-0966649-48564122943-1",
+      "installable": true,
+      "revision": "09666495ce6df9ad814f37889bbe4f170602e4f9",
+      "run_attempt": 1,
+      "run_id": "48564122943",
+      "tag": "dev-feat-storage-overview-28ab665ea2-0966649-48564122943-1"
+    },
+    {
       "admin_digest": "sha256:0922cbeac3ca269e3d6027a20a296ad67c24a787b29c2173ce5a77ba244a4806",
       "admin_image": "ghcr.io/basecubedev/ems-solarflow-admin:dev-feat-storage-overview-28ab665ea2-c7fd750-48407513707-1",
       "build_id": "dev-feat-storage-overview-28ab665ea2-c7fd750-48407513707-1",
