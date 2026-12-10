@@ -223,7 +223,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "mqtt.state.", "mqtt.brokers.access.", "mqtt.code.", "mqtt.label.", "mqtt.reason.", "mqtt.value.", "mqtt.target.", "mqtt.wizard.kind.", "mqtt.step.", "mqtt.mapping.adopt.", "mqtt.unit.", "mqtt.connect.type.", "mqtt.connect.shelly_gen2.", "mqtt.connect.shelly_gen1.", "mqtt.connect.tasmota.", "mqtt.connect.dtu.", "mqtt.connect.other.", "mqtt.topics.count.", "mqtt.saved.silent.", "mqtt.saved.head.", "mqtt.saved.until.", "mqtt.saved.read.", "mqtt.restart.item.",
     "nav.", "page.", "error.", "finding.", "install.", "container.status.", "health.path.", "health.pill.", "overview.verdict.",
     "overview.attention.", "overview.notes.", "backup.purpose.", "backups.scope.influxdb.", "step.state.", "control.status.", "control.short.", "control.transport.", "control.gate.", "control.writing.",
-    "service.", "services.change.", "services.config.", "services.step.", "services.desired.", "services.status.",
+    "service.", "settings.featureGroup.", "services.change.", "services.config.", "services.step.", "services.desired.", "services.status.",
     "influx.state.", "influx.last.", "influx.progress.", "influx.outcome.", "influx.step.", "influx.working.",
     "backup.type.", "backup.step.", "backup.file.", "backups.scope.", "workflow.owner.", "workflow.state.", "workflow.stale.",
     "diagnostics.check.", "diagnostics.status.", "diagnostics.mode.", "diagnostics.overall.", "diagnostics.count.",

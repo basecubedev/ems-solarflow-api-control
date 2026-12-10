@@ -54,6 +54,7 @@
   const carded = $derived(new Set(Object.entries(TARGET_SETTINGS).filter(([key]) => listed.has(key)).flatMap(([key, path]) => (key === "frost_trace_dir" ? [path, FROST_PLACE_SETTING] : [path]))));
   const loose = $derived(cards ? Object.fromEntries(Object.entries(shown).map(([level, list]) => [level, list.filter((field) => !carded.has(field.path))])) : shown);
   let changing = $state({});
+  const lone = $derived(loose.normal.length ? null : ["advanced", "expert"].find((level) => loose[level].length) || null);
 
   /** Switched on without what it needs, the section opens on the fields that are missing and brings the first into view. */
   function switchTo(checked) {
@@ -160,8 +161,10 @@
         {/if}
       {:else if loose.normal.length}{@render fields(loose.normal)}{/if}
       {#each ["advanced", "expert"] as level (level)}
-        {#if loose[level].length}
-          <details class="level" open={searching}>
+        {#if loose[level].length && level === lone && !searching}
+          {@render fields(loose[level])}
+        {:else if loose[level].length}
+          <details class="level" open={searching} data-level={level}>
             <summary>{t(`settings.edit.level.${level}`)} <span class="muted num">({loose[level].length})</span></summary>
             {@render fields(loose[level])}
           </details>

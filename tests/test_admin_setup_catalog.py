@@ -103,6 +103,7 @@ def test_catalog_reports_setup_mode_and_expected_section_order():
         "energy_savings",
         "dashboard",
         "diagnostics",
+        "frost_recorder",
         "influxdb",
         "forecast",
     ]

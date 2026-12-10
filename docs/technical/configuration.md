@@ -699,7 +699,9 @@ and external access control.
 }
 ```
 
-The Admin console shows them under **Diagnostics & logging**.
+The Admin console shows the three log values under **Diagnostics & logging**
+on its **Expert** tab, and the frost recorder as a feature of its own,
+**Frost recorder** among the **System features** on its **Features** tab.
 
 `diagnostics.log_level` controls log verbosity. Common values are `info` and
 `debug`. The default `info` level focuses on lifecycle events (startup,

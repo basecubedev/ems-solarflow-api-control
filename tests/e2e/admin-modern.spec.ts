@@ -680,19 +680,27 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("settings-changes")).toHaveCount(0);
   });
 
-  test("the frost recorder is switched in Diagnostics & logging, which names where it writes, and placed under Storage, which shows every target in its card", async ({ page, seedAdminScenario }) => {
+  test("the frost recorder is a system feature that names where it writes, logging keeps its values open, and Storage places the trace in its card", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/expert");
     const section = (id) => page.locator(`[data-section="${id}"]`);
     await section("diagnostics").locator(".summary").click();
     await expect(section("diagnostics").locator(".summary .name")).toHaveText("Diagnostics & logging");
-    await section("diagnostics").locator("details.level > summary", { hasText: "Advanced" }).click();
+    await expect(section("diagnostics").locator("details.level")).toHaveCount(0);
     for (const path of ["diagnostics.log_level", "diagnostics.log_buffer_lines", "diagnostics.log_redaction"]) {
       await expect(section("diagnostics").locator(`[data-path="${path}"]`)).toBeVisible();
     }
-    const recorder = section("diagnostics").locator('[data-path="diagnostics.frost_recorder"]').getByRole("switch");
-    await expect(recorder).toBeChecked();
-    await expect(section("diagnostics").locator('[data-path="diagnostics.frost_recorder_location"]')).toHaveCount(0);
-    const line = section("diagnostics").getByTestId("writes-to");
+    await expect(section("diagnostics").locator('[data-path="diagnostics.frost_recorder"]')).toHaveCount(0);
+    await expect(section("diagnostics").getByTestId("writes-to")).toHaveCount(0);
+
+    await page.goto("/#/settings/features");
+    const features = page.getByTestId("settings-features");
+    await expect(features.locator("[data-feature-group]")).toHaveText([/Control features/, /System features/]);
+    await expect(features.locator('[data-feature-group="system"] ~ [data-section="frost_recorder"]')).toHaveCount(1);
+    await expect(features.locator('[data-feature-group="control"] + [data-section="winter"]')).toHaveCount(1);
+    const recorder = section("frost_recorder");
+    await expect(recorder.getByRole("switch", { name: "Frost recorder on or off" })).toBeChecked();
+    await recorder.locator(".summary").click();
+    const line = recorder.getByTestId("writes-to");
     await expect(line).toContainText("Writes to");
     await line.getByRole("link", { name: "Change under Settings → Storage" }).click();
 
@@ -1049,7 +1057,6 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await page.goto("/#/settings/expert");
     const diagnostics = page.locator('[data-section="diagnostics"]');
     await diagnostics.locator(".summary").click();
-    await diagnostics.locator("details.level summary").first().click();
     const level = diagnostics.locator('[data-path="diagnostics.log_level"]');
     await level.locator("select").selectOption("debug");
     await expect(level.locator('option[value="info"]')).toHaveText(/\(default\)$/);

@@ -2854,13 +2854,13 @@ _SECTIONS = [
         kind="system",
     ),
     _section(
+        "frost_recorder",
         "diagnostics",
-        "diagnostics",
-        "Diagnostics & logging",
-        "What the EMS logs and records for a support bundle.",
-        "How much the EMS logs, how many lines the dashboard keeps and whether it hides sensitive values, "
-        "and the frost recorder, which keeps what a cold battery reports for a support bundle.",
-        12,
+        "Frost recorder",
+        "Records what a cold battery reports, for a support bundle.",
+        "While a battery is cold, the frost recorder keeps what it reports and every write the EMS sends it, "
+        "for a support bundle; on by default, in every month. Where the trace goes is chosen under Storage.",
+        13,
         [
             _field(
                 "diagnostics.frost_recorder",
@@ -2869,6 +2869,17 @@ _SECTIONS = [
                 "On by default; while on, it records in every month.",
                 "boolean",
             ),
+        ],
+        enabled_path="diagnostics.frost_recorder",
+    ),
+    _section(
+        "diagnostics",
+        "diagnostics",
+        "Diagnostics & logging",
+        "What the EMS logs.",
+        "How much the EMS logs, how many lines the dashboard keeps and whether it hides sensitive values.",
+        12,
+        [
             _field(
                 "diagnostics.log_level",
                 "Log level",
@@ -3115,9 +3126,10 @@ _template_section_order = {
     "energy_savings": 10,
     "dashboard": 11,
     "diagnostics": 12,
-    "influxdb": 13,
-    "storage": 14,
-    "forecast": 15,
+    "frost_recorder": 13,
+    "influxdb": 14,
+    "storage": 15,
+    "forecast": 16,
 }
 for _section_item in _SECTIONS:
     _section_item["order"] = _template_section_order[_section_item["id"]]

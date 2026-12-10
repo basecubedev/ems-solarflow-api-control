@@ -36,7 +36,7 @@ export const FROST_PLACE_SETTING = "storage.frost_trace_location";
 /** The write target a settings section's feature writes to, where it has one of its own. */
 export const FEATURE_TARGETS = Object.freeze({
   dashboard: "history_database_path",
-  diagnostics: "frost_trace_dir",
+  frost_recorder: "frost_trace_dir",
   winter: "state_database_path",
   battery_full_charge_assist: "state_database_path",
 });

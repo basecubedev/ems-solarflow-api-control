@@ -126,7 +126,7 @@ version** in the top bar for those seconds; a click loads it again at once.
 
 ### Settings & devices
 
-![Settings and devices on the Features tab: the tabs Features, Add-ons, Safety, Expert, Devices and Customized, Search settings, and the features with Winter mode opened](../assets/screenshots/admin/admin-settings-features.png)
+![Settings and devices on the Features tab: the tabs Features, Add-ons, Safety, Expert, Devices and Customized, Search settings, and the Control features first, Winter mode opened](../assets/screenshots/admin/admin-settings-features.png)
 
 **Settings & devices** has six tabs — **Features**, **Add-ons**, **Safety**,
 **Expert**, **Devices** and **Customized** — and **Search settings** across all
@@ -134,9 +134,14 @@ of them. **Customized** lists every setting that differs from this release's
 defaults, connections aside, with its saved value, any value the Dashboard
 runs instead, and the default, and **Show** leads to the field. There is no
 Basic/Expert switch as on the dashboard: everyday settings are on
-**Features** and **Safety**, the system basics and control tuning on
-**Expert**, and each feature folds its rarer fields away under **Advanced
-settings** and **Expert settings**. A bar at the foot of the page counts your
+**Features** and **Safety**, the system basics, logging, storage and control
+tuning on **Expert**, and each feature folds its rarer fields away under
+**Advanced settings** and **Expert settings**; a section without everyday
+fields shows the first of those levels directly.
+**Features** comes in two groups: **Control features** change what the EMS
+writes to the devices (Winter mode, Battery care, Battery full-charge assist,
+AC charging), **System features** show, record or connect (Zendure MQTT
+telemetry, Energy savings, Dashboard, Frost recorder, Analytics, Forecast). A bar at the foot of the page counts your
 unsaved changes; **Check changes** shows what would change, **Save and apply**
 writes it after a backup. The **Devices** tab holds the grid meter, the broker,
 every device and **Search my network**. The **Forecast** feature starts with a

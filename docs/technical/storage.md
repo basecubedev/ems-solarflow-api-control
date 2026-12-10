@@ -162,7 +162,7 @@ may lose the file), the data folder under `data/` and an own path; today that is
 the frost trace's card.
 
 A feature that writes a target of its own names it in one line under its
-settings, with a link here: **Diagnostics & logging** the frost trace,
+settings, with a link here: **Frost recorder** the frost trace,
 **Dashboard** the history, **Winter mode** and **Battery full-charge assist**
 the state database; the dashboard's **Diagnose** page does the same for the
 frost trace.
@@ -171,7 +171,7 @@ frost trace.
 
 The frost recorder is on by default, in RAM. While it is on
 (`diagnostics.frost_recorder`: **Frost recorder** on the dashboard's
-**Diagnose** page, under **Diagnostics & logging** in the Admin console, or
+**Diagnose** page, **Frost recorder** on the Admin console's **Features** tab, or
 `emsctl frost-recorder enable` and `disable`), the EMS records, while a
 battery is cold (a pack at or below 2 °C, or the device reports it too cold,
 heating or in error), what the device reports and every write the EMS sends
