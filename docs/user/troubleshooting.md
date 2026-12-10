@@ -136,9 +136,8 @@ pack is cold, the **Frost recorder** (on by default) keeps what the device
 reported and every command the EMS sent it over the local API, and the bundle
 carries that record (`frost-trace.jsonl`). It keeps it in RAM by default,
 which a restart of the host loses, and under Docker also an update of the
-EMS; for a record that survives both, choose
-**Disk** on the dashboard's **Diagnose** page or under **Diagnostics &
-logging** in the Admin console
+EMS; for a record that survives both, choose **Data folder** for the frost recorder
+in the Admin console under **Settings → Storage**
 ([The frost trace](../technical/storage.md#the-frost-trace)).
 
 Create it on the EMS host with the command in the section below, or signed in

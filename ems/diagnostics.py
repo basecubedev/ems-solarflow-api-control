@@ -3078,14 +3078,71 @@ def diagnose_storage(checks, config_data, runtime_path):
         diagnose_add(checks, "data", "warning", "storage_unreadable", f"Where the write targets go could not be read: {exc}")
 
 
-def _diagnose_storage(checks, config_data, runtime_path):
-    resolvers = {
+def _storage_resolvers(config_data, runtime_path):
+    return {
         "live_dir": lambda: diagnose_live_dir(config_data, runtime_path),
         "runtime_state_path": lambda: runtime_path,
         "history_database_path": lambda: resolve_project_path(storage_mod.path_setting(config_data, "history_database_path")),
         "state_database_path": lambda: resolve_project_path(storage_mod.path_setting(config_data, "state_database_path")),
         "frost_trace_dir": lambda: diagnose_frost_trace_dir(config_data, runtime_path),
     }
+
+
+def storage_overview(config_data, runtime_path, mountinfo=None):
+    """Every write target as the EMS writes it now, for the Admin console's Storage settings (docs/technical/storage.md).
+
+    One entry per target of ems.storage.TARGETS, in its order: its key and
+    kind, the path it runs, whether the EMS writes it now, and where that path
+    is: the filesystem and mount point that take it, whether that is RAM
+    (tmpfs or ramfs), and the bytes its files hold now. The frost trace's
+    entry names its place, whether the recorder is on, and the path of the
+    trace it keeps on disk while it writes to RAM; its path is where it writes
+    while on. The EMS answers it, so a RAM directory inside its container is
+    seen as it is.
+    """
+
+    config_data, _rewritten = config_mod.rewrite_retired_config_shapes(config_data if isinstance(config_data, dict) else {})
+    resolvers = _storage_resolvers(config_data, runtime_path)
+    written = set(storage_mod.written_targets(config_data))
+    targets = []
+    for target in storage_mod.TARGETS:
+        entry = {"key": target.key, "kind": target.kind}
+        if target.key == "frost_trace_dir":
+            placed = diagnose_frost_placement(config_data, runtime_path) if runtime_path else None
+            path = placed.path.parent if placed else None
+            entry.update(
+                location=frost_recorder.chosen_location(
+                    storage_mod.setting(config_data, storage_mod.FROST_TRACE_LOCATION),
+                    _runtime_frost_location(runtime_path),
+                ),
+                recorder=bool(placed and placed.enabled),
+                kept=os.fspath(placed.kept.parent) if placed and placed.kept else None,
+                written=bool(placed and placed.enabled),
+            )
+        else:
+            path = resolvers[target.key]()
+            entry["written"] = bool(path) and target.key in written
+        entry["path"] = os.fspath(path) if path else None
+        if path:
+            mount_point, filesystem = storage_mod.mount_of(path, mountinfo or storage_mod.MOUNTINFO)
+            entry.update(
+                mount_point=mount_point,
+                filesystem=filesystem,
+                ram=filesystem in storage_mod.VOLATILE_FILESYSTEMS,
+                bytes=storage_mod.target_bytes(target, path),
+            )
+        targets.append(entry)
+    return {"targets": targets}
+
+
+def _runtime_frost_location(runtime_path):
+    runtime_data, _error = diagnose_json_file(runtime_path) if runtime_path else (None, None)
+    held = runtime_data.get(config_mod.diagnostics_section.SECTION) if isinstance(runtime_data, dict) else None
+    return held.get("frost_recorder_location") if isinstance(held, dict) else None
+
+
+def _diagnose_storage(checks, config_data, runtime_path):
+    resolvers = _storage_resolvers(config_data, runtime_path)
     written = storage_mod.written_targets(config_data)
     paths = {target.key: resolvers[target.key]() for target in storage_mod.TARGETS if target.key in written}
     volatile = {target.key: filesystem for target, _path, filesystem in storage_mod.volatile_targets(paths)}
@@ -3123,17 +3180,30 @@ def _diagnose_storage(checks, config_data, runtime_path):
 
 
 def diagnose_frost_placement(config_data, runtime_path):
-    """Where the running EMS keeps the frost trace (ems.frost_recorder.placement): the runtime state's diagnostics settings over the config's."""
+    """Where the running EMS keeps the frost trace (ems.frost_recorder.placement).
 
-    config_data = config_data if isinstance(config_data, dict) else {}
+    Its switch as the runtime state's diagnostics section holds it over the
+    config's, its place as the config's storage section names it, in the
+    shapes this release reads (an earlier build's runtime choice where it
+    names none, ems.frost_recorder.chosen_location).
+    """
+
+    config_data, _rewritten = config_mod.rewrite_retired_config_shapes(config_data if isinstance(config_data, dict) else {})
     section = config_mod.diagnostics_section.SECTION
     settings = dict(config_data[section]) if isinstance(config_data.get(section), dict) else {}
     runtime_data, _error = diagnose_json_file(runtime_path)
-    if isinstance(runtime_data, dict) and isinstance(runtime_data.get(section), dict):
-        settings.update(runtime_data[section])
+    held = runtime_data.get(section) if isinstance(runtime_data, dict) else None
+    if isinstance(held, dict):
+        settings.update(held)
     own = storage_mod.configured(config_data, "frost_trace_dir")
     return frost_recorder.placement(
-        config_mod.diagnostics_operating_values(settings),
+        {
+            **config_mod.diagnostics_operating_values(settings),
+            "frost_recorder_location": frost_recorder.chosen_location(
+                storage_mod.setting(config_data, storage_mod.FROST_TRACE_LOCATION),
+                held.get("frost_recorder_location") if isinstance(held, dict) else None,
+            ),
+        },
         runtime_path,
         storage_mod.resolved(own, BASE_DIR) if own else None,
     )

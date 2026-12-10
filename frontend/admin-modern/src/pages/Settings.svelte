@@ -31,7 +31,7 @@
   import { system, ensure, reload } from "../state/system.svelte.js";
   import { inEffectAfter } from "../lib/services.js";
   import { settings, setValue, setHardwareValues, discard, discardHardware, previewDraft, applyDraft, applyNow, operatingLine } from "../state/settings.svelte.js";
-  import { EDIT_TABS, arrivalFocus, changeGroups, sectionAddress, departureMatches, departures, operatingSkipped, restartNeeded, fieldMatches, levelled, openHistory, previewValue, safetyBlocks, sharedRisk, tabSections } from "../lib/settings.js";
+  import { EDIT_TABS, featureGroups, arrivalFocus, changeGroups, sectionAddress, departureMatches, departures, operatingSkipped, restartNeeded, fieldMatches, levelled, openHistory, previewValue, safetyBlocks, sharedRisk, tabSections } from "../lib/settings.js";
   import { errorView } from "../lib/errors.js";
   import { href } from "../app/router.svelte.js";
 
@@ -312,6 +312,8 @@
     </Empty>
   </div>
 {:else if ok}
+  {#snippet sectionCard(section)}<SettingsSection {section} {query} startOpen={section.id === opened} sectionHref={(id) => `${href("settings")}/${sectionAddress(config, id)}`} addonsHref={`${href("settings")}/addons`} />{/snippet}
+
   <div class="toolbar span-12">
     <Segmented large options={tabOptions} value={tab} label={t("settings.tabs")} onchange={choose} />
     <SearchField bind:value={query} label={t("settings.edit.search")} testid="settings-search" />
@@ -323,7 +325,17 @@
     <Card icon={TAB_LOOKS[tab].icon} tone={TAB_LOOKS[tab].tone} title={t(`settings.tab.${tab}`)} subtitle={t(`settings.tab.${tab}.sub`)} span="span-12">
       {#if list.length}
         <div class="sections" data-testid={`settings-${tab}`}>
-          {#each list as section (section.id)}<SettingsSection {section} {query} startOpen={section.id === opened} sectionHref={(id) => `${href("settings")}/${sectionAddress(config, id)}`} addonsHref={`${href("settings")}/addons`} />{/each}
+          {#if tab === "features"}
+            {#each featureGroups(list) as group (group.id)}
+              <div class="feature-group" data-feature-group={group.id}>
+                <h3 class="feature-group-title">{t(`settings.featureGroup.${group.id}`)}</h3>
+                <p class="feature-group-sub">{t(`settings.featureGroup.${group.id}.sub`)}</p>
+              </div>
+              {#each group.sections as section (section.id)}{@render sectionCard(section)}{/each}
+            {/each}
+          {:else}
+            {#each list as section (section.id)}{@render sectionCard(section)}{/each}
+          {/if}
         </div>
       {:else}
         <Empty text={t("settings.edit.noMatch")} icon="search" />
@@ -463,6 +475,10 @@
 <style>
   .toolbar { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
   .sections, .blocks { display: flex; flex-direction: column; gap: var(--s3); }
+  .feature-group { display: flex; flex-direction: column; gap: 2px; }
+  .feature-group:not(:first-child) { margin-top: var(--s3); }
+  .feature-group-title { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-muted); }
+  .feature-group-sub { margin: 0; font-size: 12px; color: var(--m-muted-2); }
   .block { display: flex; flex-direction: column; gap: var(--s2); }
   .block + .block { border-top: 1px solid var(--m-line); padding-top: var(--s4); }
   .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s5); margin-top: var(--s2); }

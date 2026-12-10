@@ -849,18 +849,16 @@ and never more than the PV itself.
 python3 emsctl.py frost-recorder status
 python3 emsctl.py frost-recorder enable
 python3 emsctl.py frost-recorder disable
-python3 emsctl.py frost-recorder location ram
 ```
 
 The [frost recorder](technical/storage.md#the-frost-trace) is on by default.
 While on, it records while a battery is cold what the device reports and
-every write the EMS sends it, for the support bundle. `location` puts that
-record in `ram` (the default, which a reboot loses), on `disk`
-(`data/diagnostics/`), or at `path`, the directory
-`storage.frost_trace_dir` names in `config.json`. Both are
-`diagnostics.frost_recorder` and `diagnostics.frost_recorder_location` in the
-runtime state, and the running EMS takes them at its next report. `status`
-also names the file the recorder writes to (`frost_trace`): `path` without
+every write the EMS sends it, for the support bundle. The switch is
+`diagnostics.frost_recorder` in the runtime state, and the running EMS takes
+it at its next report. Where it writes is `storage.frost_trace_location` in
+`config.json` (`ram`, the default, `disk` or `path`), chosen in the Admin
+console under **Settings → Storage** and read at each start. `status` also
+names the file the recorder writes to (`frost_trace`): `path` without
 `storage.frost_trace_dir` is `disk`.
 
 ## Full-Charge Assist Commands

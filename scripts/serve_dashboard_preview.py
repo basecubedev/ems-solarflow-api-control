@@ -77,6 +77,16 @@ SAFE_RESPONSE_CONTENT_TYPES = {
 }
 
 
+PREVIEW_STORAGE = {
+    "targets": [
+        {"key": "live_dir", "kind": "live", "written": True, "path": "/app/data/live", "mount_point": "/app/data", "filesystem": "ext4", "ram": False, "bytes": 11264},
+        {"key": "runtime_state_path", "kind": "state", "written": True, "path": "/app/data/runtime-state.json", "mount_point": "/app/data", "filesystem": "ext4", "ram": False, "bytes": 6144},
+        {"key": "history_database_path", "kind": "history", "written": True, "path": "/app/data/ems_dashboard.sqlite", "mount_point": "/app/data", "filesystem": "ext4", "ram": False, "bytes": 50331648},
+        {"key": "state_database_path", "kind": "state", "written": True, "path": "/app/data/ems_state.sqlite", "mount_point": "/app/data", "filesystem": "ext4", "ram": False, "bytes": 32768},
+        {"key": "frost_trace_dir", "kind": "trace", "location": "ram", "recorder": True, "kept": "/app/data/diagnostics", "written": True, "path": "/dev/shm/ems-solarflow-3f2a1c9b0d4e", "mount_point": "/dev/shm", "filesystem": "tmpfs", "ram": True, "bytes": 0},
+    ],
+}
+
 PREVIEW_MAINTENANCE = {
     "status": {
         "config_path": "config/config.json",
@@ -337,6 +347,9 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/maintenance/status":
             self._send_json(PREVIEW_MAINTENANCE["status"])
+            return
+        if path == "/api/storage":
+            self._send_json(PREVIEW_STORAGE)
             return
         if path == "/api/maintenance/backups":
             self._send_json({"items": PREVIEW_MAINTENANCE["backups"]})

@@ -151,7 +151,6 @@ DIAGNOSTICS_DEFAULTS = {
     "log_buffer_lines": 5000,
     "log_redaction": False,
     "frost_recorder": True,
-    "frost_recorder_location": frost_recorder.DEFAULT_LOCATION,
 }
 
 DASHBOARD_DEFAULTS = {
@@ -2059,6 +2058,10 @@ def build_config_upgrade_plan(
         and isinstance(migrated_config.get(target.legacy[0]), dict)
         and isinstance(migrated_config[target.legacy[0]].get(target.legacy[1]), str)
         and migrated_config[target.legacy[0]][target.legacy[1]].strip()
+    } | {
+        f"{storage_mod.STORAGE_SECTION}.{key}"
+        for (section_name, name), key in storage_mod.MOVED_SETTINGS
+        if isinstance(migrated_config.get(section_name), dict) and name in migrated_config[section_name]
     }
     migrated_config, storage_moves = storage_mod.rewrite_storage_keys(migrated_config)
     diagnostics_moved = {
@@ -4140,11 +4143,28 @@ def frost_trace_dir():
     return storage_mod.resolved(named, BASE_DIR) if named else None
 
 
+def frost_trace_location(runtime_state=None):
+    """The frost trace's place: ``storage.frost_trace_location``, else the one an earlier build kept in ``runtime_state``, else RAM.
+
+    ems.frost_recorder.chosen_location.
+    """
+
+    data = getattr(runtime_state, "data", None)
+    held = data.get(diagnostics_section.SECTION) if isinstance(data, dict) else None
+    earlier = held.get("frost_recorder_location") if isinstance(held, dict) else None
+    return frost_recorder.chosen_location(storage_mod.setting(CONFIG, storage_mod.FROST_TRACE_LOCATION), earlier)
+
+
 def frost_placement(runtime_state=None):
-    """Where the frost recorder writes now (ems.frost_recorder.placement), under the diagnostics settings as they hold now."""
+    """Where the frost recorder writes now (ems.frost_recorder.placement): its switch as it holds now, its place as the storage section names it."""
 
     return frost_recorder.placement(
-        diagnostics_operating_values(diagnostics_settings(runtime_state)), runtime_state_path(), frost_trace_dir()
+        {
+            **diagnostics_operating_values(diagnostics_settings(runtime_state)),
+            "frost_recorder_location": frost_trace_location(runtime_state),
+        },
+        runtime_state_path(),
+        frost_trace_dir(),
     )
 
 
@@ -4470,12 +4490,14 @@ def normalize_diagnostics_config(config):
 
 
 def diagnostics_operating_values(settings):
-    """The frost recorder's operating values ``settings`` holds, each read as the EMS reads it; the default where missing or unreadable."""
+    """The frost recorder's operating value ``settings`` holds, read as the EMS reads it; the default where missing or unreadable.
+
+    Its place is a storage setting (``frost_trace_location``).
+    """
 
     settings = settings if isinstance(settings, dict) else {}
     return {
         "frost_recorder": safe_bool(settings.get("frost_recorder"), DIAGNOSTICS_DEFAULTS["frost_recorder"]),
-        "frost_recorder_location": frost_recorder.location(settings.get("frost_recorder_location")),
     }
 
 

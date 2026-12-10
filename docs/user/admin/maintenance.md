@@ -187,7 +187,7 @@ see [Guided Upgrade, step 7](guided-upgrade.md#7--update-the-bundled-influxdb).
 
 ### 3 — Change settings
 
-![Settings and devices on the Features tab: Zendure MQTT telemetry automatic, Winter mode opened with winter months, summer and winter minimum SoC, and the other features](../../assets/screenshots/admin/admin-settings-features.png)
+![Settings and devices on the Features tab: the Control features first, Winter mode opened with winter months, summer and winter minimum SoC, and the other features](../../assets/screenshots/admin/admin-settings-features.png)
 
 **Where:** **Settings & devices**.
 
@@ -195,10 +195,10 @@ see [Guided Upgrade, step 7](guided-upgrade.md#7--update-the-bundled-influxdb).
 
 | Tab | Holds |
 | --- | --- |
-| **Features** | Winter mode, battery care, full-charge assist, AC charging, energy savings, the dashboard, analytics — each switched on or off, opened to set how it works |
+| **Features** | **Control features**, which change what EMS writes to your devices: winter mode, battery care, full-charge assist, AC charging; **System features**, which show, record or connect: Zendure MQTT telemetry, energy savings, the dashboard, the frost recorder, analytics, the forecast — each switched on or off, opened to set how it works |
 | **Add-ons** | The built-in MQTT broker on this host, for devices that speak MQTT |
 | **Safety** | What EMS may write to your devices, dry run and simulation, and the output limits |
-| **Expert** | The system basics and the control tuning; change them in small steps |
+| **Expert** | The system basics, logging, storage and the control tuning; change them in small steps |
 | **Devices** | The grid meter, the Zendure MQTT broker and every device, the network search — see [Device management](device-management.md) |
 | **Customized** | Every setting that differs from this release's defaults, in one list — see below |
 

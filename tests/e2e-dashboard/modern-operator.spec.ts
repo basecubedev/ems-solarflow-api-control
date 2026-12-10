@@ -294,26 +294,26 @@ test.describe("Modern dashboard operator: runtime settings @smoke", () => {
     await expect(charging.locator('input[name="enabled"]')).toBeChecked();
   });
 
-  test("the frost recorder beside the support bundle is on and in RAM until switched, and goes out with its place as one write", async ({ page }) => {
+  test("the frost recorder beside the support bundle is on until switched off, and names where it writes and where that is chosen", async ({ page }) => {
     const writes = await runtimeStore(page);
     await openSignedIn(page, "#/diagnose");
     const card = form(page, "/api/runtime/diagnostics");
     const recorder = card.locator('input[name="frost_recorder"]');
-    const place = card.getByRole("group", { name: "Recorder location" });
     await expect(recorder).toBeChecked();
-    await expect(place.getByRole("button", { name: "RAM" })).toHaveAttribute("aria-pressed", "true");
-    await expect(place.getByRole("button")).toHaveText(["Disk", "RAM", "Own path"]);
+    await expect(card.getByRole("group", { name: "Recorder location" })).toHaveCount(0);
+    const line = page.getByTestId("frost-recorder").getByTestId("writes-to");
+    await expect(line).toContainText("Writes to");
+    await expect(line).toContainText("ems-solarflow-");
+    await expect(line).toContainText("Change it in the Admin console under Settings → Storage");
     await recorder.uncheck();
-    await place.getByRole("button", { name: "Disk" }).click();
     await save(page, card);
     await expect.poll(() => writes.length).toBe(1);
-    expect(writes).toEqual([{ target: "diagnostics", method: "PATCH", body: { frost_recorder: false, frost_recorder_location: "disk" }, csrf: CSRF }]);
+    expect(writes).toEqual([{ target: "diagnostics", method: "PATCH", body: { frost_recorder: false }, csrf: CSRF }]);
     await expect(recorder).not.toBeChecked();
-    await expect(place.getByRole("button", { name: "Disk" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a frost recorder switch the EMS cannot read shows on, as the EMS runs it", async ({ page }) => {
-    await runtimeStore(page, (runtime) => ({ ...runtime, diagnostics: { frost_recorder: null, frost_recorder_location: "ram" } }));
+    await runtimeStore(page, (runtime) => ({ ...runtime, diagnostics: { frost_recorder: null } }));
     await openSignedIn(page, "#/diagnose");
     await expect(form(page, "/api/runtime/diagnostics").locator('input[name="frost_recorder"]')).toBeChecked();
   });

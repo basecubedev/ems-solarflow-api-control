@@ -24,7 +24,7 @@ import difflib
 import json
 from dataclasses import dataclass
 
-from ems import device_settings, diagnostics_section
+from ems import device_settings, diagnostics_section, frost_recorder
 from ems import runtime_commands as rc
 from ems import storage as storage_mod
 from ems import value_rules
@@ -288,6 +288,10 @@ def describe(name, runtime_data, config, validation_context=None):
     legacy_value, held_under = _legacy_storage_value(name, config)
     if not held_under:
         legacy_value, held_under = diagnostics_section.legacy_value(config, name)
+    held_in_runtime = False
+    if not held_under:
+        legacy_value, held_under = _runtime_storage_choice(name, runtime_data, config)
+        held_in_runtime = bool(held_under)
     if held_under:
         value = legacy_value
     held = value is not _MISSING
@@ -306,7 +310,30 @@ def describe(name, runtime_data, config, validation_context=None):
     }
     if held_under:
         row["held_under"] = held_under
+        row["held_in_runtime"] = held_in_runtime
     return row
+
+
+def _runtime_storage_choice(name, runtime_data, config):
+    """A storage choice an earlier build kept in the runtime state, and its key there, where ``config.json`` names none.
+
+    "Names none" and the value read as the EMS reads them
+    (ems.storage.setting, ems.frost_recorder.chosen_location).
+
+    The frost trace's place (``storage.frost_trace_location``), which builds of
+    main before it kept as ``diagnostics.frost_recorder_location``; the EMS
+    uses that one until the storage section names a place
+    (ems.frost_recorder.chosen_location). ``(None, None)`` otherwise.
+    """
+
+    for (section_name, key), moved in storage_mod.MOVED_SETTINGS:
+        if name != f"{storage_mod.STORAGE_SECTION}.{moved}" or storage_mod.setting(config, moved) is not None:
+            continue
+        section = runtime_data.get(section_name) if isinstance(runtime_data, dict) else None
+        value = section.get(key) if isinstance(section, dict) else None
+        if value in frost_recorder.LOCATIONS:
+            return value, f"{section_name}.{key}"
+    return None, None
 
 
 def _legacy_storage_value(name, config):

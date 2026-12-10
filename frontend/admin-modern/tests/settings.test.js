@@ -3,6 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  FEATURE_GROUPS,
+  FEATURE_IDS,
+  featureGroups,
   PUBLISH_BROKER_PATH,
   PUBLISH_ENABLED_PATH,
   REQUIRED_WHEN_ON,
@@ -740,4 +743,16 @@ test("the publishing group says what its broker lacks, and the way to a built-in
   assert.deepEqual(publishNote(values(true, null), brokers, off), note("choose", true, true));
   assert.equal(publishNote(values(true, "garage"), brokers, { on: true, refs: ["ems-mqtt"] }), null);
   assert.deepEqual(publishNote(values(true, "elsewhere"), brokers, off), note("unknown", true, false));
+});
+
+test("every feature is in exactly one group of the Features tab, and a group keeps the catalogue's order and drops out when empty", () => {
+  const grouped = FEATURE_GROUPS.flatMap((group) => group.features);
+  assert.deepEqual([...grouped].sort(), [...FEATURE_IDS].sort());
+  assert.equal(new Set(grouped).size, grouped.length);
+  const list = ["zendure_mqtt", "winter", "dashboard", "frost_recorder", "ac_charge_control"].map((id) => ({ id }));
+  assert.deepEqual(featureGroups(list).map((group) => [group.id, group.sections.map((section) => section.id)]), [
+    ["control", ["winter", "ac_charge_control"]],
+    ["system", ["zendure_mqtt", "dashboard", "frost_recorder"]],
+  ]);
+  assert.deepEqual(featureGroups([{ id: "dashboard" }]).map((group) => group.id), ["system"]);
 });

@@ -2497,18 +2497,31 @@ def test_the_forecast_is_switched_with_emsctl_only_while_influxdb_is_on(tmp_path
 
 def test_frost_recorder_status_names_the_file_the_recorder_writes_to(tmp_path, capsys):
     config_path = tmp_path / "config.json"
-    config_path.write_text(json.dumps({"storage": {"frost_trace_dir": str(tmp_path / "usb")}}))
+    config_path.write_text(json.dumps({"storage": {"frost_trace_location": "path", "frost_trace_dir": str(tmp_path / "usb")}}))
     runtime_path = tmp_path / "runtime-state.json"
     common = ["--config", str(config_path), "--runtime-state", str(runtime_path)]
 
-    assert emsctl.main([*common, "frost-recorder", "enable"]) == 0
-    assert emsctl.main([*common, "frost-recorder", "location", "path"]) == 0
+    assert emsctl.main([*common, "frost-recorder", "disable"]) == 0
     capsys.readouterr()
     assert emsctl.main([*common, "frost-recorder", "status"]) == 0
     shown = json.loads(capsys.readouterr().out)
 
-    assert shown["state"]["diagnostics"] == {"frost_recorder": True, "frost_recorder_location": "path"}
+    assert shown["state"]["diagnostics"] == {"frost_recorder": False}
     assert shown["frost_trace"] == str(tmp_path / "usb" / "frost-trace.jsonl")
-    config_path.write_text("{}")
+    config_path.write_text(json.dumps({"storage": {"frost_trace_location": "path"}}))
     assert emsctl.main([*common, "frost-recorder", "status"]) == 0
     assert json.loads(capsys.readouterr().out)["frost_trace"] == str(tmp_path / "diagnostics" / "frost-trace.jsonl")
+
+
+def test_emsctl_get_says_a_frost_place_held_in_the_runtime_state_is_used_until_config_json_names_one(tmp_path, capsys):
+    config_path = tmp_path / "config.json"
+    config_path.write_text("{}")
+    runtime_path = tmp_path / "runtime-state.json"
+    runtime_path.write_text(json.dumps({"diagnostics": {"frost_recorder": True, "frost_recorder_location": "disk"}}))
+
+    assert emsctl.main(["--config", str(config_path), "--runtime-state", str(runtime_path), "get", "storage.frost_trace_location"]) == 0
+    shown = capsys.readouterr().out
+
+    assert "storage.frost_trace_location = disk" in shown
+    assert "held under diagnostics.frost_recorder_location in the runtime state, where an earlier build kept it; the EMS uses it until config.json names one" in shown
+    assert "a config upgrade moves it" not in shown

@@ -305,7 +305,7 @@ scheduler, and taken at once:
 - `winter.enabled`, `ac_charge_control.enabled`
 - `winter.months`, `summer_min_soc`, `winter_min_soc`, `ramp_step_percent`,
   `adjust_hour`
-- `diagnostics.frost_recorder`, `frost_recorder_location`
+- `diagnostics.frost_recorder`
 - `battery_care.enabled`, `min_discharge_w`, `pv_margin_min_w`,
   `pv_margin_percent`, `pv_only_points`, `summer_full_points`,
   `winter_full_points`
@@ -695,12 +695,13 @@ and external access control.
   "log_level": "info",
   "log_buffer_lines": 5000,
   "log_redaction": false,
-  "frost_recorder": true,
-  "frost_recorder_location": "ram"
+  "frost_recorder": true
 }
 ```
 
-The Admin console shows them under **Diagnostics & logging**.
+The Admin console shows the three log values under **Diagnostics & logging**
+on its **Expert** tab, and the frost recorder as a feature of its own,
+**Frost recorder** among the **System features** on its **Features** tab.
 
 `diagnostics.log_level` controls log verbosity. Common values are `info` and
 `debug`. The default `info` level focuses on lifecycle events (startup,
@@ -728,13 +729,17 @@ reads as `info`.
 
 `diagnostics.frost_recorder` (on by default) records, while a battery is
 cold, what the device reports and every write the EMS sends it, for the
-support bundle; `diagnostics.frost_recorder_location` puts that record in
-`ram` (the default, which a reboot loses), on `disk` (`data/diagnostics/`) or
-at `path`, the directory `storage.frost_trace_dir` names. An unreadable value
-takes its default; `path` without that directory reads as `disk`. Both are operating values: the first live
-start moves them to the runtime state, and the dashboard's **Diagnose** page,
-the Admin console and `emsctl frost-recorder` change them without a restart
-(see [The frost trace](storage.md#the-frost-trace)).
+support bundle. It is an operating value: the first live start moves it to
+the runtime state, and the dashboard's **Diagnose** page, the Admin console
+and `emsctl frost-recorder` switch it without a restart. Where it writes is
+`storage.frost_trace_location`: `ram` (the default, which a reboot loses),
+`disk` (`data/diagnostics/`) or `path`, the directory `storage.frost_trace_dir`
+names, read at each start. An unreadable value takes its default; `path`
+without that directory reads as `disk`. Builds of main before this one kept
+the place as `diagnostics.frost_recorder_location`: in `config.json` it moves
+to `storage.frost_trace_location`, and one an installation set in its runtime
+state is used until `storage` names a place (see
+[The frost trace](storage.md#the-frost-trace)).
 
 ## Energy Savings
 

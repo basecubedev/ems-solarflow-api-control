@@ -487,3 +487,25 @@ def test_a_failed_diagnosis_answers_once_the_single_flight_lock_is_free(tmp_path
         server.server_close()
 
     assert answers == [(500, False), (500, False)]
+
+
+def test_the_storage_overview_answers_signed_in_only_with_every_target(tmp_path):
+    server, base_url = diag_server(tmp_path)
+    try:
+        status, _, payload = json_response(f"{base_url}/api/storage")
+        assert status == 401 and payload["error"] == "not_authenticated"
+
+        cookie, _ = login(base_url)
+        status, headers, payload = json_response(f"{base_url}/api/storage", headers={"Cookie": cookie})
+
+        assert status == 200
+        assert headers["Cache-Control"] == "no-store"
+        assert [entry["key"] for entry in payload["targets"]] == [
+            "live_dir", "runtime_state_path", "history_database_path", "state_database_path", "frost_trace_dir",
+        ]
+        runtime = next(entry for entry in payload["targets"] if entry["key"] == "runtime_state_path")
+        assert runtime["path"] == str(tmp_path / "runtime-state.json") and runtime["written"] is True
+        assert runtime["bytes"] == (tmp_path / "runtime-state.json").stat().st_size
+    finally:
+        server.shutdown()
+        server.server_close()

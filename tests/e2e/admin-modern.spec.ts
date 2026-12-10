@@ -680,37 +680,89 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("settings-changes")).toHaveCount(0);
   });
 
-  test("the frost recorder sits in Diagnostics & logging with the log settings, on and in RAM, and is saved switched off on disk", async ({ page, seedAdminScenario }) => {
+  test("the frost recorder is a system feature that names where it writes, logging keeps its values open, and Storage places the trace in its card", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/expert");
-    const section = () => page.locator('[data-section="diagnostics"]');
-    const open = () => section().locator(".summary").click();
-    await open();
-    await expect(section().locator(".summary .name")).toHaveText("Diagnostics & logging");
-    await section().locator("details.level > summary", { hasText: "Advanced" }).click();
+    const section = (id) => page.locator(`[data-section="${id}"]`);
+    await section("diagnostics").locator(".summary").click();
+    await expect(section("diagnostics").locator(".summary .name")).toHaveText("Diagnostics & logging");
+    await expect(section("diagnostics").locator("details.level")).toHaveCount(0);
     for (const path of ["diagnostics.log_level", "diagnostics.log_buffer_lines", "diagnostics.log_redaction"]) {
-      await expect(section().locator(`[data-path="${path}"]`)).toBeVisible();
+      await expect(section("diagnostics").locator(`[data-path="${path}"]`)).toBeVisible();
     }
-    const recorder = section().locator('[data-path="diagnostics.frost_recorder"]').getByRole("switch");
-    const place = section().locator('[data-path="diagnostics.frost_recorder_location"]');
-    await expect(recorder).toBeChecked();
-    await expect(place.getByRole("button")).toHaveText(["Disk (data/diagnostics)", "RAM", "Own path"]);
+    await expect(section("diagnostics").locator('[data-path="diagnostics.frost_recorder"]')).toHaveCount(0);
+    await expect(section("diagnostics").getByTestId("writes-to")).toHaveCount(0);
+
+    await page.goto("/#/settings/features");
+    const features = page.getByTestId("settings-features");
+    await expect(features.locator("[data-feature-group]")).toHaveText([/Control features/, /System features/]);
+    await expect(features.locator('[data-feature-group="system"] ~ [data-section="frost_recorder"]')).toHaveCount(1);
+    await expect(features.locator('[data-feature-group="control"] + [data-section="winter"]')).toHaveCount(1);
+    const recorder = section("frost_recorder");
+    await expect(recorder.getByRole("switch", { name: "Frost recorder on or off" })).toBeChecked();
+    await recorder.locator(".summary").click();
+    const line = recorder.getByTestId("writes-to");
+    await expect(line).toContainText("Writes to");
+    await line.getByRole("link", { name: "Change under Settings → Storage" }).click();
+
+    await expect(page).toHaveURL(/#\/settings\/expert\/storage$/);
+    const overview = section("storage").getByTestId("storage-overview");
+    await expect(overview).toBeVisible();
+    await expect(overview.locator("[data-target]")).toHaveCount(5);
+    await expect(overview.locator('[data-target="live_dir"]')).toContainText("Live files");
+    await expect(overview.locator('[data-target="frost_trace_dir"]')).toContainText("Frost trace");
+    await expect(overview.locator("[data-group]")).toHaveCount(2);
+    await expect(overview.locator('[data-group="ram"] [data-target]')).toHaveCount(2);
+    await expect(section("storage").locator("details.level")).toHaveCount(0);
+    for (const key of ["runtime_state_path", "state_database_path", "history_database_path"]) {
+      await expect(overview.locator(`[data-target="${key}"]`).getByTestId(`config-only-${key}`)).toHaveText(`Set in config.json only: storage.${key}`);
+    }
+    const live = overview.locator('[data-target="live_dir"]');
+    await expect(live.locator('[data-path="storage.live_dir"]')).toHaveCount(0);
+    await live.getByTestId("change-path-live_dir").click();
+    await expect(live.locator('[data-path="storage.live_dir"]')).toBeVisible();
+    await expect(overview.locator('[data-path="storage.frost_trace_dir"]')).toHaveCount(0);
+    const place = overview.locator('[data-target="frost_trace_dir"] [data-path="storage.frost_trace_location"]');
+    await expect(place.getByRole("button")).toHaveText(["RAM", "Data folder (data/diagnostics)", "Own path"]);
     await expect(place.getByRole("button", { name: "RAM" })).toHaveAttribute("aria-pressed", "true");
 
-    await recorder.click();
-    await place.getByRole("button", { name: "Disk (data/diagnostics)" }).click();
-    await expect(page.getByTestId("change-count")).toHaveText("2 unsaved changes");
+    await place.getByRole("button", { name: "Own path" }).click();
+    await expect(overview.locator('[data-target="frost_trace_dir"] [data-path="storage.frost_trace_dir"]')).toBeVisible();
+    await place.getByRole("button", { name: "Data folder (data/diagnostics)" }).click();
+    await expect(overview.locator('[data-path="storage.frost_trace_dir"]')).toHaveCount(0);
     await page.getByTestId("review").click();
     const review = page.getByTestId("settings-review");
     await expect(review).toContainText("Settings are valid");
-    await expect(review).toContainText("diagnostics.frost_recorder_location");
+    await expect(review).toContainText("storage.frost_trace_location");
     await page.getByTestId("apply").click();
     await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
     await expect(page.getByTestId("settings-applied")).toContainText("Saved");
 
     await page.reload();
-    await open();
-    await expect(section().locator('[data-path="diagnostics.frost_recorder"]').getByRole("switch")).not.toBeChecked();
-    await expect(section().locator('[data-path="diagnostics.frost_recorder_location"]').getByRole("button", { name: "Disk (data/diagnostics)" })).toHaveAttribute("aria-pressed", "true");
+    await expect(section("storage").locator('[data-path="storage.frost_trace_location"]').getByRole("button", { name: "Data folder (data/diagnostics)" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("Storage keeps its fields where the EMS does not answer where it writes, at first or once more", async ({ page, seedAdminScenario }) => {
+    let answers = false;
+    await page.route("**/api/storage", (route) => (answers ? route.fallback() : route.fulfill({ status: 503, contentType: "application/json", body: "{}" })));
+    await seededAt(page, seedAdminScenario, "#/settings/expert/storage");
+    const storage = page.locator('[data-section="storage"]');
+    await expect(storage.getByTestId("storage-overview")).toContainText("The EMS does not answer");
+    await expect(storage.locator("[data-target]")).toHaveCount(0);
+    await expect(storage.locator('[data-path="storage.frost_trace_location"]')).toBeVisible();
+
+    answers = true;
+    await page.goto("/#/settings/features");
+    await page.goto("/#/settings/expert/storage");
+    await expect(storage.locator("[data-target]")).toHaveCount(5);
+    await expect(storage.locator('[data-target="frost_trace_dir"] [data-path="storage.frost_trace_location"]')).toBeVisible();
+
+    answers = false;
+    await page.goto("/#/settings/features");
+    await page.goto("/#/settings/expert/storage");
+    await expect(storage.getByTestId("storage-overview")).toContainText("The EMS does not answer");
+    await expect(storage.locator("[data-target]")).toHaveCount(0);
+    await expect(storage.locator('[data-path="storage.frost_trace_location"]')).toBeVisible();
+    for (const path of ["storage.frost_trace_dir", "storage.live_dir"]) await expect(storage.locator(`[data-path="${path}"]`)).toHaveCount(1);
   });
 
   test("Saved shows only once the saved settings have been read back", async ({ page, seedAdminScenario }) => {
@@ -1005,7 +1057,6 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await page.goto("/#/settings/expert");
     const diagnostics = page.locator('[data-section="diagnostics"]');
     await diagnostics.locator(".summary").click();
-    await diagnostics.locator("details.level summary").first().click();
     const level = diagnostics.locator('[data-path="diagnostics.log_level"]');
     await level.locator("select").selectOption("debug");
     await expect(level.locator('option[value="info"]')).toHaveText(/\(default\)$/);

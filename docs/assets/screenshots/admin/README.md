@@ -39,7 +39,7 @@ hostnames.
 | `admin-upgrade-running.png` | Updates — an update running, EMS being installed | `upgrade-running` |
 | `admin-admin-update-reconnect.png` | Updates — the Admin console restarting, the page reconnecting | `upgrade-reconnect` |
 | `admin-upgrade-completed.png` | Updates — Update complete, the InfluxDB update as the next step | `upgrade-done` |
-| `admin-settings-features.png` | Settings & devices — Features, Winter mode opened | `installed` |
+| `admin-settings-features.png` | Settings & devices — Features, Control features first, Winter mode opened | `installed` |
 | `admin-settings-safety.png` | Settings & devices — Safety | `installed` |
 | `admin-mqtt-broker.png` | Settings & devices — Add-ons: the built-in MQTT broker running, its address and two accounts | `installed` |
 | `admin-mqtt-connect.png` | Settings & devices — Add-ons: Connect a device, the Shelly Gen2+ steps and the values to copy | `installed` |

@@ -46,9 +46,6 @@ EXCLUDED_KEYS = {
     "diagnostics.frost_recorder": (
         "a record kept for a support bundle while a battery is cold, not a target to move by the hour"
     ),
-    "diagnostics.frost_recorder_location": (
-        "where that record is kept, set once for the installation"
-    ),
     "system.loop_interval": (
         "a tuning value every ramp and filter is defined against, not a control target"
     ),

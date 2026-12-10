@@ -376,7 +376,7 @@ def _loader_choices():
         "devices[].winter_policy": winter_policies.device_policy_options(),
         "winter.policies.pv_battery": winter_policies.policy_names_for(winter_policies.PV_BATTERY),
         "winter.policies.battery_only": winter_policies.policy_names_for(winter_policies.BATTERY_ONLY),
-        "diagnostics.frost_recorder_location": frost_recorder.LOCATIONS,
+        "storage.frost_trace_location": frost_recorder.LOCATIONS,
         "dashboard.animation_mode": cfg.DASHBOARD_ANIMATION_MODES,
         "influxdb.mode": cfg.INFLUXDB_MODES,
     }

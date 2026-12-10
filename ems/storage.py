@@ -21,6 +21,7 @@ one there is read as if it named it here, and the config upgrade moves it
 import copy
 import json
 import os
+import stat
 from dataclasses import dataclass
 
 STORAGE_SECTION = "storage"
@@ -99,6 +100,10 @@ TARGETS = (
     ),
 )
 TARGET = {target.key: target for target in TARGETS}
+DIRECTORY_TARGETS = frozenset({"live_dir", "frost_trace_dir"})
+DATABASE_SUFFIXES = ("-wal", "-shm", "-journal")
+FROST_TRACE_LOCATION = "frost_trace_location"
+MOVED_SETTINGS = ((("diagnostics", "frost_recorder_location"), FROST_TRACE_LOCATION),)
 
 
 def configured(config, key):
@@ -115,6 +120,14 @@ def configured(config, key):
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
+
+
+def setting(config, key):
+    """A choice ``storage`` holds under ``key``, such as ``frost_trace_location``, trimmed; ``None`` where it holds none."""
+
+    section = config.get(STORAGE_SECTION) if isinstance(config, dict) else None
+    value = section.get(key) if isinstance(section, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 def written_targets(config):
@@ -176,8 +189,10 @@ def live_dir_in_data(value):
 def rewrite_storage_keys(config):
     """``config`` with every path an older release kept in another section moved into ``storage``, and one line per move.
 
-    A path ``storage`` already names stays, and the older key goes. A config
-    that names none comes back unchanged, with no lines.
+    A path ``storage`` already names stays, and the older key goes. The same
+    holds for the choices of ``MOVED_SETTINGS``: the frost trace's place,
+    which builds of main before this one kept as ``diagnostics.frost_recorder_location``.
+    A config that names none comes back unchanged, with no lines.
     """
 
     if not isinstance(config, dict):
@@ -204,7 +219,55 @@ def rewrite_storage_keys(config):
             changes.append(f"{old} -> {new} ({json.dumps(value)})")
         else:
             changes.append(f"{old} removed")
+    for (section_name, name), key in MOVED_SETTINGS:
+        section = rewritten.get(section_name)
+        if not isinstance(section, dict) or name not in section:
+            continue
+        value = section.pop(name)
+        storage = rewritten.get(STORAGE_SECTION)
+        if not isinstance(storage, dict):
+            storage = rewritten[STORAGE_SECTION] = {}
+        old = f"{section_name}.{name}"
+        new = f"{STORAGE_SECTION}.{key}"
+        if setting(rewritten, key):
+            changes.append(f"{old} removed; {new} kept")
+        elif isinstance(value, str) and value.strip():
+            storage[key] = value.strip()
+            changes.append(f"{old} -> {new} ({json.dumps(value.strip())})")
+        else:
+            changes.append(f"{old} removed")
     return rewritten, changes
+
+
+def target_bytes(target, path):
+    """The bytes the files of ``target`` hold at ``path`` now; 0 for files not there.
+
+    A directory target (``DIRECTORY_TARGETS``) holds ``target.files``; a file
+    target is its own file, a database's journals beside it and the other
+    files it lists: one named after its first file under the path's own name
+    (the runtime state's last good copy), the rest beside it.
+    """
+
+    path = os.fspath(path)
+    if target.key in DIRECTORY_TARGETS:
+        names = [os.path.join(path, name) for name in target.files]
+    else:
+        directory = os.path.dirname(path)
+        main = target.files[0]
+        names = [
+            path,
+            *(path + suffix for suffix in DATABASE_SUFFIXES),
+            *(path + name[len(main):] if name.startswith(main) else os.path.join(directory, name) for name in target.files[1:]),
+        ]
+    total = 0
+    for name in names:
+        try:
+            info = os.lstat(name)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            total += info.st_size
+    return total
 
 
 def mount_filesystem(path, mountinfo=MOUNTINFO):

@@ -517,8 +517,8 @@ More detail: [configuration.md](configuration.md).
 | `device_unused_pv_inputs_invalid` in `diagnose` | `unused_pv_inputs` holds something other than a list of input numbers from 1 to 4; the EMS reads only the valid numbers in a list, and the Admin console shows and saves just those |
 | `pv_input_watch_unreadable`, `pv_input_watch_save_failed`, `pv_input_watch_failed` | `data/pv-input-watch.json` could not be read or written, or a cycle's inputs could not be taken; the control loop goes on, and only the hints are affected (see [runtime-state.md](runtime-state.md#the-pv-input-watch)) |
 | `pv_input_watch_clock_back` | the clock went back more than a day behind the day the watch held for a device, as after a wrong clock was corrected; the watch takes the new date and goes on |
-| `frost_trace_unwritten`, `frost_trace_failed` | `frost-trace.jsonl` where `diagnostics.frost_recorder_location` places it could not be written (also a RAM directory another user could reach), or a report could not be read into it; named once, the control loop and every write to a device go on, and the support bundle carries what was written before |
-| `frost_trace_unmoved` | a frost trace found at another place could not be moved to where `diagnostics.frost_recorder_location` places it; it stays where it was, and the next start tries again |
+| `frost_trace_unwritten`, `frost_trace_failed` | `frost-trace.jsonl` where `storage.frost_trace_location` places it could not be written (also a RAM directory another user could reach), or a report could not be read into it; named once, the control loop and every write to a device go on, and the support bundle carries what was written before |
+| `frost_trace_unmoved` | a frost trace found at another place could not be moved to where `storage.frost_trace_location` places it; it stays where it was, and the next start tries again |
 | `frost_recorder` | the frost recorder was switched on or off or given another place (`enabled`, `path`); at the first report after a start too |
 
 ## Control loop diagnostics

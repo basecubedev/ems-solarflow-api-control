@@ -57,7 +57,7 @@ TRACE_FILENAME = "frost-trace.jsonl"
 DISK = "disk"
 RAM = "ram"
 OWN_PATH = "path"
-LOCATIONS = (DISK, RAM, OWN_PATH)
+LOCATIONS = (RAM, DISK, OWN_PATH)
 DEFAULT_LOCATION = RAM
 DISK_DIR_NAME = "diagnostics"
 RAM_ROOT = "/dev/shm"
@@ -133,6 +133,20 @@ def location(value):
     """``value`` where it names a place in ``LOCATIONS``, else ``DEFAULT_LOCATION``."""
 
     return value if value in LOCATIONS else DEFAULT_LOCATION
+
+
+def chosen_location(named, earlier=None):
+    """The place ``storage.frost_trace_location`` names (``named``, any other value ``DEFAULT_LOCATION``).
+
+    Where it names none, the one ``earlier`` names: builds of main before
+    this one kept the choice as ``diagnostics.frost_recorder_location`` in the
+    runtime state, and an installation that set it keeps it until the storage
+    setting names one.
+    """
+
+    if named is not None:
+        return location(named)
+    return earlier if earlier in LOCATIONS else DEFAULT_LOCATION
 
 
 def placement(settings, runtime_state_path, own_dir=None):

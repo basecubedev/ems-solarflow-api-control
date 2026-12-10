@@ -235,7 +235,7 @@ def test_automatic_features_are_catalogue_features_without_a_switch():
         section["id"]
         for section in get_config_feature_sections(mode="maintenance")
         if section.get("kind") == "feature"
-        and not any(field["path"] == f"{section['path']}.enabled" for field in section.get("fields", []))
+        and not any(field["path"] == section.get("enabled_path") for field in section.get("fields", []))
     }
     assert set(js_list("lib/settings.js", "AUTOMATIC_FEATURES")) == switchless
 

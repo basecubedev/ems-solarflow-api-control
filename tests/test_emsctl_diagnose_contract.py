@@ -423,23 +423,26 @@ def test_support_bundle_defaults_to_the_data_directory(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("winter", "own_dir", "trace_dir"),
+    ("winter", "place", "own_dir", "trace_dir"),
     [
-        ({"frost_recorder": False, "frost_recorder_location": "disk"}, None, "diagnostics"),
-        ({"frost_recorder": True, "frost_recorder_location": "path"}, "usb", "usb"),
-        ({"frost_recorder": False, "frost_recorder_location": "path"}, "usb", "usb"),
+        ({"frost_recorder": False}, "disk", None, "diagnostics"),
+        ({"frost_recorder": True}, "path", "usb", "usb"),
+        ({"frost_recorder": False}, "path", "usb", "usb"),
+        ({"frost_recorder": True, "frost_recorder_location": "path"}, None, "usb", "usb"),
     ],
-    ids=["disk_while_off", "own_path", "own_path_while_off"],
+    ids=["disk_while_off", "own_path", "own_path_while_off", "earlier_build_runtime_choice"],
 )
-def test_the_support_bundle_carries_the_frost_trace_oldest_first_with_serial_numbers_redacted(tmp_path, winter, own_dir, trace_dir):
-    """What a cold battery and the EMS did, from where the winter settings place the recorder, switched on or off."""
+def test_the_support_bundle_carries_the_frost_trace_oldest_first_with_serial_numbers_redacted(tmp_path, winter, place, own_dir, trace_dir):
+    """What a cold battery and the EMS did, from where the storage settings place the recorder, switched on or off."""
 
     write_runtime(tmp_path, diagnostics=winter)
-    if own_dir:
-        write_config(tmp_path / "config.json")
-        config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
-        config["storage"] = {"frost_trace_dir": str(tmp_path / own_dir)}
-        (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    write_config(tmp_path / "config.json")
+    config = json.loads((tmp_path / "config.json").read_text(encoding="utf-8"))
+    config["storage"] = {
+        **({"frost_trace_location": place} if place else {}),
+        **({"frost_trace_dir": str(tmp_path / own_dir)} if own_dir else {}),
+    }
+    (tmp_path / "config.json").write_text(json.dumps(config), encoding="utf-8")
     older = {"at": 1, "device": "WR1", "event": "cold", "report": {"properties": {"sn": "HOA1234"}, "packData": [{"sn": "PACK-1", "maxTemp": 2741}]}}
     newer = {"at": 2, "device": "WR1", "event": "write", "properties": {"acMode": 1}, "ok": True}
     (tmp_path / trace_dir).mkdir()

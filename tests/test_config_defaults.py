@@ -201,7 +201,6 @@ def test_dashboard_defaults_include_session_settings_and_the_log_settings_are_di
         "log_buffer_lines": 5000,
         "log_redaction": False,
         "frost_recorder": True,
-        "frost_recorder_location": "ram",
     }
 
 
@@ -2259,5 +2258,26 @@ def test_a_hand_kept_runtime_state_runs_the_recorder_on_and_in_ram_for_whatever_
 
         assert placed.enabled is enabled
         assert placed.private is True and placed.path.parent.name.startswith("ems-solarflow-")
+    finally:
+        restore_config_module(snapshot)
+
+
+def test_a_started_ems_keeps_the_frost_place_an_earlier_build_left_in_the_runtime_state_until_storage_names_one(tmp_path):
+    from ems import frost_recorder, runtime_state
+
+    snapshot = snapshot_config_module()
+    try:
+        initialize_config_from_dict(tmp_path, base_minimal_config())
+        path = tmp_path / "runtime-state.json"
+        path.write_text(json.dumps({"diagnostics": {"frost_recorder": True, "frost_recorder_location": "disk"}}))
+        state = runtime_state.RuntimeState(str(path), runtime_state.build_runtime_defaults([]))
+        state.load_if_changed(force=True)
+
+        assert cfg.frost_trace_location(state) == "disk"
+        assert cfg.frost_placement(state).path == Path(cfg.runtime_state_path()).parent / "diagnostics" / "frost-trace.jsonl"
+
+        initialize_config_from_dict(tmp_path, {**base_minimal_config(), "storage": {"frost_trace_location": "ram"}})
+        assert cfg.frost_trace_location(state) == "ram"
+        assert cfg.frost_placement(state).path == frost_recorder.ram_dir(cfg.runtime_state_path()) / "frost-trace.jsonl"
     finally:
         restore_config_module(snapshot)
