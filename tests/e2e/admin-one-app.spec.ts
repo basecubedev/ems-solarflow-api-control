@@ -170,18 +170,81 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(forecast.getByRole("searchbox")).toBeInViewport();
   });
 
-  test("a browser meets the one app once, and its notice stays away once understood", async ({ browser, baseURL }) => {
+  test("a browser new to the console meets the one app without its notice, and remembers that", async ({ browser, baseURL }) => {
+    await installConfig(baseURL);
     const context = await browser.newContext({ baseURL });
     const fresh = await context.newPage();
     await fresh.goto("/");
-    const notice = fresh.getByTestId("one-app-notice");
-    await expect(notice).toContainText("Dashboard and Admin are one app now");
-    await expect(notice).toContainText("old dashboard address");
-    await fresh.getByTestId("one-app-dismiss").click();
-    await expect(notice).toHaveCount(0);
+    await expect(fresh.locator("aside.sidebar nav")).toBeVisible();
+    await expect(fresh.getByTestId("one-app-notice")).toHaveCount(0);
+    await expect.poll(() => fresh.evaluate(() => localStorage.getItem("ems-admin.oneAppSeen"))).toBe("1");
+    await fresh.evaluate(() => localStorage.setItem("ems-modern.lang", "en"));
     await fresh.reload();
     await expect(fresh.locator("aside.sidebar nav")).toBeVisible();
     await expect(fresh.getByTestId("one-app-notice")).toHaveCount(0);
+    await context.close();
+  });
+
+  test("a browser new to the console that picks a language on the sign-in and comes back is not told either", async ({ browser, baseURL }) => {
+    await installConfig(baseURL);
+    const context = await browser.newContext({ baseURL });
+    const page = await context.newPage();
+    await page.goto("/#/status");
+    await expect(page.getByTestId("sign-in-screen")).toHaveAttribute("data-mode", "login");
+    await page.getByTestId("sign-in-screen").getByRole("button", { name: "DE", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ems-modern.lang"))).toBe("de");
+    await page.reload();
+    await expect(page.getByTestId("sign-in-screen")).toHaveAttribute("data-mode", "login");
+    await page.fill("#admin-password", ADMIN_PASSWORD);
+    await page.getByTestId("sign-in-submit").click();
+    await expect(page.getByTestId("overview-tiles")).toBeVisible();
+    await expect(page.getByTestId("one-app-notice")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("overview-tiles")).toBeVisible();
+    await expect(page.getByTestId("one-app-notice")).toHaveCount(0);
+    await context.close();
+  });
+
+  test("a browser that knew the console meets the notice once, and not while nothing is installed", async ({ browser, baseURL }) => {
+    const before = await browser.newContext({ baseURL });
+    await before.addInitScript(() => localStorage.setItem("ems-modern.lang", "en"));
+    const empty = await before.newPage();
+    await empty.goto("/");
+    await expect(empty.getByTestId("one-app-notice")).toContainText("Dashboard and Admin are one app now");
+    await empty.goto("/#/status");
+    await signIn(empty);
+    await expect(empty.getByTestId("start-setup")).toBeVisible();
+    await expect(empty.getByTestId("one-app-notice")).toHaveCount(0);
+    await empty.reload();
+    await expect(empty.getByTestId("start-setup")).toBeVisible();
+    await expect(empty.getByTestId("one-app-notice")).toHaveCount(0);
+    expect(await empty.evaluate(() => localStorage.getItem("ems-admin.oneAppSeen"))).toBeNull();
+    await before.close();
+
+    await installConfig(baseURL);
+    const context = await browser.newContext({ baseURL });
+    await context.addInitScript(() => localStorage.setItem("ems-modern.lang", "en"));
+    const page = await context.newPage();
+    await page.goto("/#/status");
+    await signIn(page);
+    const notice = page.getByTestId("one-app-notice");
+    await expect(notice).toContainText("Dashboard and Admin are one app now");
+    await expect(notice).toContainText("old dashboard address");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/admin/auth/status", async (route) => { await held; await route.continue().catch(() => undefined); });
+    await page.goto("/#/overview");
+    await page.reload();
+    await expect(page.locator("aside.sidebar nav")).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    release();
+    await page.unroute("**/api/admin/auth/status");
+    await expect(notice).toContainText("Dashboard and Admin are one app now");
+    await page.getByTestId("one-app-dismiss").click();
+    await expect(notice).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator("aside.sidebar nav")).toBeVisible();
+    await expect(page.getByTestId("one-app-notice")).toHaveCount(0);
     await context.close();
   });
 

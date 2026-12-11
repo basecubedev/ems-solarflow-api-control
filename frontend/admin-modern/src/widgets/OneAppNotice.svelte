@@ -1,27 +1,42 @@
 <!-- SPDX-FileCopyrightText: 2026 basecubedev -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script module>
+  import { writeStored } from "../../../shared/state/prefs.svelte.js";
+  import { ONE_APP_SEEN_KEY, keptBefore } from "../lib/oneApp.js";
+
+  const returning = keptBefore();
+  if (!returning) writeStored(ONE_APP_SEEN_KEY, "1");
+</script>
+
 <script>
   import Icon from "../../../shared/ui/Icon.svelte";
   import { DOCS_SITE } from "../../../shared/lib/about.js";
-  import { readStoredText, writeStored } from "../../../shared/state/prefs.svelte.js";
+  import { readStoredText } from "../../../shared/state/prefs.svelte.js";
   import { t } from "../i18n/i18n.svelte.js";
+  import { auth } from "../state/auth.svelte.js";
+  import { system } from "../state/system.svelte.js";
+  import { installKind } from "../lib/assistant.js";
+  import { oneAppNoticeShown } from "../lib/oneApp.js";
 
   /**
-   * Said once to each browser: the dashboard and the console are one app now,
-   * at this address, behind one sign-in, and a bookmark of the EMS's own port
-   * leads here. Most readers meet the one app for the first time after an
-   * update, coming from either side.
+   * Said to a browser that knew the console before the dashboard joined it,
+   * until it is understood: the two are one app now, at this address, behind
+   * one sign-in. A browser new to the console
+   * met the one app from the start: it is marked as having seen the notice
+   * as the app loads, before the sign-in or anything else can store a
+   * choice, and is not told then or later. While nothing is installed nobody
+   * signed in is.
    */
-  const SEEN_KEY = "ems-admin.oneAppSeen";
-  let seen = $state(readStoredText(SEEN_KEY) === "1");
+  let seen = $state(readStoredText(ONE_APP_SEEN_KEY) === "1");
+  const shown = $derived(oneAppNoticeShown({ returning, seen, kind: installKind(system.overview.data), authenticated: auth.loaded ? auth.authenticated : null }));
 
   function dismiss() {
     seen = true;
-    writeStored(SEEN_KEY, "1");
+    writeStored(ONE_APP_SEEN_KEY, "1");
   }
 </script>
 
-{#if !seen}
+{#if shown}
   <div class="notice span-12 c-out" role="status" data-testid="one-app-notice">
     <span class="icon-tile sm c-out"><Icon name="layout-dashboard" /></span>
     <div class="text">
