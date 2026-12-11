@@ -105,10 +105,9 @@ of the code.
 ### 4 — Where the console opens
 
 **What you see:** opened at its bare address, the console starts on the
-[assistant](assistant.md), which says what is still to do on this
-installation and leads to the page for it. While nothing is installed, its
-first step offers **Set up a new system**. If you turned the assistant off, the
-console starts on the **Overview** instead; a bookmark of a page opens that
+dashboard's **Overview**. While nothing is installed it starts on the
+[assistant](assistant.md) instead, which says what is still to do and whose
+first step offers **Set up a new system**. A bookmark of a page opens that
 page.
 
 **What it changes:** nothing. The console never starts a workflow on its own.
@@ -117,8 +116,8 @@ page.
 
 - Nothing installed → [Guided setup](guided-setup.md), from the assistant's
   first step.
-- An installation exists → the [assistant](assistant.md) or the
-  [Overview](maintenance.md#1--read-the-overview).
+- An installation exists → the dashboard's Overview; the
+  [assistant](assistant.md) is in the menu.
 - A guided setup is unfinished on the server → the console opens it in place
   of the assistant and the Overview, so it can continue.
 

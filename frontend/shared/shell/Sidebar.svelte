@@ -19,10 +19,11 @@
   const shell = useShell();
   const { router, href } = shell.nav;
   const hasAbout = shell.pageSet.pages.some((page) => page.id === "about");
-  const groups = shell.pageSet.groups.map((group) => ({
-    ...group,
-    pages: shell.pageSet.listed.filter((page) => page.group === group.id),
-  }));
+  const groups = $derived(
+    shell.pageSet.groups
+      .map((group) => ({ ...group, pages: shell.pageSet.listed.filter((page) => page.group === group.id && (shell.shown?.(page) ?? true)) }))
+      .filter((group) => group.pages.length),
+  );
 </script>
 
 <aside class="sidebar">

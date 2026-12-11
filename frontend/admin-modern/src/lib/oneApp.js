@@ -30,12 +30,14 @@ export function keptBefore(storage = () => globalThis.localStorage) {
 
 /**
  * Whether the notice shows: to a returning browser that has not understood it
- * yet, unless nothing is installed. ``authenticated`` is null until the
+ * yet, unless nothing is installed. ``emsMissing`` says the EMS has no settings
+ * yet, as its check answers signed out too, while the menu has no dashboard
+ * pages the notice could point to. ``authenticated`` is null until the
  * sign-in's state is known, and the notice waits for it. ``kind`` is
  * ``installKind``'s answer; while it is "unknown" a signed-in reader waits for
  * the overview, a signed-out one, who does not read it, does not.
  */
-export function oneAppNoticeShown({ returning, seen, kind, authenticated }) {
-  if (seen || !returning || kind === "none" || authenticated === null) return false;
+export function oneAppNoticeShown({ returning, seen, kind, authenticated, emsMissing = false }) {
+  if (seen || !returning || kind === "none" || emsMissing || authenticated === null) return false;
   return kind !== "unknown" || !authenticated;
 }

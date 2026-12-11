@@ -22,7 +22,7 @@ hostnames.
 | --- | --- | --- |
 | `admin-first-start-password.png` | First start — create the shared password | `first-start` |
 | `admin-login.png` | Sign in | `signed-out` |
-| `admin-assistant-fresh.png` | Assistant on a host with nothing installed — Install EMS to do, the rest later | `fresh` |
+| `admin-assistant-fresh.png` | Assistant on a host with nothing installed — Install EMS to do, the rest later, Watch your system set apart; the menu holds only the console's pages | `fresh` |
 | `admin-assistant.png` | Assistant on an installed system — the first backup is the next step, the tasks below | `no-backups` |
 | `admin-overview.png` | Overview — everything in order, the four tiles, Control & safety, Versions | `installed` |
 | `admin-overview-phone.png` | Status on a phone (390×844), with the bar at the bottom | `installed` |

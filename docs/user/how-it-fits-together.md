@@ -15,11 +15,12 @@ your power is actually controlled.
 - **The Admin Console sets the EMS up and keeps it maintained.** Device
   discovery, the configuration, updates, backups. It does not run the control
   loop. It is also the address you open: one app at `http://<host>:8090` with
-  the dashboard's pages under **Dashboard** and its own under **Admin**. A
-  browser that kept settings of the console at this address before is told
-  so in a note at the top of the page until it chooses **Got it**; a
-  browser new to the console is not, nor is anyone signed in while nothing is
-  installed yet.
+  the dashboard's pages under **Dashboard**, once EMS has settings (see
+  [The assistant](admin/assistant.md#when-the-assistant-opens)), and its own
+  under **Admin**. A browser that kept settings of the console at this address
+  before is told so in a note at the top of the page until it chooses
+  **Got it**; a browser new to the console is not, nor is anyone while
+  nothing is installed yet.
 - **The Appliance Manager looks after the Raspberry Pi**, and only exists on the
   [appliance image](appliance/index.md). Operating-system updates, network,
   SSH and backup access, and installing the Admin Console. It never touches

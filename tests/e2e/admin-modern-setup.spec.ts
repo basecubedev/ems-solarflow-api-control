@@ -100,6 +100,27 @@ async function confirmLatest(page: Page) {
   await expect(page.getByTestId("setup-step-devices")).toHaveAttribute("aria-selected", "true");
 }
 
+test.describe("Modern Admin: guided setup, its steps", { tag: ["@setup"] }, () => {
+  test("the five step tabs show both their lines, none cut to a number field's height", async ({ page }) => {
+    await openSetup(page);
+    const tabs = page.getByRole("tablist", { name: "Setup steps" });
+    await expect(tabs.getByRole("tab")).toHaveCount(5);
+    const seen = await tabs.evaluate((list) => {
+      const box = list.getBoundingClientRect();
+      const all = [...list.querySelectorAll('[role="tab"]')];
+      const cut = all.flatMap((tab) => {
+        const own = tab.getBoundingClientRect();
+        const lines = [...tab.querySelectorAll(".words > *")];
+        const whole = lines.length > 0 && lines.every((line) => line.getBoundingClientRect().height > 0 && line.getBoundingClientRect().bottom <= own.bottom + 1);
+        return whole && tab.scrollHeight <= tab.clientHeight + 1 && own.bottom <= box.bottom + 1 ? [] : [tab.textContent.trim()];
+      });
+      return { cut, twoLines: all.filter((tab) => tab.querySelectorAll(".words > *").length === 2).length };
+    });
+    expect(seen.cut).toEqual([]);
+    expect(seen.twoLines).toBeGreaterThan(0);
+  });
+});
+
 test.describe("Modern Admin: guided setup, refusals", { tag: ["@setup"] }, () => {
   test("an existing installation is set up over only after a confirmation", async ({ page }) => {
     const asked: boolean[] = [];

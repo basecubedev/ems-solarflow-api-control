@@ -43,6 +43,11 @@ dashboard app from the same sources, published on the host only.
   `src/state/ems.svelte.js` asks the EMS whether it answers before the
   dashboard's live feed and session start; `src/app/EmsPage.svelte` shows a
   page while it does, and in its place why not and where to change that.
+- **Menu.** While that answer is `ems_not_configured` and the EMS has not
+  answered on the page yet, the dashboard's pages leave the menu, the phone bar
+  and **More** (`pageShown` in `src/app/pages.js`, handed to the shell as
+  `shown`); their addresses still open them. The shell's `shown` is optional;
+  the dashboard and the Appliance Manager pass none.
 - **Sign-in.** The dashboard's pages are readable signed out; the console's
   need its session, and opening one shows the sign-in. The sign-in signs in to
   both servers; the dashboard's own sign-in dialog stays for a lapsed EMS
@@ -401,8 +406,9 @@ from what the Admin server is.
   the settings and the backups for it once an installation is there. A console
   opened at its bare address shows the assistant, once per page
   load, in `App.svelte`'s `resumeSetup()`: an unfinished guided setup goes
-  first, then the assistant opens always while nothing is installed and
-  otherwise while the browser's `ems-modern.welcome` is not `off`. An address
+  first, then the assistant opens while nothing is installed; otherwise the
+  dashboard's Overview stays. The Appliance Manager alone keeps the browser's
+  `ems-modern.welcome` choice. An address
   with a page in it is what the reader asked for and stays; `data-landed` on
   `.app` says the choice is made. Its buttons open the place where the work is
   done: `#/settings/devices`, and `#/backups/create` or `#/backups/restore`,

@@ -82,16 +82,16 @@ your saved settings allow EMS to do — and **Versions**. See
 
 ### The assistant
 
-![The assistant on an installed system: Welcome to EMS SolarFlow, Next steps with Install EMS and Add your devices done, Make a first backup highlighted as the next step with Create backup, Watch your system ready, and What would you like to do? with six tasks](../assets/screenshots/admin/admin-assistant.png)
+![The assistant on an installed system: Welcome to EMS SolarFlow, Next steps with Install EMS and Add your devices done, Make a first backup highlighted as the next step with Create backup, Watch your system set apart below them with Open the dashboard, and What would you like to do? with six tasks](../assets/screenshots/admin/admin-assistant.png)
 
-Opened at its address, the console starts on the **Assistant**: what kind of
-installation the host has, the next steps — **Install EMS**, **Add your
-devices**, **Make a first backup**, then **Watch your system** — each **Done**,
-**To do**, **Later** or **Unknown**, the next one highlighted with its button,
-and six tiles to the pages for what you came to do. Untick **Show this page
-when the console opens** and the console opens on the Overview instead; while
-nothing is installed it always opens here. See
-[The assistant](admin/assistant.md).
+The **Assistant** shows what kind of installation the host has, the next
+steps — **Install EMS**, **Add your devices**, **Make a first backup** — each
+**Done**, **To do**, **Later** or **Unknown**, the next one highlighted with
+its button, then where they lead, **Watch your system**, and six tiles to the
+pages for what you came to do. Opened at its bare address, the console starts
+on the dashboard's Overview; while nothing is installed it starts on the
+Assistant instead, and the menu leaves out the dashboard's pages until EMS has
+settings the console can use. See [The assistant](admin/assistant.md).
 
 ### The guided setup
 
@@ -216,7 +216,8 @@ choices and keeps its own. See
 
 On a narrow screen the side menu gives way to a bar at the bottom with four
 pages — Overview, Devices, Energy and Status until you choose others — and
-**More** for the rest, the language, the colour scheme and signing out. See
+**More** for the rest, the language, the colour scheme and signing out; while
+nothing is installed, the console's own pages instead. See
 [Appearance, language and phone](admin/appearance.md#on-a-phone).
 
 The side menu ends with the version that runs, and so does **More** on a phone:

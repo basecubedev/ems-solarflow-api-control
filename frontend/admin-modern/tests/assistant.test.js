@@ -10,7 +10,6 @@ import {
   STEP_LOOKS,
   TASKS,
   URGENT_STEPS,
-  WELCOME_KEY,
   assistantMark,
   assistantSteps,
   assistantTasks,
@@ -21,7 +20,6 @@ import {
   installed,
   latestUsableBackup,
   managesExisting,
-  opensOnAssistant,
   stepProgress,
 } from "../src/lib/assistant.js";
 import { HEALTHY_INSTALL_STATES, INSTALL_STATES, healthVerdict } from "../src/lib/health.js";
@@ -197,17 +195,6 @@ test("the tasks need the settings in place, and setting up again needs an EMS to
   assert.deepEqual(assistantTasks(null), []);
   const gone = assistantTasks(overview("standard_install", { containers: { ems: { found: false } } }));
   assert.deepEqual(gone.map((task) => task.id), TASKS.filter((task) => task.id !== "reinstall").map((task) => task.id));
-});
-
-test("the console opens on the assistant always while nothing is installed, otherwise until the reader turns it off", () => {
-  assert.equal(opensOnAssistant(overview("none"), "off"), true);
-  assert.equal(opensOnAssistant(overview("none"), "on"), true);
-  assert.equal(opensOnAssistant(overview("standard_install"), "on"), true);
-  assert.equal(opensOnAssistant(overview("standard_install"), "off"), false);
-  assert.equal(opensOnAssistant(overview("partial_install"), "off"), false);
-  assert.equal(opensOnAssistant(null, "off"), false);
-  assert.equal(opensOnAssistant(null, "on"), true);
-  assert.ok(WELCOME_KEY.startsWith("ems-modern."));
 });
 
 test("only the console's bare address counts as opening it; a page in the address is what the reader asked for", () => {

@@ -42,3 +42,12 @@ test("while the overview has not answered, a signed-in reader waits for it and a
   assert.equal(oneAppNoticeShown({ returning: true, seen: false, kind: "unknown", authenticated: true }), false);
   assert.equal(oneAppNoticeShown({ returning: true, seen: false, kind: "unknown", authenticated: false }), true);
 });
+
+test("while the EMS has no settings, a returning reader is not told either, signed out as signed in", () => {
+  for (const authenticated of [false, true]) {
+    for (const kind of ["unknown", "installed"]) {
+      assert.equal(oneAppNoticeShown({ returning: true, seen: false, kind, authenticated, emsMissing: true }), false, `${kind} ${authenticated}`);
+    }
+  }
+  assert.equal(oneAppNoticeShown({ returning: true, seen: false, kind: "unknown", authenticated: false, emsMissing: false }), true);
+});

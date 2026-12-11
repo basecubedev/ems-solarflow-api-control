@@ -13,10 +13,11 @@ overview, install command, sign-in, networking and HTTPS.
 
 ## Not sure where to start?
 
-Open the console at its address and it starts on the
-[assistant](assistant.md): it says what is still to do on this installation —
-install EMS, add your devices, make a first backup — highlights the next step
-with its button, and links to the page for anything else you came to do.
+Open the [assistant](assistant.md) from the menu; on a host with nothing
+installed the console starts there. It says what is still to do on this
+installation — install EMS, add your devices, make a first backup — highlights
+the next step with its button, and links to the page for anything else you
+came to do.
 
 ## Choose your guide
 

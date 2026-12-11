@@ -14,6 +14,9 @@ const SHELL = Symbol("shell");
  *   locked    (page) => true when the page needs a sign-in first
  *   mark      optional (pageId) => "error" | "warning" | "info" | "": a page
  *             with something waiting gets a dot and the words for it
+ *   shown     optional (page) => false keeps a page out of the menu, the
+ *             phone bar and More for now, as pages with nothing to show yet;
+ *             its address still opens it, and the bar is not edited meanwhile
  *   session   { authenticated, label, icon, pill, leavesOnSignOut, signIn(),
  *             signOut() }; pill false keeps the label out of the top bar (the
  *             phone sheet still shows it); leavesOnSignOut true says a
