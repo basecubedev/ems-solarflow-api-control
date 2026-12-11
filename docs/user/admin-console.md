@@ -72,7 +72,9 @@ bar names the page and shows the EMS's live state and, signed in, in one word
 how the installation is — **All good**, **A note**, **Needs a look**, **Needs
 attention**, **Not installed**, **Checking…** or **Unknown state** — a pill
 that leads to **Status**, beside **Sign out**, [**Help**](#help) and the
-**Appearance** button.
+**Appearance** button. When EMS itself reports a fault or a warning worse than
+that, such as *Grid meter offline*, the pill names it as the Overview does and
+leads there instead.
 
 The **Overview** answers whether everything is in order: one verdict, what
 needs your attention, ranked and with the way out of each, tiles for EMS, the

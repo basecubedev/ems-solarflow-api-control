@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FINDINGS, findingView, healthVerdict, emsFact } from "../src/lib/health.js";
+import { FINDINGS, findingView, healthVerdict, emsFact, topbarVerdict } from "../src/lib/health.js";
 
 const SERVER = readFileSync(new URL("../../../admin/maintenance_health.py", import.meta.url), "utf8");
 
@@ -93,4 +93,30 @@ test("EMS as one fact: the start time only while it runs", () => {
   assert.equal(stopped.startedAt, null);
   assert.equal(stopped.version, "v1");
   assert.deepEqual(emsFact(overview({ containers: { ems: { status: "weird" } } })).status, { text: "weird" });
+});
+
+test("the top bar names the EMS's live fault or warning over a calmer installation verdict, and leads to the Overview", () => {
+  const ok = { level: "ok", alert: null };
+  assert.deepEqual(topbarVerdict(ok, { level: "fault", key: "status.meterOffline" }), { source: "ems", level: "error", key: "status.meterOffline", vars: undefined, page: "overview" });
+  assert.deepEqual(topbarVerdict(ok, { level: "attention", key: "status.devicesOffline", vars: { n: 1 } }), { source: "ems", level: "warning", key: "status.devicesOffline", vars: { n: 1 }, page: "overview" });
+  assert.equal(topbarVerdict({ level: "ok", alert: "info" }, { level: "attention", key: "status.devicePowerInvalid" }).source, "ems");
+  assert.equal(topbarVerdict({ level: "loading", alert: null }, { level: "fault", key: "status.allOffline" }).source, "ems");
+});
+
+test("the installation's own verdict stays when the EMS is calm, waiting, stale or paused, or when it is as bad", () => {
+  const ok = { level: "ok", alert: null };
+  for (const level of ["ok", "paused", "waiting", "stale"]) {
+    assert.deepEqual(topbarVerdict(ok, { level, key: "status.ok" }), { source: "console", level: "ok", key: "health.pill.ok", page: "status" });
+  }
+  assert.deepEqual(topbarVerdict(ok, null), { source: "console", level: "ok", key: "health.pill.ok", page: "status" });
+  assert.equal(topbarVerdict({ level: "warning", alert: "error" }, { level: "fault", key: "status.meterOffline" }).source, "console");
+  assert.equal(topbarVerdict({ level: "warning", alert: "warning" }, { level: "attention", key: "status.devicesOffline" }).source, "console");
+  assert.equal(topbarVerdict({ level: "warning", alert: "warning" }, { level: "fault", key: "status.meterOffline" }).source, "ems");
+});
+
+test("an installation that could not be read keeps the pill against a live warning or fault; one not installed yields to a warning", () => {
+  const unreadable = { level: "unreadable", alert: null };
+  assert.equal(topbarVerdict(unreadable, { level: "attention", key: "status.devicesOffline" }).source, "console");
+  assert.equal(topbarVerdict(unreadable, { level: "fault", key: "status.meterOffline" }).source, "console");
+  assert.equal(topbarVerdict({ level: "none", alert: null }, { level: "attention", key: "status.devicesOffline" }).source, "ems");
 });
