@@ -11,7 +11,9 @@ The documentation screenshots are taken from it
 (``scripts/capture_admin_docs.mjs``). A page names the installation it
 shows with ``?scenario=<name>`` in its own address -- a fresh host, a signed-out
 browser, an update that runs, and so on (``SCENARIOS``); without one it shows
-the installed demo system. The settings page, its check and the telemetry view
+the installed demo system. On a fresh host and during the guided setup the
+EMS check is refused as the console refuses it there (``ems_not_configured``),
+so the menu shows what a new installation's does. The settings page, its check and the telemetry view
 are answered by the shipped Admin builders from the demo installation's
 ``config.json`` (``demo_installation.json`` laid over the shipped template), so
 they can never describe a settings layout the product no longer has. A fixed,
@@ -67,6 +69,7 @@ FIXTURE_DIR = os.path.join(ROOT, "tests", "fixtures", "admin_docs")
 TEMPLATE_PATH = os.path.join(ROOT, "config", "config.template.json")
 
 EMS_PREVIEW_CSRF = "preview-csrf-token"
+NOTHING_INSTALLED = frozenset({"fresh", "setup"})
 FORWARDED_REQUEST_HEADERS = ("Accept", "Content-Type", "Cookie", "Last-Event-ID")
 FORWARDED_RESPONSE_HEADERS = ("Cache-Control", "Content-Length", "Content-Type")
 
@@ -582,6 +585,9 @@ class DocsPreviewHandler(BaseHTTPRequestHandler):
         path = parsed.path
         if not path.startswith("/api/"):
             self._send_modern(path)
+            return
+        if path == "/api/ui-config" and self._scenario() in NOTHING_INSTALLED:
+            self._send_json({"error": "ems_not_configured", "message": "The EMS is not set up yet."}, status=503)
             return
         if self._for_ems_preview(path):
             self._forward_to_ems_preview()

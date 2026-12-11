@@ -5,7 +5,7 @@
   import Icon from "../ui/Icon.svelte";
   import Sheet from "../ui/Sheet.svelte";
   import Segmented from "../ui/Segmented.svelte";
-  import { swapPinned } from "./pages.js";
+  import { shownBar, swapPinned } from "./pages.js";
   import { t } from "../i18n/i18n.svelte.js";
   import { prefs, setPref, THEMES, THEME_NAMES, LANGUAGES } from "../state/prefs.svelte.js";
   import { useShell } from "./context.js";
@@ -19,10 +19,13 @@
   const themes = THEMES.map((value) => ({ value, label: THEME_NAMES[value] }));
   const languages = LANGUAGES.map((value) => ({ value, label: value.toUpperCase() }));
 
-  const pinned = $derived(router.pinned.map(pageSet.pageById));
-  const others = $derived(pageSet.listed.filter((page) => !router.pinned.includes(page.id)));
-  const current = $derived(router.pinned.includes(router.page) ? null : pageSet.pageById(router.page));
-  const focusId = $derived(current?.id ?? others[0]?.id);
+  const shown = $derived(pageSet.listed.filter((page) => shell.shown?.(page) ?? true));
+  const hiding = $derived(shown.length < pageSet.listed.length);
+  const bar = $derived(hiding ? shownBar(router.pinned, shown.map((page) => page.id), pageSet.slots) : router.pinned);
+  const pinned = $derived(bar.map(pageSet.pageById));
+  const others = $derived(shown.filter((page) => !bar.includes(page.id)));
+  const current = $derived(bar.includes(router.page) ? null : pageSet.pageById(router.page));
+  const focusId = $derived(others.some((page) => page.id === current?.id) ? current.id : others[0]?.id);
   const customized = $derived(router.pinned.join() !== pageSet.mobile.join());
   const SEVERITY = ["error", "warning", "info"];
   /** The worst mark among the pages More holds, so a finding there is not hidden until More is opened. */
@@ -164,7 +167,7 @@
 
 <Sheet {open} label={t("nav.more")} onclose={closed}>
   <div class="more" bind:this={content}>
-    {#if editing}
+    {#if editing && !hiding}
       <h2 class="sheet-title">{t("nav.inBar")}</h2>
       <div class="tiles" role="group" aria-label={t("nav.inBar")} data-testid="bar-pages">
         {#each pinned as page (page.id)}{@render pickTile(page)}{/each}
@@ -222,7 +225,7 @@
           <a class="ghost-link" href={link.href} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener" : undefined} data-testid={link.testid ? `sheet-${link.testid}` : undefined}><Icon name={link.icon} /><span>{t(link.label)}</span></a>
         {/each}
         {#if hasAbout}<a class="ghost-link" href={href("about")} onclick={() => (open = false)} data-testid="sheet-about"><Icon name="info" /><span>{t("nav.about")}</span></a>{/if}
-        <button class="ghost-link" type="button" onclick={startEditing} data-testid="customize-bar"><Icon name="pencil" /><span>{t("nav.customize")}</span></button>
+        {#if !hiding}<button class="ghost-link" type="button" onclick={startEditing} data-testid="customize-bar"><Icon name="pencil" /><span>{t("nav.customize")}</span></button>{/if}
         {#if version}<div class="version" title={t("about.version")} data-testid="sheet-version">{version}</div>{/if}
       </div>
     {/if}

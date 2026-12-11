@@ -114,13 +114,16 @@
     {#each steps as step (step.id)}
       <AssistantStep {step} title={t(`assistant.step.${step.id}.title`)} text={stepText(step)} actions={step.state === "todo" ? stepActions : undefined} />
     {/each}
+  </StepList>
+  <ul class="goal" data-testid="assistant-goal">
     <AssistantStep
+      goal
       step={finish}
       title={t("assistant.step.dashboard.title")}
       text={finishText()}
       actions={finish.state === "ready" || finish.reason === "docker" || finish.reason === "off" ? dashboardActions : undefined}
     />
-  </StepList>
+  </ul>
 </Card>
 
 {#if tasks.length}
@@ -139,3 +142,7 @@
     </TaskGrid>
   </Card>
 {/if}
+
+<style>
+  .goal { list-style: none; margin: var(--s3) 0 0; padding: var(--s3) 0 0; border-top: 1px solid var(--m-line); }
+</style>

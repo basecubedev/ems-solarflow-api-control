@@ -168,6 +168,7 @@ const SHOTS = [
     full: true,
     async prepare(page) {
       await visible(page.locator('[data-testid="assistant-welcome"][data-kind="installed"]'));
+      await visible(page.locator('[data-step="devices"][data-state="done"]'));
       await visible(page.locator('[data-step="backup"][data-state="todo"]'));
       await visible(page.locator('[data-step="dashboard"][data-state="ready"]'));
     },

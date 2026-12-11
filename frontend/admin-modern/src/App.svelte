@@ -15,7 +15,8 @@
   import OneAppNotice from "./widgets/OneAppNotice.svelte";
   import Overview from "../../dashboard-modern/src/pages/Overview.svelte";
   import Empty from "../../shared/ui/Empty.svelte";
-  import { pageSet, pageById, needsConsole } from "./app/pages.js";
+  import { pageSet, pageById, needsConsole, pageShown } from "./app/pages.js";
+  import { ems } from "./state/ems.svelte.js";
   import { nav, router } from "./app/router.svelte.js";
   import { t } from "./i18n/i18n.svelte.js";
   import { prefs } from "./state/prefs.svelte.js";
@@ -202,6 +203,7 @@
     short: "EMS",
     locked: (item) => (needsConsole(item) || Boolean(item.operator)) && !auth.authenticated,
     mark: (id) => (id === "assistant" ? marked : id === "updates" ? updatesMark : ""),
+    shown: (page) => pageShown(page, ems),
     session: {
       get authenticated() {
         return auth.authenticated;

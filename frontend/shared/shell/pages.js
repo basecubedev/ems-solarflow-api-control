@@ -49,3 +49,16 @@ export function swapPinned(pinned, first, second) {
   if (b >= 0) next[b] = first;
   return next;
 }
+
+/**
+ * The bar while some of an app's pages are kept out of its menu for now: the
+ * chosen pages that are shown, in their order, then shown pages in menu order,
+ * so the bar holds what it can and never a page the menu does not offer.
+ */
+export function shownBar(pinned, shown, slots) {
+  const bar = pinned.filter((id) => shown.includes(id)).slice(0, slots);
+  for (const id of shown) {
+    if (bar.length < slots && !bar.includes(id)) bar.push(id);
+  }
+  return bar;
+}

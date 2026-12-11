@@ -53,3 +53,12 @@ export const { pinnedPages, pageById } = pageSet;
 
 /** Whether a page needs the console's sign-in. */
 export const needsConsole = (page) => page?.area === "admin";
+
+/**
+ * Whether a page stands in the menu and the phone bar now: the dashboard's
+ * pages wait while the EMS is not set up, as each would only say that it is
+ * not; once the EMS has answered on this page they stay.
+ */
+export function pageShown(page, ems) {
+  return !(page?.area === "ems" && !ems.answered && ems.state === "ems_not_configured");
+}

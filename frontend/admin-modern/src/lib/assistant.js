@@ -8,7 +8,7 @@
  */
 import { HEALTHY_INSTALL_STATES, emsFact } from "./health.js";
 
-export { ASSISTANT_STATES, STATE_LOOKS, WELCOME_CHOICES, WELCOME_KEY, assistantMark, bareAddress, stepProgress } from "../../../shared/assistant/assistant.js";
+export { ASSISTANT_STATES, STATE_LOOKS, assistantMark, bareAddress, stepProgress } from "../../../shared/assistant/assistant.js";
 
 /** The steps in the order an installation takes them; the dashboard is where they lead. */
 export const STEP_IDS = Object.freeze(["install", "devices", "backup"]);
@@ -163,13 +163,4 @@ export function attentionCount(verdict) {
 export function assistantTasks(overview) {
   if (!installed(overview)) return [];
   return installKind(overview) === "missing" ? TASKS.filter((task) => task.id !== "reinstall") : TASKS;
-}
-
-
-/**
- * Whether the console opens on the assistant: always while nothing is
- * installed, otherwise while the reader leaves the choice on.
- */
-export function opensOnAssistant(overview, choice) {
-  return installKind(overview) === "none" || choice !== "off";
 }

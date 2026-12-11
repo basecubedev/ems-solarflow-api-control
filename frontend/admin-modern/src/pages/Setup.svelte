@@ -165,7 +165,7 @@
     </div>
   </Card>
 {:else}
-  <div class="stepper span-12" role="tablist" aria-label={t("setup.steps")}>
+  <div class="step-tabs span-12" role="tablist" aria-label={t("setup.steps")}>
     {#each SETUP_STEPS as step, index (step)}
       <button type="button" role="tab" class="step-tab" class:current={setup.step === step} aria-selected={setup.step === step ? "true" : "false"} disabled={locked(step)} onclick={() => openStep(step)} data-testid={`setup-step-${step}`}>
         <span class="n num">{String(index + 1).padStart(2, "0")}</span>
@@ -329,7 +329,7 @@
   .steps-preview, .checks, .pipeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
   .steps-preview li { display: flex; gap: var(--s2); align-items: center; }
   .n { display: inline-grid; place-items: center; min-width: 26px; height: 26px; border-radius: 8px; background: var(--m-surface-3); font-size: 12px; font-weight: 600; }
-  .stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); }
+  .step-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); }
   .step-tab { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--m-radius-control); border: 1px solid var(--m-line); background: var(--m-surface-1); color: var(--m-text); cursor: pointer; min-width: 0; text-align: left; }
   .step-tab.current { border-color: var(--m-accent); }
   .step-tab:disabled { opacity: 0.5; cursor: default; }
@@ -351,5 +351,5 @@
     .step-nav { bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom)); }
     :global(html:has(.step-nav)) { scroll-padding-bottom: calc(96px + var(--bottom-nav-height) + env(safe-area-inset-bottom)); }
   }
-  @container content (max-width: 720px) { .stepper { grid-template-columns: repeat(5, minmax(0, 1fr)); } .step-tab .words { display: none; } }
+  @container content (max-width: 720px) { .step-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); } .step-tab .words { display: none; } }
 </style>

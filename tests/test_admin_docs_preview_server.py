@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.request
 
 import pytest
@@ -87,6 +88,20 @@ def test_a_page_scenario_changes_only_its_own_answers(preview):
     assert _request(base, "/api/admin/auth/status", scenario="signed-out")["authenticated"] is False
     assert _request(base, "/api/admin/maintenance/overview", scenario="fresh")["install_state"]["state"] == "none"
     assert _request(base, "/api/admin/maintenance/overview", scenario="signed-out")["install_state"]["state"] == "standard_install"
+
+
+def test_a_host_with_nothing_installed_has_no_ems_to_answer_and_an_installed_one_has(preview):
+    _, base = preview
+    for scenario in ("fresh", "setup"):
+        request = urllib.request.Request(base + "/api/ui-config", headers={"Referer": f"{base}/?scenario={scenario}"})
+        try:
+            urllib.request.urlopen(request, timeout=10)
+        except urllib.error.HTTPError as refused:
+            assert refused.code == 503
+            assert json.loads(refused.read())["error"] == "ems_not_configured"
+        else:
+            raise AssertionError(f"the {scenario} host's EMS answered")
+    assert _request(base, "/api/ui-config")["ok"] is True
 
 
 def test_an_unknown_scenario_is_the_installed_system(preview):

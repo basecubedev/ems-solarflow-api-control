@@ -160,10 +160,17 @@ test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("assistant-restore")).toHaveAttribute("href", "#/backups/restore");
     await expect(steps.locator('[data-step="devices"]')).toHaveAttribute("data-state", "later");
     await expect(steps.locator('[data-step="backup"]')).toHaveAttribute("data-state", "later");
-    await expect(steps.locator('[data-step="dashboard"]')).toHaveAttribute("data-state", "later");
+    await expect(steps.locator("li")).toHaveCount(3);
+    await expect(page.getByText("0 of 3 done", { exact: true })).toBeVisible();
+    const goal = page.getByTestId("assistant-goal").locator('[data-step="dashboard"]');
+    await expect(goal).toHaveAttribute("data-state", "later");
+    await expect(goal).toContainText("Watch your system");
+    await expect(goal.locator(".status")).toHaveCount(0);
     await expect(page.getByTestId("assistant-tasks")).toHaveCount(0);
     await expect(page.getByTestId("assistant-attention")).toHaveCount(0);
     await expect(page.locator(".sidebar a[href='#/assistant']")).toBeVisible();
+    await expect(page.locator(".sidebar a[data-page='overview']")).toHaveCount(0);
+    await expect(page.locator(".sidebar .nav-group-label")).toHaveText(["Admin"]);
     await expect(page.getByTestId("nav-mark-assistant")).toHaveClass(/warning/);
 
     await landedAt(page, "/");
@@ -280,8 +287,8 @@ test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
     await landedAt(page, "/#/assistant");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Assistent");
     await expect(page.getByTestId("assistant-welcome")).toContainText("Dein EMS ist installiert.");
-    await expect(page.getByTestId("assistant-steps").locator('[data-step="dashboard"]')).toHaveAttribute("data-state", "later");
-    await expect(page.getByTestId("assistant-steps").locator('[data-step="dashboard"]')).toContainText("Öffnet sich, sobald das EMS läuft.");
+    await expect(page.getByTestId("assistant-goal").locator('[data-step="dashboard"]')).toHaveAttribute("data-state", "later");
+    await expect(page.getByTestId("assistant-goal").locator('[data-step="dashboard"]')).toContainText("Öffnet sich, sobald das EMS läuft.");
     await expect(page.getByTestId("assistant-dashboard")).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 2, name: "Was möchtest du tun?" })).toBeVisible();
     await expect(page.getByTestId("assistant-tasks").locator('[data-task="reinstall"]')).toContainText("Neu einrichten");
@@ -2067,8 +2074,39 @@ test.describe("Modern Admin: on a phone", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("upgrade-migration")).toContainText("format. 1 device loses");
   });
 
-  test("the bar holds four pages and More holds the rest", async ({ page }) => {
+  test("with nothing set up the bar and More hold only the console's pages, and return the dashboard's once it is", async ({ page, seedAdminScenario }) => {
     await openModern(page);
+    const bar = page.locator(".bottom-nav");
+    await expect(bar.locator("a .slot-label")).toHaveText(["Status", "Assistant", "Updates", "Settings"]);
+    await page.getByTestId("nav-more").click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await expect(sheet.getByRole("link", { name: "Services", exact: true })).toBeVisible();
+    await expect(sheet.getByRole("link", { name: "Overview", exact: true })).toHaveCount(0);
+    await expect(sheet.getByRole("link", { name: "Energy", exact: true })).toHaveCount(0);
+    await expect(sheet.getByTestId("customize-bar")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.goto("/#/overview");
+    await expect(page.getByTestId("ems-unavailable")).toHaveAttribute("data-state", "ems_not_configured");
+    await expect(bar.getByRole("button", { name: /Overview/ })).toBeVisible();
+    await page.getByTestId("nav-more").click();
+    await expect(sheet.locator("a.tile").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await seedAdminScenario("mixed_transports");
+    await page.reload();
+    await page.goto("/#/overview");
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
+    await expect(bar.locator("a .slot-label")).toHaveText(["Overview", "Devices", "Energy", "Status"]);
+    await page.getByTestId("nav-more").click();
+    await expect(sheet.getByRole("link", { name: "Consumers", exact: true })).toBeVisible();
+    await expect(sheet.getByTestId("customize-bar")).toBeVisible();
+  });
+
+  test("the bar holds four pages and More holds the rest", async ({ page, seedAdminScenario }) => {
+    await openModern(page);
+    await seedAdminScenario("mixed_transports");
+    await page.reload();
+    await page.goto("/#/overview");
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
     const bar = page.locator(".bottom-nav");
     await expect(bar).toBeVisible();
     await expect(bar.locator("a")).toHaveCount(4);
@@ -2087,6 +2125,7 @@ test.describe("Modern Admin: on a phone", { tag: ["@smoke"] }, () => {
     await seedAdminScenario("influxdb_upgrade_available");
     await page.goto("/#/overview");
     await page.reload();
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
     const bar = page.locator(".bottom-nav");
     await expect(bar.locator("a .slot-label")).toHaveText(["Overview", "Devices", "Energy", "Assistant"]);
     await expect(page.getByTestId("nav-more-mark")).toHaveClass(/\binfo\b/);

@@ -71,7 +71,9 @@ are still accurate.
 On a narrow screen the side menu gives way to a bar at the bottom with four
 pages — **Overview**, **Devices**, **Energy** and **Status** until you choose
 others — and **More**. A page under **More** that needs attention, such as
-**Updates** when an update waits, marks **More** as well.
+**Updates** when an update waits, marks **More** as well. While nothing is
+installed the bar holds the console's own pages and cannot be changed, see
+[The assistant](assistant.md#when-the-assistant-opens).
 
 ![The More sheet on a phone: the other pages as tiles, the console's among them, and the quick settings for language and colour scheme with Sign out](../../assets/screenshots/admin/admin-phone-more.png)
 

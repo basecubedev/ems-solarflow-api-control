@@ -88,7 +88,9 @@ state:
 
 - **Nothing installed** — the assistant's first step, **Install EMS**, offers
   **Set up a new system** (and **Restore a backup**); the Overview offers the
-  same. While nothing is installed, the console always opens on the assistant.
+  same. While nothing is installed, the console always opens on the assistant,
+  and its menu leaves out the dashboard's pages, which would have nothing to
+  show until EMS has settings.
 - **An existing, partial or Admin-prepared install** — the assistant names what
   is missing, and **Set up again** (its tile) or **Open the guided setup** on
   the **System** page reaches the setup deliberately. Updates, backups,

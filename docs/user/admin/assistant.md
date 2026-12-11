@@ -2,7 +2,8 @@
 
 ## Purpose
 
-The assistant is the Admin Console's starting page. It answers two questions
+The assistant is where the console opens on a host with nothing installed, and
+one click away in the menu otherwise. It answers two questions
 for someone who opens the console and is not sure what to do: **what is still
 to do on this installation**, and **where do I go for what I came to do**. It
 lists the next steps of an installation with a state each, highlights the one
@@ -23,7 +24,7 @@ deletes anything by itself.
 
 ## When to use this workflow
 
-- The console opens on it: that is the normal start, see
+- The console opens on it while nothing is installed, see
   [When the assistant opens](#when-the-assistant-opens).
 - You want to check that an installation is complete.
 - You know what you want to do (update, change a setting, add a device) but not
@@ -37,23 +38,20 @@ deletes anything by itself.
 
 ## When the assistant opens
 
-![Assistant on a host with nothing installed: the welcome says nothing is installed yet, Install EMS is the highlighted next step with Set up a new system and Restore a backup, the other three steps come later, and an amber dot beside Assistant in the menu](../../assets/screenshots/admin/admin-assistant-fresh.png)
+![Assistant on a host with nothing installed: the welcome says nothing is installed yet, Install EMS is the highlighted next step with Set up a new system and Restore a backup, the other two steps come later, Watch your system set apart below them, and a menu with only the console's pages and an amber dot beside Assistant](../../assets/screenshots/admin/admin-assistant-fresh.png)
 
 | You open | The console shows |
 | --- | --- |
-| The console's bare address, `http://<host>:8090/` | The assistant, while **Show this page when the console opens** is ticked (it is, until you untick it) |
-| The bare address with the box unticked | The **Overview** — except while nothing is installed, see below |
-| The bare address on a host with nothing installed | Always the assistant, whatever the box says |
+| The console's bare address, `http://<host>:8090/` | The dashboard's **Overview** |
+| The bare address on a host with nothing installed | The assistant |
 | The bare address while a guided setup is unfinished | The unfinished **Guided setup**, in place of the assistant and the overview |
 | An address that names a page, such as `…/#/updates` | That page. A deep link or bookmark is not redirected, except that an unfinished guided setup also takes the place of the Overview's and the assistant's own addresses |
 
 Some details worth knowing:
 
-- **The choice belongs to the browser.** It is kept in this browser only. A
-  second browser, a phone or a private window starts with the box ticked again.
-- **Nothing installed overrides the choice.** While the host has no EMS
-  installation at all, the console always opens on the assistant. A
-  half-finished installation does not count as "nothing installed".
+- **Nothing installed opens it.** While the host has no EMS installation at
+  all, the bare address opens the assistant. A half-finished installation does
+  not count as "nothing installed".
 - **An unfinished setup wins.** When the server still holds a guided setup that
   has not finished — after a sign-in, a reload or an Admin Console restart —
   the console opens that setup instead, so it can continue. See
@@ -63,7 +61,14 @@ Some details worth knowing:
   the console rather than bouncing you back to it. Moving between pages
   afterwards never sends you to the assistant again.
 - **You can always open it from the menu.** **Assistant** is the second entry
-  of the side menu, right below **Overview**. On a phone it is under **More**.
+  of the menu's **Admin** group, right below **Status**. On a phone it is under
+  **More**, or in the bar while nothing is installed.
+- **The dashboard's pages wait for the settings.** While EMS has no settings
+  the console can use — none yet, or a settings file it cannot read — the
+  menu, the phone bar and **More** leave out the dashboard's pages,
+  **Overview** to **Logs**: each would only say that EMS is not set up. They
+  come back at the console's next look at EMS, every 15 seconds while the tab
+  is in front, or at once on a reload; their addresses open them meanwhile.
 - **The menu shows when something is left.** An amber dot beside
   **Assistant** means EMS is not installed yet; a quieter dot, white or blue
   as the colour scheme has it, means a later step is still to do. On a phone
@@ -73,7 +78,7 @@ Some details worth knowing:
 
 ### 1 — Read the welcome
 
-![Assistant on an installed system: the welcome, Next steps with two of three done and Make a first backup highlighted as the next step, Watch your system ready, the six tasks and the choice to open here](../../assets/screenshots/admin/admin-assistant.png)
+![Assistant on an installed system: the welcome, Next steps with two of three done and Make a first backup highlighted as the next step, Watch your system set apart below them with Open the dashboard, and the six tasks](../../assets/screenshots/admin/admin-assistant.png)
 
 **What you see:** *Welcome to EMS SolarFlow*, and one sentence that says what
 kind of installation this host has:
@@ -95,13 +100,13 @@ overview** leads there. Notes alone do not raise it.
 
 ### 2 — Work through the next steps
 
-**What you see:** the **Next steps** card with four rows. The first three are
-the installation's own steps; the fourth is where they lead. The card's
-subtitle counts the first three: *2 of 3 done*, or *Everything is set up.* once
+**What you see:** the **Next steps** card with the installation's three steps
+and, set apart below them, **Watch your system**, where they lead. The card's
+subtitle counts the three steps: *2 of 3 done*, or *Everything is set up.* once
 all three are done. While a step cannot be told yet, no count is shown at all,
 so a count never claims more than the console knows.
 
-Each row has a state on its right:
+Each step has a state on its right:
 
 | State | Meaning |
 | --- | --- |
@@ -109,8 +114,18 @@ Each row has a state on its right:
 | **To do** | It is not, and the row carries the button that does it |
 | **Later** | It waits for an earlier step: there is nothing to check before EMS is installed |
 | **Unknown** | The fact could not be read just now, or is still loading. Never shown as done |
-| **Ready** | Only for *Watch your system*: the dashboard can be opened |
-| **Off** | Only for *Watch your system*: the dashboard is switched off in the settings |
+
+**Watch your system** has no state of its own; its sentence says how far off
+it is:
+
+| Its sentence | Its button |
+| --- | --- |
+| *Opens once EMS runs.* | none |
+| *The dashboard is switched off in the settings.* | **Change settings** |
+| *Whether EMS runs cannot be told right now; the dashboard may still answer.* | **Open the dashboard** |
+| *The dashboard's address cannot be read from the settings.* | none |
+| *The dashboard shows power, battery and what EMS decides, live.* | **Open the dashboard** |
+| *Loading*, or *This could not be read just now.*, while the overview loads or cannot be read | none |
 
 **The next step** is the first row that is **To do**. It is highlighted with a
 coloured frame, and its button is the primary one. Rows further down that are
@@ -187,20 +202,6 @@ The tiles appear once the settings are in place; on a host with nothing
 installed the first step is the way in instead. **Set up again** is left out
 while no EMS container exists to set up over.
 
-### 5 — Keep the assistant, or turn it off
-
-**What you see:** at the foot of the page, the box **Show this page when the
-console opens** with the hint *Kept in this browser. While nothing is
-installed, the console always opens here.*, and **Go to the overview**.
-
-**To turn it off:** untick the box. From the next time you open the console at
-its bare address, it opens on the **Overview** instead.
-
-**To turn it back on:** open **Assistant** from the menu and tick the box again.
-
-**What it changes:** only this browser's choice. Nothing is saved on the host,
-and other browsers keep their own choice.
-
 ## What happens in the background
 
 - The assistant asks the server nothing of its own. It reads the same answers
@@ -225,8 +226,8 @@ and the page for anything else you came to do is one click away.
 
 | Symptom | Meaning | What to do |
 | --- | --- | --- |
-| The console opens on the Overview, not the assistant | The box was unticked in this browser | Open **Assistant** from the menu and tick **Show this page when the console opens** |
-| The console opens on the assistant although the box is unticked | Nothing is installed on this host | Expected; it opens there until EMS is installed |
+| The console opens on the Overview, not the assistant | Something is installed on this host | Expected; open **Assistant** from the menu |
+| The console opens on the assistant, and the menu has no dashboard pages | Nothing is installed on this host | Expected; the guided setup is the next step |
 | The console opens on **Guided setup** | A guided setup is unfinished on the server | Continue it, or start it over on that page |
 | A bookmark opens another page, not the assistant | The address names a page | Expected; open the bare address, or **Assistant** from the menu |
 | A dot stays beside **Assistant** in the menu | A step is still to do | Open **Assistant**; the highlighted step is the one left |

@@ -17,6 +17,8 @@
   import { system } from "../state/system.svelte.js";
   import { installKind } from "../lib/assistant.js";
   import { oneAppNoticeShown } from "../lib/oneApp.js";
+  import { ems } from "../state/ems.svelte.js";
+  import { pageShown } from "../app/pages.js";
 
   /**
    * Said to a browser that knew the console before the dashboard joined it,
@@ -25,10 +27,18 @@
    * met the one app from the start: it is marked as having seen the notice
    * as the app loads, before the sign-in or anything else can store a
    * choice, and is not told then or later. While nothing is installed nobody
-   * signed in is.
+   * is, signed in or not.
    */
   let seen = $state(readStoredText(ONE_APP_SEEN_KEY) === "1");
-  const shown = $derived(oneAppNoticeShown({ returning, seen, kind: installKind(system.overview.data), authenticated: auth.loaded ? auth.authenticated : null }));
+  const shown = $derived(
+    oneAppNoticeShown({
+      returning,
+      seen,
+      kind: installKind(system.overview.data),
+      authenticated: auth.loaded ? auth.authenticated : null,
+      emsMissing: !pageShown({ area: "ems" }, ems),
+    }),
+  );
 
   function dismiss() {
     seen = true;

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MOBILE_PAGES, PAGES, needsConsole, pinnedPages } from "../src/app/pages.js";
+import { MOBILE_PAGES, PAGES, needsConsole, pageShown, pinnedPages } from "../src/app/pages.js";
 
 const app = readFileSync(new URL("../src/App.svelte", import.meta.url), "utf8");
 
@@ -42,4 +42,17 @@ test("the phone bar holds four known pages and falls back to its default", () =>
   assert.ok(MOBILE_PAGES.every((id) => PAGES.some((page) => page.id === id)));
   assert.deepEqual(pinnedPages("system,ghost,backups"), ["system", "backups", "overview", "devices"]);
   assert.deepEqual(pinnedPages(null), [...MOBILE_PAGES]);
+});
+
+test("the dashboard's pages stay out of the menu while the EMS is not set up, and only then", () => {
+  const dashboard = PAGES.filter((page) => page.area === "ems" && !page.hidden);
+  const consolePages = PAGES.filter((page) => page.area !== "ems" && !page.hidden);
+  const notSetUp = { state: "ems_not_configured", answered: false };
+  assert.ok(dashboard.length > 0 && consolePages.length > 0);
+  assert.ok(dashboard.every((page) => !pageShown(page, notSetUp)));
+  assert.ok(consolePages.every((page) => pageShown(page, notSetUp)));
+  for (const state of ["checking", "running", "ems_unreachable", "ems_dashboard_disabled", "ems_socket_path_too_long"]) {
+    assert.ok(dashboard.every((page) => pageShown(page, { state, answered: false })), state);
+  }
+  assert.ok(dashboard.every((page) => pageShown(page, { state: "ems_not_configured", answered: true })));
 });

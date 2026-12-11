@@ -71,10 +71,16 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(page.locator(".app")).toBeVisible();
   });
 
-  test("an address that names no page opens the first one, and the removed Classic addresses answer nothing", async ({ page, request }) => {
+  test("an address that names no page opens the first one, and the removed Classic addresses answer nothing", async ({ page, request, seedAdminScenario }) => {
     await page.goto("/#/status");
     await signIn(page);
     await page.goto("/#maintenance-upgrade");
+    await expect(page.getByTestId("ems-unavailable")).toHaveAttribute("data-state", "ems_not_configured");
+    await expect(page.getByTestId("ems-unavailable-next")).toHaveAttribute("href", "#/assistant");
+    await expect(page.locator("aside.sidebar a[data-page='overview']")).toHaveCount(0);
+    await seedAdminScenario("mixed_transports");
+    await page.reload();
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
     await expect(page.locator("aside.sidebar a[data-page]").first()).toHaveAttribute("aria-current", "page");
     expect((await request.get("/classic/")).status()).toBe(404);
   });
@@ -210,7 +216,8 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await before.addInitScript(() => localStorage.setItem("ems-modern.lang", "en"));
     const empty = await before.newPage();
     await empty.goto("/");
-    await expect(empty.getByTestId("one-app-notice")).toContainText("Dashboard and Admin are one app now");
+    await expect(empty.getByTestId("ems-unavailable")).toHaveAttribute("data-state", "ems_not_configured");
+    await expect(empty.getByTestId("one-app-notice")).toHaveCount(0);
     await empty.goto("/#/status");
     await signIn(empty);
     await expect(empty.getByTestId("start-setup")).toBeVisible();
@@ -225,9 +232,12 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     const context = await browser.newContext({ baseURL });
     await context.addInitScript(() => localStorage.setItem("ems-modern.lang", "en"));
     const page = await context.newPage();
+    const notice = page.getByTestId("one-app-notice");
+    await page.goto("/");
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
+    await expect(notice).toContainText("Dashboard and Admin are one app now");
     await page.goto("/#/status");
     await signIn(page);
-    const notice = page.getByTestId("one-app-notice");
     await expect(notice).toContainText("Dashboard and Admin are one app now");
     await expect(notice).toContainText("old dashboard address");
     let release = () => {};
