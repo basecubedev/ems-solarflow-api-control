@@ -101,6 +101,25 @@ async function confirmLatest(page: Page) {
 }
 
 test.describe("Modern Admin: guided setup, its steps", { tag: ["@setup"] }, () => {
+  test("Apply in step 03 is the quieter way out, and checks again so Continue to deployment goes on at once", async ({ page, seedDiscoveryState }) => {
+    await openSetup(page);
+    await seedDiscoveryState({ local_api_devices: [SHELLY_METER, apiInverter("SNE2EAPPLY01", "192.168.100.22")] });
+    await confirmLatest(page);
+    await expect(page.getByTestId("setup-unified").locator("li[data-role='inverter']")).toHaveCount(1);
+    await page.getByTestId("setup-next").click();
+    await expect(page.getByTestId("setup-step-config")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("setup-verdict-state")).toHaveText("Ready");
+    const apply = page.getByTestId("setup-apply");
+    await expect(apply).toHaveClass(/\bsecondary\b/);
+    await expect(page.getByTestId("setup-generated")).toContainText("To have the setup install and start EMS, continue to deployment instead");
+    await apply.click();
+    await expect(page.getByTestId("setup-generated")).toContainText("New settings created at");
+    await expect(page.getByTestId("setup-verdict-state")).toHaveText("Ready");
+    await page.getByTestId("setup-next").click();
+    await expect(page.getByTestId("setup-step-deployment")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("setup-config-conflict")).toHaveCount(0);
+  });
+
   test("the five step tabs show both their lines, none cut to a number field's height", async ({ page }) => {
     await openSetup(page);
     const tabs = page.getByRole("tablist", { name: "Setup steps" });

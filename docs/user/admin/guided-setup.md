@@ -192,9 +192,11 @@ It saves the generated settings for the deployment.
 **Other ways out of this step:** under **Generated settings**, **Download
 encrypted** saves the settings as an encrypted backup you can put back later
 (they hold API keys and broker passwords, so they never download in the
-clear), and **Apply to the installation** writes them into the installation's
-`config/config.json` — an existing one is backed up first — without deploying
-anything.
+clear), and **Apply to the installation**, for an EMS you start yourself,
+writes them into the installation's `config/config.json` — an existing one is
+backed up first — without deploying anything. The check then runs again
+against the file just written, so **Continue to deployment** still goes on at
+once; step 04 then asks to replace that file, and backs it up before it does.
 
 **If it differs:**
 
