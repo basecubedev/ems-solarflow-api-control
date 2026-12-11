@@ -38,7 +38,7 @@ export const PAGES = Object.freeze([
 ]);
 
 /** The four pages a phone's bar holds until the reader picks their own. */
-export const MOBILE_PAGES = Object.freeze(["overview", "energy", "status", "updates"]);
+export const MOBILE_PAGES = Object.freeze(["overview", "devices", "energy", "status"]);
 
 export const pageSet = createPageSet({
   pages: PAGES,

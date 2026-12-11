@@ -19,7 +19,7 @@ test("the dashboard's overview is the home; the console's status, the assistant,
   assert.equal(PAGES[0].id, "overview");
   const admin = PAGES.filter((page) => page.group === "admin" && !page.hidden).map((page) => page.id);
   assert.deepEqual(admin.slice(0, 4), ["status", "assistant", "updates", "settings"]);
-  assert.deepEqual(MOBILE_PAGES, ["overview", "energy", "status", "updates"]);
+  assert.deepEqual(MOBILE_PAGES, ["overview", "devices", "energy", "status"]);
 });
 
 test("the dashboard's pages are the dashboard's own, and only the console's need the console's sign-in", () => {
@@ -40,6 +40,6 @@ test("the dashboard's pages are the dashboard's own, and only the console's need
 test("the phone bar holds four known pages and falls back to its default", () => {
   assert.equal(MOBILE_PAGES.length, 4);
   assert.ok(MOBILE_PAGES.every((id) => PAGES.some((page) => page.id === id)));
-  assert.deepEqual(pinnedPages("system,ghost,backups"), ["system", "backups", "overview", "energy"]);
+  assert.deepEqual(pinnedPages("system,ghost,backups"), ["system", "backups", "overview", "devices"]);
   assert.deepEqual(pinnedPages(null), [...MOBILE_PAGES]);
 });

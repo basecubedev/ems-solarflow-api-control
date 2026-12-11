@@ -66,18 +66,20 @@ are still accurate.
 
 ## On a phone
 
-![The Overview on a phone: the verdict, the four tiles in two columns, and the bar at the bottom with Overview, Updates, Settings, Services and More](../../assets/screenshots/admin/admin-overview-phone.png)
+![The Status page on a phone: the verdict, the four tiles in two columns, and the bar at the bottom with Overview, Devices, Energy, Status and More](../../assets/screenshots/admin/admin-overview-phone.png)
 
 On a narrow screen the side menu gives way to a bar at the bottom with four
-pages — **Overview**, **Updates**, **Settings** and **Services** until you
-choose others — and **More**.
+pages — **Overview**, **Devices**, **Energy** and **Status** until you choose
+others — and **More**. A page under **More** that needs attention, such as
+**Updates** when an update waits, marks **More** as well.
 
-![The More sheet on a phone: the pages Assistant, Backups, Diagnostics and System, the quick settings for language and colour scheme, Sign out, Open the dashboard and Choose the pages in the bar](../../assets/screenshots/admin/admin-phone-more.png)
+![The More sheet on a phone: the other pages as tiles, the console's among them, and the quick settings for language and colour scheme with Sign out](../../assets/screenshots/admin/admin-phone-more.png)
 
-**More** opens a sheet with the other pages (**Assistant**, **Backups**,
-**Diagnostics**, **System**), **Quick settings** for the language and the
-colour scheme, **Sign out**, **Open the dashboard** and **Choose the pages in
-the bar**. To change the bar, choose **Choose the
+**More** opens a sheet with the other pages, the console's among them
+(**Assistant**, **Updates**, **Settings & devices**, **Services**,
+**Backups**, **Diagnostics**, **System**), **Quick settings** for the
+language and the colour scheme, **Sign in** or **Sign out**, and **Choose the
+pages in the bar**. To change the bar, choose **Choose the
 pages in the bar**, tap two pages to swap them — one **In the bar**, one
 **Under More** — and **Done**; **Default pages** puts the four back. Swipe the
 sheet down or tap its handle to close it.
