@@ -212,10 +212,10 @@ choices and keeps its own. See
 
 ### On a phone
 
-![The Overview on a phone: the verdict, the four tiles in two columns, and the bar at the bottom with Overview, Updates, Settings, Services and More](../assets/screenshots/admin/admin-overview-phone.png)
+![The Status page on a phone: the verdict, the four tiles in two columns, and the bar at the bottom with Overview, Devices, Energy, Status and More](../assets/screenshots/admin/admin-overview-phone.png)
 
 On a narrow screen the side menu gives way to a bar at the bottom with four
-pages — Overview, Updates, Settings and Services until you choose others — and
+pages — Overview, Devices, Energy and Status until you choose others — and
 **More** for the rest, the language, the colour scheme and signing out. See
 [Appearance, language and phone](admin/appearance.md#on-a-phone).
 

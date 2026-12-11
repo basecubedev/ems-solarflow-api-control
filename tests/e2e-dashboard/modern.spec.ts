@@ -1058,6 +1058,21 @@ test.describe("Modern dashboard on a phone @smoke", () => {
     expect(await box(card)).toEqual(resting);
   });
 
+  test("the status tiles stay compact, their icon beside the text, so the energy flow starts above the bar", async ({ page }) => {
+    await openModern(page);
+    const tiles = page.locator(".kpis .kpi");
+    await expect(tiles).toHaveCount(4);
+    for (let index = 0; index < 4; index += 1) {
+      const icon = (await tiles.nth(index).locator(".icon-tile").boundingBox())!;
+      const text = (await tiles.nth(index).locator(".kpi-text").boundingBox())!;
+      expect(icon.x + icon.width, `tile ${index}`).toBeLessThanOrEqual(text.x);
+      expect(icon.y + icon.height / 2, `tile ${index}`).toBeGreaterThan(text.y);
+      expect(icon.y + icon.height / 2, `tile ${index}`).toBeLessThan(text.y + text.height);
+    }
+    const bar = (await page.locator(".bottom-nav").boundingBox())!;
+    expect((await page.getByTestId("energy-flow").boundingBox())!.y).toBeLessThan(bar.y);
+  });
+
   test("the sidebar gives way to a bottom bar", async ({ page }) => {
     await openModern(page);
     await expect(page.locator(".sidebar")).toBeHidden();

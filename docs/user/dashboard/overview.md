@@ -172,15 +172,18 @@ zooms within today. Longer-range history is on [Analytics](energy.md#the-analyti
 
 ## On a phone
 
-![Overview on a phone: the four status tiles in one column, the start of the energy flow, and the bar at the bottom with Overview, Energy, Status, Updates and More](../../assets/screenshots/dashboard/dashboard-overview-narrow.png)
+![Overview on a phone: the four status tiles in one column, each with its icon beside its text, the start of the energy flow, and the bar at the bottom with Overview, Devices, Energy, Status and More](../../assets/screenshots/dashboard/dashboard-overview-narrow.png)
 
 On a narrow screen the side menu gives way to a bar at the bottom with four
-pages — **Overview**, **Energy**, **Status** and **Updates** until you choose
-others — and **More** for the rest. The status tiles stack in one column. In
+pages — **Overview**, **Devices**, **Energy** and **Status** until you choose
+others — and **More** for the rest. A page under **More** that needs
+attention, such as **Updates** when an update waits, marks **More** as well.
+The status tiles stack in one column, each with its icon beside its text, so
+the energy flow begins on the first screen. In
 the energy flow the home and the grid sit side by side at the bottom, and the
 inverters' line runs down into the home. Nothing is left out.
 
-![The More sheet on a phone: the other pages as tiles with a lock on those that need a sign-in, the language and colour scheme, the sign-in, and the link to choose the bar's pages](../../assets/screenshots/dashboard/dashboard-phone-more.png)
+![The More sheet on a phone: the other pages as tiles with a lock on those that need a sign-in, the language and colour scheme, and the sign-in](../../assets/screenshots/dashboard/dashboard-phone-more.png)
 
 1. Tap **More**. A sheet opens from the bottom with the other pages, the
    **Quick settings** (language, colour scheme, sign in or out). A lock marks

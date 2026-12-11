@@ -25,7 +25,7 @@ hostnames.
 | `admin-assistant-fresh.png` | Assistant on a host with nothing installed — Install EMS to do, the rest later | `fresh` |
 | `admin-assistant.png` | Assistant on an installed system — the first backup is the next step, the tasks below | `no-backups` |
 | `admin-overview.png` | Overview — everything in order, the four tiles, Control & safety, Versions | `installed` |
-| `admin-overview-phone.png` | Overview on a phone (390×844), with the bar at the bottom | `installed` |
+| `admin-overview-phone.png` | Status on a phone (390×844), with the bar at the bottom | `installed` |
 | `admin-phone-more.png` | The More sheet on a phone: other pages, Quick settings | `installed` |
 | `admin-guided-setup-begin.png` | Guided setup — the start card with the five steps | `fresh` |
 | `admin-guided-setup-start.png` | Guided setup — 01 System Build, verified and ready | `setup` |

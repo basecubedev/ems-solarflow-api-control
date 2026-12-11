@@ -2072,13 +2072,27 @@ test.describe("Modern Admin: on a phone", { tag: ["@smoke"] }, () => {
     const bar = page.locator(".bottom-nav");
     await expect(bar).toBeVisible();
     await expect(bar.locator("a")).toHaveCount(4);
-    await expect(bar.locator("a .slot-label")).toHaveText(["Overview", "Energy", "Status", "Updates"]);
+    await expect(bar.locator("a .slot-label")).toHaveText(["Overview", "Devices", "Energy", "Status"]);
     await page.getByTestId("nav-more").click();
     const sheet = page.getByRole("dialog", { name: "More" });
     await expect(sheet.getByRole("link", { name: "Diagnostics" })).toBeVisible();
     await sheet.getByRole("link", { name: "System" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("System");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test("with Updates under More, a waiting update marks More and its tile in the sheet", async ({ page, seedAdminScenario }) => {
+    await page.addInitScript(() => localStorage.setItem("ems-modern.mobilePages", "overview,devices,energy,assistant"));
+    await openModern(page);
+    await seedAdminScenario("influxdb_upgrade_available");
+    await page.goto("/#/overview");
+    await page.reload();
+    const bar = page.locator(".bottom-nav");
+    await expect(bar.locator("a .slot-label")).toHaveText(["Overview", "Devices", "Energy", "Assistant"]);
+    await expect(page.getByTestId("nav-more-mark")).toHaveClass(/\binfo\b/);
+    await page.getByTestId("nav-more").click();
+    const sheet = page.getByRole("dialog", { name: "More" });
+    await expect(sheet.getByRole("link", { name: "Updates, needs attention" })).toBeVisible();
   });
 });
 

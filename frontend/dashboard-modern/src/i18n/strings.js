@@ -86,7 +86,7 @@ export const STRINGS = {
   "status.devicesOffline": s("{n} device(s) offline", "{n} Gerät(e) offline", "Apparaten offline: {n}", "{n} appareil(s) hors ligne"),
   "status.metaFleet": s("{online} of {total} devices online", "{online} von {total} Geräten online", "{online} van {total} apparaten online", "{online} sur {total} appareils en ligne"),
   "status.metaRegulating": s("EMS regulating", "EMS regelt", "EMS regelt", "L’EMS régule"),
-  "status.metaPaused": s("Control off", "Regelung aus", "Regeling uit", "Régulation désactivée"),
+  "status.metaPaused": s("Control off", "Regelung aus", "Regeling uit", "Sans régulation"),
   "status.metaStale": s("Last data {n} s ago", "Letzte Daten vor {n} s", "Laatste gegevens {n} s geleden", "Dernières données il y a {n} s"),
   "status.noDevices": s("No devices configured", "Keine Geräte eingerichtet", "Geen apparaten ingesteld", "Aucun appareil configuré"),
 

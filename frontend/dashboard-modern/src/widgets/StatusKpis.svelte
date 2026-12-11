@@ -115,8 +115,8 @@
   @container content (max-width: 740px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 760px) {
     .kpis { gap: var(--s3); }
-    .kpi { flex-direction: column; align-items: flex-start; gap: 10px; padding: var(--s4); }
-    .kpi-value { font-size: 20px; white-space: normal; }
+    .kpi { gap: var(--s3); padding: var(--s3); }
+    .kpi-value { font-size: 20px; }
     .status-word { font-size: 17px; }
   }
 </style>
