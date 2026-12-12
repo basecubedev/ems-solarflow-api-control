@@ -2243,7 +2243,7 @@ def test_an_image_read_for_one_listing_does_not_answer_the_next(tmp_path):
     assert before["v0.10.3"]["upgrade_state"] == "identity_unknown"
     assert after["v0.10.3"]["upgrade_state"] == "already_current"
     assert after["v0.10.3"]["selectable"] is False
-    assert after["latest"]["upgrade_state"] == "already_current"
+    assert after["latest"]["upgrade_state"] is None
 
 
 def test_a_placed_development_install_is_not_called_uncomparable(tmp_path):

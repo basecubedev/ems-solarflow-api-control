@@ -128,14 +128,26 @@ stable release that is neither the running build nor behind it, and an upgrade
 proposes nothing else (owner 2026-11-13): without such a release nothing is
 proposed and the reader chooses, the rolling `latest` included. The listing's
 `running_rolling` says when the running build is the rolling channel, so the
-Updates page can say why nothing is proposed there. When the running EMS build can be inspected
+Updates page can say why nothing is proposed there, and `running_build` names the
+running build's commit, build serial and build time. The `latest` row carries
+`build`, the rolling build the release catalogue names (its digest, commit, build
+serial, build time and the release it was built past), or `null` without one.
+That identity, not the local `latest` image, is the target `latest` is compared
+with: the local tag is whatever was pulled last, so only the catalogue's digest
+can say that the `latest` main has now is the build that runs, and then `latest`
+is `already_current` and not selectable, as any release that runs. Only a
+catalogue read for this listing decides that; one from the cache, which may be
+a day old, still names the build but compares nothing, and where its build is
+the running one `latest` carries no state at all. Without such a catalogue
+`latest` stays selectable whatever the local image says and is never called
+`already_current`. When the running EMS build can be inspected
 (the running container's image, or the compose-declared image when it is stopped),
 each target is compared by build identity rather than tag name alone, because
 `latest` is a channel, not a version. In order: an identical image digest is
 `already_current`; a `latest` **target** is a rolling channel switch and is always
 `upgrade_available` (basis `channel`) unless it is that same image — it is never
-blocked as older-than-running or already-current, so the list never dead-ends when
-the running build is the newest stable; two comparable SemVer tags require the
+blocked as older-than-running, and already current only as said above, so the
+list never dead-ends when the running build is the newest stable; two comparable SemVer tags require the
 target to be `>=` current, or a lower patch in the same `major.minor`
 (`rollback_available`); any other lower target is `downgrade_blocked`, even if
 its build serial is higher; when a running `latest` makes SemVer incomparable, the release it declares
@@ -159,11 +171,13 @@ which are readings of the running image itself; and
 when the target image is not local yet its identity cannot be settled from the
 listing alone, so it is `identity_unknown`. Every listing and every preparation
 reads the running container and the images again: nothing read for one answers
-the next, so a target pulled since, or a `latest` tag that moved, is placed by
-the image Docker holds now. Each release carries its
+the next, so a target pulled since is placed by the image Docker holds now, and
+`latest` by the catalogue that listing read, or without one read now by the
+local image as before, though never as `already_current` and never as newer
+than the build a cached catalogue names as the running one. Each release carries its
 `upgrade_state`. Proven non-upgrades (`older_than_running_build`,
 `downgrade_blocked`, `already_current`) are non-selectable with a short reason
-(`latest` excepted, as above). A release whose setup resources could not be
+(`latest` only as above). A release whose setup resources could not be
 *verified* stays selectable and says so; only a release whose resources are
 known to be missing drops out. The check is an unauthenticated GitHub call made
 once per eligible tag, so treating its failure as a missing release emptied the
