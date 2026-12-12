@@ -14,6 +14,7 @@ trusted is ``None`` rather than an empty list, because "could not be read" must
 never turn into "there are no releases".
 """
 
+import http.client
 import io
 import json
 import os
@@ -224,13 +225,13 @@ def test_a_catalogue_that_names_no_release_is_trusted(tmp_path):
 # --- the release manager -----------------------------------------------------
 
 
-def _manager(tmp_path, source, *, api_opener=None, running_tag="latest", cache_latest=True):
+def _manager(tmp_path, source, *, api_opener=None, running_tag="latest", cache_latest=True, running=None):
     data = tmp_path / "data"
     if cache_latest:
         harness._write_cached(data, "latest")
     else:
         data.mkdir(parents=True, exist_ok=True)
-    running = {
+    running = running or {
         "digest": "sha256:" + "l" * 64,
         "labels": {
             "de.basecubedev.ems.channel": "latest",
@@ -498,3 +499,276 @@ def test_a_rolling_install_can_select_the_release_it_was_built_past(tmp_path):
     assert by_tag["v0.9.0"]["upgrade_state"] == "downgrade_blocked"
     assert result["default_release"] is None
     assert result["latest_stable"] is None
+
+
+# --- the rolling build's identity ------------------------------------------
+
+LATEST_DIGEST = "sha256:" + "a" * 64
+LATEST_REVISION = "4aa9d7afe1473bdbbf9acdba02a58147e5cac68c"
+
+
+def _latest(**changes):
+    entry = {
+        "digest": LATEST_DIGEST,
+        "revision": LATEST_REVISION,
+        "build_serial": 388,
+        "created_at": "2026-12-12T11:16:30.156Z",
+        "contains_release": "v0.11.4",
+    }
+    entry.update(changes)
+    return entry
+
+
+def _running_latest(*, digest, serial):
+    return {
+        "digest": digest,
+        "labels": {
+            "de.basecubedev.ems.channel": "latest",
+            "de.basecubedev.ems.build_serial": str(serial),
+            "de.basecubedev.ems.release_tag": "latest",
+            "org.opencontainers.image.version": "latest",
+            "org.opencontainers.image.revision": "b" * 40,
+            "org.opencontainers.image.created": "2026-12-05T03:10:00Z",
+            "de.basecubedev.ems.build_id": f"latest-x-{serial}",
+            "de.basecubedev.ems.contains_release": "v0.11.3",
+        },
+    }
+
+
+def test_a_catalogue_names_the_rolling_build_it_was_written_beside(tmp_path):
+    document = {**_document(_entry("v0.11.4")), "latest": _latest()}
+    catalogue = load_release_catalogue(
+        "https://example.test/release-catalogue.json",
+        cache_path=tmp_path / "cache.json",
+        urlopen=_serving(document),
+    )
+
+    assert catalogue["latest"] == _latest()
+    assert load_release_catalogue(
+        "https://example.test/release-catalogue.json",
+        cache_path=tmp_path / "cache.json",
+        urlopen=_failing,
+    )["latest"] == _latest()
+
+
+@pytest.mark.parametrize(
+    "latest",
+    [
+        "4aa9d7a",
+        _latest(digest="sha256:short"),
+        _latest(revision="4aa9d7a"),
+        _latest(build_serial=True),
+        _latest(build_serial=0),
+        _latest(build_serial="388"),
+        _latest(created_at="yesterday"),
+        _latest(contains_release="main"),
+    ],
+)
+def test_a_rolling_build_the_catalogue_cannot_be_held_to_is_left_out_and_the_releases_stay(tmp_path, latest):
+    document = {**_document(_entry("v0.11.4")), "latest": latest}
+    catalogue = load_release_catalogue(
+        "https://example.test/release-catalogue.json",
+        cache_path=tmp_path / "cache.json",
+        urlopen=_serving(document),
+    )
+
+    assert "latest" not in catalogue
+    assert [item["tag"] for item in catalogue["releases"]] == ["v0.11.4"]
+
+
+class _Registry:
+    def __init__(self, answer):
+        self.answer = answer
+        self.asked = []
+
+    def image(self, repository, tag):
+        self.asked.append((repository, tag))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def _empty_api(request, timeout=None):
+    if "/releases?" in request.full_url:
+        return _Response(b"[]")
+    return _Response(json.dumps({"tree": []}).encode())
+
+
+def test_the_builder_records_the_rolling_build_the_registry_serves_now(tmp_path):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import release_catalogue as builder
+    from admin.admin_update import EMS_IMAGE_REPO
+
+    labels = {
+        "org.opencontainers.image.revision": LATEST_REVISION,
+        "org.opencontainers.image.created": "2026-12-12T11:16:30.156Z",
+        "de.basecubedev.ems.build_serial": "388",
+        "de.basecubedev.ems.channel": "latest",
+        "de.basecubedev.ems.contains_release": "v0.11.4",
+    }
+    registry = _Registry((LATEST_DIGEST, labels))
+
+    payload = builder.build_catalogue("token", opener=_empty_api, registry=registry)
+
+    assert registry.asked == [(EMS_IMAGE_REPO, "latest")]
+    assert payload["latest"] == _latest()
+    out = tmp_path / "release-catalogue.json"
+    builder.write_catalogue(out, payload)
+    assert load_release_catalogue(out)["latest"] == _latest()
+
+
+def test_the_builder_writes_the_catalogue_without_a_rolling_build_it_cannot_read(capsys):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import release_catalogue as builder
+    from scripts.resolve_canary_builds import BlockedPrecondition
+
+    unreadable = builder.build_catalogue(
+        "token", opener=_empty_api, registry=_Registry(BlockedPrecondition("ghcr.io is down"))
+    )
+    cut_short = builder.build_catalogue(
+        "token", opener=_empty_api, registry=_Registry(http.client.IncompleteRead(b"{", 120))
+    )
+    unlabelled = builder.build_catalogue(
+        "token", opener=_empty_api, registry=_Registry((LATEST_DIGEST, {"org.opencontainers.image.revision": LATEST_REVISION}))
+    )
+
+    assert "latest" not in unreadable and "latest" not in unlabelled and "latest" not in cut_short
+    assert cut_short["releases"] == []
+    assert unreadable["releases"] == [] and unreadable["main_resources_present"] is False
+    assert "ghcr.io is down" in capsys.readouterr().err
+
+
+def test_the_rolling_build_that_runs_is_already_installed_and_not_offered_again(tmp_path):
+    manager = _manager(
+        tmp_path,
+        lambda: {**_catalogue(_entry("v0.11.4")), "latest": _latest()},
+        running=_running_latest(digest=LATEST_DIGEST, serial=388),
+    )
+    result = manager.list_releases()
+    latest = {item["tag"]: item for item in result["releases"]}["latest"]
+
+    assert latest["upgrade_state"] == "already_current"
+    assert latest["selectable"] is False
+    assert latest["build"] == _latest()
+    assert result["running_build"] == {
+        "revision": "b" * 40,
+        "build_serial": 388,
+        "created_at": "2026-12-05T03:10:00Z",
+    }
+
+
+def test_a_newer_rolling_build_is_named_newer_with_its_build(tmp_path):
+    manager = _manager(
+        tmp_path,
+        lambda: {**_catalogue(_entry("v0.11.4")), "latest": _latest()},
+        running=_running_latest(digest="sha256:" + "c" * 64, serial=370),
+    )
+    latest = {item["tag"]: item for item in manager.list_releases()["releases"]}["latest"]
+
+    assert latest["upgrade_state"] == "upgrade_available"
+    assert latest["selectable"] is True
+    assert latest["build"]["revision"] == LATEST_REVISION
+
+
+def test_without_the_catalogue_s_rolling_build_the_local_image_never_makes_latest_current(tmp_path):
+    """The local `latest` tag is what was pulled last, not what main has now."""
+
+    manager = _manager(
+        tmp_path,
+        lambda: _catalogue(_entry("v0.11.4")),
+        running=_running_latest(digest=LATEST_DIGEST, serial=388),
+    )
+    result = manager.list_releases()
+    latest = {item["tag"]: item for item in result["releases"]}["latest"]
+
+    assert latest["selectable"] is True
+    assert latest["upgrade_state"] is None
+    assert latest["build"] is None
+
+
+def test_a_catalogue_from_the_cache_names_the_rolling_build_but_never_makes_it_current(tmp_path):
+    """A cached copy may be a day old, and a newer `latest` may be out since."""
+
+    manager = _manager(
+        tmp_path,
+        lambda: {**_catalogue(_entry("v0.11.4")), "latest": _latest(), "cached_at": "2026-12-12T08:00:00Z"},
+        running=_running_latest(digest=LATEST_DIGEST, serial=388),
+    )
+    latest = {item["tag"]: item for item in manager.list_releases()["releases"]}["latest"]
+
+    assert latest["build"] == _latest()
+    assert latest["upgrade_state"] is None
+    assert latest["selectable"] is True
+
+
+def _running_by_image_id(tmp_path, catalogue, running):
+    image_id = "sha256:" + "9" * 64
+
+    class RunningByImageId(harness._FakeDocker):
+        def inspect_container_image_id(self, name):
+            return image_id
+
+    data = tmp_path / "data"
+    data.mkdir()
+    manager = ReleaseManager(
+        data_dir=data,
+        project_dir=harness._project_compose(tmp_path, "latest"),
+        urlopen=harness._opener(),
+        docker=RunningByImageId(
+            container=harness._running_container("latest"),
+            images={image_id: running},
+        ),
+        release_source=lambda: catalogue,
+    )
+    return {item["tag"]: item for item in manager.list_releases()["releases"]}["latest"]
+
+
+def test_a_cached_catalogue_naming_the_running_build_never_calls_it_newer(tmp_path):
+    """Without a local `latest` tag the rolling channel would read as a switch."""
+
+    latest = _running_by_image_id(
+        tmp_path,
+        {**_catalogue(_entry("v0.11.4")), "latest": _latest(), "cached_at": "2026-12-12T08:00:00Z"},
+        _running_latest(digest=LATEST_DIGEST, serial=388),
+    )
+
+    assert latest["build"] == _latest()
+    assert latest["upgrade_state"] is None
+    assert latest["selectable"] is True
+
+
+def test_a_cached_catalogue_naming_another_build_leaves_latest_a_channel_switch(tmp_path):
+    latest = _running_by_image_id(
+        tmp_path,
+        {**_catalogue(_entry("v0.11.4")), "latest": _latest(), "cached_at": "2026-12-12T08:00:00Z"},
+        _running_latest(digest="sha256:" + "c" * 64, serial=370),
+    )
+
+    assert latest["upgrade_state"] == "upgrade_available"
+    assert latest["selectable"] is True
+
+
+def test_a_listing_never_compares_with_the_rolling_build_an_earlier_catalogue_named(tmp_path):
+    """The second catalogue cannot be read, so the listing asks the API."""
+
+    answers = [{**_catalogue(_entry("v0.11.4")), "latest": _latest()}, None]
+    manager = _manager(tmp_path, lambda: answers.pop(0), running=_running_latest(digest=LATEST_DIGEST, serial=388))
+
+    first = {item["tag"]: item for item in manager.list_releases()["releases"]}["latest"]
+    second = {item["tag"]: item for item in manager.list_releases()["releases"]}["latest"]
+
+    assert first["selectable"] is False
+    assert second["selectable"] is True
+    assert second["build"] is None
+
+
+def test_a_setup_names_no_running_build(tmp_path):
+    manager = _manager(
+        tmp_path,
+        lambda: {**_catalogue(_entry("v0.11.4")), "latest": _latest()},
+        running=_running_latest(digest=LATEST_DIGEST, serial=388),
+    )
+    result = manager.list_releases(for_upgrade=False)
+
+    assert result["running_build"] is None
+    assert {item["tag"]: item for item in result["releases"]}["latest"]["selectable"] is True

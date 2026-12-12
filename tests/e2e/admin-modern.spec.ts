@@ -2096,6 +2096,40 @@ test.describe("Modern Admin: on a phone", { tag: ["@smoke"] }, () => {
     await expect(page.locator('[data-group="latest"] [data-tag="latest"] [data-testid="choose-release"]')).toBeEnabled();
   });
 
+  test("a rolling build is named by its build number, commit and build time, and the newest one is not offered again", async ({ page, seedAdminScenario }) => {
+    await openModern(page);
+    await seedAdminScenario("mqtt_migration");
+    const build = { digest: `sha256:${"a".repeat(64)}`, revision: "4aa9d7afe1473bdbbf9acdba02a58147e5cac68c", build_serial: 388, created_at: "2026-12-12T11:16:30Z", contains_release: "v0.11.4" };
+    const listing = (running: object, latest: object) => async (route: Route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const releases = body.releases.map((release: { tag: string }) => (release.tag === "latest" ? { ...release, ...latest, build } : { ...release, active: false }));
+      await route.fulfill({ response, json: { ...body, releases, active_release: null, running_rolling: true, running_build: running, default_release: null } });
+    };
+    await page.route("**/api/setup/releases?flow=upgrade", listing({ revision: "b".repeat(40), build_serial: 370, created_at: "2026-12-05T03:10:00Z" }, { upgrade_state: "upgrade_available", selectable: true }));
+    await page.goto("/#/updates");
+    await page.reload();
+
+    await expect(page.getByTestId("running-build")).toContainText("build 370 · bbbbbbb");
+    const latest = page.locator('[data-group="latest"] [data-tag="latest"]');
+    await expect(latest.getByTestId("release-build")).toContainText("build 388 · 4aa9d7a");
+    await expect(latest).toContainText("Newer");
+    await expect(page.getByTestId("rolling-no-recommendation")).toBeVisible();
+
+    await page.unroute("**/api/setup/releases?flow=upgrade");
+    await page.route("**/api/setup/releases?flow=upgrade", listing({ revision: build.revision, build_serial: 388, created_at: build.created_at }, { upgrade_state: "already_current", selectable: false, reason: "Already running this EMS build." }));
+    await page.reload();
+
+    await expect(page.getByTestId("running-build")).toContainText("build 388 · 4aa9d7a");
+    await expect(page.getByTestId("rolling-current")).toContainText("You run the newest rolling build");
+    await expect(page.getByTestId("rolling-no-recommendation")).toHaveCount(0);
+    await expect(latest).toHaveCount(0);
+    await page.getByTestId("show-all-releases").click();
+    await expect(latest).toContainText("Already installed");
+    await expect(latest.getByTestId("release-build")).toContainText("build 388 · 4aa9d7a");
+    await expect(latest.getByTestId("choose-release")).toHaveCount(0);
+  });
+
   test("the channel filter shows one channel at a time, says when none of it can be installed, and is remembered", async ({ page, seedAdminScenario }) => {
     await openModern(page);
     await seedAdminScenario("mqtt_migration");

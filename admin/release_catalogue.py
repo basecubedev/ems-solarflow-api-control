@@ -18,6 +18,7 @@ answer is trusted.
 
 import json
 import os
+import re
 import tempfile
 import urllib.error
 import urllib.request
@@ -36,6 +37,8 @@ CATALOGUE_MAX_BYTES = 512 * 1024
 CATALOGUE_CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 CATALOGUE_SCHEMA = 1
 CHANNELS = ("stable", "rc")
+DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 class _InvalidCatalogue(ValueError):
@@ -56,9 +59,11 @@ def load_release_catalogue(source=None, *, cache_path=None, urlopen=None, now=No
     """Return the validated catalogue, or ``None`` when unusable.
 
     The result is a dict: ``releases`` (validated entries, newest first as
-    published) and ``main_resources_present`` (whether the rolling ``latest``
-    channel's setup resources are present on ``main``), so the listing has an
-    answer for every row without a single API call.
+    published), ``main_resources_present`` (whether the rolling ``latest``
+    channel's setup resources are present on ``main``) and, when the catalogue
+    names one it can be held to, ``latest`` (the rolling build the registry
+    served, see :func:`validated_latest_build`), so the listing has an answer
+    for every row without a single API call.
 
     A transport failure may use a recent valid cache; that answer also carries
     ``cached_at``, when the cached copy was fetched. A malformed, oversized or
@@ -125,9 +130,51 @@ def _validated_catalogue(payload) -> dict:
         raise _InvalidCatalogue("release catalogue must be an object")
     if not isinstance(payload.get("main_resources_present"), bool):
         raise _InvalidCatalogue("release catalogue main_resources_present must be a boolean")
-    return {
+    catalogue = {
         "releases": _validated_releases(payload),
         "main_resources_present": payload["main_resources_present"],
+    }
+    latest = validated_latest_build(payload.get("latest"))
+    if latest is not None:
+        catalogue["latest"] = latest
+    return catalogue
+
+
+def validated_latest_build(entry):
+    """The rolling ``latest`` build a catalogue names, or ``None`` when it names none to hold it to.
+
+    The entry is what the registry served for the EMS image's ``latest`` tag
+    when the catalogue was written: its content digest, the commit, the build
+    serial, when it was built and the release it was built past. It only adds
+    to the listing, so one the Admin cannot read is left out and the releases
+    stay; it never makes the catalogue unusable.
+    """
+
+    from admin.releases import _version
+
+    if not isinstance(entry, dict):
+        return None
+    digest = entry.get("digest")
+    revision = entry.get("revision")
+    serial = entry.get("build_serial")
+    created_at = entry.get("created_at")
+    contains = entry.get("contains_release")
+    if not isinstance(digest, str) or not DIGEST_RE.fullmatch(digest):
+        return None
+    if not isinstance(revision, str) or not REVISION_RE.fullmatch(revision):
+        return None
+    if isinstance(serial, bool) or not isinstance(serial, int) or serial < 1:
+        return None
+    if not _valid_timestamp(created_at):
+        return None
+    if contains is not None and (not isinstance(contains, str) or not _version(contains)):
+        return None
+    return {
+        "digest": digest,
+        "revision": revision,
+        "build_serial": serial,
+        "created_at": created_at,
+        "contains_release": contains,
     }
 
 
