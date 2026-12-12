@@ -258,6 +258,36 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await context.close();
   });
 
+  test("the top bar names a live fault of the EMS over the installation's verdict, and leads to the Overview", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.route("**/api/admin/maintenance/overview", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.health = { ...(body.health || {}), findings: [] };
+      await route.fulfill({ response, json: body });
+    });
+    await page.route("**/api/events", (route) => route.abort());
+    await page.route("**/api/live", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.grid_power_valid = false;
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/#/status");
+    await signIn(page);
+    const pill = page.getByTestId("health-state");
+    await expect(pill).toHaveAttribute("data-source", "ems");
+    await expect(pill).toHaveText("Grid meter offline");
+    await expect(pill).toHaveAttribute("href", "#/overview");
+    await pill.click();
+    await expect(page.getByTestId("kpi-status")).toHaveAttribute("data-level", "fault");
+    await page.unroute("**/api/live");
+    await expect(page.getByTestId("kpi-status")).not.toHaveAttribute("data-level", "fault");
+    await expect(pill).toHaveAttribute("data-source", "console");
+    await expect(pill).toHaveText("All good");
+    await expect(pill).toHaveAttribute("href", "#/status");
+  });
+
   test("an EMS that does not take the console's sign-in says why: older, or reached without its socket", async ({ page, baseURL }) => {
     await installConfig(baseURL);
     await page.route("**/api/ui-config", async (route) => {

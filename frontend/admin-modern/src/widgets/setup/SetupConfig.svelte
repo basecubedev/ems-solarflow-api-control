@@ -158,7 +158,7 @@
       <label class="field"><span>{t("setup.config.password")}</span><input class="input" type="password" autocomplete="new-password" bind:value={password} data-testid="setup-download-password" /></label>
       <label class="field"><span>{t("setup.config.passwordAgain")}</span><input class="input" type="password" autocomplete="new-password" bind:value={confirmation} /></label>
       <button class="btn secondary small" type="submit" disabled={!setupDraft.exportAllowed || Boolean(setupDraft.busy)} data-testid="setup-download"><Icon name="download" size="sm" />{t("setup.config.download")}</button>
-      <button class="btn small" type="button" onclick={applyConfig} disabled={!setupDraft.exportAllowed || Boolean(setupDraft.busy)} data-testid="setup-apply"><Icon name="save" size="sm" />{t("setup.config.apply")}</button>
+      <button class="btn secondary small" type="button" onclick={applyConfig} disabled={!setupDraft.exportAllowed || Boolean(setupDraft.busy)} data-testid="setup-apply"><Icon name="save" size="sm" />{t("setup.config.apply")}</button>
     </form>
     <p class="muted small">{t("setup.config.downloadHint")}</p>
     <p class="muted small">{t("setup.config.applyHint")}</p>

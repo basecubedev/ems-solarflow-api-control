@@ -135,3 +135,24 @@ export function emsFact(overview) {
     startedAt: ems.running ? ems.started_at || null : null,
   };
 }
+
+const PILL_SEVERITY = Object.freeze({ error: 3, unreadable: 3, warning: 2, info: 1, ok: 0, none: 0 });
+const LIVE_LEVELS = Object.freeze({ fault: "error", attention: "warning" });
+
+/**
+ * The top bar's verdict: the installation's, unless the EMS's live status
+ * (the dashboard's ``deriveSystemStatus``) reports a fault or a warning worse
+ * than it, as a grid meter gone offline that the installation check cannot
+ * see. Then the pill names that status in the dashboard's words and leads to
+ * the Overview, where its tile explains it. An installation that could not be
+ * read counts as an error, so no live warning hides it; one still loading
+ * counts as nothing yet. Pure.
+ */
+export function topbarVerdict(verdict, live) {
+  const own = verdict?.alert || verdict?.level;
+  const liveLevel = LIVE_LEVELS[live?.level];
+  if (liveLevel && PILL_SEVERITY[liveLevel] > (PILL_SEVERITY[own] ?? -1)) {
+    return { source: "ems", level: liveLevel, key: live.key, vars: live.vars, page: "overview" };
+  }
+  return { source: "console", level: own, key: `health.pill.${own}`, page: "status" };
+}

@@ -862,7 +862,12 @@ export async function downloadConfig(password, confirmation) {
   }
 }
 
-/** Writes the generated config to the EMS installation; an existing one is backed up first. */
+/**
+ * Writes the generated config to the EMS installation; an existing one is
+ * backed up first. The write uses up the checked preview and moves the
+ * installation's config, so the check runs again against the file just
+ * written, and Continue to deployment stays one press away.
+ */
 export async function applyConfig() {
   setupDraft.busy = "apply";
   setupDraft.rollback = null;
@@ -875,9 +880,11 @@ export async function applyConfig() {
   } catch (error) {
     setupDraft.rollback = error?.payload?.credential_rollback || setupDraft.rollback;
     setupDraft.applyStatus = refusal(error, "apply failed");
+    return;
   } finally {
     setupDraft.busy = "";
   }
+  await reviewAgain();
 }
 
 /**

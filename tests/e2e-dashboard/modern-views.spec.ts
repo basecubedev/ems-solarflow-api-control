@@ -1563,6 +1563,19 @@ test.describe("Modern dashboard views: labels fit @smoke", () => {
     "device power not valid": { level: "attention", shape: (body) => { body.device_power_valid = false; } },
     "one device offline": { level: "attention", shape: offline(1) },
   };
+  test("with the control off a fault still says so: the grid meter offline, and Control off beneath it", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.grid_power_valid = false;
+      body.controller = { ...body.controller, enabled: false };
+    });
+    await inLanguage(page, "#/overview", "en");
+    const tile = page.getByTestId("kpi-status");
+    await expect(tile).toHaveAttribute("data-level", "fault");
+    await expect(tile.locator(".kpi-value")).toHaveText("Grid meter offline");
+    await expect(tile.locator(".kpi-meta")).toContainText("Control off");
+    await expect(tile.locator(".kpi-meta")).not.toContainText("EMS regulating");
+  });
+
   for (const [state, { level, shape }] of Object.entries(STATES)) {
     test(`the status tiles and the energy flow keep every line whole: ${state}`, async ({ page }) => {
       await shapeLive(page, shape);

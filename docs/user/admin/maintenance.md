@@ -98,7 +98,9 @@ the finding goes. Then:
 
 The top bar's pill says the same in a word, on every page: **All good**, **A
 note**, **Needs a look**, **Needs attention**, **Not installed**, or **Unknown
-state** when the installation could not be read.
+state** when the installation could not be read. A fault or a warning EMS
+itself reports, worse than that word, takes its place, named as the
+dashboard's **Overview** names it, and the pill then leads to that Overview.
 
 **The findings** are the ranked answer, not a second opinion: they are built
 from the same read-only overview the tiles show. Errors come before warnings,

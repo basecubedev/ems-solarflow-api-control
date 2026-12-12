@@ -49,7 +49,7 @@
     if (status.level === "waiting" || !status.fleet) return "";
     if (status.fleet.total === 0) return t("status.noDevices");
     const fleet = t("status.metaFleet", { online: status.fleet.online, total: status.fleet.total });
-    if (status.level === "paused") return `${t("status.metaPaused")} · ${fleet}`;
+    if (status.controlOff) return `${t("status.metaPaused")} · ${fleet}`;
     return `${t("status.metaRegulating")} · ${fleet}`;
   });
 </script>

@@ -50,6 +50,18 @@ test("switched-off control is paused, not normal", () => {
   assert.equal(derive(base({ controller: { enabled: false } })).level, "paused");
 });
 
+test("a fault or a warning keeps saying whether the control is off", () => {
+  const meterOff = derive(base({ grid_power_valid: false, controller: { enabled: false } }));
+  assert.equal(meterOff.level, "fault");
+  assert.equal(meterOff.controlOff, true);
+  const deviceOff = derive(base({ controller: { enabled: false }, devices: { WR1: { online: false, enabled: true }, WR2: { online: true, enabled: true } } }));
+  assert.equal(deviceOff.level, "attention");
+  assert.equal(deviceOff.controlOff, true);
+  assert.equal(derive(base({ grid_power_valid: false })).controlOff, false);
+  assert.equal(derive(base({ controller: { enabled: false } })).controlOff, true);
+  assert.equal(derive(base()).controlOff, false);
+});
+
 test("a healthy fresh snapshot is normal", () => {
   assert.equal(derive(base()).level, "ok");
 });

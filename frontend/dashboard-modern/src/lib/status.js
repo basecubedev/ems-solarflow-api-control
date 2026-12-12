@@ -5,7 +5,8 @@
  *
  * The order matters: missing or stale data outranks everything, because a
  * status derived from old figures would claim "all normal" about a system
- * nobody is currently looking at.
+ * nobody is currently looking at. ``controlOff`` says beside any level whether
+ * the control is switched off, so a fault never reads as regulating.
  */
 
 import { fleetSummary, normalizedDevices } from "./devices.js";
@@ -24,26 +25,27 @@ export function deriveSystemStatus({ snapshot, changedAt, now, staleAfter }) {
   const devices = normalizedDevices(snapshot);
   const fleet = fleetSummary(devices);
   const age = changedAt ? now - changedAt : 0;
+  const controlOff = Boolean(snapshot.controller && snapshot.controller.enabled === false);
 
   if (changedAt && age > staleAfter) {
-    return { level: "stale", key: "status.stale", ageSeconds: Math.round(age / 1000), fleet };
+    return { level: "stale", key: "status.stale", ageSeconds: Math.round(age / 1000), fleet, controlOff };
   }
   if (snapshot.grid_power_valid === false) {
-    return { level: "fault", key: "status.meterOffline", fleet };
+    return { level: "fault", key: "status.meterOffline", fleet, controlOff };
   }
   if (fleet.total > 0 && fleet.online === 0) {
-    return { level: "fault", key: "status.allOffline", fleet };
+    return { level: "fault", key: "status.allOffline", fleet, controlOff };
   }
   if (snapshot.device_power_valid === false) {
-    return { level: "attention", key: "status.devicePowerInvalid", fleet };
+    return { level: "attention", key: "status.devicePowerInvalid", fleet, controlOff };
   }
   if (fleet.offline.length) {
-    return { level: "attention", key: "status.devicesOffline", vars: { n: fleet.offline.length }, fleet };
+    return { level: "attention", key: "status.devicesOffline", vars: { n: fleet.offline.length }, fleet, controlOff };
   }
-  if (snapshot.controller && snapshot.controller.enabled === false) {
-    return { level: "paused", key: "status.paused", fleet };
+  if (controlOff) {
+    return { level: "paused", key: "status.paused", fleet, controlOff };
   }
-  return { level: "ok", key: "status.ok", fleet };
+  return { level: "ok", key: "status.ok", fleet, controlOff };
 }
 
 /**
