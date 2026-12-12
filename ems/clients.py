@@ -1706,6 +1706,7 @@ def create_grid_meter_client(
     *,
     mqtt_credential_resolver=None,
     e3dc_sessions=None,
+    sunspec_links=None,
     bridge_password_resolver=None,
     max_age_seconds=None,
 ):
@@ -1713,6 +1714,9 @@ def create_grid_meter_client(
 
     ``e3dc_sessions`` lets an E3/DC meter share its connection with an E3/DC
     device read in the same process; without it the meter owns its own.
+    ``sunspec_links`` does the same for a SunSpec meter and a SunSpec inverter
+    at one endpoint, which a SolarEdge inverter, taking a single Modbus leader,
+    needs.
     ``max_age_seconds`` bounds a cached reading's age; without it the client
     asks at every reading for the ``telemetry_max_age_seconds`` the EMS runs.
     """
@@ -1769,8 +1773,11 @@ def create_grid_meter_client(
         from ems.sunspec import SunSpecMeter
 
         settings = cfg.sunspec_modbus_grid_meter_settings(config)
+        shared = {}
+        if sunspec_links is not None:
+            shared["client_factory"] = sunspec_links.link(settings["host"], settings["port"]).client
         return SunSpecMeterClient(
-            SunSpecMeter(settings["host"], port=settings["port"], unit_id=settings["unit_id"])
+            SunSpecMeter(settings["host"], port=settings["port"], unit_id=settings["unit_id"], **shared)
         )
 
     if meter_type == cfg.DSMR_P1_TCP_GRID_METER_TYPE:

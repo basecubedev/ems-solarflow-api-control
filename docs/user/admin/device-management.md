@@ -144,6 +144,18 @@ fills in the address and the serial; an OpenDTU on another port than 80, or one
 that asks for a login, is added by hand. See
 [Inverter read by an OpenDTU](../../technical/configuration.md#inverter-read-by-an-opendtu-opendtu_http).
 
+**A PV inverter read over SunSpec.** **Add a SunSpec inverter (read only)**
+creates a card for a PV inverter that serves SunSpec models over Modbus TCP,
+such as a SolarEdge, Fronius or KOSTAL inverter: name, address, port (502;
+SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71) and its
+switch. Switch Modbus TCP on in the inverter first. The dashboard shows its
+output, its PV and each MPPT input the inverter lists; EMS only reads it and
+never controls it, and like an E3/DC it counts as a read-only device, not as
+an inverter. A SolarEdge takes one Modbus connection at a time: when its meter
+is the grid meter, EMS reads both over that one connection, and no other
+program may hold one to it. See
+[PV inverter read over SunSpec](../../technical/configuration.md#pv-inverter-read-over-sunspec-sunspec_modbus).
+
 ### 5 — Change the grid meter, or an inverter's connection
 
 **The grid meter:** open its card and choose the **Meter type** (Shelly,

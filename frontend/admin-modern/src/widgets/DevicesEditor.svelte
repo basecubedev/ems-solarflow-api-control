@@ -28,6 +28,8 @@
     deviceFields,
     deviceKind,
     E3DC_DEFAULTS,
+    SUNSPEC_DEFAULTS,
+    newSunSpec,
     fieldKey,
     generations,
     gridFields,
@@ -182,6 +184,7 @@
     if (source === "local_mqtt") return t("settings.source.local_mqtt");
     if (source === "modbus_tcp") return t("settings.kind.e3dc_modbus");
     if (source === "opendtu_http") return t("settings.kind.opendtu_http");
+    if (source === "sunspec_modbus") return t("settings.kind.sunspec_modbus");
     if (source === "local_api") return t("settings.kind.local_api");
     return "";
   }
@@ -453,6 +456,18 @@
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
       </DeviceCard>
+    {:else if kind === "sunspec_modbus"}
+      <DeviceCard id={`sunspec-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.sunspec")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+        {@render inputHints(device, index)}
+        <div class="fields">
+          {@render enabledField(device, index, "sunspec")}
+          <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
+          <SettingField field={own("sunspecHost")} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
+          <SettingField field={{ ...own("sunspecPort"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={SUNSPEC_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
+          <SettingField field={{ ...own("sunspecUnit"), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={SUNSPEC_DEFAULTS.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
+          <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
+        </div>
+      </DeviceCard>
     {/if}
   {/each}
 
@@ -461,6 +476,7 @@
     <button class="btn secondary small" type="button" onclick={openMqttForm} disabled={Boolean(mqttForm)} data-testid="add-mqtt-inverter"><Icon name="radio-tower" size="sm" />{t("devices.add.mqtt")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newE3dc(devices))} data-testid="add-e3dc"><Icon name="eye" size="sm" />{t("devices.add.e3dc")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newOpenDtu(devices))} data-testid="add-opendtu"><Icon name="eye" size="sm" />{t("devices.add.opendtu")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newSunSpec(devices))} data-testid="add-sunspec"><Icon name="eye" size="sm" />{t("devices.add.sunspec")}</button>
   </div>
 </div>
 

@@ -82,6 +82,7 @@ KINDS = {
     "e3dc": {"name": "e3dc", "type": "e3dc_modbus", "ip": "192.0.2.60"},
     "e3dc_disabled": {"name": "e3dc_disabled", "type": "e3dc_modbus", "ip": "192.0.2.61", "enabled": False},
     "opendtu": {"name": "opendtu", "type": "opendtu_http", "ip": "192.0.2.70", "serial": "116491234567"},
+    "sunspec": {"name": "sunspec", "type": "sunspec_modbus", "ip": "192.0.2.71", "port": 1502},
 }
 
 _BROKERS = {
@@ -130,6 +131,7 @@ EXPECTED = {
     "e3dc":               (False, False, None,           False, False, False, False, False),
     "e3dc_disabled":      (False, False, None,           False, False, False, False, False),
     "opendtu":            (False, False, None,           False, False, False, False, False),
+    "sunspec":            (False, False, None,           False, False, False, False, False),
 }
 # fmt: on
 

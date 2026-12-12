@@ -15,8 +15,9 @@ from ems.logging_utils import log_event
 
 E3DC_MODBUS_DEVICE_TYPE = "e3dc_modbus"
 OPENDTU_HTTP_DEVICE_TYPE = "opendtu_http"
+SUNSPEC_MODBUS_DEVICE_TYPE = "sunspec_modbus"
 
-READ_ONLY_DEVICE_TYPES = frozenset({E3DC_MODBUS_DEVICE_TYPE, OPENDTU_HTTP_DEVICE_TYPE})
+READ_ONLY_DEVICE_TYPES = frozenset({E3DC_MODBUS_DEVICE_TYPE, OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE})
 
 
 def device_config_type(item):
@@ -39,6 +40,10 @@ def is_e3dc_modbus_device_config(item):
 
 def is_opendtu_http_device_config(item):
     return device_config_type(item) == OPENDTU_HTTP_DEVICE_TYPE
+
+
+def is_sunspec_modbus_device_config(item):
+    return device_config_type(item) == SUNSPEC_MODBUS_DEVICE_TYPE
 
 
 class ReadOnlyDevices:
@@ -78,20 +83,26 @@ def combine_read_only_devices(*runtimes):
     return ReadOnlyDevices(present) if present else None
 
 
-def read_only_runtime_builders(e3dc_sessions):
-    """``type -> build(device_configs)`` for every read-only device type, one each."""
+def read_only_runtime_builders(e3dc_sessions, sunspec_links=None):
+    """``type -> build(device_configs)`` for every read-only device type, one each.
+
+    ``sunspec_links`` lets a SunSpec inverter share its connection with a
+    SunSpec meter at the same endpoint; without it the inverter owns its own.
+    """
 
     from ems.e3dc_runtime import build_e3dc_device_runtime
     from ems.opendtu_http import build_opendtu_device_runtime
+    from ems.sunspec_inverter import build_sunspec_inverter_runtime
 
     return {
         E3DC_MODBUS_DEVICE_TYPE: lambda configs: build_e3dc_device_runtime(configs, e3dc_sessions),
         OPENDTU_HTTP_DEVICE_TYPE: build_opendtu_device_runtime,
+        SUNSPEC_MODBUS_DEVICE_TYPE: lambda configs: build_sunspec_inverter_runtime(configs, sunspec_links),
     }
 
 
-def build_read_only_devices(device_configs, *, e3dc_sessions):
+def build_read_only_devices(device_configs, *, e3dc_sessions, sunspec_links=None):
     """The runtime that reads every enabled read-only entry of ``devices[]``, or ``None``."""
 
-    builders = read_only_runtime_builders(e3dc_sessions)
+    builders = read_only_runtime_builders(e3dc_sessions, sunspec_links)
     return combine_read_only_devices(*(build(device_configs) for build in builders.values()))

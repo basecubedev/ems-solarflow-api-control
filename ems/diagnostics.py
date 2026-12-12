@@ -73,10 +73,12 @@ from ems.zendure_mqtt.builtin_broker import (
 from ems.read_only_devices import (
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
+    SUNSPEC_MODBUS_DEVICE_TYPE,
     device_config_type,
     is_e3dc_modbus_device_config,
     is_opendtu_http_device_config,
     is_read_only_device_config,
+    is_sunspec_modbus_device_config,
 )
 from ems.state_store import full_charge_assist_solar_phase
 
@@ -1302,6 +1304,14 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
                 diagnose_add(checks, "config", "error", "opendtu_http_device_invalid", f"devices.{index}: {exc}", index=index)
             else:
                 diagnose_add(checks, "config", "ok", "opendtu_http_device_read_only", f"devices.{index} is an inverter read through an OpenDTU's web API; the EMS never controls it", index=index)
+            continue
+        if is_sunspec_modbus_device_config(item):
+            try:
+                config_mod.sunspec_modbus_device_settings(item)
+            except ValueError as exc:
+                diagnose_add(checks, "config", "error", "sunspec_modbus_device_invalid", f"devices.{index}: {exc}", index=index)
+            else:
+                diagnose_add(checks, "config", "ok", "sunspec_modbus_device_read_only", f"devices.{index} is a PV inverter read through its SunSpec models over Modbus TCP; the EMS never controls it", index=index)
             continue
         name = item.get("name")
         path = f"devices.{index}"
@@ -2554,6 +2564,50 @@ def _diagnose_opendtu_http_device(checks, device, name):
     return read_tracker
 
 
+def _diagnose_sunspec_modbus_device(checks, device, name):
+    """Read one SunSpec inverter, once, as the EMS would, over a connection of its own."""
+
+    read_tracker = CommHealth(name, kind="read")
+    try:
+        settings = config_mod.sunspec_modbus_device_settings(device)
+    except ValueError as exc:
+        read_tracker.record_failure(error=exc, latency_ms=None)
+        diagnose_add(checks, "hardware", "warning", "sunspec_modbus_device_invalid", f"SunSpec device {name} probe skipped: {exc}", device=name)
+        return read_tracker
+
+    from ems.sunspec import SunSpecLink
+    from ems.sunspec_inverter import SunSpecInverterDevice
+
+    link = SunSpecLink(settings["host"], settings["port"])
+    started = time.monotonic()
+    reader = SunSpecInverterDevice(settings, link.unit(settings["unit_id"]))
+    try:
+        reader.poll_once()
+    finally:
+        link.close()
+    status = reader.status()
+    latency_ms = (time.monotonic() - started) * 1000.0
+    if status.online:
+        read_tracker.record_success(latency_ms)
+        reading = status.reading
+        diagnose_add(
+            checks, "hardware", "ok", "sunspec_modbus_device_read_ok",
+            f"SunSpec device {name} returned the inverter's AC power ({reading.state or 'state not reported'})",
+            device=name, output_w=round(reading.output_w, 1),
+            solar_w=None if reading.solar_w is None else round(reading.solar_w, 1),
+            strings=len(reading.pv_inputs_w), energy_wh=reading.energy_wh,
+            temperature_c=reading.temperature_c, state=reading.state,
+        )
+    else:
+        read_tracker.record_failure(error=status.error, latency_ms=None)
+        diagnose_add(
+            checks, "hardware", "warning", "sunspec_modbus_device_read_failed",
+            f"SunSpec device {name} could not be read: {status.error}",
+            device=name,
+        )
+    return read_tracker
+
+
 def _diagnose_e3dc_modbus_device(checks, device, name):
     read_tracker = CommHealth(name, kind="read")
     try:
@@ -2608,6 +2662,7 @@ def _diagnose_e3dc_modbus_device(checks, device, name):
 READ_ONLY_HARDWARE_PROBES = {
     E3DC_MODBUS_DEVICE_TYPE: _diagnose_e3dc_modbus_device,
     OPENDTU_HTTP_DEVICE_TYPE: _diagnose_opendtu_http_device,
+    SUNSPEC_MODBUS_DEVICE_TYPE: _diagnose_sunspec_modbus_device,
 }
 
 

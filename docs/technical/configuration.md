@@ -1092,11 +1092,12 @@ More detail: [winter-mode.md](../winter-mode.md).
 
 ## Device Settings
 
-Each Zendure device entry defines static installation data. An E3/DC or an
-inverter an OpenDTU reads, shown on the dashboard, is a `devices[]` entry too,
-but a read-only one with only a few fields; see
-[E3/DC as a read-only device](#e3dc-as-a-read-only-device) and
-[Inverter read by an OpenDTU](#inverter-read-by-an-opendtu-opendtu_http).
+Each Zendure device entry defines static installation data. An E3/DC, an
+inverter an OpenDTU reads or a PV inverter read over SunSpec, shown on the
+dashboard, is a `devices[]` entry too, but a read-only one with only a few
+fields; see [E3/DC as a read-only device](#e3dc-as-a-read-only-device),
+[Inverter read by an OpenDTU](#inverter-read-by-an-opendtu-opendtu_http) and
+[PV inverter read over SunSpec](#pv-inverter-read-over-sunspec-sunspec_modbus).
 
 ```json
 {
@@ -1151,7 +1152,9 @@ does not record it (`solarN`); the PV total, the control and everything else the
 device reports stay as they are. It is optional and the same for every device
 that reports its inputs one by one: a Zendure device, an
 [external device](#external-devices-over-mqtt-external_mqtt) and an
-[inverter an OpenDTU reads](#inverter-read-by-an-opendtu-opendtu_http) and an
+[inverter an OpenDTU reads](#inverter-read-by-an-opendtu-opendtu_http), a
+[PV inverter read over SunSpec](#pv-inverter-read-over-sunspec-sunspec_modbus)
+that lists its MPPT inputs and an
 [E3/DC](#e3dc-as-a-read-only-device), whose built-in inverter reports two strings.
 A number outside 1 to 4 is not read, and `diagnose` warns
 about it (`device_unused_pv_inputs_invalid`). The EMS reads it when it starts.
@@ -2226,6 +2229,91 @@ name, the OpenDTU's address, the inverter's serial number, port, maximum age and
 **Enabled** switch. The network search finds an OpenDTU on port 80 whose
 read-only access is on and offers each inverter it reads, with its serial
 ([Admin discovery](admin-discovery.md)).
+
+### PV inverter read over SunSpec (`sunspec_modbus`)
+
+A `devices[]` entry of type `sunspec_modbus` reads one PV inverter through the
+SunSpec models it serves over Modbus TCP, as SolarEdge, Fronius and KOSTAL
+inverters do. The EMS finds the `SunS` marker at register 40000, 0 or 50000,
+follows the model chain at `unit_id` to the first inverter model (101 to 103,
+which carry their points with scale factors, or 111 to 113, which carry them
+as floats) and to model 160 where the inverter serves it. Every 5 seconds, on
+a thread of its own, it takes:
+
+- the AC power (`W`) as the inverter's output,
+- the PV power: each MPPT input's DC power from model 160 as `solar1`,
+  `solar2`, … and their sum, else the inverter model's DC power (`DCW`); an
+  inverter that reports neither has its AC power stand for its PV, as
+  everything a PV inverter puts out came from its panels, and the history then
+  records no `solar` for it,
+- the lifetime energy (`WH`), the temperature (the heat sink's `TmpSnk`, else
+  the cabinet's `TmpCab`; SolarEdge publishes only the heat sink and leaves the
+  cabinet at 0, so a 0 counts as not reported) and the operating state (`St`),
+  which `diagnose` names.
+
+Inputs a hybrid inverter lists in model 160 for its battery (`StCha`,
+`StDisCha`, a Fronius GEN24's inputs 3 and 4) are not PV and are left out; a
+hybrid's battery is not read; a hybrid that charges it from the grid reports
+a negative AC power, which is shown as it is. An inverter at rest (off,
+sleeping, standby) that leaves its AC power unreported has produced 0 W, as at
+night; one that runs without reporting it is a failed read. The models are
+looked up once and again after a failed read. The control loop only takes the last
+result, so a slow or unreachable inverter never holds a cycle up; a result
+older than 30 seconds counts as no read, and an offline device counts 0 W, not
+its last values. A failed read backs off (1, 2, 4 … at most 30 seconds). The
+client underneath can only read: like an E3/DC the device is **never a
+controlled device**, and the EMS sets no limit on it.
+
+**One connection per inverter.** A SolarEdge inverter accepts a single Modbus
+leader. Everything the EMS reads at one address and port, a
+[SunSpec grid meter](#sunspec-meter-via-modbus-tcp-sunspec_modbus) such as the
+meter a SolarEdge serves after its own models, and the inverters behind a
+leader at other unit IDs, is read over one connection, one request after the
+other, each naming its unit ID. The address is compared as written, so name
+the device alike in each entry: a host name and its IP address make two
+connections. A request waits for the one before it at most 3 seconds; the grid
+meter's read that waits longer keeps its last value for that cycle and leaves
+the connection open. No other program may hold a Modbus connection to such an
+inverter while the EMS reads it. `emsctl diagnose` and the Admin console's
+network search open a connection of their own, which such an inverter may
+refuse while the EMS runs; the search then does not find it.
+
+The history writes it as `zendure_device` with `device=<name>` and
+`source=read_only`, with only what the inverter reports: `output`, `solar`
+when the inverter reports its PV, and one `solarN` per MPPT input (at most
+four); `available=false` while offline.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `name` | required | Config name; shown on the dashboard, unique among all devices. |
+| `type` | required | `sunspec_modbus`. |
+| `ip` | required | IPv4 address or host name of the inverter. |
+| `port` | `502` | Modbus TCP port. |
+| `unit_id` | `1` | Modbus unit ID that serves the inverter model. |
+| `enabled` | `true` | `false` hides the device and stops reading it. |
+
+Modbus TCP has to be switched on in the inverter first:
+
+- **SolarEdge:** Modbus TCP in the inverter's communication settings
+  (SetApp); usually port 1502, unit ID 1.
+- **Fronius:** Modbus TCP in the inverter's web interface, *SunSpec Model
+  Type* int + SF or float, both are read; the inverter at unit ID 1 (its meter
+  answers at 200).
+- **KOSTAL Plenticore:** port 1502, unit ID 71, and *Settings ›
+  Modbus/Sunspec (TCP)* set to *big-endian (ABCD) Sunspec*.
+
+```json
+{
+  "devices": [
+    {"name": "WR1", "ip": "192.0.2.10", "sn": "EXAMPLE0000001"},
+    {"name": "SolarEdge", "type": "sunspec_modbus", "ip": "192.0.2.71", "port": 1502}
+  ]
+}
+```
+
+In the Admin console, **Settings & devices** → **Devices** has an **Add a
+SunSpec inverter (read only)** button under the devices, and a card with its
+name, address, port, unit ID and **Enabled** switch.
 
 ### Config shapes of older releases
 

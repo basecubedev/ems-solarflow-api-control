@@ -21,6 +21,7 @@ import {
   newLocalInverter,
   newMqttInverter,
   newOpenDtu,
+  newSunSpec,
   nextInverterName,
   reasonKey,
   removeDevice,
@@ -195,6 +196,18 @@ test("a new OpenDTU inverter is read only, takes the next free OpenDTU name and 
   assert.equal(deviceKind(first), "opendtu_http");
   assert.equal(connectionSource(first), "opendtu_http");
   assert.equal(deviceKind({ kind: "opendtu_http", sn: "x" }), "opendtu_http");
+});
+
+test("a new SunSpec inverter is read only, takes the next free name and keeps only a port and unit that differ from the defaults", () => {
+  const first = newSunSpec([{ name: "INV_1" }]);
+  assert.deepEqual(first, { kind: "sunspec_modbus", original_name: null, name: "SunSpec", ip: "", enabled: true, has_enabled_key: true });
+  assert.equal(newSunSpec([{ name: "SunSpec" }]).name, "SunSpec2");
+  assert.equal(deviceKind(first), "sunspec_modbus");
+  assert.equal(connectionSource(first), "sunspec_modbus");
+  const found = newSunSpec([{ name: "SolarEdge" }], { name: "SolarEdge", ip: "192.0.2.71", port: 1502, unit_id: 1 });
+  assert.deepEqual(found, { kind: "sunspec_modbus", original_name: null, name: "SolarEdge2", ip: "192.0.2.71", port: 1502, enabled: true, has_enabled_key: true });
+  assert.equal(newSunSpec([], { ip: "192.0.2.72", port: 502, unit_id: 71 }).unit_id, 71);
+  assert.equal("port" in newSunSpec([], { ip: "192.0.2.72", port: 502 }), false);
 });
 
 test("the empty PV inputs are the input numbers a device names, in order", () => {
