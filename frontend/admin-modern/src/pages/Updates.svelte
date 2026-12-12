@@ -10,7 +10,7 @@
   import { t, tn, fmt } from "../i18n/i18n.svelte.js";
   import { system, ensure, reload, keepWithOverview } from "../state/system.svelte.js";
   import { upgrade, chooseRelease, resumeUpgrade, noteStatus } from "../state/upgrade.svelte.js";
-  import { CHANNEL_FILTERS, CHANNEL_FILTER_KEY, CHANNEL_TONES, channelChoices, groupedReleases, noteView, pairView, recommendationNote, releaseList, releasesInChannel, shownChannel } from "../lib/updates.js";
+  import { CHANNEL_FILTERS, CHANNEL_FILTER_KEY, CHANNEL_TONES, buildText, channelChoices, groupedReleases, noteView, pairView, recommendationNote, releaseList, releasesInChannel, runningBuild, shownChannel } from "../lib/updates.js";
   import { readStored, writeStored } from "../state/prefs.svelte.js";
   import { STAGE_TONES, activeUpgrade, lastRun } from "../lib/upgrade.js";
   import { activeWorkflow } from "../lib/workflow.js";
@@ -47,6 +47,7 @@
   const releases = $derived(releaseList(system.releases.data));
   const recommended = $derived(releases.find((release) => release.recommended) || null);
   const note = $derived(recommendationNote(system.releases.data, releases));
+  const nowBuild = $derived(runningBuild(system.releases.data));
   const running = $derived(activeUpgrade(system.alignment.data?.transition) || activeWorkflow(system.lifecycle.data)?.owner === "guided_upgrade");
   const influx = $derived(influxView(system.influxdb.data));
   const influxStale = $derived(Boolean(system.influxdb.error));
@@ -106,7 +107,7 @@
       {#if release.running}<span class="badge">{t("updates.running")}</span>{/if}
     </span>
     <span class="muted small">
-      {#if release.publishedAt}<span class="num">{f.dateTime(release.publishedAt)}</span>{/if}{#if release.publishedAt && release.note}{" "}<span aria-hidden="true">·</span>{" "}{/if}{#if release.note?.key}{t(release.note.key)}{:else if release.note}<span lang="en">{release.note.text}</span>{/if}
+      {#if release.build}<span class="num" data-testid="release-build">{buildText(release.build, t, f.dateTime)}</span>{/if}{#if release.build && (release.publishedAt || release.note)}{" "}<span aria-hidden="true">·</span>{" "}{/if}{#if release.publishedAt}<span class="num">{f.dateTime(release.publishedAt)}</span>{/if}{#if release.publishedAt && release.note}{" "}<span aria-hidden="true">·</span>{" "}{/if}{#if release.note?.key}{t(release.note.key)}{:else if release.note}<span lang="en">{release.note.text}</span>{/if}
     </span>
   </span>
   {#if release.state}<Status tone={release.tone} text={t(`updates.state.${release.state}`)} />{/if}
@@ -118,7 +119,7 @@
       <span class="icon-tile sm {offered ? 'c-out' : 'c-ok'}"><Icon name={offered ? "circle-arrow-up" : "circle-check"} /></span>
       <div class="words">
         <div class="name">
-          <strong>{t("updates.release.name")}</strong>{" "}<span class="num">{ems.version || t("version.unknown")}{#if offered}{" "}→ {offered.tag}{/if}</span>
+          <strong>{t("updates.release.name")}</strong>{" "}<span class="num">{ems.version || t("version.unknown")}{#if offered}{" "}→ {offered.tag}{/if}</span>{#if nowBuild}<span class="muted num" data-testid="running-build">{" "}· {buildText(nowBuild, t, f.dateTime)}</span>{/if}
           {#if adminTag && ems.version && adminTag !== ems.version}<span class="muted num">{" "}· {t("version.admin")} {adminTag}</span>{/if}
         </div>
         {#if upgrade.stage !== "idle" || offered}
@@ -127,6 +128,8 @@
           <p class="muted small" data-testid="no-recommendation">{t("updates.noRecommendation")}</p>
         {:else if note === "rolling"}
           <p class="muted small" data-testid="rolling-no-recommendation">{t("updates.rollingNoRecommendation")}</p>
+        {:else if note === "rollingCurrent"}
+          <p class="muted small" data-testid="rolling-current">{t("updates.rollingCurrent")}</p>
         {:else}
           <p class="muted small">{t("updates.chooseBelow")}</p>
         {/if}
