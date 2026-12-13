@@ -74,17 +74,6 @@ yourself. On a release candidate or a development build it asks
 you to choose. Only a fresh setup without any stable release starts from
 `latest`.
 
-**Which rolling build:** `latest` is always called latest, so the page names
-each build of it as the menu does, by its build number, short commit and when
-it was built, for example *build 388 · 4aa9d7a · 12 Dec, 12:16*. The row
-under **Rolling build** names the newest one the release catalogue knows, and on `latest` the line at the
-top names the one you run. When the two are the same build, the newest is
-**Already installed** and not offered again, and the top line says you run the
-newest rolling build; it is listed under **Show all … versions**. That takes
-the release catalogue as read just now: while the console can reach it only
-from its copy of the last day, or not at all, the row stays selectable and says
-nothing about being installed.
-
 **What it changes:** nothing. Reading the page never downloads anything.
 
 ### 2 — Choose a version

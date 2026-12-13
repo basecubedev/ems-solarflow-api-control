@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CHANNELS, CHANNEL_FILTERS, CHANNEL_TONES, RELEASE_GROUPS, UPGRADE_STATES, PAIR_STATES, buildText, buildView, channelChoices, groupedReleases, noteView, pairView, recommendationNote, releaseList, releasesInChannel, runningBuild, shownChannel, updateMark, updateWaits } from "../src/lib/updates.js";
+import { CHANNELS, CHANNEL_FILTERS, CHANNEL_TONES, RELEASE_GROUPS, UPGRADE_STATES, PAIR_STATES, channelChoices, groupedReleases, noteView, pairView, recommendationNote, releaseList, releasesInChannel, shownChannel, updateMark, updateWaits } from "../src/lib/updates.js";
 
 const read = (path) => readFileSync(new URL(`../../../admin/${path}`, import.meta.url), "utf8");
 
@@ -134,39 +134,9 @@ test("nothing proposed says why: the rolling build is chosen by hand, a stable r
   ] };
   const unknown = { running_rolling: false, default_release: null, releases: [{ tag: "v1", channel: "stable" }] };
   const both = { running_rolling: true, default_release: null, releases: [{ tag: "v1", channel: "stable", active: true }] };
-  const build = { revision: "a".repeat(40), build_serial: 388, created_at: "2026-12-12T11:16:30Z" };
-  const current = { running_rolling: true, default_release: null, releases: [
-    { tag: "latest", channel: "latest", selectable: false, upgrade_state: "already_current", build },
-    { tag: "v1", channel: "stable", selectable: true, upgrade_state: "rollback_available" },
-  ] };
-  const latestOnly = (row) => ({ running_rolling: true, default_release: null, releases: [{ tag: "latest", channel: "latest", ...row }] });
-  const unproven = latestOnly({ selectable: false, upgrade_state: "already_current", build: null });
-  const offered = latestOnly({ selectable: true, upgrade_state: "already_current", build });
-  const newer = latestOnly({ selectable: false, upgrade_state: "upgrade_available", build });
-  for (const [catalogue, note] of [[rolling, "rolling"], [stable, "stable"], [proposed, null], [unknown, null], [both, "rolling"], [current, "rollingCurrent"], [unproven, "rolling"], [offered, "rolling"], [newer, "rolling"]]) {
+  for (const [catalogue, note] of [[rolling, "rolling"], [stable, "stable"], [proposed, null], [unknown, null], [both, "rolling"]]) {
     assert.equal(recommendationNote(catalogue, releaseList(catalogue)), note);
   }
-});
-
-test("a rolling build is told by its build number, short commit and build time, as the menu names the running one", () => {
-  const t = (key, vars) => (key === "about.build" ? `build ${vars.serial}` : key);
-  const when = (value) => `at ${value}`;
-  const build = { digest: `sha256:${"a".repeat(64)}`, revision: "4aa9d7afe1473bdbbf9acdba02a58147e5cac68c", build_serial: 388, created_at: "2026-12-12T11:16:30.156Z" };
-  const [latest] = releaseList({ releases: [{ tag: "latest", channel: "latest", build }] });
-
-  assert.deepEqual(latest.build, { serial: 388, revision: "4aa9d7a", builtAt: "2026-12-12T11:16:30.156Z" });
-  assert.equal(buildText(latest.build, t, when), "build 388 · 4aa9d7a · at 2026-12-12T11:16:30.156Z");
-  assert.equal(buildText(buildView({ revision: "4aa9d7afe1473bdbbf9acdba02a58147e5cac68c" }), t, when), "4aa9d7a");
-  assert.equal(buildView(null), null);
-  assert.equal(buildView({ revision: "nonsense", build_serial: "x" }), null);
-  assert.equal(releaseList({ releases: [{ tag: "v1", channel: "stable" }] })[0].build, null);
-});
-
-test("the build that runs is named only while it is the rolling build", () => {
-  const running = { revision: "b".repeat(40), build_serial: 370, created_at: "2026-12-05T03:10:00Z" };
-  assert.deepEqual(runningBuild({ running_rolling: true, running_build: running }), { serial: 370, revision: "bbbbbbb", builtAt: "2026-12-05T03:10:00Z" });
-  assert.equal(runningBuild({ running_rolling: false, running_build: running }), null);
-  assert.equal(runningBuild({ running_rolling: true, running_build: null }), null);
 });
 
 test("the menu's Updates entry waits on a release the server still proposes or an InfluxDB the running release ships", () => {
