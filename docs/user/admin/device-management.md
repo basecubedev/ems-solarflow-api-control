@@ -151,9 +151,14 @@ SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71) and its
 switch. Switch Modbus TCP on in the inverter first. The dashboard shows its
 output, its PV and each MPPT input the inverter lists; EMS only reads it and
 never controls it, and like an E3/DC it counts as a read-only device, not as
-an inverter. A SolarEdge takes one Modbus connection at a time: when its meter
-is the grid meter, EMS reads both over that one connection, and no other
-program may hold one to it. See
+an inverter. The search asks port 502, and 1502 where 502 finds nothing, and
+offers an inverter it finds as **Add as read-only device**, named by its maker,
+with its port and unit ID; a SolarEdge with its meter is offered twice, as the
+grid meter and as the read-only inverter. A SolarEdge takes one Modbus
+connection at a time: when its meter is the grid meter, EMS reads both over
+that one connection, and no other program may hold one to it. Write its address
+the same way in both entries. While EMS reads a SolarEdge, the search's own
+connection may be refused and the search not find it. See
 [PV inverter read over SunSpec](../../technical/configuration.md#pv-inverter-read-over-sunspec-sunspec_modbus).
 
 ### 5 — Change the grid meter, or an inverter's connection

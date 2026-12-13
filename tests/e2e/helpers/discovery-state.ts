@@ -43,6 +43,17 @@ export const OPENDTU_INVERTER: LocalApiDeviceSpec = {
   model: "TSUN TSOL-M800",
 };
 
+export const SUNSPEC_INVERTER: LocalApiDeviceSpec = {
+  ip: "192.168.100.96",
+  port: 1502,
+  unit_id: 1,
+  role: "read_only_device",
+  api_family: "sunspec_modbus",
+  device_type: "sunspec_inverter",
+  display_name: "SolarEdge SE9K",
+  model: "SE9K",
+};
+
 export function apiInverter(serial: string, ip: string): LocalApiDeviceSpec {
   return {
     ip,

@@ -29,6 +29,8 @@ import {
   entryBroker,
   proposalBroker,
   readOnlyKind,
+  readOnlyNote,
+  SUNSPEC_FIRST_ASKED,
   READ_ONLY_FIND_KINDS,
   updateAddress,
 } from "../src/lib/discovery.js";
@@ -377,7 +379,7 @@ test("a read-only item of no kind the search knows adds nothing", () => {
 
 test("every kind the search finds read only is a read-only kind the devices page edits", () => {
   assert.deepEqual(READ_ONLY_FIND_KINDS.filter((kind) => !READ_ONLY_KINDS.includes(kind)), []);
-  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["e3dc_modbus", "opendtu_http"]);
+  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["e3dc_modbus", "opendtu_http", "sunspec_modbus"]);
 });
 
 
@@ -472,4 +474,31 @@ test("every review state has its badge, and the search makes no state it lacks",
   const found = [observation({ observation_id: "obs:v1:k", ip: "192.168.1.50", physical_device_id: ID_A }), observation({ observation_id: "obs:v1:n", ip: "192.168.1.90" })];
   const proposals = [{ id: "p9", physical_identity_token: ID_A, connection_id: "conn:v1:mqtt", config_fragment: {} }];
   for (const item of buildReview(found, proposals, draft, draft)) assert.ok(REVIEW_STATES.includes(item.state), item.state);
+});
+
+const sunspec = (extra) => ({ observation_id: "obs:v1:sunspec", ip: "192.168.1.71", port: 1502, unit_id: 1, api_family: "sunspec_modbus", device_type: "sunspec_inverter", role_suggestion: "read_only_device", display_name: "SolarEdge SE9K", model: "SE9K", ...extra });
+const savedSunSpec = (extra) => ({ kind: "sunspec_modbus", name: "SolarEdge", original_name: "SolarEdge", ip: "192.168.1.71", port: 1502, enabled: true, ...extra });
+
+test("a found SunSpec inverter is offered as a read-only device and added named by its maker, with its port and unit", () => {
+  const [item] = buildReview([sunspec()], [], { devices: [] }, { devices: [] });
+  assert.deepEqual([item.role, item.state, readOnlyKind(item), readOnlyNote(item)], ["read_only_device", "new", "sunspec_modbus", "discovery.note.sunspec"]);
+  assert.deepEqual(itemAction(item, { devices: [] }, false), { label: "addReadOnly", kind: "add", disabled: false });
+  const added = addFound({ devices: [{ name: "INV_1", ip: "192.168.1.20" }] }, item, catalog);
+  assert.deepEqual(added.devices[1], { kind: "sunspec_modbus", original_name: null, name: "SolarEdge", ip: "192.168.1.71", port: 1502, enabled: true, has_enabled_key: true });
+  assert.equal(addFound(added, item, catalog), null);
+  const kostal = addFound({ devices: [] }, { role: "read_only_device", discovered: sunspec({ port: 502, unit_id: 71, display_name: "" }) }, catalog).devices[0];
+  assert.deepEqual([kostal.name, kostal.unit_id, "port" in kostal], ["SunSpec", 71, false]);
+  assert.equal(readOnlyNote({ role: "read_only_device", discovered: { api_family: "e3dc_modbus", role_suggestion: "grid_meter" } }), "discovery.note.e3dc");
+});
+
+test("a saved SunSpec inverter is found at its address, port and unit, and missed only at port 502 unit 1, which the search asks every host", () => {
+  const state = (entry, finds = [sunspec()]) => buildReview(finds, [], { devices: [entry] }, { devices: [entry] }).map((item) => item.state);
+  assert.deepEqual(state(savedSunSpec()), ["found"]);
+  assert.deepEqual(state(savedSunSpec({ unit_id: 2 })), ["new"]);
+  assert.deepEqual(state(savedSunSpec(), []), []);
+  assert.deepEqual(state(savedSunSpec({ port: undefined }), []), ["missing"]);
+  assert.deepEqual(state(savedSunSpec({ port: 502 }), []), ["missing"]);
+  assert.deepEqual(state(savedSunSpec({ port: 502, unit_id: 71 }), []), []);
+  assert.deepEqual(state(savedSunSpec({ port: 8502 }), []), []);
+  assert.deepEqual({ ...SUNSPEC_FIRST_ASKED }, { port: 502, unit_id: 1 });
 });

@@ -2313,7 +2313,9 @@ Modbus TCP has to be switched on in the inverter first:
 
 In the Admin console, **Settings & devices** → **Devices** has an **Add a
 SunSpec inverter (read only)** button under the devices, and a card with its
-name, address, port, unit ID and **Enabled** switch.
+name, address, port, unit ID and **Enabled** switch. The network search asks
+port 502, and 1502 where 502 finds nothing, for SunSpec models and offers each
+inverter it finds as a read-only device ([Admin discovery](admin-discovery.md)).
 
 ### Config shapes of older releases
 

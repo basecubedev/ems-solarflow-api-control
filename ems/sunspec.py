@@ -100,6 +100,24 @@ def _models(client):
             return
 
 
+def chain_models(client):
+    """``(model_id, address, length)`` of every model in the device's SunSpec chain."""
+
+    return list(_models(client))
+
+
+def serves_meter(models):
+    """Whether a chain :func:`chain_models` read carries a meter model."""
+
+    return any(model_id in INT_METER_MODELS or model_id in FLOAT_METER_MODELS for model_id, _address, _length in models)
+
+
+def serves_inverter(models):
+    """Whether a chain :func:`chain_models` read carries an inverter model."""
+
+    return any(model_id in INT_INVERTER_MODELS or model_id in FLOAT_INVERTER_MODELS for model_id, _address, _length in models)
+
+
 def locate_meter(client):
     """The first meter model in the device's SunSpec chain."""
 

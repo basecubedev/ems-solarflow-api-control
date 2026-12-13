@@ -38,7 +38,7 @@ from ems.config import (
     TIBBER_PULSE_GRID_METER_TYPE,
 )
 from ems.homewizard import HomeWizardError, HomeWizardP1Api
-from ems.read_only_devices import OPENDTU_HTTP_DEVICE_TYPE
+from ems.read_only_devices import OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE
 from ems.tibber_pulse import REQUEST_TIMEOUT_SECONDS, BridgeError, TibberPulseBridge
 
 logger = logging.getLogger("admin.discovery")
@@ -713,54 +713,126 @@ def probe_e3dc_modbus(session, ip, timeout_s, port=None):
 
 SUNSPEC_SCAN_PORT = 502
 SUNSPEC_SCAN_UNIT_IDS = (1, 200, 71)
+SUNSPEC_ALTERNATE_PORT = 1502
+SUNSPEC_ALTERNATE_UNIT_IDS = (1, 71)
+SUNSPEC_SCAN = {SUNSPEC_SCAN_PORT: SUNSPEC_SCAN_UNIT_IDS, SUNSPEC_ALTERNATE_PORT: SUNSPEC_ALTERNATE_UNIT_IDS}
+SUNSPEC_INVERTER_FIND = "sunspec_inverter"
 
 
-def probe_sunspec_modbus(session, ip, timeout_s, port=SUNSPEC_SCAN_PORT):
-    """Offer a device that serves a SunSpec meter model over Modbus TCP.
+def _sunspec_units(client, unit_ids):
+    """``(unit_id, models, common)`` of each unit that serves a meter or an inverter model.
 
-    ``session`` is unused. One connection per host tries the unit IDs meters
-    are commonly served at: 1, 200 (a Fronius inverter's primary meter) and 71
-    (a Kostal Smart Energy Meter). A unit that answers with a Modbus exception
-    or without a meter model is skipped; a transport error, a unit that stays
-    silent among them, ends the probe, so a closed port costs one timeout. Only reads are sent. The candidate carries the unit ID.
+    A unit that answers with a Modbus exception or without either model is
+    skipped, and so is one that serves the very chain and common model a unit
+    before it served: a device that answers every unit ID alike is one device.
+    The walk stops at the first unit that serves a meter, and at a transport
+    error, a unit that stays silent among them, keeping what it found before.
     """
 
-    client = e3dc_modbus.ReadOnlyModbusTcpClient(ip, port, unit_id=SUNSPEC_SCAN_UNIT_IDS[0], timeout=timeout_s)
+    found = []
+    for unit_id in unit_ids:
+        client.unit_id = unit_id
+        try:
+            models = sunspec.chain_models(client)
+        except (sunspec.SunSpecError, e3dc_modbus.ModbusExceptionResponse):
+            continue
+        except (e3dc_modbus.ModbusError, OSError, ValueError):
+            break
+        if not (sunspec.serves_meter(models) or sunspec.serves_inverter(models)):
+            continue
+        try:
+            common = sunspec.read_common(client)
+        except (sunspec.SunSpecError, e3dc_modbus.ModbusExceptionResponse):
+            common = ("", "", "")
+        except (e3dc_modbus.ModbusError, OSError, ValueError):
+            break
+        if any(models == seen_models and common == seen_common for _unit, seen_models, seen_common in found):
+            continue
+        found.append((unit_id, models, common))
+        if sunspec.serves_meter(models):
+            break
+    return found
+
+
+def _sunspec_finds(ip, port, models_found):
+    finds = []
+    for unit_id, models, (manufacturer, model, serial) in models_found:
+        name = " ".join(part for part in (manufacturer, model) if part)
+        if sunspec.serves_inverter(models):
+            inverter_id = next(model_id for model_id, _a, _l in models if model_id in sunspec.INT_INVERTER_MODELS | sunspec.FLOAT_INVERTER_MODELS)
+            finds.append(
+                DiscoveredDevice(
+                    ip=ip,
+                    api_family=SUNSPEC_MODBUS_DEVICE_TYPE,
+                    device_type=SUNSPEC_INVERTER_FIND,
+                    role_suggestion=ROLE_READ_ONLY_DEVICE,
+                    port=port,
+                    protocol="modbus_tcp",
+                    display_name=name or "SunSpec inverter",
+                    model=model or f"SunSpec model {inverter_id}",
+                    confidence=0.85,
+                    config_ready=True,
+                    missing_config_fields=[],
+                    unit_id=unit_id,
+                )
+            )
+        if sunspec.serves_meter(models):
+            meter_id = next(model_id for model_id, _a, _l in models if model_id in sunspec.INT_METER_MODELS | sunspec.FLOAT_METER_MODELS)
+            finds.append(
+                DiscoveredDevice(
+                    ip=ip,
+                    api_family=SUNSPEC_MODBUS_GRID_METER_TYPE,
+                    device_type=SUNSPEC_MODBUS_GRID_METER_TYPE,
+                    role_suggestion=ROLE_GRID_METER,
+                    port=port,
+                    protocol="modbus_tcp",
+                    display_name=name or "SunSpec meter",
+                    serial_number=_first_str(serial),
+                    model=model or f"SunSpec model {meter_id}",
+                    confidence=0.85,
+                    config_ready=True,
+                    missing_config_fields=[],
+                    unit_id=unit_id,
+                )
+            )
+    return finds
+
+
+def _probe_sunspec_port(ip, timeout_s, port, unit_ids):
+    client = e3dc_modbus.ReadOnlyModbusTcpClient(ip, port, unit_id=unit_ids[0], timeout=timeout_s)
     try:
         client.connect()
-        for unit_id in SUNSPEC_SCAN_UNIT_IDS:
-            client.unit_id = unit_id
-            try:
-                meter = sunspec.locate_meter(client)
-            except (sunspec.SunSpecError, e3dc_modbus.ModbusExceptionResponse):
-                continue
-            try:
-                manufacturer, model, serial = sunspec.read_common(client)
-            except (sunspec.SunSpecError, e3dc_modbus.ModbusExceptionResponse):
-                manufacturer, model, serial = "", "", ""
-            break
-        else:
-            return None
+        found = _sunspec_units(client, unit_ids)
     except (e3dc_modbus.ModbusError, OSError, ValueError):
-        return None
+        return []
     finally:
         client.close()
-    name = " ".join(part for part in (manufacturer, model) if part)
-    return DiscoveredDevice(
-        ip=ip,
-        api_family=SUNSPEC_MODBUS_GRID_METER_TYPE,
-        device_type=SUNSPEC_MODBUS_GRID_METER_TYPE,
-        role_suggestion=ROLE_GRID_METER,
-        port=port,
-        protocol="modbus_tcp",
-        display_name=name or "SunSpec meter",
-        serial_number=_first_str(serial),
-        model=model or f"SunSpec model {meter.model_id}",
-        confidence=0.85,
-        config_ready=True,
-        missing_config_fields=[],
-        unit_id=unit_id,
-    )
+    return _sunspec_finds(ip, port, found)
+
+
+def probe_sunspec_modbus(session, ip, timeout_s, port=None):
+    """Offer what a device serves as SunSpec models over Modbus TCP: its meter, its inverter, or both.
+
+    ``session`` is unused. Without a ``port`` it tries 502 and, when that finds
+    nothing, 1502, where SolarEdge and KOSTAL inverters often answer. One
+    connection per port tries the unit IDs these devices are commonly served
+    at: on 502 1, 200 (a Fronius inverter's primary meter) and 71 (a Kostal
+    Smart Energy Meter), on 1502 1 and 71 (a KOSTAL Plenticore). A unit with a
+    meter model is offered as a grid meter, the first one only, and the walk
+    stops there; each unit with an inverter model before it, or at it, as a
+    read-only device. A transport error, a unit that stays silent, ends the walk
+    on that port, so a closed port costs one timeout. Only reads are sent. Each
+    candidate carries its unit ID; one find is returned as it is, several as a
+    tuple.
+    """
+
+    ports = (port,) if port is not None else (SUNSPEC_SCAN_PORT, SUNSPEC_ALTERNATE_PORT)
+    for candidate_port in ports:
+        unit_ids = SUNSPEC_SCAN.get(candidate_port, SUNSPEC_SCAN_UNIT_IDS)
+        finds = _probe_sunspec_port(ip, timeout_s, candidate_port, unit_ids)
+        if finds:
+            return finds[0] if len(finds) == 1 else tuple(finds)
+    return None
 
 
 PROBES = (
