@@ -7,7 +7,6 @@
  */
 
 import { influxNeedsAttention, influxView } from "./influxdb.js";
-import { buildFacts } from "../../../shared/lib/about.js";
 
 export const CHANNELS = Object.freeze(["stable", "rc", "latest", "development", "unknown"]);
 export const UPGRADE_STATES = Object.freeze({
@@ -126,7 +125,6 @@ export function releaseView(release, catalogue) {
     state,
     tone: state ? UPGRADE_STATES[state] : "c-idle",
     publishedAt: release?.published_at || null,
-    build: buildView(release?.build),
     recommended: Boolean(release?.tag) && release.tag === catalogue?.default_release,
     running: Boolean(release?.active),
     selectable: release?.selectable !== false,
@@ -136,41 +134,13 @@ export function releaseView(release, catalogue) {
 }
 
 /**
- * What tells one rolling build from the next, as the menu names the running
- * one: its build number and short commit, and when it was built; null for a
- * build that names neither number nor commit.
- */
-export function buildView(build) {
-  if (!build || typeof build !== "object") return null;
-  const facts = buildFacts({ version: "latest", revision: build.revision, build_serial: build.build_serial });
-  if (!facts.serial && !facts.revision) return null;
-  const builtAt = typeof build.created_at === "string" && build.created_at ? build.created_at : null;
-  return { serial: facts.serial, revision: facts.revision.slice(0, 7), builtAt };
-}
-
-/** A build as one line: build number, short commit, the time ``when`` writes. */
-export function buildText(view, t, when) {
-  if (!view) return "";
-  return [view.serial ? t("about.build", { serial: view.serial }) : "", view.revision, view.builtAt ? when(view.builtAt) : ""].filter(Boolean).join(" · ");
-}
-
-/** The build that runs, while it is the rolling build, which no version names. */
-export function runningBuild(catalogue) {
-  return catalogue?.running_rolling === true ? buildView(catalogue.running_build) : null;
-}
-
-/**
  * Why nothing is proposed, when nothing is: "rolling" on the rolling build,
- * which is never proposed and only chosen by hand, and "rollingCurrent" on the
- * rolling build the catalogue names as the newest, which is then not offered
- * again; "stable" on a stable
+ * which is never proposed and only chosen by hand; "stable" on a stable
  * release with nothing newer; null when a release is proposed or neither holds.
  */
 export function recommendationNote(catalogue, releases) {
   if (releases.some((release) => release.recommended)) return null;
-  if (catalogue?.running_rolling === true) {
-    return releases.some((release) => release.channel === "latest" && release.state === "already_current" && release.build && !release.selectable) ? "rollingCurrent" : "rolling";
-  }
+  if (catalogue?.running_rolling === true) return "rolling";
   return releases.some((release) => release.running && release.channel === "stable") ? "stable" : null;
 }
 

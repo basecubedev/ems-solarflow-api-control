@@ -247,27 +247,6 @@ def test_the_release_catalogue_is_published_after_the_images_and_verified():
     assert "steps" not in job
 
 
-def test_every_run_that_pushes_latest_rebuilds_the_release_catalogue():
-    """The Admin compares `latest` with the build the catalogue names.
-
-    A weekly or manual run pushes a new `latest`; a catalogue rebuilt only on
-    tags would go on naming the old one for up to a week, and the Admin would
-    call that old build the newest.
-    """
-
-    workflow = yaml.safe_load(PUBLISH_WORKFLOW.read_text(encoding="utf-8"))
-    triggers = workflow.get("on") or workflow.get(True)
-
-    publish = workflow["jobs"]["publish-ghcr"]["if"]
-    catalogue = workflow["jobs"]["publish-release-catalogue"]
-
-    assert {"schedule", "workflow_dispatch"} <= set(triggers)
-    assert "github.event_name == 'schedule'" in publish
-    assert "github.event_name == 'workflow_dispatch'" in publish
-    assert catalogue["needs"] == ["publish-ghcr"]
-    assert "if" not in catalogue
-
-
 def _publish_workflow():
     return yaml.safe_load(PUBLISH_WORKFLOW.read_text(encoding="utf-8"))
 

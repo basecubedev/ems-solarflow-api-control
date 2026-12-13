@@ -335,21 +335,6 @@ resource rule is `admin.releases.resources_present`, imported by the script,
 so the Admin's own check and the catalogue can never disagree about what
 "present" means.
 
-The file also names the rolling build, `latest`: the content digest of the EMS
-image's `latest` tag as the registry serves it while the catalogue is written,
-and from that image's labels the commit, the build serial, the build time and
-the release it was built past. It is read anonymously from GHCR with the
-canary's registry reader (`scripts/resolve_canary_builds.py`), so every rebuild
-names the `latest` that is published now, whichever run started it; the
-workflow's own runs rebuild the catalogue after each `latest` build, weekly and
-manual runs included (`tests/test_docker_publish_workflow.py` holds that). A
-registry that cannot be read, whatever the error, or an image whose labels name
-no such build, leaves the entry out, says so on stderr, and the catalogue is
-written all the same: the Admin then shows `latest` without its build, as
-before. The Admin's loader holds the entry to the same rule
-(`admin.release_catalogue.validated_latest_build`) and leaves out one it cannot
-read rather than the whole catalogue.
-
 The run is reported as done only once `scripts/release_catalogue.py verify`
 reads the release it was started for back through the Admin's own loader from
 the public URL: the tag of a tag run, the Release of a release event, and

@@ -8,10 +8,7 @@ Admin used to ask it for on every visit to the upgrade page: the release list
 and, per release, whether the setup resources are present in its tree. The
 answer is written as one JSON file that the Admin reads over the content CDN.
 The resource rule is imported from ``admin.releases`` so the two readers can
-never disagree about what "present" means. The rolling ``latest`` build is read
-from the registry, as it stands when the file is written, so the Admin can say
-which build a ``latest`` it offers is; a registry that cannot be read leaves it
-out and the catalogue is written all the same.
+never disagree about what "present" means.
 
 ``verify`` reads a published catalogue back through the Admin's own loader and
 requires a named tag to be in it, so a publish is only reported as done once
@@ -32,13 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from admin.admin_update import EMS_IMAGE_REPO  # noqa: E402
-from admin.image_identity import parse_labels  # noqa: E402
-from admin.release_catalogue import (  # noqa: E402
-    CATALOGUE_SCHEMA,
-    load_release_catalogue,
-    validated_latest_build,
-)
+from admin.release_catalogue import CATALOGUE_SCHEMA, load_release_catalogue  # noqa: E402
 from admin.releases import (  # noqa: E402
     GITHUB_RELEASE_PAGES,
     GITHUB_RELEASES_PER_PAGE,
@@ -47,7 +38,6 @@ from admin.releases import (  # noqa: E402
     _version,
     resources_present,
 )
-from scripts.resolve_canary_builds import Registry  # noqa: E402
 
 API = "https://api.github.com"
 
@@ -106,34 +96,7 @@ def tree_has_resources(tag, token, opener=urllib.request.urlopen):
     )
 
 
-def latest_build(registry):
-    """The EMS image's ``latest`` as the registry serves it now, or ``None``.
-
-    Whatever goes wrong reading it only leaves the entry out: the release list
-    is what the catalogue is for, and a registry hiccup must not hold it back.
-    """
-
-    try:
-        digest, labels = registry.image(EMS_IMAGE_REPO, "latest")
-    except Exception as exc:
-        print(f"the rolling build is not recorded: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return None
-    identity = parse_labels(labels, digest=digest)
-    build = validated_latest_build(
-        {
-            "digest": identity.digest,
-            "revision": identity.revision,
-            "build_serial": identity.build_serial,
-            "created_at": identity.labels.get("org.opencontainers.image.created"),
-            "contains_release": identity.contains_release,
-        }
-    )
-    if build is None:
-        print(f"the rolling build is not recorded: {digest} names no build to hold it to", file=sys.stderr)
-    return build
-
-
-def build_catalogue(token, opener=urllib.request.urlopen, now=None, registry=None):
+def build_catalogue(token, opener=urllib.request.urlopen, now=None):
     releases = []
     seen = set()
     for entry in list_releases(token, opener):
@@ -156,16 +119,12 @@ def build_catalogue(token, opener=urllib.request.urlopen, now=None, registry=Non
         )
     releases.sort(key=lambda item: _version(item["tag"]), reverse=True)
     generated_at = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    catalogue = {
+    return {
         "schema": CATALOGUE_SCHEMA,
         "generated_at": generated_at,
         "main_resources_present": tree_has_resources("main", token, opener),
         "releases": releases,
     }
-    latest = latest_build(registry or Registry(opener=opener))
-    if latest is not None:
-        catalogue["latest"] = latest
-    return catalogue
 
 
 def write_catalogue(path, payload):

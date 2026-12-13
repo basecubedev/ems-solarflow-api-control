@@ -248,37 +248,6 @@ def _downgrade_baseline(active, prepared, rolling=None):
     return active or prepared
 
 
-def _catalogued_identity(build):
-    """The rolling build a release catalogue names, as an identity to compare with the running one."""
-
-    if not build:
-        return None
-    return ImageIdentity(
-        digest=build["digest"],
-        revision=build["revision"],
-        channel="latest",
-        build_serial=build["build_serial"],
-        release_tag="latest",
-        contains_release=build.get("contains_release"),
-    )
-
-
-def _names_running(build, running):
-    """True when a catalogue's rolling build is the image that runs, by its digest."""
-
-    return bool(build and running.digest and build["digest"] == running.digest)
-
-
-def _build_of(identity):
-    """What the listing tells about the build that runs: its commit, serial and build time."""
-
-    return {
-        "revision": identity.revision,
-        "build_serial": identity.build_serial,
-        "created_at": identity.labels.get("org.opencontainers.image.created"),
-    }
-
-
 def _has_build_identity(identity):
     """True when an image identity carries a comparable build signal."""
 
@@ -342,8 +311,6 @@ class ReleaseManager:
         # later verification places a running rolling `latest` the same way
         # the listing that offered the target did.
         self._newest_seen_tags = set()
-        self._catalogued_latest = None
-        self._catalogued_latest_fresh = False
 
     def list_releases(self, *, for_upgrade=True):
         """Return the release catalogue.
@@ -367,7 +334,6 @@ class ReleaseManager:
         remote = []
         remote_available = True
         checked_at = None
-        self._catalogued_latest = None
         catalogued = self._catalogued_releases()
         if catalogued is not None:
             remote, checked_at = catalogued
@@ -384,17 +350,12 @@ class ReleaseManager:
         self._newest_seen_tags.update(
             tag for tag in by_tag if _version(tag) and _is_admin_version(tag)
         )
-        latest_build = self._catalogued_latest
-        latest_target = (
-            _catalogued_identity(latest_build) if self._catalogued_latest_fresh else None
-        )
         by_tag["latest"] = {
             "tag": "latest",
             "name": "latest",
             "published_at": None,
             "github_prerelease": False,
             "kind": "tag",
-            "build": dict(latest_build) if latest_build else None,
         }
         from admin.system_build import classify_channel
 
@@ -451,13 +412,7 @@ class ReleaseManager:
             # SemVer downgrade stays authoritative; the build-identity verdict
             # only adds blocks when the running build is actually known.
             assessment = (
-                self._assess_upgrade(
-                    tag,
-                    running,
-                    running_known,
-                    baseline,
-                    target=latest_target if tag == "latest" else None,
-                )
+                self._assess_upgrade(tag, running, running_known, baseline)
                 if for_upgrade and not downgrade
                 else None
             )
@@ -479,29 +434,18 @@ class ReleaseManager:
                 else assessment.state if assessment
                 else None
             )
-            if (
-                tag == "latest"
-                and latest_target is None
-                and (state == ALREADY_CURRENT or _names_running(latest_build, running))
-            ):
-                state = None
             warning = assessment.warning if assessment else None
             item["upgrade_state"] = state
             item["upgrade_warning"] = warning
             # Only a proven-older target blocks selection. An unverifiable target
             # (image not local yet) stays selectable; prepare / Guided Upgrade
             # pull and verify it before any change. ``latest`` is a rolling
-            # channel and is never blocked as older here, and already current
-            # only where a catalogue read now says which build it is: the local
-            # ``latest`` tag is whatever was pulled last, and a cached catalogue
-            # may be a day old.
+            # channel and is never blocked as older/already-current here.
             identity_block = (
                 running_known and state == OLDER_THAN_RUNNING_BUILD and tag != "latest"
             )
             identity_noop = (
-                running_known
-                and state == ALREADY_CURRENT
-                and (tag != "latest" or latest_target is not None)
+                running_known and state == ALREADY_CURRENT and tag != "latest"
             )
             item["channel"] = (
                 "latest"
@@ -644,7 +588,6 @@ class ReleaseManager:
             "latest_stable": stable,
             "default_release": default_release,
             "running_rolling": rolling,
-            "running_build": _build_of(running) if running_known else None,
             "releases": releases,
             "warnings": warnings,
         }
@@ -881,7 +824,7 @@ class ReleaseManager:
         self._identity_cache.pop(target_image, None)
         return self._identify(target_image)
 
-    def _assess_upgrade(self, tag, running, running_known, baseline, *, pull=None, target=None):
+    def _assess_upgrade(self, tag, running, running_known, baseline, *, pull=None):
         """Assess moving from the running build to ``tag`` (see ``assess_upgrade``).
 
         The target image is only inspected when SemVer cannot settle the move (a
@@ -889,8 +832,6 @@ class ReleaseManager:
         stable->stable listing never shells out to Docker per release. When
         ``pull`` is given, a not-yet-local target is pulled once so its build
         serial/digest can settle the decision instead of defaulting to unknown.
-        A ``target`` given is the target's identity as known without Docker
-        (the release catalogue's rolling build) and is not inspected again.
         """
 
         target_version = None if tag == "latest" else _version(tag)
@@ -898,8 +839,7 @@ class ReleaseManager:
         need_serial = running_known and (
             current_version is None or target_version is None
         )
-        if target is None:
-            target = self._target_identity(tag, pull) if need_serial else ImageIdentity()
+        target = self._target_identity(tag, pull) if need_serial else ImageIdentity()
         return assess_upgrade(
             running,
             target,
@@ -973,8 +913,6 @@ class ReleaseManager:
         if catalogue is None:
             return None
         self._resource_checks["main"] = bool(catalogue["main_resources_present"])
-        self._catalogued_latest = catalogue.get("latest")
-        self._catalogued_latest_fresh = catalogue.get("cached_at") is None
         releases = []
         for entry in catalogue["releases"]:
             tag = entry["tag"]
