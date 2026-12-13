@@ -26,6 +26,7 @@ from ems.pv_input_watch import PvInputWatch
 from ems.pv_inputs import unused_pv_inputs
 from ems.controller import EMSController
 from ems.e3dc_runtime import E3dcSessions
+from ems.sunspec import SunSpecLinks
 from ems.read_only_devices import build_read_only_devices
 from ems.device_identity import broker_sources_from_config
 from ems.device_settings import offered_by_device
@@ -380,24 +381,30 @@ def main():
         sys.exit(1)
 
     e3dc_sessions = E3dcSessions()
+    sunspec_links = SunSpecLinks()
     try:
         shelly = create_grid_meter_client(
             cfg.GRID_METER_CONFIG,
             session,
             e3dc_sessions=e3dc_sessions,
+            sunspec_links=sunspec_links,
         )
     except ValueError as exc:
         log_event(logging.ERROR, "startup_abort", reason="grid_meter_invalid", error=exc)
         e3dc_sessions.close()
+        sunspec_links.close()
         if zendure_mqtt_control_runtime is not None:
             zendure_mqtt_control_runtime.stop()
         sys.exit(1)
-    read_only_devices = build_read_only_devices(cfg.CONFIG.get("devices"), e3dc_sessions=e3dc_sessions)
+    read_only_devices = build_read_only_devices(
+        cfg.CONFIG.get("devices"), e3dc_sessions=e3dc_sessions, sunspec_links=sunspec_links
+    )
 
     if args.preflight:
         ok = run_live_preflight(devices, shelly)
         close_grid_meter_client(shelly)
         e3dc_sessions.close()
+        sunspec_links.close()
         sys.exit(0 if ok else 2)
 
     if not wait_for_grid_meter(shelly):
@@ -786,6 +793,7 @@ def main():
         if read_only_devices is not None:
             read_only_devices.close()
         e3dc_sessions.close()
+        sunspec_links.close()
         if influx_writer:
             influx_writer.stop()
         if influx_schema_keeper is not None:

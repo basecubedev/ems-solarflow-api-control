@@ -632,6 +632,7 @@ def _seed_local_api_device(provider, seeded, spec):
         serial_number=serial or None,
         confidence=0.95,
         config_ready=bool(spec.get("config_ready", True)),
+        unit_id=int(spec["unit_id"]) if spec.get("unit_id") is not None else None,
     )
     pending = provider.handle_candidate(
         build_candidate(

@@ -20,6 +20,7 @@ from ems.config_catalog import device_common_defaults, grid_meter_port_carries_o
 from ems.read_only_devices import (
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
+    SUNSPEC_MODBUS_DEVICE_TYPE,
     device_config_type,
     is_read_only_device_config,
 )
@@ -27,7 +28,11 @@ from ems.influx_setup import DOCKER_FIRST_SECRET_FILE
 from ems.paths import resolve_template_path
 from ems.zendure_mqtt.config_entries import config_entry_enabled
 
-READ_ONLY_DEVICE_LABELS = {E3DC_MODBUS_DEVICE_TYPE: "E3/DC", OPENDTU_HTTP_DEVICE_TYPE: "OpenDTU"}
+READ_ONLY_DEVICE_LABELS = {
+    E3DC_MODBUS_DEVICE_TYPE: "E3/DC",
+    OPENDTU_HTTP_DEVICE_TYPE: "OpenDTU",
+    SUNSPEC_MODBUS_DEVICE_TYPE: "SunSpec inverter",
+}
 
 GRID_METER_CHOICES = (
     ("shelly", "Shelly Pro 3EM / Shelly Plus/Pro Gen2/Gen3"),

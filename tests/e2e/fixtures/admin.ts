@@ -46,6 +46,7 @@ export type LocalApiDeviceSpec = {
   display_name?: string;
   model?: string;
   config_ready?: boolean;
+  unit_id?: number;
 };
 
 // A local broker and the telemetry observations it published, and the Zendure

@@ -20,6 +20,7 @@
     issuedPhysicalIdentity,
     itemAction,
     readOnlyKind,
+    readOnlyNote,
     itemKey,
     meterFromProposal,
     mqttDeviceFromProposal,
@@ -38,6 +39,7 @@
     useExternalConnection,
   } from "../lib/discovery.js";
   import { connectionSource, meterSetUp, parkGridMeter, reasonKey } from "../lib/devices.js";
+
 
   let { config } = $props();
 
@@ -257,7 +259,7 @@
             {/if}
             {#if item.state === "identity_conflict"}<p class="note warn"><Icon name="triangle-alert" />{t("discovery.note.identityConflict")}</p>{/if}
           {:else if item.role === "read_only_device"}
-            <p class="muted small">{t(readOnlyKind(item) === "opendtu_http" ? "discovery.note.opendtu" : "discovery.note.e3dc")}</p>
+            <p class="muted small">{t(readOnlyNote(item))}</p>
             {#if item.state === "unavailable"}<p class="note warn"><Icon name="triangle-alert" />{t("discovery.note.opendtuSerial")}</p>{/if}
             {#if item.doubts?.length}<p class="note warn"><Icon name="triangle-alert" />{t("discovery.note.opendtuDoubt", { names: item.doubts.join(", ") })}</p>{/if}
           {/if}

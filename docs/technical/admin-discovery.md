@@ -356,19 +356,36 @@ placeholder for a later phase.
   (*Add as grid meter*, *Add as read-only device*) and reports a saved
   read-only E3/DC on the probed endpoint (port 502, unit ID 1) that the scan
   did not find as *Not found*.
-- Looks for a SunSpec meter over Modbus TCP (port 502), after the E3/DC probe:
-  one connection tries the unit IDs meters are commonly served at, 1, 200 (a
-  Fronius inverter's primary Smart Meter) and 71 (a Kostal Smart Energy
-  Meter), finds the `SunS`
-  marker at register 40000, 0 or 50000 and follows the model chain to a meter
-  model (201 to 204, 211 to 214) → role `grid_meter`, family `sunspec_modbus`,
-  named by the device's SunSpec common model (for example *Fronius Smart Meter
-  63A*) and carrying the unit ID it answered at, which Setup and Maintenance
-  take into `grid_meter.unit_id`. A unit that answers with a Modbus exception
-  or without a meter model is skipped; a transport error, a unit that stays
-  silent among them, ends the probe, so a closed port costs one timeout. Only
-  reads are sent. A Kostal Plenticore, which serves SunSpec on port 1502 at
-  unit ID 71, is added by hand.
+- Looks for SunSpec models over Modbus TCP, after the E3/DC probe, on port 502
+  and, where 502 finds nothing, on port 1502, where SolarEdge and KOSTAL
+  inverters often answer. One connection per port tries the unit IDs these
+  devices are commonly served at: on 502 1, 200 (a Fronius inverter's primary
+  Smart Meter) and 71 (a Kostal Smart Energy Meter), on 1502 1 and 71 (a
+  KOSTAL Plenticore). It finds the `SunS` marker at register 40000, 0 or 50000
+  and follows each unit's model chain:
+  - a meter model (201 to 204, 211 to 214) → role `grid_meter`, family
+    `sunspec_modbus`, named by the device's SunSpec common model (for example
+    *Fronius Smart Meter 63A*) and carrying the unit ID it answered at, which
+    Setup and Maintenance take into `grid_meter.unit_id`. Only the first unit
+    with a meter is offered, and the walk stops there;
+  - an inverter model (101 to 103, 111 to 113) → role `read_only_device`,
+    family `sunspec_modbus`, device type `sunspec_inverter`, named by its
+    common model and carrying its port and unit ID. Maintenance offers it as
+    *Add as read-only device*, which adds a `sunspec_modbus` entry named by
+    its maker; a SolarEdge with its meter is therefore offered twice, as the
+    grid meter and as the read-only inverter. A saved entry at port 502 and
+    unit ID 1, which the scan asks every host it reaches, that the scan did not
+    find shows as *Not found*; one elsewhere is not judged.
+  A unit that answers with a Modbus exception or with neither model is
+  skipped, and so is one that serves the chain and common model a unit before
+  it served, as a device that answers every unit ID alike does. A transport
+  error, a unit that stays silent among them, ends the walk on that port, so a
+  closed port costs one timeout; a unit that stops answering while its common
+  model is read is left out, as before. Only reads are sent. A SolarEdge the
+  EMS already reads may refuse the scan's own connection, and is then not
+  found.
+  A KOSTAL Plenticore that stays silent at unit ID 1 is not reached at 71 and
+  is added by hand.
 - A DSMR P1 bridge and a Linky read through Zigbee2MQTT are not found by the
   scan: P1 bridges share no port and only send when connected, and the Linky
   is a JSON message on an MQTT topic. Both are added by hand.

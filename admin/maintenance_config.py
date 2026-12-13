@@ -121,6 +121,7 @@ from ems.config import (
     homewizard_p1_grid_meter_settings,
     normalize_mqtt_grid_meter_settings,
     opendtu_http_device_settings,
+    sunspec_modbus_device_settings,
     parse_mqtt_port,
     resolve_config_write_gate,
     resolve_grid_meter_mqtt_settings,
@@ -134,6 +135,7 @@ from ems.read_only_devices import (
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
     READ_ONLY_DEVICE_TYPES,
+    SUNSPEC_MODBUS_DEVICE_TYPE,
     device_config_type,
     is_read_only_device_config,
 )
@@ -827,6 +829,9 @@ _READ_ONLY_KINDS = {
     ),
     OPENDTU_HTTP_DEVICE_TYPE: _ReadOnlyKind(
         ("serial",), ("port", "max_age_seconds"), opendtu_http_device_settings, "opendtu_http_device_invalid", True
+    ),
+    SUNSPEC_MODBUS_DEVICE_TYPE: _ReadOnlyKind(
+        (), ("port", "unit_id"), sunspec_modbus_device_settings, "sunspec_modbus_device_invalid", True
     ),
 }
 

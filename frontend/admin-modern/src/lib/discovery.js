@@ -11,7 +11,7 @@
  * is pure.
  */
 
-import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, READ_ONLY_KINDS } from "./devices.js";
+import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
 
 const OPAQUE = /^opaque:v1:[A-Za-z0-9_-]+$/;
 const CONNECTION = /^conn:v1:[A-Za-z0-9_-]+$/;
@@ -216,6 +216,25 @@ const family = (device) => text(device?.api_family).toLowerCase();
 const e3dcSetting = (value, key) => (value == null || text(value) === "" ? E3DC_DEFAULTS[key] : Number(value));
 const sameE3dc = (configured, found) => display(configured?.ip) === display(found?.ip) && e3dcSetting(configured?.port, "port") === e3dcSetting(found?.port, "port");
 const e3dcReachable = (configured) => !scanTarget(`${configured?.ip || ""}/24`).error && e3dcSetting(configured?.port, "port") === E3DC_DEFAULTS.port && e3dcSetting(configured?.unit_id, "unit_id") === E3DC_DEFAULTS.unit_id;
+const sunspecSetting = (value, key) => (value == null || text(value) === "" ? SUNSPEC_DEFAULTS[key] : Number(value));
+const sameSunSpec = (configured, found) => display(configured?.ip) === display(found?.ip) && sunspecSetting(configured?.port, "port") === sunspecSetting(found?.port, "port") && sunspecSetting(configured?.unit_id, "unit_id") === sunspecSetting(found?.unit_id, "unit_id");
+
+/**
+ * Where the search asks every host it scans for SunSpec models first: port 502
+ * at unit ID 1 (admin/discovery.py SUNSPEC_SCAN_PORT, SUNSPEC_SCAN_UNIT_IDS).
+ * Port 1502 is asked only where 502 finds nothing, and the other unit IDs only
+ * after unit 1 answered, so only this endpoint is asked for certain.
+ */
+export const SUNSPEC_FIRST_ASKED = Object.freeze({ port: 502, unit_id: 1 });
+
+/** Whether the search asks a saved SunSpec inverter's endpoint for certain. */
+const sunspecReachable = (configured) => !scanTarget(`${configured?.ip || ""}/24`).error && sunspecSetting(configured?.port, "port") === SUNSPEC_FIRST_ASKED.port && sunspecSetting(configured?.unit_id, "unit_id") === SUNSPEC_FIRST_ASKED.unit_id;
+
+/** The name a found SunSpec inverter's entry starts with: its maker, as its common model names it. */
+const sunspecName = (found) => {
+  const maker = text(found?.display_name).split(/\s+/)[0];
+  return maker && maker.toLowerCase() !== "sunspec" ? maker : "";
+};
 const opendtuPort = (value) => (value == null || text(value) === "" ? OPENDTU_DEFAULTS.port : Number(value));
 const opendtuEndpoint = (configured, found) => display(configured?.ip) === display(found?.ip) && opendtuPort(configured?.port) === opendtuPort(found?.port);
 const opendtuReachable = (configured) => !scanTarget(`${configured?.ip || ""}/24`).error && opendtuPort(configured?.port) === OPENDTU_DEFAULTS.port;
@@ -253,7 +272,7 @@ export const READ_ONLY_ROLE = "read_only_device";
  * entry no find names is (``missing`` when the search would have reached it,
  * ``unavailable`` when what answered there cannot tell which device it is,
  * else nothing); the entries a new find may still be, which the search cannot
- * tell; and the entry a find adds.
+ * tell; the entry a find adds; and the note its card shows.
  */
 const READ_ONLY_FINDS = Object.freeze({
   e3dc_modbus: {
@@ -262,6 +281,7 @@ const READ_ONLY_FINDS = Object.freeze({
     unmatched: (configured) => (e3dcReachable(configured) ? "missing" : null),
     doubts: () => [],
     entry: (devices, found) => newE3dc(devices, { ip: found.ip, port: found.port }),
+    note: "discovery.note.e3dc",
   },
   opendtu_http: {
     takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "opendtu_http",
@@ -272,11 +292,25 @@ const READ_ONLY_FINDS = Object.freeze({
     },
     doubts: openDtuDoubts,
     entry: (devices, found) => newOpenDtu(devices, { ip: found.ip, port: found.port, serial: found.serial_number }),
+    note: "discovery.note.opendtu",
+  },
+  sunspec_modbus: {
+    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "sunspec_modbus",
+    match: (configured, found) => (sameSunSpec(configured, found) ? { moved: false } : null),
+    unmatched: (configured) => (sunspecReachable(configured) ? "missing" : null),
+    doubts: () => [],
+    entry: (devices, found) => newSunSpec(devices, { name: sunspecName(found), ip: found.ip, port: found.port, unit_id: found.unit_id }),
+    note: "discovery.note.sunspec",
   },
 });
 
 /** The device kinds a search finds as read-only devices. */
 export const READ_ONLY_FIND_KINDS = Object.freeze(Object.keys(READ_ONLY_FINDS));
+
+/** The note a read-only review item's card shows about its kind. */
+export function readOnlyNote(item) {
+  return READ_ONLY_FINDS[readOnlyKind(item)]?.note || "discovery.note.e3dc";
+}
 
 /** The read-only device kind a review item is about, from its find or its saved entry; "" for any other item. */
 export function readOnlyKind(item) {

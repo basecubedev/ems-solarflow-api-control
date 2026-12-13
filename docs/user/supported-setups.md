@@ -338,6 +338,15 @@ It is **Reverse-engineered**: written from OpenDTU's
 [web API documentation](https://www.opendtu.solar/firmware/web_api/) and a
 user's sample answer, not yet confirmed on an installation.
 
+A PV inverter that serves SunSpec models over Modbus TCP, such as a SolarEdge,
+Fronius or KOSTAL inverter, can be read the same way: a `devices[]` entry of
+type `sunspec_modbus` with its address, port and unit ID
+([configuration reference](../technical/configuration.md#pv-inverter-read-over-sunspec-sunspec_modbus)).
+It shows the inverter's output and PV, each MPPT input where the inverter lists
+them, and is never controlled. It is **Reverse-engineered**: written from the
+published SunSpec model definitions and SolarEdge's SunSpec technical note, not
+yet confirmed on an installation.
+
 A consumer is part of the house load the grid meter already measures. The
 dashboard shows where that load goes and what each consumer cost
 ([Consumers](dashboard/consumers.md)); it never changes what EMS regulates.

@@ -256,3 +256,144 @@ def test_a_scanned_unit_id_does_not_follow_the_meter_to_another_type():
     result = ConfigPreviewGenerator(_ReleaseManager()).generate([_device(), meter], 1)
 
     assert result["config"]["grid_meter"] == {"type": "victron_gx_modbus", "ip": "192.168.1.64", "port": 502}
+
+
+# --- SunSpec inverters -------------------------------------------------------------
+
+
+def _inverter_registers(*, meter=False):
+    from tests.test_sunspec_inverter_read_only_device import inverter_map
+
+    return inverter_map(meter=meter)
+
+
+def test_a_solaredge_with_its_meter_is_offered_as_a_read_only_inverter_and_as_the_grid_meter(modbus):
+    server = modbus({1: _inverter_registers(meter=True)})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    inverter, meter = found
+    assert (inverter.api_family, inverter.device_type, inverter.role_suggestion) == ("sunspec_modbus", "sunspec_inverter", "read_only_device")
+    assert (inverter.port, inverter.unit_id, inverter.display_name, inverter.model) == (server.port, 1, "SolarEdge SE9K", "SE9K")
+    assert inverter.serial_number is None and inverter.config_ready and inverter.protocol == "modbus_tcp"
+    assert (meter.role_suggestion, meter.unit_id, meter.serial_number) == (ROLE_GRID_METER, 1, "7E123456")
+    assert {unit for unit, *_rest in server.requests} == {1}
+    assert {function for _unit, function, _address, _count in server.requests} == {3}
+
+
+def test_a_fronius_inverter_at_unit_1_and_its_meter_at_unit_200_are_both_offered(modbus):
+    server = modbus({1: _inverter_registers(), 200: fronius_meter()})
+
+    inverter, meter = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert (inverter.role_suggestion, inverter.unit_id) == ("read_only_device", 1)
+    assert (meter.role_suggestion, meter.unit_id, meter.display_name) == (ROLE_GRID_METER, 200, "Fronius Smart Meter 63A")
+
+
+def test_an_inverter_without_a_meter_is_one_read_only_find_after_every_unit_was_asked(modbus):
+    server = modbus({1: _inverter_registers()})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert isinstance(found, DiscoveredDevice)
+    assert (found.role_suggestion, found.unit_id) == ("read_only_device", 1)
+    assert {unit for unit, *_rest in server.requests} == {1, 200, 71}
+
+
+def test_without_a_port_the_probe_asks_1502_where_502_finds_nothing(modbus, monkeypatch):
+    listener = socket.create_server(("127.0.0.1", 0))
+    closed = listener.getsockname()[1]
+    listener.close()
+    server = modbus({1: _inverter_registers()})
+    monkeypatch.setattr(discovery, "SUNSPEC_SCAN_PORT", closed)
+    monkeypatch.setattr(discovery, "SUNSPEC_ALTERNATE_PORT", server.port)
+    monkeypatch.setattr(discovery, "SUNSPEC_SCAN", {closed: (1, 200, 71), server.port: (1, 71)})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S)
+
+    assert (found.port, found.unit_id) == (server.port, 1)
+    assert {unit for unit, *_rest in server.requests} == {1, 71}
+
+
+def test_a_meter_on_502_keeps_the_probe_off_1502(modbus, monkeypatch):
+    server = modbus({1: registers(203, 450, 0)})
+    monkeypatch.setattr(discovery, "SUNSPEC_SCAN_PORT", server.port)
+    monkeypatch.setattr(discovery, "SUNSPEC_ALTERNATE_PORT", 1)
+    monkeypatch.setattr(discovery, "SUNSPEC_SCAN", {server.port: (1, 200, 71), 1: (1, 71)})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S)
+
+    assert (found.role_suggestion, found.port) == (ROLE_GRID_METER, server.port)
+
+
+def test_the_inverter_and_the_meter_of_one_endpoint_stay_two_observations(modbus):
+    from dataclasses import asdict
+
+    from admin.observation_identity import observation_components
+
+    server = modbus({1: _inverter_registers(meter=True)})
+    inverter, meter = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert observation_components(asdict(inverter)) != observation_components(asdict(meter))
+
+
+def test_the_page_knows_where_the_search_asks_every_host_first():
+    import re
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "frontend/admin-modern/src/lib/discovery.js").read_text(encoding="utf-8")
+    first = re.search(r"export const SUNSPEC_FIRST_ASKED = Object\.freeze\(\{ port: (\d+), unit_id: (\d+) \}\)", source)
+
+    assert (int(first.group(1)), int(first.group(2))) == (discovery.SUNSPEC_SCAN_PORT, discovery.SUNSPEC_SCAN_UNIT_IDS[0])
+    assert set(discovery.SUNSPEC_SCAN) == {discovery.SUNSPEC_SCAN_PORT, discovery.SUNSPEC_ALTERNATE_PORT}
+
+
+def test_a_device_that_answers_every_unit_alike_is_one_inverter(modbus):
+    regs = _inverter_registers()
+    server = modbus({1: regs, 200: regs, 71: regs})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert isinstance(found, DiscoveredDevice)
+    assert found.unit_id == 1
+
+
+def test_two_alike_inverters_with_their_own_serials_behind_one_gateway_are_two_finds(modbus):
+    first = _inverter_registers()
+    second = dict(first)
+    for index, word in enumerate(_text("7E654321", 16)):
+        second[40000 + 52 + index] = word
+    server = modbus({1: first, 71: second})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert [device.unit_id for device in found] == [1, 71]
+
+
+class _CommonFails:
+    """A client whose units answer the chain, but whose common model read times out on one unit."""
+
+    def __init__(self, chains, failing_unit):
+        self.chains = chains
+        self.failing_unit = failing_unit
+        self.unit_id = 1
+
+    def read_registers(self, address, count, function_code=3, unit_id=None):
+        from ems.e3dc_modbus import ModbusError
+
+        regs = self.chains.get(self.unit_id)
+        if regs is None:
+            from ems.e3dc_modbus import ModbusExceptionResponse
+
+            raise ModbusExceptionResponse(3, 0x0B)
+        if self.unit_id == self.failing_unit and count == 68:
+            raise ModbusError("timeout waiting for the Modbus response")
+        return tuple(regs.get(item, 0) for item in range(address, address + count))
+
+
+def test_a_unit_that_stops_answering_while_its_common_model_is_read_is_left_out_as_before():
+    client = _CommonFails({1: _inverter_registers(), 200: fronius_meter()}, failing_unit=200)
+
+    found = discovery._sunspec_units(client, (1, 200, 71))
+
+    assert [unit for unit, _models, _common in found] == [1]

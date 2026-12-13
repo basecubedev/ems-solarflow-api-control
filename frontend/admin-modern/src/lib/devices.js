@@ -8,9 +8,10 @@
  */
 
 export const E3DC_DEFAULTS = Object.freeze({ port: 502, unit_id: 1 });
+export const SUNSPEC_DEFAULTS = Object.freeze({ port: 502, unit_id: 1 });
 export const OPENDTU_DEFAULTS = Object.freeze({ port: 80, max_age_seconds: 60 });
 /** The device kinds the EMS only reads and never controls (``ems.read_only_devices``). */
-export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http"]);
+export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http", "sunspec_modbus"]);
 
 /** The port an MQTT broker listens on when none is set: 8883 with TLS, else 1883. */
 export function mqttDefaultPort(tls) {
@@ -60,7 +61,7 @@ export const TUNED_KINDS = Object.freeze(["local_api", "zendure_mqtt"]);
 /** How many PV inputs a device reports one by one, numbered from 1 (``ems.pv_inputs``). */
 export const PV_INPUT_COUNT = 4;
 /** The device kinds whose editor offers to mark a PV input empty: those that read their inputs one by one. */
-export const PV_INPUT_KINDS = Object.freeze(["local_api", "zendure_mqtt", "external_mqtt", "opendtu_http", "e3dc_modbus"]);
+export const PV_INPUT_KINDS = Object.freeze(["local_api", "zendure_mqtt", "external_mqtt", "opendtu_http", "e3dc_modbus", "sunspec_modbus"]);
 export const UNUSED_PV_INPUTS = "unused_pv_inputs";
 
 /** The input numbers a device marks empty, in order, leaving out any that names no input. */
@@ -221,6 +222,20 @@ export function newE3dc(devices, endpoint = {}) {
 }
 
 /**
+ * A new PV inverter read through its SunSpec models, named SunSpec, SunSpec2
+ * and so on. A search that found it gives its address, port and unit ID; one
+ * that is the default stays unset, so the EMS's defaults apply.
+ */
+export function newSunSpec(devices, found = {}) {
+  const device = { kind: "sunspec_modbus", original_name: null, name: freeName(devices, String(found.name || "").trim() || "SunSpec"), ip: String(found.ip || ""), enabled: true, has_enabled_key: true };
+  const port = Number(found.port);
+  if (Number.isInteger(port) && port !== SUNSPEC_DEFAULTS.port) device.port = port;
+  const unit = Number(found.unit_id);
+  if (Number.isInteger(unit) && unit !== SUNSPEC_DEFAULTS.unit_id) device.unit_id = unit;
+  return device;
+}
+
+/**
  * A new inverter read from an OpenDTU, named OpenDTU, OpenDTU2 and so on. A
  * search that found it gives its address and serial; what it does not give,
  * and a port that is the default, stays unset, so the EMS's defaults apply
@@ -365,6 +380,7 @@ export function setMqttValue(device, key, value, catalog) {
 export function connectionSource(device) {
   if (deviceKind(device) === "e3dc_modbus") return "modbus_tcp";
   if (deviceKind(device) === "opendtu_http") return "opendtu_http";
+  if (deviceKind(device) === "sunspec_modbus") return "sunspec_modbus";
   if (deviceKind(device) !== "zendure_mqtt") return deviceKind(device) === "local_api" ? "local_api" : "";
   const source = String(device?.mqtt?.source || device?.broker?.source || device?.mqtt?.effective_source || "").trim();
   if (!source) return "";

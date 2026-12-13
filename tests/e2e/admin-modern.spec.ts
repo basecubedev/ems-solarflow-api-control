@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, ADMIN_PASSWORD } from "./fixtures/admin";
 import type { Page, Route } from "@playwright/test";
 import { post } from "./helpers/setup-authority";
-import { E3DC_SYSTEM, OPENDTU_INVERTER, SHELLY_METER, apiInverter } from "./helpers/discovery-state";
+import { E3DC_SYSTEM, OPENDTU_INVERTER, SHELLY_METER, SUNSPEC_INVERTER, apiInverter } from "./helpers/discovery-state";
 import { routeRunnablePlan } from "./helpers/container-plan";
 
 /** The sign-in, opened from the top bar where the address showed the dashboard's pages. */
@@ -1282,6 +1282,43 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(editor.locator('[data-device="opendtu-3"]')).toContainText("Balcony · 192.168.50.70 · SN 116491234567 · read only");
   });
 
+  test("a PV inverter read over SunSpec is added read only, checked, saved into the config and removed again", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    await page.getByTestId("add-sunspec").click();
+    const card = editor.locator('[data-device="sunspec-3"]');
+    await expect(card).toContainText("PV inverter read over SunSpec");
+    await expect(card).toContainText("SunSpec, read only");
+    await expect(card.locator('[data-path="name"] input')).toHaveValue("SunSpec");
+    await expect(card.locator('[data-path="sunspecPort"] input')).toHaveAttribute("placeholder", "502 (default)");
+    await expect(card.locator('[data-path="sunspecUnit"] input')).toHaveAttribute("placeholder", "1 (default)");
+    await card.locator('[data-path="name"] input').fill("Kostal");
+    await card.locator('[data-path="sunspecHost"] input').fill("192.168.50.71");
+    await card.locator('[data-path="sunspecPort"] input').fill("1502");
+    await card.locator('[data-path="sunspecUnit"] input').fill("71");
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = () => JSON.parse(readFileSync(saved.config_path, "utf8")).devices.filter((device: { type?: string }) => device.type === "sunspec_modbus");
+    expect(written()).toEqual([{ name: "Kostal", type: "sunspec_modbus", ip: "192.168.50.71", port: 1502, unit_id: 71, enabled: true }]);
+    await page.reload();
+    const stored = editor.locator('[data-device="sunspec-3"]');
+    await expect(stored).toContainText("Kostal · 192.168.50.71:1502 · read only");
+
+    await stored.getByTestId("device-remove").click();
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+    expect(written()).toEqual([]);
+  });
+
   test("an input the EMS saw dark for days is marked empty from its hint, another by its box, checked and saved", async ({ page, seedAdminScenario }) => {
     await openModern(page);
     await seedAdminScenario("mixed_transports");
@@ -1693,6 +1730,42 @@ test.describe("Modern Admin: network search", { tag: ["@smoke"] }, () => {
     await page.getByTestId("discovery-start").click();
     await expect(page.getByTestId("discovery-outcome")).toContainText("The search finished");
     const again = page.getByTestId("discovery-items").locator("li").filter({ hasText: `SN ${OPENDTU_INVERTER.serial}` });
+    await expect(again.getByRole("button", { name: "In the settings" })).toBeDisabled();
+  });
+
+  test("a PV inverter that serves SunSpec is found, added read only by its maker with its port, saved and found in the settings", async ({ page, seedAdminScenario, seedDiscoveryState }) => {
+    test.setTimeout(120_000);
+    await quietNetwork(page);
+    await openModern(page);
+    await seedAdminScenario("mixed_transports");
+    await seedDiscoveryState({ local_api_devices: [SUNSPEC_INVERTER] });
+    await page.goto("/#/settings/devices");
+    await page.reload();
+    await page.getByTestId("discovery-start").click();
+    await expect(page.getByTestId("discovery-outcome")).toContainText("The search finished");
+    const found = page.getByTestId("discovery-items").locator("li").filter({ hasText: SUNSPEC_INVERTER.ip });
+    await expect(found).toHaveAttribute("data-role", "read_only_device");
+    await expect(found).toContainText("a PV inverter that serves SunSpec over Modbus TCP");
+    await expect(found.getByRole("button", { name: "Add inverter" })).toHaveCount(0);
+    await found.getByRole("button", { name: "Add as read-only device" }).click();
+    await expect(found.getByRole("button", { name: "Added" })).toBeDisabled();
+    const editor = page.getByTestId("devices-editor");
+    await expect(editor).toContainText(`SolarEdge · ${SUNSPEC_INVERTER.ip}:1502 · read only`);
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8"));
+    expect(written.devices.filter((device: { type?: string }) => device.type === "sunspec_modbus")).toEqual([
+      { name: "SolarEdge", type: "sunspec_modbus", ip: SUNSPEC_INVERTER.ip, port: 1502, enabled: true },
+    ]);
+    await page.reload();
+    await page.getByTestId("discovery-start").click();
+    await expect(page.getByTestId("discovery-outcome")).toContainText("The search finished");
+    const again = page.getByTestId("discovery-items").locator("li").filter({ hasText: SUNSPEC_INVERTER.ip });
     await expect(again.getByRole("button", { name: "In the settings" })).toBeDisabled();
   });
 

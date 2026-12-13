@@ -28,7 +28,7 @@ from ems.paths import (
     resolve_template_path,
     runtime_state_setting,
 )
-from ems.read_only_devices import E3DC_MODBUS_DEVICE_TYPE, is_read_only_device_config
+from ems.read_only_devices import E3DC_MODBUS_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE, is_read_only_device_config
 from ems import storage as storage_mod
 from ems.retired_defaults import (
     CONFIG_REVISION_KEY,
@@ -371,7 +371,7 @@ E3DC_MODBUS_GRID_METER_TYPE = E3DC_MODBUS_DEVICE_TYPE
 HOMEWIZARD_P1_GRID_METER_TYPE = "homewizard_p1"
 POWERFOX_GRID_METER_TYPE = "powerfox_poweropti"
 DSMR_P1_TCP_GRID_METER_TYPE = "dsmr_p1_tcp"
-SUNSPEC_MODBUS_GRID_METER_TYPE = "sunspec_modbus"
+SUNSPEC_MODBUS_GRID_METER_TYPE = SUNSPEC_MODBUS_DEVICE_TYPE
 TIBBER_PULSE_GRID_METER_TYPE = "tibber_pulse_bridge"
 
 # Single source of truth mapping a grid-meter ``type`` to a user-facing hardware
@@ -548,6 +548,18 @@ def e3dc_modbus_device_settings(device):
     if not name:
         raise ValueError("E3/DC Modbus device requires a name")
     settings = _modbus_tcp_connection(device, "", f"E3/DC Modbus device {name}")
+    settings["name"] = name
+    return settings
+
+
+def sunspec_modbus_device_settings(device):
+    """Validate a ``sunspec_modbus`` ``devices[]`` entry: a PV inverter's SunSpec models over Modbus TCP."""
+
+    device = device if isinstance(device, dict) else {}
+    name = str(device.get("name") or "").strip()
+    if not name:
+        raise ValueError("SunSpec Modbus device requires a name")
+    settings = _modbus_tcp_connection(device, "", f"SunSpec Modbus device {name}")
     settings["name"] = name
     return settings
 
