@@ -1878,14 +1878,14 @@ class AdminHandler(BaseHTTPRequestHandler):
             }:
                 self._send_json({"error": "scenario is required"}, status=400)
                 return
-            for field in described:
-                value = body.get(field)
+            for seeded_list in described:
+                value = body.get(seeded_list)
                 if value is not None and not (
                     isinstance(value, list)
                     and all(isinstance(entry, dict) for entry in value)
                 ):
                     self._send_json(
-                        {"error": f"{field} must be a JSON array of objects"},
+                        {"error": f"{seeded_list} must be a JSON array of objects"},
                         status=400,
                     )
                     return
