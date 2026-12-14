@@ -133,7 +133,7 @@ services:
       - ./data:/app/data
 
   influxdb:
-    image: influxdb:2.10.1
+    image: influxdb:2.10.3
     container_name: ems-influxdb
     profiles:
       - with-analytics
