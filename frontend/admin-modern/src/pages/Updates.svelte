@@ -22,6 +22,7 @@
   import Spinner from "../widgets/Spinner.svelte";
   import InfluxVersion from "../widgets/InfluxVersion.svelte";
   import InfluxUpdateLine from "../widgets/InfluxUpdateLine.svelte";
+  import AutoUpdateLine from "../widgets/AutoUpdateLine.svelte";
   import { askInflux, influxJob } from "../state/influxUpgrade.svelte.js";
   import { influxRun, influxView } from "../lib/influxdb.js";
 
@@ -152,6 +153,7 @@
         </InfluxUpdateLine>
       </li>
     {/if}
+    <li class="update inner" data-testid="update-auto"><AutoUpdateLine /></li>
   </ol>
   <details class="more">
     <summary><Icon name="chevron-right" />{t("updates.howTitle")}</summary>

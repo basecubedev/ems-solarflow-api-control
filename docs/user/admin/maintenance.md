@@ -197,7 +197,7 @@ see [Guided Upgrade, step 7](guided-upgrade.md#7--update-the-bundled-influxdb).
 
 | Tab | Holds |
 | --- | --- |
-| **Features** | **Control features**, which change what EMS writes to your devices: winter mode, battery care, full-charge assist, AC charging; **System features**, which show, record or connect: Zendure MQTT telemetry, energy savings, the dashboard, the frost recorder, analytics, the forecast — each switched on or off, opened to set how it works |
+| **Features** | **Control features**, which change what EMS writes to your devices: winter mode, battery care, full-charge assist, AC charging; **System features**, which show, record or connect: Zendure MQTT telemetry, energy savings, the dashboard, the frost recorder, analytics, the forecast, the automatic update — each switched on or off, opened to set how it works |
 | **Add-ons** | The built-in MQTT broker on this host, for devices that speak MQTT |
 | **Safety** | What EMS may write to your devices, dry run and simulation, and the output limits |
 | **Expert** | The system basics, logging, storage and the control tuning; change them in small steps |

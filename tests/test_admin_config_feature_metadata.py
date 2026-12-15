@@ -104,8 +104,9 @@ def test_sections_have_stable_required_metadata():
         "influxdb",
         "storage",
         "forecast",
+        "auto_update",
     ]
-    assert [section["order"] for section in sections] == list(range(1, 17))
+    assert [section["order"] for section in sections] == list(range(1, 18))
     for section in sections:
         assert SECTION_KEYS <= section.keys()
         assert section["level"] in LEVELS

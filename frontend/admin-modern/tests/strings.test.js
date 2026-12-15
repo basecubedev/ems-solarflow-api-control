@@ -227,6 +227,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "influx.state.", "influx.last.", "influx.progress.", "influx.outcome.", "influx.step.", "influx.working.",
     "backup.type.", "backup.step.", "backup.file.", "backups.scope.", "workflow.owner.", "workflow.state.", "workflow.stale.",
     "diagnostics.check.", "diagnostics.status.", "diagnostics.mode.", "diagnostics.overall.", "diagnostics.count.",
+    "autoUpdate.state.", "autoUpdate.last.", "autoUpdate.channel.",
     "updates.channel.", "updates.group.", "updates.state.", "updates.pair.", "updates.step.", "updates.showAll.", "updates.last.", "system.runtime.", "system.source.",
     "upgrade.sub.", "upgrade.phase.", "upgrade.choice.", "upgrade.migration.", "upgrade.migrationLoses.", "upgrade.end.",
     "system.issue.", "system.deviceState.", "system.broker.", "system.brokerDevices.", "system.metrics.", "system.migrationNeeded.",

@@ -10,6 +10,7 @@
   import PlaceSearch from "./PlaceSearch.svelte";
   import StorageOverview from "../../../shared/widgets/StorageOverview.svelte";
   import WritesTo from "../../../shared/widgets/WritesTo.svelte";
+  import AutoUpdateLine from "./AutoUpdateLine.svelte";
   import { FEATURE_TARGETS, FROST_PLACE_SETTING, TARGET_SETTINGS, storage } from "../../../shared/lib/storage.svelte.js";
   import { t, catalogText } from "../i18n/i18n.svelte.js";
   import { AUTOMATIC_FEATURES, FEATURE_IDS, FEATURE_LOOKS, PUBLISH_BROKER_PATH, REQUIRED_WHEN_ON, SECTION_LOOK, arrivalFocus, brokerChoice, fieldMatches, levelled, missingRequired, publishNote, sharedRisk, switchLock, switchPath, switchedOn } from "../lib/settings.js";
@@ -137,6 +138,7 @@
       {/if}
       {#if required && missing.length && !searching}<p class="note warn" data-testid={`section-needs-${section.id}`}><Icon name="triangle-alert" />{t(required.note)}</p>{/if}
       {#if cards}<StorageOverview control={storageControl} />{/if}
+      {#if section.id === "auto_update" && !given && !searching}<AutoUpdateLine settings />{/if}
       {#if !given && !searching && FEATURE_TARGETS[section.id]}<WritesTo target={FEATURE_TARGETS[section.id]} href={sectionHref ? sectionHref("storage") : null} />{/if}
       {#if section.id === "forecast" && !searching}
         {@const placeFields = shown.normal.filter((field) => required?.paths.includes(field.path))}

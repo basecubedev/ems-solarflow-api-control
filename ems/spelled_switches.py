@@ -17,8 +17,9 @@ switch of ``WORD_SWITCH_PATHS``, each of which the EMS reads by its words,
 holding one of the words all those readers agree on (true/false, yes/no,
 on/off, 1/0, any case) or the number 0 or 1. Anything else stays as written,
 and so does every other switch: ``zendure_mqtt.tls`` and ``tls_insecure``,
-which the EMS refuses unless they are booleans, and a switch the catalogue
-gains later until it is placed here.
+which the EMS refuses unless they are booleans, the automatic update's two,
+which the Admin console takes as on only when they are ``true``, and a switch
+the catalogue gains later until it is placed here.
 
 Import-side-effect-free.
 """
@@ -55,7 +56,9 @@ WORD_SWITCH_PATHS = frozenset({
     "system.redistribute_clamped_power",
     "winter.enabled",
 })
-STRICT_SWITCH_PATHS = frozenset({"zendure_mqtt.tls", "zendure_mqtt.tls_insecure"})
+STRICT_SWITCH_PATHS = frozenset(
+    {"zendure_mqtt.tls", "zendure_mqtt.tls_insecure", "auto_update.enabled", "auto_update.include_influxdb"}
+)
 AGREED_WORDS = {
     "true": True, "yes": True, "on": True, "1": True,
     "false": False, "no": False, "off": False, "0": False,

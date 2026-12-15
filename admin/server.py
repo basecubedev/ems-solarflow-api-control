@@ -25,6 +25,7 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from admin import auth as admin_auth
 from admin.admin_update import (
@@ -36,6 +37,7 @@ from admin.admin_update import (
     SystemTransitionLauncher,
     admin_image_ref_from_env,
 )
+from admin.auto_update import AutoUpdateService, AutoUpdateStateStore, STATE_FILENAME as AUTO_UPDATE_STATE_FILENAME
 from admin.config_apply import ConfigApplyService, ConfigBackupError, ConfigChangedError
 from admin.config_export import (
     ConfigExportService,
@@ -296,6 +298,7 @@ from ems.external_status import (
     sanitize_external_mqtt_status,
 )
 from ems.config import TIBBER_PULSE_GRID_METER_TYPE, stored_grid_meter_alternatives
+from ems.time_zone import chosen_zone
 from ems.history import confirmed_retention
 from ems.tibber_pulse import login_can_carry
 from ems.zendure_mqtt.config_entries import EXTERNAL_MQTT_TYPE
@@ -827,6 +830,7 @@ class AdminRuntime:
         default_factory=lambda: BackupJobRegistry(max_jobs=4)
     )
     container_write_gate: object = field(default_factory=lambda: ContainerWriteGate())
+    auto_update: object = None
 
 
 def _running_admin_identity(docker):
@@ -1165,7 +1169,7 @@ def create_admin_runtime(
         backups=backup_service,
         on_image_changed=getattr(deployment, "record_influx_image", lambda _image: None),
     )
-    return AdminRuntime(
+    runtime = AdminRuntime(
         registry=registry,
         network_detector=network_detector,
         gateway_prober=gateway_prober,
@@ -1204,6 +1208,10 @@ def create_admin_runtime(
         operation_coordinator=operation_coordinator,
         setup_lifecycle=setup_lifecycle,
     )
+    runtime.auto_update = build_auto_update_service(
+        runtime, Path(admin_data_dir) / "state" / AUTO_UPDATE_STATE_FILENAME
+    )
+    return runtime
 
 
 def _upgrade_alignment_status(runtime):
@@ -1551,6 +1559,7 @@ class AdminServer(ThreadingHTTPServer):
         self.influx_upgrade = runtime.influx_upgrade
         self.influx_upgrade_jobs = runtime.influx_upgrade_jobs
         self.container_write_gate = runtime.container_write_gate
+        self.auto_update = getattr(runtime, "auto_update", None)
         self.auth_sessions = runtime.auth_sessions
         self.auth_login_limiter = runtime.auth_login_limiter
         self.auth_setup_limiter = runtime.auth_setup_limiter
@@ -1696,6 +1705,9 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/maintenance/updates":
             self._handle_known_updates()
+            return
+        if path == "/api/admin/maintenance/auto-update":
+            self._handle_auto_update_status()
             return
         if path.startswith("/api/admin/maintenance/influxdb/jobs/"):
             self._send_influx_upgrade_job(
@@ -1980,6 +1992,9 @@ class AdminHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/maintenance/upgrade/resume":
             self._handle_maintenance_upgrade_resume()
+            return
+        if path == "/api/admin/maintenance/auto-update/resume":
+            self._handle_auto_update_resume()
             return
         if path == "/api/admin/maintenance/backups/create":
             self._handle_backup_create()
@@ -4180,6 +4195,44 @@ class AdminHandler(BaseHTTPRequestHandler):
         except Exception:
             release = {"state": "unknown", "running": None, "recommended": None, "checked_at": None}
         self._send_json({"ok": True, "release": release})
+
+    def _handle_auto_update_status(self):
+        """The automatic update: its settings, the next run, the last one and a pause."""
+
+        service = self.server.auto_update
+        if service is None:
+            self._send_json({"ok": False, "error": "auto_update_unavailable"}, status=503)
+            return
+        try:
+            status = service.status()
+        except Exception:
+            self._send_json(
+                {"ok": False, "error": "auto_update_unreadable", "message": "The automatic update's record could not be read."},
+                status=500,
+            )
+            return
+        self._send_json(status)
+
+    def _handle_auto_update_resume(self):
+        """Confirmed: a paused automatic update looks for updates again from its next run."""
+
+        body = self._read_json_body()
+        if body is None:
+            return
+        if not isinstance(body, dict) or set(body) - {"confirm"} or body.get("confirm") is not True:
+            self._send_json({"error": "explicit confirmation is required"}, status=400)
+            return
+        service = self.server.auto_update
+        if service is None:
+            self._send_json({"ok": False, "error": "auto_update_unavailable"}, status=503)
+            return
+        if not service.resume():
+            self._send_json(
+                {"ok": False, "status": "not_paused", "message": "The automatic update is not paused."},
+                status=409,
+            )
+            return
+        self._send_json(service.status())
 
     def _handle_influx_upgrade_start(self, kind, image_field):
         # Confirmed mutation: move the bundled InfluxDB to the version this
@@ -8259,6 +8312,97 @@ _INFLUX_UPGRADE_BUSY = (
 _INFLUX_UPGRADE_RUNNING = (
     "An InfluxDB upgrade or its way back is running; try again once it has finished."
 )
+
+
+class _ServerRequest(AdminHandler):
+    """A request the Admin makes of itself: one route's handler, its answer kept.
+
+    The automatic update starts the Guided Upgrade through the very handlers
+    the Updates page calls, so it takes every gate they take; only the
+    socket is missing. Nothing here signs in: it is the server acting.
+    """
+
+    def __init__(self, runtime, body=None):
+        self.server = _RuntimeView(runtime)
+        self._body = body
+        self.answer = (500, {"ok": False, "error": "no_answer"})
+
+    def _read_json_body(self, max_bytes=MAX_JSON_BODY_BYTES):
+        return self._body
+
+    def _send_json(self, payload, status=200, headers=None):
+        self.answer = (status, payload)
+
+
+class _RuntimeView:
+    """The runtime under the attribute names a listener gives its handlers."""
+
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    def __getattr__(self, name):
+        return getattr(self.runtime, name)
+
+
+def _auto_update_validate(runtime, tag):
+    request = _ServerRequest(runtime, {"tag": tag})
+    request._handle_maintenance_upgrade_validate()
+    return request.answer
+
+
+def _auto_update_execute(runtime, body):
+    request = _ServerRequest(runtime, body)
+    with request._container_writer() as allowed:
+        if allowed:
+            request._handle_maintenance_upgrade_execute()
+    return request.answer
+
+
+def _auto_update_influx_start(runtime, image):
+    request = _ServerRequest(runtime, {"confirm": True, "target_image": image})
+    request._handle_influx_upgrade_start("upgrade", "target_image")
+    return request.answer
+
+
+def _influx_job_status(registry, job_id):
+    snapshot = registry.get(job_id) if registry is not None and job_id else None
+    return snapshot.get("status") if isinstance(snapshot, dict) else None
+
+
+def _installed_config(runtime):
+    context = runtime.config_apply.install_context_provider()
+    config = json.loads(Path(context.config_path).read_bytes())
+    return config, context
+
+
+def _auto_update_zone(runtime):
+    config, context = _installed_config(runtime)
+    name, _source = chosen_zone(config, context.data_dir)
+    return ZoneInfo(name) if name else None
+
+
+def build_auto_update_service(runtime, state_path):
+    """The automatic update of this runtime, its record at ``state_path``."""
+
+    def upgrade_job_status(operation_id):
+        job = runtime.upgrade_jobs.for_operation(operation_id) if operation_id else None
+        return job.snapshot().get("status") if job is not None else None
+
+    influx = runtime.influx_upgrade
+    return AutoUpdateService(
+        AutoUpdateStateStore(state_path),
+        read_config=lambda: _installed_config(runtime)[0],
+        list_releases=lambda: runtime.release_manager.list_releases(for_upgrade=True),
+        validate=lambda tag: _auto_update_validate(runtime, tag),
+        execute=lambda body: _auto_update_execute(runtime, body),
+        alignment_status=lambda: _upgrade_alignment_status(runtime),
+        job_status=upgrade_job_status,
+        influx_plan=influx.plan if influx is not None else None,
+        influx_start=(lambda image: _auto_update_influx_start(runtime, image)) if influx is not None else None,
+        influx_job_status=lambda job_id: _influx_job_status(runtime.influx_upgrade_jobs, job_id),
+        zone=lambda: _auto_update_zone(runtime),
+        log=lambda message: print(f"Auto update: {message}"),
+    )
 
 
 def _influx_upgrade_refusal(plan, kind, image):

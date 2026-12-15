@@ -69,6 +69,7 @@ export const system = {
   plan: new Resource("/api/admin/maintenance/containers/plan"),
   influxdb: new Resource("/api/admin/maintenance/influxdb"),
   updates: new Resource("/api/admin/maintenance/updates"),
+  autoUpdate: new Resource("/api/admin/maintenance/auto-update"),
   backups: new Resource("/api/admin/maintenance/backups"),
   alignment: new Resource("/api/admin/system-alignment/status"),
   lifecycle: new Resource("/api/admin/workflow-lifecycle"),

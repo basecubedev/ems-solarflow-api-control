@@ -143,7 +143,8 @@ fields shows the first of those levels directly.
 **Features** comes in two groups: **Control features** change what the EMS
 writes to the devices (Winter mode, Battery care, Battery full-charge assist,
 AC charging), **System features** show, record or connect (Zendure MQTT
-telemetry, Energy savings, Dashboard, Frost recorder, Analytics, Forecast). A bar at the foot of the page counts your
+telemetry, Energy savings, Dashboard, Frost recorder, Analytics, Forecast,
+Automatic update). A bar at the foot of the page counts your
 unsaved changes; **Check changes** shows what would change, **Save and apply**
 writes it after a backup. The **Devices** tab holds the grid meter, the broker,
 every device and **Search my network**. The **Forecast** feature starts with a

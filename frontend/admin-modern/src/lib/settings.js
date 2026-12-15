@@ -12,13 +12,13 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
 export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "e3dc_modbus", "opendtu_http", "sunspec_modbus", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
-export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast"]);
+export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update"]);
 
 /**
  * Each feature's mark, in the tone the dashboard gives the same thing: the
  * broker violet, winter cyan as on the Control page, battery care as its
  * runtime card, the battery green, AC charging the grid's, savings the money
- * tone, analytics violet, the forecast the sun's, the frost recorder winter's. A section of the catalogue that is not a feature
+ * tone, analytics violet, the forecast the sun's, the frost recorder winter's, the automatic update the Updates page's. A section of the catalogue that is not a feature
  * wears the settings mark.
  */
 export const FEATURE_LOOKS = Object.freeze({
@@ -32,6 +32,7 @@ export const FEATURE_LOOKS = Object.freeze({
   frost_recorder: { icon: "thermometer-snowflake", tone: "c-out" },
   influxdb: { icon: "chart-spline", tone: "c-soc" },
   forecast: { icon: "cloud-sun", tone: "c-pv" },
+  auto_update: { icon: "calendar-clock", tone: "c-out" },
 });
 export const SECTION_LOOK = Object.freeze({ icon: "settings-2", tone: "c-pv" });
 
@@ -42,7 +43,7 @@ export const SECTION_LOOK = Object.freeze({ icon: "settings-2", tone: "c-pv" });
  */
 export const FEATURE_GROUPS = Object.freeze([
   Object.freeze({ id: "control", features: Object.freeze(["winter", "battery_care", "battery_full_charge_assist", "ac_charge_control"]) }),
-  Object.freeze({ id: "system", features: Object.freeze(["zendure_mqtt", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast"]) }),
+  Object.freeze({ id: "system", features: Object.freeze(["zendure_mqtt", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update"]) }),
 ]);
 
 /** The sections of the Features tab by group, in catalogue order; a group without a section is left out. */
