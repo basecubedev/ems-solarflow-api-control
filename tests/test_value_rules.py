@@ -363,6 +363,7 @@ def _loader_choices():
 
     import logging
 
+    from admin import auto_update
     from ems import config as cfg, winter_policies
     from ems.zendure_mqtt.payload_values import PAYLOAD_FORMATS
 
@@ -379,6 +380,10 @@ def _loader_choices():
         "storage.frost_trace_location": frost_recorder.LOCATIONS,
         "dashboard.animation_mode": cfg.DASHBOARD_ANIMATION_MODES,
         "influxdb.mode": cfg.INFLUXDB_MODES,
+        "auto_update.channel": auto_update.CHANNELS,
+        "auto_update.stable_releases": auto_update.STABLE_RELEASES,
+        "auto_update.frequency": tuple(auto_update.FREQUENCY_DAYS),
+        "auto_update.day": auto_update.WEEKDAYS,
     }
 
 

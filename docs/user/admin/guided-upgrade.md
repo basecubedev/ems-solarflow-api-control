@@ -290,6 +290,32 @@ as it was before it. An upgrade or a way back does not run beside **Restart
 EMS now**, **Repair analytics**, a restore, a Guided Upgrade or an Admin
 update.
 
+## Automatic update
+
+Instead of starting each update yourself, you can let the Admin console do it
+on a schedule: switch on **Automatic update** among the **System features**
+under **Settings & devices → Features**. The line **Automatic update** on the
+Updates page says whether it is on and leads there; once on, it names the next
+run, for example *Next run: Tue 22 Dec, 02:37 · stable releases*, and how the
+last run ended.
+
+- **Off by default.** Switched on, it runs on Tuesday, at a minute between
+  00:00 and 05:00 drawn once for your installation; choose the days (weekly on
+  a day, daily, weekdays, weekend) and the window yourself.
+- **What it installs:** what this page would offer you, through the same
+  steps, a backup first. With **Stable releases** only a fix release of the
+  line you run, unless you allow every newer one; with **Rolling (latest)** a
+  newer build of latest.
+- **When it stops:** an update that needs your decision (an MQTT migration to
+  review, an unfinished setup) is left for you on this page and tried again
+  next time. A run that fails pauses the automatic update: look at the update
+  here, then press **Resume**.
+- **InfluxDB** is upgraded too only when you switch on **Include InfluxDB**.
+  The Appliance Manager never updates itself this way.
+
+The settings are described in
+[Configuration](../../technical/configuration.md#automatic-update).
+
 ## What happens in the background
 
 - **Admin and EMS are one build.** You make one version decision. Updating the

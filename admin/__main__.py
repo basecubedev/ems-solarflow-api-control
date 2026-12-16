@@ -22,6 +22,7 @@ from admin.https import (
     ensure_admin_ssl_context,
     wrap_listening_socket,
 )
+from admin.auto_update import run_forever as run_auto_update
 from admin.host_zone import record_from_docker
 from admin.mqtt_broker import admin_image_reference, follow_builtin_broker_config, reconcile_builtin_broker
 from admin.releases import default_admin_data_dir
@@ -142,6 +143,17 @@ def record_host_zone(context_factory=detect_install_context, record=record_from_
     return zone
 
 
+def start_auto_update(runtime, stop, *, test_mode, thread=threading.Thread):
+    """Start the automatic update's ticker, except in the browser-test runtime; the thread or ``None``."""
+
+    service = getattr(runtime, "auto_update", None)
+    if test_mode or service is None:
+        return None
+    ticker = thread(target=run_auto_update, args=(service, stop), daemon=True)
+    ticker.start()
+    return ticker
+
+
 def main(argv=None):
     args = parse_args(argv)
 
@@ -241,14 +253,17 @@ def main(argv=None):
         follow_builtin_broker_config(runtime.credential_store, compose=compose, start=reconcile)
 
     threading.Thread(target=_reconcile_builtin_broker, daemon=True).start()
+    auto_update_stop = threading.Event()
     if not _env_bool("EMS_ADMIN_TEST_MODE"):
         threading.Thread(target=record_host_zone, daemon=True).start()
+    start_auto_update(runtime, auto_update_stop, test_mode=_env_bool("EMS_ADMIN_TEST_MODE"))
 
     try:
         threading.Event().wait()
     except KeyboardInterrupt:
         print("\nStopping admin server.")
     finally:
+        auto_update_stop.set()
         for server in (http_server, https_server):
             if server is not None:
                 server.shutdown()

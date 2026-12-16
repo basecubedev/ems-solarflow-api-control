@@ -260,6 +260,7 @@ def test_default_template_order_and_legacy_ha_defaults():
         "influxdb",
         "storage",
         "forecast",
+        "auto_update",
     ]
     assert not (ROOT / "config.template.json").exists()
 

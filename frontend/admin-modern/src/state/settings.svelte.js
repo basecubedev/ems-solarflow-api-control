@@ -248,7 +248,7 @@ export async function applyDraft({ backup = true } = {}) {
     settings.previewedFor = "";
   } finally {
     settings.applying = false;
-    reload("overview", "plan");
+    reload("overview", "plan", "autoUpdate");
   }
 }
 

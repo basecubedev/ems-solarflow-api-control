@@ -544,6 +544,60 @@ Manual no-write validation flags:
 }
 ```
 
+## Automatic Update
+
+```json
+"auto_update": {
+  "enabled": false,
+  "channel": "stable",
+  "stable_releases": "fix",
+  "frequency": "weekly",
+  "day": "tue",
+  "window_start": "00:00",
+  "window_end": "05:00",
+  "include_influxdb": false
+}
+```
+
+The Admin console reads this section; the EMS does not. In the console it is
+**Automatic update** among the **System features** on the **Features** tab,
+and the **Updates** page shows whether it is on, when it runs next and how the
+last run ended. It is off by default.
+
+Switched on, the Admin console looks once a minute whether a run is due. A run
+is due on the days `frequency` names (`weekly` on `day`, `daily`, `weekdays`
+Monday to Friday, `weekend` Saturday and Sunday), from a minute in the window
+`window_start` to `window_end` until the window closes. The minute is drawn at
+random once for the installation and kept in
+`data/admin/state/auto-update.json`, so installations spread over the window
+and the Updates page can name the run exactly. The same time in both keys runs
+at that time, with half an hour to start in; a window that ends before it
+starts runs past midnight and belongs to the day it starts. The times are kept
+in the zone `system.timezone` names, else the host's, else the Admin
+console's own.
+
+A run installs what the Updates page itself offers as a forward move, through
+the same Guided Upgrade, with its defaults: a backup first, the config check,
+the diagnostics.
+
+- `channel` `stable` with `stable_releases` `fix` takes the newest fix
+  release of the line that runs (v0.11.3 to v0.11.5), even when a newer line
+  is out; a new line such as v0.12.0 can carry one-way changes and is left for
+  you. `all` takes the newest stable release the page proposes, a new line
+  too.
+- `channel` `latest` takes the rolling build once the release catalogue names a
+  newer build number than the one that runs; while either build number is
+  unknown it installs nothing.
+
+A run that needs your decision (an MQTT migration to review, an unfinished
+Guided Setup, a move the console will not make by itself) or meets another
+update or InfluxDB job is skipped and named under **Updates**; the next run
+tries again. A run that fails, is cancelled or does not finish within three
+hours **pauses** the automatic update: it starts nothing until you press
+**Resume** on the Updates page. With `include_influxdb` a finished run is
+followed by the bundled InfluxDB upgrade the Updates page offers, which makes
+its own backup first. The Appliance Manager never updates itself here.
+
 ## Battery Full-Charge Assist
 
 `battery_full_charge_assist.enabled` defaults to `true` for new configs. The

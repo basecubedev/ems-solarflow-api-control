@@ -482,5 +482,26 @@
       "broker": null,
       "interval_seconds": 300
     }
+  },
+
+  "auto_update": {
+    "_comment": [
+      "Automatic update through the Admin console, off by default.",
+      "On the days frequency and day name, once in the window from window_start to",
+      "window_end (at a minute drawn once per installation), it installs what the",
+      "Updates page offers: the newest stable release (stable_releases fix: only a",
+      "fix release of the line that runs) or, with channel latest, the rolling build.",
+      "A backup is made first. A failed run pauses it until it is resumed on the",
+      "Updates page. include_influxdb adds the bundled InfluxDB upgrade.",
+      "The Appliance Manager never updates itself here."
+    ],
+    "enabled": false,
+    "channel": "stable",
+    "stable_releases": "fix",
+    "frequency": "weekly",
+    "day": "tue",
+    "window_start": "00:00",
+    "window_end": "05:00",
+    "include_influxdb": false
   }
 }

@@ -748,6 +748,43 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(section("storage").locator('[data-path="storage.frost_trace_location"]').getByRole("button", { name: "Data folder (data/diagnostics)" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("the Updates page says the automatic update is off and leads to its settings; switched on and saved, it names the next run", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/updates");
+    const line = page.getByTestId("auto-update");
+    await expect(line).toHaveAttribute("data-state", "off");
+    await expect(line.getByTestId("auto-update-off")).toBeVisible();
+    await line.getByRole("link", { name: "Set up automatic update" }).click();
+
+    await expect(page).toHaveURL(/#\/settings\/features\/auto_update$/);
+    const features = page.getByTestId("settings-features");
+    await expect(features.locator('[data-feature-group="system"] ~ [data-section="auto_update"]')).toHaveCount(1);
+    const section = page.locator('[data-section="auto_update"]');
+    await expect(section.locator(".summary .name")).toHaveText("Automatic update");
+    await expect(section.getByTestId("auto-update")).toHaveAttribute("data-state", "off");
+    const toggle = section.getByRole("switch", { name: "Automatic update on or off" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    for (const path of ["auto_update.channel", "auto_update.stable_releases", "auto_update.frequency", "auto_update.day", "auto_update.window_start", "auto_update.window_end"]) {
+      await expect(section.locator(`[data-path="${path}"]`)).toBeVisible();
+    }
+
+    await page.getByTestId("review").click();
+    const review = page.getByTestId("settings-review");
+    await expect(review).toContainText("Settings are valid");
+    await expect(review).toContainText("auto_update.enabled");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toContainText("Saved");
+    await expect(section.getByTestId("auto-update")).toHaveAttribute("data-state", "on");
+    await expect(section.getByTestId("auto-update-next")).toContainText(/Next run: .+ · stable releases/);
+
+    await page.getByRole("link", { name: "Updates", exact: true }).first().click();
+    await expect(page).toHaveURL(/#\/updates$/);
+    await expect(line).toHaveAttribute("data-state", "on");
+    await expect(line.getByTestId("auto-update-next")).toContainText(/Next run: .+ · stable releases/);
+    await expect(line.getByRole("link", { name: "Settings" })).toHaveAttribute("href", /#\/settings\/features\/auto_update$/);
+  });
+
   test("Storage keeps its fields where the EMS does not answer where it writes, at first or once more", async ({ page, seedAdminScenario }) => {
     let answers = false;
     await page.route("**/api/storage", (route) => (answers ? route.fallback() : route.fulfill({ status: 503, contentType: "application/json", body: "{}" })));
