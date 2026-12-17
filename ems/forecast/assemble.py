@@ -218,6 +218,9 @@ def build(inputs):
     }
     fine_days = {day_of_step[index] for index, step in enumerate(weather_steps) if step["fine"]}
     coarse_days = {day for index, day in enumerate(days) if index >= FINE_DAYS or day not in fine_days}
+    local_now = datetime.fromtimestamp(now, tz=timezone.utc).astimezone(zone)
+    morning = scenarios.morning_forecast_at(local_now.date(), zone, inputs.latitude, inputs.longitude)
+    intraday_days = {local_now.date()} if now >= morning else set()
 
     has_load = any(value is not None for value in load_w)
     load_for_run = [value if value is not None else 0.0 for value in load_w]
@@ -234,6 +237,7 @@ def build(inputs):
         inputs.errors,
         seed=now,
         runs=inputs.runs,
+        intraday_days=intraday_days,
     )
 
     summaries = []

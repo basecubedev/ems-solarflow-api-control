@@ -266,7 +266,14 @@ def weather_series(store, settings, range_name, now):
 
 
 def accuracy_series(store, range_name, now):
-    """Per past day: what was forecast the evening before and that morning, and what came; with the mean errors."""
+    """Per past day: what was forecast the evening before and that morning, and what came; with the energy-weighted errors.
+
+    A range's deviation is the sum of the days' distances between forecast
+    and readings divided by the energy that came, so a day counts by its
+    energy; its tendency is what came less what was forecast, of what came;
+    hour by hour the same over the hours both the kept curve and the readings
+    hold. A day left out of the learning counts in none of them.
+    """
 
     days = ACCURACY_RANGES.get(range_name, ACCURACY_RANGES["30d"])
     flux = f'''from(bucket: "{store.forecast_bucket}")
@@ -284,21 +291,52 @@ def accuracy_series(store, range_name, now):
         entry[f"{kind}_actual_kwh"] = number_or_none(row.get("actual_kwh"))
         entry[f"{kind}_{issued}_kwh"] = number_or_none(row.get("forecast_kwh"))
         entry[f"{kind}_{issued}_error_percent"] = number_or_none(row.get("error_percent"))
+        entry[f"{kind}_{issued}_hourly_deviation_kwh"] = number_or_none(row.get("hourly_deviation_kwh"))
+        entry[f"{kind}_{issued}_hourly_actual_kwh"] = number_or_none(row.get("hourly_actual_kwh"))
         if row.get("excluded") == "true":
             entry["excluded"] = True
     rows = sorted(by_date.values(), key=lambda item: item["date"])[-days:]
     summary = {}
     for kind in ("pv", "load"):
         for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
-            errors = [row.get(f"{kind}_{issued}_error_percent") for row in rows if not row["excluded"]]
-            errors = [value for value in errors if value is not None]
-            if errors:
-                summary[f"{kind}_{issued}"] = {
-                    "days": len(errors),
-                    "mean_absolute_percent": round(sum(abs(value) for value in errors) / len(errors), 1),
-                    "bias_percent": round(sum(errors) / len(errors), 1),
-                }
+            entry = weighted_errors([row for row in rows if not row["excluded"]], kind, issued)
+            if entry is not None:
+                summary[f"{kind}_{issued}"] = entry
     return {"range": range_name, "days": rows, "summary": summary}
+
+
+def _percent_of(part, whole):
+    return round(part / whole * 100.0, 1) if whole and whole > 0 else None
+
+
+def weighted_errors(rows, kind, issued):
+    """One forecast's range: its days, the deviation in kWh and of what came, its tendency and its hourly deviation."""
+
+    pairs = [
+        (row[f"{kind}_{issued}_kwh"], row[f"{kind}_actual_kwh"])
+        for row in rows
+        if row.get(f"{kind}_{issued}_kwh") is not None and row.get(f"{kind}_actual_kwh") is not None
+    ]
+    if not pairs:
+        return None
+    forecast = sum(value for value, _actual in pairs)
+    actual = sum(value for _forecast, value in pairs)
+    deviation = sum(abs(value - forecast_kwh) for forecast_kwh, value in pairs)
+    hours = [
+        (row[f"{kind}_{issued}_hourly_deviation_kwh"], row[f"{kind}_{issued}_hourly_actual_kwh"])
+        for row in rows
+        if row.get(f"{kind}_{issued}_hourly_actual_kwh") and row.get(f"{kind}_{issued}_hourly_deviation_kwh") is not None
+    ]
+    hourly_actual = sum(value for _deviation, value in hours)
+    return {
+        "days": len(pairs),
+        "deviation_kwh": round(deviation, 2),
+        "actual_kwh": round(actual, 2),
+        "mean_absolute_percent": _percent_of(deviation, actual),
+        "bias_percent": _percent_of(actual - forecast, actual),
+        "hourly_days": len(hours),
+        "hourly_percent": _percent_of(sum(value for value, _actual in hours), hourly_actual),
+    }
 
 
 def _sun_path(settings, day_start):

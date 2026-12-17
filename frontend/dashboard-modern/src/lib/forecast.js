@@ -503,6 +503,37 @@ export function accuracyRows(series) {
   return [...(series?.days || [])].reverse();
 }
 
+/** The accuracy view's tiles: each kept forecast of PV and of consumption, named by the day it is for. */
+export const ACCURACY_TILES = Object.freeze([
+  Object.freeze({ key: "pv_dayahead", kind: "pv", issued: "dayahead", tone: "c-pv", icon: "calendar-clock" }),
+  Object.freeze({ key: "pv_intraday", kind: "pv", issued: "intraday", tone: "c-pv", icon: "sunrise" }),
+  Object.freeze({ key: "load_dayahead", kind: "load", issued: "dayahead", tone: "c-out", icon: "calendar-clock" }),
+  Object.freeze({ key: "load_intraday", kind: "load", issued: "intraday", tone: "c-out", icon: "sunrise" }),
+]);
+
+const given = (value) => typeof value === "number" && Number.isFinite(value);
+
+/** A percent with its sign, as ``format`` writes it: "+5 %", "−3 %", and no sign where it rounds to nothing. */
+export function signedPercent(format, value) {
+  const zero = format.percent(0);
+  const shown = format.percent(value);
+  if (shown === zero || shown.replace(/^[-−]/, "") === zero) return zero;
+  return `${value > 0 ? "+" : ""}${shown}`.replace("-", "−");
+}
+
+/** One kept forecast of one day: what it said, how far what came was from it in kWh (positive: more came), and its percent; ``null`` without a forecast. */
+export function accuracyCell(row, kind, issued) {
+  const forecast = row?.[`${kind}_${issued}_kwh`];
+  if (!given(forecast)) return null;
+  const actual = row?.[`${kind}_actual_kwh`];
+  const percent = row?.[`${kind}_${issued}_error_percent`];
+  return {
+    forecast,
+    deviation: given(actual) ? Math.round((actual - forecast) * 100) / 100 : null,
+    percent: given(percent) ? percent : null,
+  };
+}
+
 const PUBLISH_REASONS = Object.freeze({
   forecast_publish_broker_missing: "missing",
   forecast_publish_broker_unknown: "unknown",

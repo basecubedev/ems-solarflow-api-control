@@ -15,7 +15,7 @@ the morning of 18 May 2026.
 import calendar
 import math
 import time
-from datetime import timezone
+from datetime import datetime, timezone
 
 from ems.config import normalize_forecast_config
 from ems.forecast import assemble, battery, efficiency, load_model, pv_model, scenarios, sun, unused
@@ -169,6 +169,7 @@ def forecast_series(query, now=None):
         day["start"] = day["end"] - DAY
         grid = _grid(day["start"], day["end"], STEP)
         pv, load, soc, morning = [], [], [], []
+        made = scenarios.morning_forecast_at(datetime.fromtimestamp(day["start"], tz=_zone()).date(), _zone(), LATITUDE, LONGITUDE)
         for t in grid:
             past = t < now
             ghi = _ghi(t) * (0.93 + 0.12 * math.sin(t / 2700.0))
@@ -176,8 +177,8 @@ def forecast_series(query, now=None):
             pv.append(round(watts, 1) if past else None)
             load.append(round(300 + 200 * math.sin(t / 7000.0) ** 2, 1) if past else None)
             soc.append(round(30 + 40 * max(0.0, math.sin((t - day["start"]) / DAY * math.pi - 0.6)), 1) if past else None)
-            morning.append(round(watts * 1.06, 1) if t >= day["start"] + 6 * 3600 else None)
-        return {"available": True, "view": "today", "start": day["start"], "end": day["end"], "step_seconds": STEP, "time": grid, "actual": {"pv": pv, "load": load, "soc": soc}, "issued": {"intraday": {"pv": morning, "load": [None] * len(grid), "issued_at": day["start"] + 6 * 3600}, "dayahead": {"pv": [None] * len(grid), "load": [None] * len(grid)}}}
+            morning.append(round(watts * 1.06, 1) if t >= made else None)
+        return {"available": True, "view": "today", "start": day["start"], "end": day["end"], "step_seconds": STEP, "time": grid, "actual": {"pv": pv, "load": load, "soc": soc}, "issued": {"intraday": {"pv": morning, "load": [None] * len(grid), "issued_at": made}, "dayahead": {"pv": [None] * len(grid), "load": [None] * len(grid)}}}
     if view == "weather":
         span = {"24h": (12 * 3600, 12 * 3600, 900), "48h": (DAY, DAY, 900), "7d": (DAY, 6 * DAY, 3600)}.get((query.get("range") or ["48h"])[0], (DAY, DAY, 900))
         start, end = now - span[0], now + span[1]
@@ -213,25 +214,26 @@ def forecast_series(query, now=None):
             forecast = round(4 + 9 * _sky(start + 12 * 3600), 2)
             actual = round(forecast * (1 + 0.12 * math.sin(index * 1.7)), 2)
             intraday = round((forecast + actual) / 2, 2)
+            load = round(9.5 + 1.5 * math.sin(index * 0.9), 2)
+            load_forecast = round(9.5 + 1.2 * math.sin(index * 0.9 + 0.4), 2)
+            load_morning = round((load + load_forecast) / 2, 2)
             excluded = index == days - 9
-            rows.append(
-                {
-                    "date": _iso_date(start),
-                    "sky": sky,
-                    "excluded": excluded,
-                    "pv_actual_kwh": 0.3 if excluded else actual,
-                    "pv_dayahead_kwh": forecast,
-                    "pv_dayahead_error_percent": None if excluded else round((actual / forecast - 1) * 100, 1),
-                    "pv_intraday_kwh": intraday,
-                    "pv_intraday_error_percent": None if excluded else round((actual / intraday - 1) * 100, 1),
-                }
-            )
-        errors = [row["pv_dayahead_error_percent"] for row in rows if row["pv_dayahead_error_percent"] is not None]
-        morning = [row["pv_intraday_error_percent"] for row in rows if row["pv_intraday_error_percent"] is not None]
+            pv_actual = 0.3 if excluded else actual
+            row = {"date": _iso_date(start), "sky": sky, "excluded": excluded, "pv_actual_kwh": pv_actual, "load_actual_kwh": load}
+            for kind, measured, values in (("pv", pv_actual, (forecast, intraday)), ("load", load, (load_forecast, load_morning))):
+                for issued, value in zip(("dayahead", "intraday"), values):
+                    row[f"{kind}_{issued}_kwh"] = value
+                    row[f"{kind}_{issued}_error_percent"] = None if excluded else round((measured / value - 1) * 100, 1)
+                    row[f"{kind}_{issued}_hourly_deviation_kwh"] = round(abs(measured - value) * 1.4 + 0.08 * measured, 2)
+                    row[f"{kind}_{issued}_hourly_actual_kwh"] = measured
+            rows.append(row)
+        from dashboard.forecast_api import weighted_errors
+
+        counted = [row for row in rows if not row["excluded"]]
         summary = {
-            "pv_dayahead": {"days": len(errors), "mean_absolute_percent": round(sum(map(abs, errors)) / len(errors), 1), "bias_percent": round(sum(errors) / len(errors), 1)},
-            "pv_intraday": {"days": len(morning), "mean_absolute_percent": round(sum(map(abs, morning)) / len(morning), 1), "bias_percent": round(sum(morning) / len(morning), 1)},
-            "load_dayahead": {"days": len(errors), "mean_absolute_percent": 11.4, "bias_percent": -2.1},
+            f"{kind}_{issued}": weighted_errors(counted, kind, issued)
+            for kind in ("pv", "load")
+            for issued in ("dayahead", "intraday")
         }
         return {"available": True, "view": "accuracy", "range": f"{days}d", "days": rows, "summary": summary}
     if view == "plant":

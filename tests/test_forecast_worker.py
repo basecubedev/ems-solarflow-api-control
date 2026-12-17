@@ -13,14 +13,14 @@ import dataclasses
 import json
 import logging
 import threading
-from datetime import timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from ems.config import normalize_forecast_config
-from ems.forecast import efficiency, load_model, pv_model, store as store_module, sun, worker
+from ems.forecast import efficiency, load_model, pv_model, scenarios, store as store_module, sun, worker
 from ems.forecast.weather import Sample, WeatherError, place_tag
 
 pytestmark = pytest.mark.unit
@@ -90,6 +90,12 @@ class FakeStore:
         self.snapshots = []
         self.accuracy_written = []
         self.accuracy_places = []
+        self.accuracy_hourly = {}
+        self.accuracy_late = {}
+        self.curves = {}
+        self.hours = {}
+        self.unscored_hours = {}
+        self.unscored_asked = []
         self.accuracy_asked = []
         self.weather_read = []
         self.days = {}
@@ -186,6 +192,12 @@ class FakeStore:
 
     def write_snapshot(self, snapshot, issued, place=None):
         self.snapshots.append((issued, snapshot))
+        curve = snapshot.get("curve") or {}
+        for index, start in enumerate(curve.get("times") or []):
+            self.curves.setdefault(issued, {})[start] = {
+                "pv_w": ((curve.get("pv_w") or {}).get("p50") or [None] * (index + 1))[index],
+                "load_w": ((curve.get("load_w") or {}).get("p50") or [None] * (index + 1))[index],
+            }
         for day in snapshot["days"]:
             self.days.setdefault(issued, {})[day["date"]] = {
                 "pv_kwh_p50": day["pv_kwh"]["p50"],
@@ -203,16 +215,28 @@ class FakeStore:
             if self.day_starts.get((issued, date)) is None or start <= self.day_starts[(issued, date)] < stop
         }
 
-    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None):
+    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None):
         self.accuracy_written.append((date, issued, kind, forecast_kwh, actual_kwh, excluded))
         self.accuracy_places.append(place)
+        self.accuracy_hourly[(date, issued, kind)] = hourly
+        self.accuracy_late[(date, issued, kind)] = late_capture
+
+    def issued_curve(self, start, stop, issued):
+        return {at: values for at, values in self.curves.get(issued, {}).items() if start <= at < stop}
+
+    def hourly_energy(self, start, stop):
+        return {at: values for at, values in self.hours.items() if start <= at < stop}
+
+    def accuracy_days_without_hours(self, seconds_back):
+        self.unscored_asked.append(seconds_back)
+        return dict(self.unscored_hours)
 
     def accuracy(self, seconds_back, place, kind="pv", issued="dayahead"):
         self.accuracy_asked.append(place)
         return []
 
 
-def _worker(tmp_path, now, *, settings=None, store=None, weather=None, publisher=None):
+def _worker(tmp_path, now, *, settings=None, store=None, weather=None, publisher=None, zone=BERLIN):
     clock = {"now": now}
     fake_store = store or FakeStore(now)
     fake_weather = weather or FakeWeather()
@@ -223,7 +247,7 @@ def _worker(tmp_path, now, *, settings=None, store=None, weather=None, publisher
         config,
         {"bucket_prefix": "ems", "org": "ems"},
         devices,
-        BERLIN,
+        zone,
         tmp_path / "forecast-status.json",
         client_factory=lambda: object(),
         weather_factory=lambda: fake_weather,
@@ -348,6 +372,96 @@ def _stored_day(store, issued, date, start, issued_at, place=PLACE):
     store.day_starts[(issued, date)] = start
 
 
+@pytest.mark.parametrize(("after", "late"), [(300, False), (2 * 3600, False), (2 * 3600 + 900, True), (10 * 3600, True)])
+def test_a_morning_forecast_kept_more_than_two_hours_after_its_time_is_scored_as_kept_late(tmp_path, after, late):
+    now = _utc(2026, 6, 15, 8, 0)
+    kept_at = scenarios.morning_forecast_at(date(2026, 6, 14), BERLIN, LAT, LON) + after
+    store = FakeStore(now)
+    _stored_day(store, "intraday", "2026-06-14", kept_at, kept_at)
+    _stored_day(store, "dayahead", "2026-06-14", _utc(2026, 6, 13, 22, 0), _utc(2026, 6, 13, 18, 5))
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_late[("2026-06-14", "intraday", "pv")] is late
+    assert store.accuracy_late[("2026-06-14", "intraday", "load")] is late
+    assert store.accuracy_late[("2026-06-14", "dayahead", "pv")] is None
+
+
+@pytest.mark.parametrize(
+    ("now", "kept"),
+    [
+        (_utc(2026, 6, 15, 2, 5), False),
+        (_utc(2026, 6, 15, 2, 15), True),
+        (_utc(2026, 12, 15, 5, 30), False),
+        (_utc(2026, 12, 15, 6, 45), True),
+    ],
+)
+def test_the_morning_forecast_is_kept_from_half_an_hour_before_sunrise(tmp_path, now, kept):
+    instance, _clock, store, _weather = _worker(tmp_path, now)
+
+    instance.tick()
+
+    assert [issued for issued, _snapshot in store.snapshots] == (["latest", "intraday"] if kept else ["latest"])
+
+
+def test_a_morning_forecast_kept_before_six_survives_a_restart_before_six(tmp_path):
+    store = FakeStore(_utc(2026, 6, 15, 2, 20))
+    before, _clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 2, 20), store=store)
+    before.tick()
+
+    after, _clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 3, 30), store=store)
+    after.tick()
+
+    assert [issued for issued, _snapshot in store.snapshots] == ["latest", "intraday", "latest"]
+    assert store.days["intraday"]["2026-06-15"]["issued_at"] == _utc(2026, 6, 15, 2, 20)
+
+
+def test_an_evening_forecast_kept_after_a_morning_that_fell_on_the_day_before_is_not_taken_for_tonight_s(tmp_path):
+    oslo = ZoneInfo("Europe/Oslo")
+    kirkenes = {"latitude": 69.73, "longitude": 30.05}
+    place = place_tag(kirkenes["latitude"], kirkenes["longitude"])
+    morning = scenarios.morning_forecast_at(date(2026, 5, 17), oslo, kirkenes["latitude"], kirkenes["longitude"])
+    assert datetime.fromtimestamp(morning, tz=oslo).date() == date(2026, 5, 16)
+    now = _utc(2026, 5, 17, 18, 5)
+    store = FakeStore(now)
+    _stored_day(store, "dayahead", "2026-05-18", _utc(2026, 5, 17, 22, 0), morning + 420, place=place)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store, settings=kirkenes, zone=oslo)
+
+    instance.tick()
+
+    assert "dayahead" in [issued for issued, _snapshot in store.snapshots]
+
+
+def test_a_morning_forecast_without_its_time_is_not_judged_late(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    _stored_day(store, "intraday", "2026-06-14", _utc(2026, 6, 14, 4, 15), None)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_late[("2026-06-14", "intraday", "pv")] is None
+
+
+def test_the_ranges_leave_out_morning_forecasts_kept_late_and_the_score_says_so():
+    client = _Client(
+        ",result,table,_time,sky,forecast_kwh,actual_kwh,excluded,late_capture\n"
+        ",_result,0,2026-06-13T22:00:00Z,clear,4.0,5.0,false,false\n"
+        ",_result,0,2026-06-14T22:00:00Z,clear,6.0,6.1,false,true\n"
+        ",_result,0,2026-06-15T22:00:00Z,mixed,3.0,2.0,false,\n"
+    )
+    store = store_module.ForecastStore(client, {"bucket_prefix": "ems"})
+
+    rows = store.accuracy(60 * 86400, PLACE, issued="intraday")
+    store.write_accuracy("2026-06-14", _utc(2026, 6, 14, 13, 0), "intraday", "clear", 6.0, 6.1, place=PLACE, late_capture=True)
+    store.write_accuracy("2026-06-14", _utc(2026, 6, 13, 22, 0), "dayahead", "clear", 4.0, 5.0, place=PLACE)
+
+    assert rows == [("clear", 4.0, 5.0), ("mixed", 3.0, 2.0)]
+    assert "late_capture=true" in client.writes[0][1][0]
+    assert "late_capture" not in client.writes[1][1][0]
+
+
 def test_this_mornings_forecast_kept_before_a_restart_is_not_replaced_after_it(tmp_path):
     store = FakeStore(_utc(2026, 6, 15, 4, 20))
     before, _clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 4, 20), store=store)
@@ -413,6 +527,41 @@ def test_yesterday_is_scored_under_the_place_it_was_forecast_for_and_the_ranges_
     assert ("2026-06-14", "dayahead", "pv", 5.0, 1.0, False) in store.accuracy_written
     assert set(store.accuracy_places) == {place_tag(48.14, 11.58)}
     assert store.accuracy_asked and set(store.accuracy_asked) == {PLACE}
+
+
+class _ScoredStore(FakeStore):
+    def __init__(self, now, failing=()):
+        super().__init__(now)
+        self.failing = set(failing)
+
+    def accuracy(self, seconds_back, place, kind="pv", issued="dayahead"):
+        super().accuracy(seconds_back, place, kind, issued)
+        if issued in self.failing:
+            raise OSError("down")
+        if issued == "intraday":
+            return [(sun.SKY_MIXED, 10.0, 10.5)] * 12
+        return [(sun.SKY_MIXED, 10.0, 14.0)] * 12
+
+
+def test_the_ranges_learn_the_evening_forecasts_and_the_morning_forecasts_apart(tmp_path):
+    store = _ScoredStore(_utc(2026, 6, 15, 8, 0))
+    instance, _clock, _store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 8, 0), store=store)
+
+    instance.tick()
+
+    assert instance.errors.pv_spread(sun.SKY_MIXED) == pytest.approx(0.4)
+    assert instance.errors.pv_spread(sun.SKY_MIXED, intraday=True) == pytest.approx(0.05)
+
+
+def test_morning_forecasts_that_cannot_be_read_leave_the_evening_s_spread_learned(tmp_path):
+    store = _ScoredStore(_utc(2026, 6, 15, 8, 0), failing={"intraday"})
+    instance, _clock, _store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 8, 0), store=store)
+
+    instance.tick()
+
+    assert instance.errors.pv_spread(sun.SKY_MIXED) == pytest.approx(0.4)
+    assert instance.errors.pv_spread(sun.SKY_MIXED, intraday=True) == pytest.approx(0.4)
+    assert instance.errors.pv_intraday == {}
 
 
 def test_every_weather_the_worker_reads_is_the_weather_of_its_place(tmp_path):
@@ -1560,3 +1709,198 @@ def test_the_weather_client_asks_the_models_of_the_country_the_place_name_ends_w
     )
 
     assert instance._weather_client().models == ("meteofrance_arome_france", "dwd_icon_d2", "best_match")
+
+
+
+def test_an_hour_counts_with_what_the_curve_and_the_readings_say_for_it():
+    hour = _utc(2026, 6, 14, 10, 0)
+    curve = {hour + quarter * 900: {"pv_w": 2000.0, "load_w": 400.0} for quarter in range(4)}
+    curve.update({hour + 3600 + quarter * 900: {"pv_w": 1000.0, "load_w": 400.0} for quarter in range(4)})
+    hours = {hour: {"pv": 1.5, "load": 0.5}, hour + 3600: {"pv": 1.5, "load": 0.3}}
+
+    assert worker.hourly_deviation(curve, hours, "pv_w", "pv") == (1.0, 3.0)
+    assert worker.hourly_deviation(curve, hours, "load_w", "load") == (0.2, 0.8)
+
+
+def test_a_half_hour_curve_is_read_in_its_own_steps():
+    hour = _utc(2026, 6, 14, 10, 0)
+    curve = {hour: {"pv_w": 2000.0}, hour + 1800: {"pv_w": 2000.0}}
+
+    assert worker.hourly_deviation(curve, {hour: {"pv": 1.0}}, "pv_w", "pv") == (1.0, 1.0)
+
+
+def test_an_hour_the_curve_covers_only_in_part_or_the_readings_lack_is_left_out():
+    hour = _utc(2026, 6, 14, 6, 0)
+    curve = {hour + quarter * 900: {"pv_w": 400.0} for quarter in range(1, 4)}
+    curve.update({hour + 3600 + quarter * 900: {"pv_w": 800.0} for quarter in range(4)})
+    curve.update({hour + 7200 + quarter * 900: {"pv_w": 800.0} for quarter in range(4)})
+    hours = {hour: {"pv": 0.1}, hour + 3600: {"pv": 0.6}}
+
+    assert worker.hourly_deviation(curve, hours, "pv_w", "pv") == (0.2, 0.6)
+
+
+def test_a_day_without_an_hour_to_compare_scores_nothing_and_says_so():
+    assert worker.hourly_deviation({}, {}, "pv_w", "pv") == (0.0, 0.0)
+
+
+def _kept_curve(store, issued, day_start, watts):
+    store.curves[issued] = {day_start + step * 900: {"pv_w": watts, "load_w": 500.0} for step in range(96)}
+    store.hours = {day_start + hour * 3600: {"pv": 0.5, "load": 0.5} for hour in range(24)}
+
+
+def test_yesterday_is_scored_hour_by_hour_for_both_kept_forecasts(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {
+        "dayahead": {"2026-06-14": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}},
+        "intraday": {"2026-06-14": {"pv_kwh_p50": 5.0, "load_kwh_p50": 9.0, "sky": "clear"}},
+    }
+    start = int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "dayahead", start, 700.0)
+    morning = start + 6 * 3600 + 900
+    store.curves["intraday"] = {at: {"pv_w": 500.0, "load_w": 500.0} for at in range(morning, start + 86400, 900)}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_hourly[("2026-06-14", "dayahead", "pv")] == (4.8, 12.0)
+    assert store.accuracy_hourly[("2026-06-14", "intraday", "pv")] == (0.0, 8.5)
+    assert store.accuracy_hourly[("2026-06-14", "dayahead", "load")] == (0.0, 12.0)
+
+
+def test_the_days_scored_before_their_hours_are_scored_again_a_few_per_tick_after_the_night(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    dates = [f"2026-06-{day:02d}" for day in range(1, 14)]
+    store.days = {"dayahead": {date: {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"} for date in dates}}
+    store.unscored_hours = {date: False for date in dates}
+    instance, clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    rescored = {date for date, issued, kind, *_rest in store.accuracy_written if date in dates}
+    assert rescored == set(dates[-worker.RESCORE_CHUNK_DAYS:])
+    store.unscored_hours = {date: False for date in dates[: -worker.RESCORE_CHUNK_DAYS]}
+    clock["now"] = now + 60
+    instance.tick()
+    assert {date for date, *_rest in store.accuracy_written if date in dates} == set(dates[-worker.RESCORE_CHUNK_DAYS:])
+    clock["now"] = now + 601
+    instance.tick()
+    assert {date for date, *_rest in store.accuracy_written if date in dates} == set(dates)
+
+
+def test_no_day_is_scored_again_before_the_night_scored_yesterday(tmp_path):
+    now = _utc(2026, 6, 14, 22, 30)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-10": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    store.unscored_hours = {"2026-06-10": False}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert not [entry for entry in store.accuracy_written if entry[0] == "2026-06-10"]
+
+
+
+def test_a_day_whose_hours_cannot_be_scored_is_tried_once_and_then_left(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    dates = [f"2026-06-{day:02d}" for day in range(1, 11)]
+    store.days = {"dayahead": {date: {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"} for date in dates}}
+    store.unscored_hours = {date: False for date in dates}
+    asked = []
+    measured = store.energy_since
+
+    def energy_since(start, stop):
+        if start >= int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp()):
+            return measured(start, stop)
+        asked.append(start)
+        return {}
+
+    store.energy_since = energy_since
+    instance, clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+    clock["now"] = now + 601
+    instance.tick()
+    instance._due["rescore"] = 0
+    clock["now"] = now + 1202
+    instance.tick()
+
+    assert len(asked) == len(set(asked)) == len(dates)
+
+
+def test_hours_are_scored_again_no_further_back_than_the_minute_bucket_keeps(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+    instance.influx_config = {**instance.influx_config, "retention": {"one_minute_days": 10}}
+
+    instance.tick()
+
+    assert store.unscored_asked == [8 * 86400]
+
+
+def test_a_minute_bucket_kept_two_days_or_less_scores_no_day_again(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.unscored_hours = {"2026-06-14": False}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+    instance.influx_config = {**instance.influx_config, "retention": {"one_minute_days": 2}}
+
+    instance.tick()
+
+    assert store.unscored_asked == []
+
+
+def test_a_day_scored_again_keeps_the_left_out_mark_it_was_scored_with(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-10": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}, "2026-06-11": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    store.unscored_hours = {"2026-06-10": True, "2026-06-11": False}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert ("2026-06-10", "dayahead", "pv", 4.0, 1.0, True) in store.accuracy_written
+    assert ("2026-06-11", "dayahead", "pv", 4.0, 1.0, False) in store.accuracy_written
+
+
+
+def test_a_day_scored_again_marks_a_morning_forecast_kept_late(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    _stored_day(store, "intraday", "2026-06-10", _utc(2026, 6, 10, 11, 0), _utc(2026, 6, 10, 11, 0))
+    _stored_day(store, "intraday", "2026-06-11", _utc(2026, 6, 11, 4, 5), _utc(2026, 6, 11, 4, 5))
+    store.unscored_hours = {"2026-06-10": False, "2026-06-11": False}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_late[("2026-06-10", "intraday", "pv")] is True
+    assert store.accuracy_late[("2026-06-10", "intraday", "load")] is True
+    assert store.accuracy_late[("2026-06-11", "intraday", "pv")] is False
+
+
+def test_a_day_whose_scoring_failed_is_scored_again_after_the_pause(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-11": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    store.unscored_hours = {"2026-06-11": False}
+    measured = store.hourly_energy
+    failures = [RuntimeError("influx timed out")]
+
+    def hourly_energy(start, stop):
+        if start < int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp()) and failures:
+            raise failures.pop()
+        return measured(start, stop)
+
+    store.hourly_energy = hourly_energy
+    instance, clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+    assert not [entry for entry in store.accuracy_written if entry[0] == "2026-06-11"]
+    clock["now"] = now + 3600
+    instance.tick()
+
+    assert ("2026-06-11", "dayahead", "pv", 4.0, 1.0, False) in store.accuracy_written
