@@ -218,7 +218,8 @@ PV and irradiance) and the status.
 | Forecast | every 15 minutes and after new weather |
 | Day-ahead capture (days after today) | the first forecast from 20:00 local, once a day: a capture stored before a restart counts |
 | Intraday capture (today) | the first forecast from 06:00 local, once a day: a capture stored before a restart counts |
-| Scoring yesterday | once a day, after the night's PV model has been learned |
+| Scoring yesterday | once a day, after the night's PV model has been learned: its energy and, hour by hour, the kept curves against the readings |
+| Scoring the hours again | after the night's scoring, 7 days every 10 minutes: the days of the last 60 (two less than the minute bucket keeps, where it keeps fewer) scored before their hours were, each tried once per run, with the left-out mark they were scored with |
 | The past year: held-back PV, grid energy, efficiencies | once a night, started between 03:00 and 06:00 local once the models and the learning's history are in: every local day of the last 365 not yet held, and the last two again, a week per minute; then the days without readings modelled anew; satellite irradiance for days before the learning's history fetched as it goes, a day asked at most once a day |
 
 ## Storage
@@ -234,7 +235,7 @@ half-hours the model learns from. `<prefix>_forecast`:
 | `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days) |
 | `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour |
 | `forecast_day` | `issued`, `date` | `pv_kwh_p…`, `load_kwh_p…`, `import_kwh_p…`, `surplus_kwh_p…`, `full_probability`, `level`, `sky`, `issued_at` |
-| `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded` |
+| `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky`, `place` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded`, `hourly_deviation_kwh` and `hourly_actual_kwh` (the sum of each hour's distance between the kept curve and the readings, and what came, over the hours the curve covers in full and the readings hold; 0 and 0 when there is none) |
 | `forecast_flow` | `source` (`measured`, `modelled`) | per half-hour, at its start, in Wh: `unused_full_wh`, `unused_limit_wh`, `export_wh`, `import_wh`, `output_wh`, `charge_wh`, `ac_charge_wh`, `surplus_wh` (modelled only) |
 | `forecast_efficiency` | `device` | per local day, at its midnight: the sums of each path's line (`direct_…`, `discharge_…`: `n`, `sx`, `sy`, `sxx`, `sxy`), each ratio (`pv_charge_…`, `ac_charge_…`: `n`, `given`, `got`) and the idle draw (`idle_n`, `idle_sum`) |
 | `forecast_history_day` | — | per local day, at its midnight: `kind` (`measured`; `provisional`, a day on which a device charged while the model knew no charge ceiling for it, read again the next night; `empty`) |
@@ -317,7 +318,12 @@ size.
 - `GET /api/forecast/series?view=today|weather|accuracy|plant|unused|efficiency`
   with `device`, `range` (`24h`, `48h`, `7d`; `7d`, `30d`, `90d`, `365d`;
   `30d`, `90d`, `365d`) and `input`: the views' series from InfluxDB, or
-  `{available: false, reason}`. `unused` carries the calculator's defaults:
+  `{available: false, reason}`. `accuracy` gives each day and, per kind and
+  kept forecast (`pv_dayahead` …), `days`, `deviation_kwh` (the sum of the
+  days' |actual − forecast|), `actual_kwh`, `mean_absolute_percent`
+  (`deviation_kwh` of `actual_kwh`), `bias_percent` (actual less forecast,
+  of actual), `hourly_days` and `hourly_percent` (the hours' deviation of
+  what came in them), without the days left out. `unused` carries the calculator's defaults:
   each scenario's, the measured efficiencies of the last 90 days, the bounds
   and the Energy page's price.
 - `GET /api/forecast/calculator` with `scenario` (`pack`, `device`) and any of
@@ -362,7 +368,7 @@ size.
 `forecast_backfill_failed`, `forecast_history_weather_failed` (Open-Meteo
 refused or did not answer),
 `forecast_<job>_error` for any other failure of a job (`weather`, `actual`,
-`backfill`, `fit`, `load`, `score`, `history`, `snapshot`; InfluxDB, mostly), each retried
+`backfill`, `fit`, `load`, `score`, `rescore`, `history`, `snapshot`; InfluxDB, mostly), each retried
 after the growing pause, and `forecast_publish_unavailable`,
 `forecast_publish_failed`, `forecast_status_unwritten`, `forecast_failed`,
 `forecast_start_failed`, `forecast_settings_unreadable` (warning, once per

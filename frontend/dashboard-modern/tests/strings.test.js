@@ -12,7 +12,7 @@ import { PAGES } from "../src/app/pages.js";
 import { PERIODS } from "../src/lib/energy.js";
 import { AC_SWITCHES, AC_SWITCH_VALUES, RULES } from "../src/lib/status.js";
 import { ANALYTICS_VIEWS, ANALYTICS_RANGES, ANALYTICS_OVERLAYS, KPIS } from "../src/lib/analytics.js";
-import { PUBLISH_REASON_KEYS } from "../src/lib/forecast.js";
+import { ACCURACY_TILES, PUBLISH_REASON_KEYS } from "../src/lib/forecast.js";
 import { CONTROL_CODES, DECISION_SENTENCES, LIMIT_REASONS, EXPLAIN_NOTES } from "../src/lib/control.js";
 import { FIRMWARE_ENUMS } from "../src/lib/devices.js";
 import { PRESET_ORDER, WEEKDAYS, STATUSES } from "../src/lib/schedule.js";
@@ -113,7 +113,7 @@ test("every generated key family is complete", () => {
     ...["starting", "location_missing", "influx_unavailable", "learning", "ok", "weather_stale"].map((state) => `forecast.state.${state}`),
     ...["disabled", "not_configured", "unreachable", "unknown_view"].map((reason) => `forecast.unavailable.${reason}`),
     ...["pv", "load", "full", "level", "import", "surplus", "selfSufficiency", "peak"].map((id) => `forecast.kpi.${id}`),
-    ...["pv_dayahead", "pv_intraday", "load_dayahead"].map((id) => `forecast.accuracy.${id}`),
+    ...ACCURACY_TILES.map((tile) => `forecast.accuracy.${tile.key}`),
     ...PUBLISH_REASON_KEYS.map((reason) => `forecast.publish.reason.${reason}`),
     ...[...INTRO_FEATURES, ...INTRO_FACTS].flatMap((entry) => [entry.title, entry.text]),
   ];

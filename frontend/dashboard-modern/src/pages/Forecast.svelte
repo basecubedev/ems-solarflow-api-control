@@ -24,7 +24,10 @@
     UNUSED_PARTS,
     WEATHER_RANGES,
     WEATHER_SERIES,
+    ACCURACY_TILES,
+    accuracyCell,
     accuracyRows,
+    signedPercent,
     hourlyFlows,
     levelView,
     powerChart,
@@ -207,6 +210,12 @@
   });
   const accuracySummary = $derived(viewId === "accuracy" ? ready?.summary || {} : {});
   const accuracyDays = $derived(viewId === "accuracy" ? accuracyRows(ready) : []);
+  const signed = (value) => signedPercent(f, value);
+  const hourlyLine = (entry) => {
+    if (entry.hourly_percent == null) return t("forecast.accuracy.hourlyNone", { bias: signed(entry.bias_percent) });
+    const values = { value: f.percent(entry.hourly_percent), bias: signed(entry.bias_percent), days: entry.hourly_days };
+    return entry.hourly_days === entry.days ? t("forecast.accuracy.hourly", values) : t("forecast.accuracy.hourlyDays", values);
+  };
   const plant = $derived(viewId === "plant" && ready?.model ? ready : null);
   const unusedYear = $derived(viewId === "unused" && ready?.months ? ready : null);
   const unusedBars = $derived(unusedMonths(unusedYear));
@@ -392,40 +401,50 @@
     {/if}
   {:else if viewId === "accuracy"}
     <div class="kpis span-12" data-testid="forecast-accuracy-kpis">
-      {#each [["pv_dayahead", "c-pv", "calendar-clock"], ["pv_intraday", "c-pv", "sunrise"], ["load_dayahead", "c-out", "house"]] as [key, tone, icon] (key)}
-        {@const entry = accuracySummary[key]}
-        <div class="card kpi {tone}">
-          <div class="kpi-head"><span class="icon-tile sm {tone}" aria-hidden="true"><Icon name={icon} /></span><span class="kpi-label">{t(`forecast.accuracy.${key}`)}</span></div>
-          <div class="kpi-value num">{entry ? `± ${f.percent(entry.mean_absolute_percent)}` : "—"}</div>
-          <div class="kpi-sub muted num">{entry ? t("forecast.accuracy.bias", { value: f.number(entry.bias_percent, 1), days: entry.days }) : t("forecast.accuracy.noDays")}</div>
+      {#each ACCURACY_TILES as tile (tile.key)}
+        {@const entry = accuracySummary[tile.key]}
+        <div class="card kpi {tile.tone}" data-tile={tile.key}>
+          <div class="kpi-head"><span class="icon-tile sm {tile.tone}" aria-hidden="true"><Icon name={tile.icon} /></span><span class="kpi-label">{t(`forecast.accuracy.${tile.key}`)}</span></div>
+          <div class="kpi-sub muted">{tile.issued === "dayahead" ? t("forecast.accuracy.made.dayahead") : t("forecast.accuracy.made.intraday")}</div>
+          <div class="kpi-value num">{entry?.mean_absolute_percent != null ? `± ${f.percent(entry.mean_absolute_percent)}` : "—"}</div>
+          {#if entry}
+            <div class="kpi-sub muted num" data-testid="accuracy-energy">{t("forecast.accuracy.energy", { deviation: f.energy(entry.deviation_kwh), actual: f.energy(entry.actual_kwh), days: entry.days })}</div>
+            <div class="kpi-sub muted num" data-testid="accuracy-hourly">{hourlyLine(entry)}</div>
+          {:else}
+            <div class="kpi-sub muted">{t("forecast.accuracy.noDays")}</div>
+          {/if}
         </div>
       {/each}
     </div>
+    <p class="muted small accuracy-note span-12" data-testid="forecast-accuracy-note">{t("forecast.accuracy.note")}</p>
     <Card icon="target" tone="c-pv" title={t("forecast.chart.accuracy")} subtitle={t("forecast.chart.accuracySub")} span="span-12" testid="forecast-accuracy">
       {#if accuracyDays.length}
         <div class="table-wrap">
-          <table class="table">
+          <table class="table accuracy">
             <thead>
               <tr>
                 <th>{t("forecast.accuracy.date")}</th>
                 <th>{t("forecast.accuracy.sky")}</th>
+                <th class="num">{t("forecast.accuracy.actual")}</th>
                 <th class="num">{t("forecast.accuracy.dayahead")}</th>
                 <th class="num">{t("forecast.accuracy.intraday")}</th>
-                <th class="num">{t("forecast.accuracy.actual")}</th>
-                <th class="num">{t("forecast.accuracy.error")}</th>
               </tr>
             </thead>
             <tbody>
               {#each accuracyDays as row (row.date)}
                 <tr class:excluded={row.excluded}>
-                  <td class="num">{f.date(row.date, { short: true })}</td>
-                  <td><span class="sky-cell c-pv"><Icon name={skyIcon(row.sky)} size="sm" />{t(`forecast.sky.${row.sky || "overcast"}`)}</span></td>
-                  <td class="num">{f.energy(row.pv_dayahead_kwh)}</td>
-                  <td class="num">{f.energy(row.pv_intraday_kwh)}</td>
+                  <td class="date">{f.date(row.date, { short: true })}{#if row.excluded}<span class="cell-note muted" title={t("forecast.accuracy.excludedHint")}>{t("forecast.accuracy.excluded")}</span>{/if}</td>
+                  <td><span class="sky-cell c-pv"><Icon name={skyIcon(row.sky)} size="sm" /><span class="sky-word" aria-hidden="true">{t(`forecast.sky.${row.sky || "overcast"}`)}</span><span class="sr-only">{t(`forecast.sky.${row.sky || "overcast"}`)}</span></span></td>
                   <td class="num">{f.energy(row.pv_actual_kwh)}</td>
-                  <td class="num">
-                    {#if row.excluded}<span class="muted" title={t("forecast.accuracy.excludedHint")}>{t("forecast.accuracy.excluded")}</span>{:else if row.pv_dayahead_error_percent !== null && row.pv_dayahead_error_percent !== undefined}{row.pv_dayahead_error_percent > 0 ? "+" : ""}{f.percent(row.pv_dayahead_error_percent)}{:else}—{/if}
-                  </td>
+                  {#each ["dayahead", "intraday"] as issued (issued)}
+                    {@const cell = accuracyCell(row, "pv", issued)}
+                    <td class="num" data-issued={issued}>
+                      {#if cell}
+                        {f.energy(cell.forecast)}
+                        {#if cell.deviation !== null && !row.excluded}<span class="cell-note muted">{f.energy(cell.deviation, { signed: true })}{#if cell.percent !== null}<span class="sep">{" · "}</span><span class="pct">{signed(cell.percent)}</span>{/if}</span>{/if}
+                      {:else}—{/if}
+                    </td>
+                  {/each}
                 </tr>
               {/each}
             </tbody>
@@ -535,6 +554,10 @@
   .table tr.excluded td { color: var(--m-muted); }
   .sky-cell { display: inline-flex; align-items: center; gap: 6px; }
   .sky-cell :global(svg.i) { color: var(--c); }
+  .cell-note { display: block; font-size: 11.5px; white-space: nowrap; }
+  .table.accuracy td { vertical-align: top; }
+  .table.accuracy .date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .accuracy-note { margin: calc(var(--s2) * -1) 0 0; }
   .model-facts { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   .model-facts .row { display: flex; justify-content: space-between; gap: var(--s3); }
   .strings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
@@ -550,6 +573,10 @@
     .kpi { padding: var(--s3); }
     .kpi-value { font-size: 18px; }
     .kpi-head .icon-tile { display: none; }
+    .table.accuracy th, .table.accuracy td { padding: 6px 4px; }
+    .table.accuracy .cell-note .sep { display: none; }
+    .table.accuracy .cell-note .pct { display: block; }
+    .sky-word { display: none; }
     .issued { margin-left: 0; }
     .string { grid-template-columns: minmax(70px, 1fr) minmax(60px, 2fr) 48px; }
     .string .small, .string .status { grid-column: 1 / -1; }

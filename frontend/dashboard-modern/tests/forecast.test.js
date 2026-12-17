@@ -7,7 +7,10 @@ import {
   FLOW_PARTS,
   INTRO_FEATURES,
   UNUSED_PARTS,
+  ACCURACY_TILES,
+  accuracyCell,
   accuracyRows,
+  signedPercent,
   binPath,
   calculatorQuery,
   calculatorStart,
@@ -297,4 +300,29 @@ test("no two parts of a bar chart look alike, so what lies above the line reads 
     assert.equal(new Set(looks).size, looks.length, looks.join(" "));
   }
   assert.deepEqual(UNUSED_PARTS.filter((part) => part.token === UNUSED_PARTS.find((item) => item.id === "export").token).map((part) => [part.id, part.side]), [["export", "up"], ["import", "down"], ["import_modelled", "down"]]);
+});
+
+test("an accuracy cell says what was forecast and how far what came was from it", () => {
+  const row = { pv_actual_kwh: 6, pv_dayahead_kwh: 5, pv_dayahead_error_percent: 20, pv_intraday_kwh: 6.5 };
+
+  assert.deepEqual(accuracyCell(row, "pv", "dayahead"), { forecast: 5, deviation: 1, percent: 20 });
+  assert.deepEqual(accuracyCell(row, "pv", "intraday"), { forecast: 6.5, deviation: -0.5, percent: null });
+  assert.equal(accuracyCell(row, "load", "dayahead"), null);
+  assert.deepEqual(accuracyCell({ pv_dayahead_kwh: 5 }, "pv", "dayahead"), { forecast: 5, deviation: null, percent: null });
+});
+
+test("the accuracy tiles are each kept forecast of PV and of consumption", () => {
+  assert.deepEqual(ACCURACY_TILES.map((tile) => tile.key), ["pv_dayahead", "pv_intraday", "load_dayahead", "load_intraday"]);
+  for (const tile of ACCURACY_TILES) assert.equal(tile.key, `${tile.kind}_${tile.issued}`);
+});
+
+test("a signed percent carries its sign, and none where it rounds to nothing", () => {
+  const percent = (value) => `${Math.round(value)} %`;
+  const format = { percent };
+
+  assert.equal(signedPercent(format, 5.4), "+5 %");
+  assert.equal(signedPercent(format, -3.2), "−3 %");
+  assert.equal(signedPercent(format, -0.4), "0 %");
+  assert.equal(signedPercent(format, 0.3), "0 %");
+  assert.equal(signedPercent({ percent: (value) => new Intl.NumberFormat("en", { style: "percent" }).format(value / 100) }, -0.4), "0%");
 });

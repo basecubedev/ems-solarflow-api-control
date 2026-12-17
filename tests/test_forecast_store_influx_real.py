@@ -76,7 +76,7 @@ def influx():
                 time.sleep(1)
         yield client
     finally:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=60)
+        subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True, timeout=60)
 
 
 def test_a_device_s_half_hours_read_with_its_boolean_fields_as_numbers(influx):
@@ -116,3 +116,52 @@ def test_the_energy_so_far_splits_the_grid_meter_and_keeps_the_house_s_share_of_
     assert so_far["import_kwh"] == pytest.approx(0.3, abs=0.01)
     assert so_far["export_kwh"] == pytest.approx(0.15, abs=0.01)
     assert so_far["house_import_kwh"] == pytest.approx(0.2, abs=0.01)
+
+
+def test_each_hour_holds_the_mean_power_of_every_device_and_the_house(influx):
+    influx.ensure_bucket("ems_1m")
+    start = (int(time.time()) // 3600 - 5) * 3600
+    lines = []
+    for minute in range(120):
+        stamp = start + minute * 60
+        lines.append(f"zendure_device,device=a solar={200.0 if minute < 60 else 100.0} {stamp}000000000")
+        lines.append(f"zendure_device,device=b solar=100 {stamp}000000000")
+        lines.append(f"shelly_meter house_load=400,grid_power=50 {stamp}000000000")
+    influx.write_lines("ems_1m", lines)
+
+    hours = ForecastStore(influx, {"bucket_prefix": "ems"}).hourly_energy(start, start + 7200)
+
+    assert sorted(hours) == [start, start + 3600]
+    assert hours[start]["pv"] == pytest.approx(0.3) and hours[start + 3600]["pv"] == pytest.approx(0.2)
+    assert hours[start]["load"] == pytest.approx(0.4) and hours[start + 3600]["load"] == pytest.approx(0.4)
+
+
+def test_the_kept_curve_is_read_for_the_forecast_it_was_kept_for(influx):
+    influx.ensure_bucket("ems_forecast")
+    start = (int(time.time()) // 900 - 40) * 900
+    influx.write_lines(
+        "ems_forecast",
+        [
+            f"forecast_curve,issued=dayahead pv_p10=100,pv_p50=200,pv_p90=300,load_p50=400 {start}000000000",
+            f"forecast_curve,issued=dayahead pv_p50=250,load_p50=410 {start + 900}000000000",
+            f"forecast_curve,issued=intraday pv_p50=999,load_p50=999 {start}000000000",
+        ],
+    )
+
+    curve = ForecastStore(influx, {"bucket_prefix": "ems"}).issued_curve(start, start + 1800, "dayahead")
+
+    assert curve == {start: {"pv_w": 200.0, "load_w": 400.0}, start + 900: {"pv_w": 250.0, "load_w": 410.0}}
+
+
+def test_the_days_scored_before_their_hours_are_named(influx):
+    influx.ensure_bucket("ems_forecast")
+    store = ForecastStore(influx, {"bucket_prefix": "ems"})
+    day = (int(time.time()) // 86400 - 3) * 86400
+    store.write_accuracy("2020-01-01", day, "dayahead", "clear", 4.0, 5.0)
+    store.write_accuracy("2020-01-02", day + 86400, "dayahead", "clear", 4.0, 5.0, hourly=(1.0, 5.0))
+    store.write_accuracy("2020-01-02", day + 86400, "dayahead", "clear", 8.0, 7.0, kind="load", hourly=(0.0, 0.0))
+
+    store.write_accuracy("2020-01-03", day + 2 * 86400, "dayahead", "clear", 4.0, 0.2, excluded=True)
+    store.write_accuracy("2020-01-03", day + 2 * 86400, "dayahead", "clear", 8.0, 7.0, kind="load")
+
+    assert store.accuracy_days_without_hours(7 * 86400) == {"2020-01-01": False, "2020-01-03": True}

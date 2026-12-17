@@ -417,12 +417,69 @@ union(tables: [pv, load, imported, exported, house])'''
                 result[date] = {key: (number_or_none(value) if key not in ("sky", "place") else value) for key, value in row.items() if not key.startswith("_") and key not in ("result", "table", "date", "issued")}
         return result
 
-    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None):
+    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None):
+        """One day's score; ``hourly`` is ``(deviation_kwh, actual_kwh)`` over the hours both the curve and the readings hold."""
+
         fields = {"forecast_kwh": float(forecast_kwh), "actual_kwh": float(actual_kwh), "excluded": bool(excluded)}
         if forecast_kwh and forecast_kwh > 0:
             fields["error_percent"] = round((actual_kwh / forecast_kwh - 1.0) * 100.0, 1)
+        if hourly is not None:
+            fields["hourly_deviation_kwh"] = float(hourly[0])
+            fields["hourly_actual_kwh"] = float(hourly[1])
         tags = {"issued": issued, "kind": kind, "date": date, "sky": sky or "unknown", "place": place or "unknown"}
         self._write([build_line_protocol("forecast_accuracy", tags, fields, int(start) * 1_000_000_000)])
+
+    def hourly_energy(self, start, stop):
+        """``{hour_start: {"pv": kWh, "load": kWh}}`` between two instants: each hour with readings in the minute bucket, at their mean power."""
+
+        flux = f'''pv = from(bucket: "{self.minute_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "zendure_device" and r._field == "solar")
+  |> aggregateWindow(every: 1h, fn: mean, createEmpty: false, timeSrc: "_start")
+  |> group(columns: ["_time"])
+  |> sum()
+  |> map(fn: (r) => ({{_time: r._time, _value: r._value, kind: "pv"}}))
+load = from(bucket: "{self.minute_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "shelly_meter" and r._field == "house_load")
+  |> aggregateWindow(every: 1h, fn: mean, createEmpty: false, timeSrc: "_start")
+  |> group(columns: ["_time"])
+  |> sum()
+  |> map(fn: (r) => ({{_time: r._time, _value: r._value, kind: "load"}}))
+union(tables: [pv, load])'''
+        hours = {}
+        for row in self.query(flux):
+            value = number_or_none(row.get("_value"))
+            if row.get("kind") in ("pv", "load") and value is not None and row.get("_time"):
+                hours.setdefault(epoch_of(row["_time"]), {})[row["kind"]] = value / 1000.0
+        return hours
+
+    def issued_curve(self, start, stop, issued):
+        """``{step_start: {"pv_w", "load_w"}}`` of the curve kept under ``issued`` between two instants, the middle scenario."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "forecast_curve" and r.issued == "{issued}" and (r._field == "pv_p50" or r._field == "load_p50"))
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'''
+        return {
+            epoch_of(row["_time"]): {"pv_w": number_or_none(row.get("pv_p50")), "load_w": number_or_none(row.get("load_p50"))}
+            for row in self.query(flux)
+            if row.get("_time")
+        }
+
+    def accuracy_days_without_hours(self, seconds_back):
+        """``{date: excluded}`` of the scored days in the last ``seconds_back`` whose hours were not scored yet, with whether the day was left out."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: -{int(seconds_back)}s)
+  |> filter(fn: (r) => r._measurement == "forecast_accuracy")
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'''
+        rows = [row for row in self.query(flux) if row.get("date")]
+        open_dates = {row["date"] for row in rows if number_or_none(row.get("hourly_actual_kwh")) is None}
+        return {
+            date: any(str(row.get("excluded")).lower() == "true" for row in rows if row["date"] == date)
+            for date in sorted(open_dates)
+        }
 
     def accuracy(self, seconds_back, place, kind="pv", issued=ISSUED_DAYAHEAD):
         """``[(sky, forecast_kwh, actual_kwh)]`` of past days forecast for ``place`` that were not left out."""

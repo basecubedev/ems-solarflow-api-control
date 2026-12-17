@@ -143,9 +143,22 @@ test("the accuracy view lists the scored days and marks a left-out day", async (
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
 
-  await expect(page.getByTestId("forecast-accuracy-kpis")).toContainText("±");
-  await expect(page.getByTestId("forecast-accuracy").locator("tbody tr")).toHaveCount(30);
-  await expect(page.getByTestId("forecast-accuracy")).toContainText("left out");
+  const tiles = page.getByTestId("forecast-accuracy-kpis").locator("[data-tile]");
+  await expect(tiles).toHaveCount(4);
+  await expect(tiles.locator(".kpi-label")).toHaveText(["PV, forecast for tomorrow", "PV, forecast for today", "Consumption, forecast for tomorrow", "Consumption, forecast for today"]);
+  const tomorrow = tiles.first();
+  await expect(tomorrow).toContainText("made the evening before");
+  await expect(tomorrow.locator(".kpi-value")).toHaveText(/^± \d+(\.\d+)?\s?%$/);
+  await expect(tomorrow.getByTestId("accuracy-energy")).toHaveText(/^[\d.]+\s?kWh of [\d.]+\s?kWh off · 29 days$/);
+  await expect(tomorrow.getByTestId("accuracy-hourly")).toHaveText(/^hour by hour ± \d+\s?% · bias [+−]?\d+\s?%$/);
+  await expect(page.getByTestId("forecast-accuracy-note")).toContainText("a sunny day counts more than a dull one");
+
+  const table = page.getByTestId("forecast-accuracy");
+  await expect(table.locator("thead th")).toHaveText(["Day", "Sky", "Measured", "Evening before", "Morning"]);
+  await expect(table.locator("tbody tr")).toHaveCount(30);
+  await expect(table.locator("tbody tr").first().locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?[\d.]+\s?k?Wh · [+−]?\d+\s?%$/);
+  await expect(table).toContainText("left out");
+  await expect(table.locator("tr.excluded .cell-note")).toHaveText(["left out"]);
 });
 
 test("the plant view maps the learned sky and flags an input below its curve", async ({ page }) => {
@@ -354,5 +367,20 @@ test.describe("on a phone", () => {
     expect(overflow).toBeLessThanOrEqual(0);
     const months = await page.getByTestId("calc-months").evaluate((element) => element.scrollWidth - element.clientWidth);
     expect(months).toBeLessThanOrEqual(0);
+  });
+
+  test("the accuracy table fits the width, its sky named for a screen reader only", async ({ page }) => {
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+    const table = page.getByTestId("forecast-accuracy");
+    await expect(table.locator("tbody tr")).toHaveCount(30);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const scroll = await table.locator(".table-wrap").evaluate((element) => element.scrollWidth - element.clientWidth);
+    expect(scroll).toBeLessThanOrEqual(0);
+    const first = table.locator("tbody tr").first();
+    await expect(first.locator(".sky-word")).toBeHidden();
+    await expect(first.locator(".sr-only")).toHaveText(/\w/);
   });
 });

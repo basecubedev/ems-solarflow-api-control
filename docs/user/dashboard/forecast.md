@@ -178,11 +178,25 @@ and **Reset zoom** in any of them returns all three.
 
 ### Accuracy
 
-Every morning the forecast scores yesterday: the PV forecast of the evening
-before and of that morning against what came. The table lists each day; the
-figures above give the mean deviation and the bias. A day the model left out of
-learning (snow on the modules, a fault, curtailment it could not see) is marked
-**left out** and not counted as a forecast error.
+Every morning the forecast scores yesterday: the forecast of the evening
+before and of that morning against what came, for PV and for consumption. The
+four tiles name each by the day it is for: **forecast for tomorrow** is the one
+made the evening before, the one to trust for what is decided before the day;
+**forecast for today** is the one made that morning, which already knows part
+of the day.
+
+- **± …** is all the range's deviations together, divided by the energy that
+  came, so a sunny day counts more than a dull one: *2.2 kWh of 13.1 kWh off*
+  is ± 17 %. A December day with 0.1 kWh instead of 0.3 kWh hardly moves it.
+- **Hour by hour** is the same for each hour: a day that came at the wrong
+  hours scores here although its total was right.
+- **Bias** is what came less the forecast; minus means the forecast was too
+  high.
+
+The table lists each day with what was measured and, for both forecasts, what
+it said, how far what came was from it and that in percent of the forecast. A
+day the model left out of learning (snow on the modules, a fault, curtailment
+it could not see) is marked **left out** and counted in none of the figures.
 
 ### Plant
 

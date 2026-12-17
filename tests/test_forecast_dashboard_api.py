@@ -192,8 +192,46 @@ def test_accuracy_lists_each_day_with_both_forecasts_and_leaves_excluded_days_ou
 
     assert [row["date"] for row in data["days"]] == ["2026-06-12", "2026-06-13", "2026-06-14"]
     assert data["days"][1]["excluded"] is True
-    assert data["summary"]["pv_dayahead"] == {"days": 2, "mean_absolute_percent": 17.5, "bias_percent": -7.5}
+    assert data["summary"]["pv_dayahead"] == {
+        "days": 2,
+        "deviation_kwh": 3.0,
+        "actual_kwh": 17.0,
+        "mean_absolute_percent": 17.6,
+        "bias_percent": -5.9,
+        "hourly_days": 0,
+        "hourly_percent": None,
+    }
     assert data["summary"]["pv_intraday"]["days"] == 1
+
+
+def test_a_range_weighs_each_day_by_its_energy_so_a_dark_day_moves_it_little(tmp_path):
+    rows = (
+        ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded\n"
+        ",_result,0,2026-12-13T23:00:00Z,2026-12-14,pv,dayahead,overcast,0.3,0.1,-66.7,false\n"
+        ",_result,0,2026-12-12T23:00:00Z,2026-12-13,pv,dayahead,mixed,5,6,20,false\n"
+        ",_result,0,2026-12-11T23:00:00Z,2026-12-12,pv,dayahead,clear,8,7,-12.5,false\n"
+    )
+    data = forecast_api.series_payload(Provider(Client([("forecast_accuracy", rows)])), _config(tmp_path), _status(tmp_path), {"view": ["accuracy"], "range": ["7d"]}, now=NOW + 183 * 86400)
+
+    summary = data["summary"]["pv_dayahead"]
+    assert (summary["deviation_kwh"], summary["actual_kwh"], summary["mean_absolute_percent"]) == (2.2, 13.1, 16.8)
+    assert summary["bias_percent"] == -1.5
+
+
+def test_a_range_counts_its_hours_over_the_hours_each_day_compared(tmp_path):
+    rows = (
+        ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded,hourly_deviation_kwh,hourly_actual_kwh\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,dayahead,clear,10,11,10,false,3,11\n"
+        ",_result,0,2026-06-12T22:00:00Z,2026-06-13,pv,dayahead,mixed,8,6,-25,false,4,6\n"
+        ",_result,0,2026-06-11T22:00:00Z,2026-06-12,pv,dayahead,mixed,8,6,-25,false,0,0\n"
+        ",_result,0,2026-06-10T22:00:00Z,2026-06-11,pv,dayahead,mixed,8,6,-25,false,,\n"
+    )
+    data = forecast_api.series_payload(Provider(Client([("forecast_accuracy", rows)])), _config(tmp_path), _status(tmp_path), {"view": ["accuracy"], "range": ["7d"]}, now=NOW)
+
+    summary = data["summary"]["pv_dayahead"]
+    assert (summary["hourly_days"], summary["hourly_percent"]) == (2, 41.2)
+    day = next(row for row in data["days"] if row["date"] == "2026-06-14")
+    assert (day["pv_dayahead_hourly_deviation_kwh"], day["pv_dayahead_hourly_actual_kwh"]) == (3.0, 11.0)
 
 
 def test_the_plant_view_gives_one_inputs_learned_cells_and_the_suns_paths(tmp_path):

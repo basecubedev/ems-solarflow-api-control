@@ -21,7 +21,12 @@ Each tick (``TICK_SECONDS``) does what is due and nothing else:
 - the forecast, every ``SNAPSHOT_SECONDS`` and after new weather, kept as
   issued at the first forecast after 20:00 (for the next days) and after
   06:00 (for today) so its accuracy can be scored;
-- yesterday's accuracy, once a day;
+- yesterday's accuracy, once a day: the day's energy and, hour by hour,
+  how far the kept curve was from the readings; the days of the last
+  ``RESCORE_DAYS`` (within the minute bucket's retention) scored before the
+  hours were, ``RESCORE_CHUNK_DAYS`` per tick, each scored once per run (a
+  day whose scoring failed is tried again after the pause), with the
+  left-out mark it was scored with;
 - the past year's held-back PV, grid energy and efficiencies, once a night
   after the models, a few days per tick, the days without readings modelled
   at the end (``unused``, ``efficiency``), their weather fetched from the
@@ -65,6 +70,11 @@ FIT_LOCAL_HOUR = 2
 DAYAHEAD_LOCAL_HOUR = 20
 INTRADAY_LOCAL_HOUR = 6
 ACCURACY_LOCAL_HOUR = 1
+HOUR_SECONDS = 3600
+CURVE_STEP_SECONDS = 900
+RESCORE_DAYS = 60
+RESCORE_CHUNK_DAYS = 7
+RESCORE_MARGIN_DAYS = 2
 LOAD_TEMPERATURE_DAYS = 56
 ERROR_HISTORY_DAYS = 60
 RETRY_SECONDS = (60, 300, 900, 1800, 3600)
@@ -191,6 +201,7 @@ class ForecastWorker:
         self.settings = on_grid(settings)
         self.place = place_tag(settings.get("latitude"), settings.get("longitude"))
         self.influx_config = influx_config
+        self._rescore_tried = set()
         self.devices = list(devices)
         self.zone = zone or timezone.utc
         self.status_path = status_path
@@ -347,6 +358,7 @@ class ForecastWorker:
         self._guarded("backfill", self._backfill, store, now)
         self._fit(store, now)
         self._guarded("score", self._score, store, now)
+        self._guarded("rescore", self._rescore, store, now)
         self._guarded("history", self._history, store, now)
         built = bool(self._guarded("snapshot", self._forecast, store, now))
         if self.publisher is not None and self.snapshot is not None:
@@ -782,22 +794,64 @@ class ForecastWorker:
             return
         start = _midnight(now, self.zone, -1)
         stop = _midnight(now, self.zone)
-        actual = store.energy_since(start, stop)
-        yesterday = (today - timedelta(days=1)).isoformat()
-        noon = start + 43200
-        utc_day = noon - noon % 86400
-        excluded = any(utc_day in days for days in (self.pv_model.excluded_days.values() if self.pv_model else []))
-        for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
-            forecasts = store.day_forecasts(start, stop, issued)
-            day = forecasts.get(yesterday)
-            if not day:
-                continue
-            if day.get("pv_kwh_p50") is not None and actual.get("pv_kwh") is not None:
-                store.write_accuracy(yesterday, start, issued, day.get("sky"), day["pv_kwh_p50"], actual["pv_kwh"], kind="pv", excluded=excluded, place=day.get("place"))
-            if day.get("load_kwh_p50") is not None and actual.get("load_kwh") is not None:
-                store.write_accuracy(yesterday, start, issued, day.get("sky"), day["load_kwh_p50"], actual["load_kwh"], kind="load", place=day.get("place"))
+        self._score_day(store, start, stop, (today - timedelta(days=1)).isoformat())
         self._scored_day = today
         self._done("score", now, 3600)
+
+    def _score_day(self, store, start, stop, date, excluded=None):
+        """Score one local day: both kept forecasts' energy and their hourly curve against the readings.
+
+        ``excluded`` keeps the left-out mark a day was scored with; without
+        it the day is judged by the model that runs now.
+        """
+
+        actual = store.energy_since(start, stop)
+        hours = store.hourly_energy(start, stop)
+        if excluded is None:
+            noon = start + 43200
+            utc_day = noon - noon % 86400
+            excluded = any(utc_day in days for days in (self.pv_model.excluded_days.values() if self.pv_model else []))
+        for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
+            forecasts = store.day_forecasts(start, stop, issued)
+            day = forecasts.get(date)
+            if not day:
+                continue
+            curve = store.issued_curve(start, stop, issued)
+            if day.get("pv_kwh_p50") is not None and actual.get("pv_kwh") is not None:
+                store.write_accuracy(
+                    date, start, issued, day.get("sky"), day["pv_kwh_p50"], actual["pv_kwh"], kind="pv",
+                    excluded=excluded, place=day.get("place"), hourly=hourly_deviation(curve, hours, "pv_w", "pv"),
+                )
+            if day.get("load_kwh_p50") is not None and actual.get("load_kwh") is not None:
+                store.write_accuracy(
+                    date, start, issued, day.get("sky"), day["load_kwh_p50"], actual["load_kwh"], kind="load",
+                    place=day.get("place"), hourly=hourly_deviation(curve, hours, "load_w", "load"),
+                )
+
+    def _rescore(self, store, now):
+        """Score the hours of the days scored before they were, ``RESCORE_CHUNK_DAYS`` per tick, after the night's scoring."""
+
+        today = _local(now, self.zone).date()
+        if self._scored_day != today or not self._is_due("rescore", now):
+            return
+        reach = self._rescore_reach()
+        pending = store.accuracy_days_without_hours(reach * 86400) if reach else {}
+        dates = [date for date in sorted(pending) if date < today.isoformat() and date not in self._rescore_tried]
+        for date in dates[-RESCORE_CHUNK_DAYS:]:
+            day = datetime.strptime(date, "%Y-%m-%d").date()
+            start = int(datetime(day.year, day.month, day.day, tzinfo=self.zone).timestamp())
+            stop = int((datetime(day.year, day.month, day.day, tzinfo=self.zone) + timedelta(days=1)).timestamp())
+            self._score_day(store, start, stop, date, excluded=pending[date])
+            self._rescore_tried.add(date)
+        self._done("rescore", now, 600 if len(dates) > RESCORE_CHUNK_DAYS else 86400)
+
+    def _rescore_reach(self):
+        """How many days back the hours are scored again: ``RESCORE_DAYS``, and not past the minute bucket's retention."""
+
+        retention = ((self.influx_config or {}).get("retention") or {}).get("one_minute_days")
+        if isinstance(retention, (int, float)) and not isinstance(retention, bool) and retention > 0:
+            return max(0, min(RESCORE_DAYS, int(retention) - RESCORE_MARGIN_DAYS))
+        return RESCORE_DAYS
 
     def status(self, now=None):
         return {
@@ -821,6 +875,28 @@ class ForecastWorker:
             self._solved("forecast_status_unwritten")
         except OSError as exc:
             self._problem("forecast_status_unwritten", type(exc).__name__)
+
+
+def hourly_deviation(curve, hours, series, kind):
+    """``(deviation_kwh, actual_kwh)`` of one day: the sum of each hour's distance between the curve and the readings, and what came in those hours.
+
+    Only the hours the curve covers in full and the readings hold count; a
+    day with none gives ``(0.0, 0.0)``, so it is not scored again.
+    """
+
+    steps = sorted(start for start, values in curve.items() if values.get(series) is not None)
+    gaps = [later - earlier for earlier, later in zip(steps, steps[1:])]
+    step = min(gaps) if gaps else CURVE_STEP_SECONDS
+    forecast = defaultdict(float)
+    covered = defaultdict(int)
+    for start in steps:
+        hour = start - start % HOUR_SECONDS
+        forecast[hour] += curve[start][series] * step / HOUR_SECONDS / 1000.0
+        covered[hour] += step
+    compared = [hour for hour in forecast if covered[hour] >= HOUR_SECONDS and (hours.get(hour) or {}).get(kind) is not None]
+    deviation = sum(abs(forecast[hour] - hours[hour][kind]) for hour in compared)
+    actual = sum(hours[hour][kind] for hour in compared)
+    return round(deviation, 4), round(actual, 4)
 
 
 def _only_dates(snapshot, dates):
