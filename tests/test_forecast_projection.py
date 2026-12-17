@@ -13,7 +13,7 @@ from a seeded generator so the same inputs give the same answer.
 import calendar
 import math
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -226,7 +226,19 @@ def test_a_sunny_june_day_fills_the_battery_before_noon_and_counts_as_excellent(
     assert today["sky"] == sun.SKY_CLEAR
 
 
-def test_from_six_in_the_morning_today_takes_the_morning_spread_and_tomorrow_the_evening_s():
+def test_the_morning_forecast_starts_half_an_hour_before_sunrise_by_the_season_and_at_six_without_one():
+    def local(day, zone, latitude, longitude):
+        return datetime.fromtimestamp(scenarios.morning_forecast_at(day, zone, latitude, longitude), tz=zone)
+
+    assert local(date(2026, 6, 15), BERLIN, LAT, LON).strftime("%Y-%m-%d %H:%M") == "2026-06-15 04:12"
+    assert local(date(2026, 12, 15), BERLIN, LAT, LON).strftime("%Y-%m-%d %H:%M") == "2026-12-15 07:40"
+    assert local(date(2026, 6, 15), ZoneInfo("Europe/Helsinki"), 66.5, 25.7).strftime("%H:%M") == "06:00"
+    assert local(date(2026, 12, 20), ZoneInfo("Europe/Oslo"), 69.6, 18.9).strftime("%H:%M") == "06:00"
+    auckland = local(date(2026, 1, 15), ZoneInfo("Pacific/Auckland"), -36.85, 174.76)
+    assert auckland.date() == date(2026, 1, 15) and 5 <= auckland.hour < 6
+
+
+def test_from_half_an_hour_before_sunrise_today_takes_the_morning_spread_and_tomorrow_the_evening_s():
     errors = scenarios.ErrorModel(
         pv={sky: 0.4 for sky in scenarios.DEFAULT_PV_SPREAD}, pv_intraday={sky: 0.03 for sky in scenarios.DEFAULT_PV_SPREAD}
     )
@@ -235,11 +247,12 @@ def test_from_six_in_the_morning_today_takes_the_morning_spread_and_tomorrow_the
         days = assemble.build(replace(_inputs(now, runs=100), errors=errors))["days"]
         return [(day["pv_kwh"]["p90"] - day["pv_kwh"]["p10"]) / day["pv_kwh"]["p50"] for day in days[:2]]
 
-    six_o_clock, five_to_six = widths(_utc(2026, 6, 15, 4, 0)), widths(_utc(2026, 6, 15, 3, 55))
+    morning = scenarios.morning_forecast_at(date(2026, 6, 15), BERLIN, LAT, LON)
+    at_morning, before = widths(morning), widths(morning - 300)
 
-    assert six_o_clock[0] < 0.15
-    assert six_o_clock[1] > 0.5
-    assert five_to_six[0] > 0.5
+    assert at_morning[0] < 0.15
+    assert at_morning[1] > 0.5
+    assert before[0] > 0.5
 
 
 def test_a_dark_december_day_leaves_the_battery_empty_and_counts_as_poor():

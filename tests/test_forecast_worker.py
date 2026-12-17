@@ -13,14 +13,14 @@ import dataclasses
 import json
 import logging
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from ems.config import normalize_forecast_config
-from ems.forecast import efficiency, load_model, pv_model, store as store_module, sun, worker
+from ems.forecast import efficiency, load_model, pv_model, scenarios, store as store_module, sun, worker
 from ems.forecast.weather import Sample, WeatherError, place_tag
 
 pytestmark = pytest.mark.unit
@@ -236,7 +236,7 @@ class FakeStore:
         return []
 
 
-def _worker(tmp_path, now, *, settings=None, store=None, weather=None, publisher=None):
+def _worker(tmp_path, now, *, settings=None, store=None, weather=None, publisher=None, zone=BERLIN):
     clock = {"now": now}
     fake_store = store or FakeStore(now)
     fake_weather = weather or FakeWeather()
@@ -247,7 +247,7 @@ def _worker(tmp_path, now, *, settings=None, store=None, weather=None, publisher
         config,
         {"bucket_prefix": "ems", "org": "ems"},
         devices,
-        BERLIN,
+        zone,
         tmp_path / "forecast-status.json",
         client_factory=lambda: object(),
         weather_factory=lambda: fake_weather,
@@ -372,12 +372,10 @@ def _stored_day(store, issued, date, start, issued_at, place=PLACE):
     store.day_starts[(issued, date)] = start
 
 
-@pytest.mark.parametrize(
-    ("kept_at", "late"),
-    [(_utc(2026, 6, 14, 4, 15), False), (_utc(2026, 6, 14, 6, 0), False), (_utc(2026, 6, 14, 6, 15), True), (_utc(2026, 6, 14, 13, 0), True)],
-)
-def test_a_morning_forecast_kept_more_than_two_hours_after_six_is_scored_as_kept_late(tmp_path, kept_at, late):
+@pytest.mark.parametrize(("after", "late"), [(300, False), (2 * 3600, False), (2 * 3600 + 900, True), (10 * 3600, True)])
+def test_a_morning_forecast_kept_more_than_two_hours_after_its_time_is_scored_as_kept_late(tmp_path, after, late):
     now = _utc(2026, 6, 15, 8, 0)
+    kept_at = scenarios.morning_forecast_at(date(2026, 6, 14), BERLIN, LAT, LON) + after
     store = FakeStore(now)
     _stored_day(store, "intraday", "2026-06-14", kept_at, kept_at)
     _stored_day(store, "dayahead", "2026-06-14", _utc(2026, 6, 13, 22, 0), _utc(2026, 6, 13, 18, 5))
@@ -388,6 +386,51 @@ def test_a_morning_forecast_kept_more_than_two_hours_after_six_is_scored_as_kept
     assert store.accuracy_late[("2026-06-14", "intraday", "pv")] is late
     assert store.accuracy_late[("2026-06-14", "intraday", "load")] is late
     assert store.accuracy_late[("2026-06-14", "dayahead", "pv")] is None
+
+
+@pytest.mark.parametrize(
+    ("now", "kept"),
+    [
+        (_utc(2026, 6, 15, 2, 5), False),
+        (_utc(2026, 6, 15, 2, 15), True),
+        (_utc(2026, 12, 15, 5, 30), False),
+        (_utc(2026, 12, 15, 6, 45), True),
+    ],
+)
+def test_the_morning_forecast_is_kept_from_half_an_hour_before_sunrise(tmp_path, now, kept):
+    instance, _clock, store, _weather = _worker(tmp_path, now)
+
+    instance.tick()
+
+    assert [issued for issued, _snapshot in store.snapshots] == (["latest", "intraday"] if kept else ["latest"])
+
+
+def test_a_morning_forecast_kept_before_six_survives_a_restart_before_six(tmp_path):
+    store = FakeStore(_utc(2026, 6, 15, 2, 20))
+    before, _clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 2, 20), store=store)
+    before.tick()
+
+    after, _clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 3, 30), store=store)
+    after.tick()
+
+    assert [issued for issued, _snapshot in store.snapshots] == ["latest", "intraday", "latest"]
+    assert store.days["intraday"]["2026-06-15"]["issued_at"] == _utc(2026, 6, 15, 2, 20)
+
+
+def test_an_evening_forecast_kept_after_a_morning_that_fell_on_the_day_before_is_not_taken_for_tonight_s(tmp_path):
+    oslo = ZoneInfo("Europe/Oslo")
+    kirkenes = {"latitude": 69.73, "longitude": 30.05}
+    place = place_tag(kirkenes["latitude"], kirkenes["longitude"])
+    morning = scenarios.morning_forecast_at(date(2026, 5, 17), oslo, kirkenes["latitude"], kirkenes["longitude"])
+    assert datetime.fromtimestamp(morning, tz=oslo).date() == date(2026, 5, 16)
+    now = _utc(2026, 5, 17, 18, 5)
+    store = FakeStore(now)
+    _stored_day(store, "dayahead", "2026-05-18", _utc(2026, 5, 17, 22, 0), morning + 420, place=place)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store, settings=kirkenes, zone=oslo)
+
+    instance.tick()
+
+    assert "dayahead" in [issued for issued, _snapshot in store.snapshots]
 
 
 def test_a_morning_forecast_without_its_time_is_not_judged_late(tmp_path):

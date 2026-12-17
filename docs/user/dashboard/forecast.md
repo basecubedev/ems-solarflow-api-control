@@ -145,7 +145,7 @@ comparison (this morning's forecast, a cloudless sky).
   the consumption. Today adds what was measured so far and the forecast made
   in the morning, so you can see how it is doing. The two PV forecasts carry
   the time they were made: the current one is renewed every 15 minutes, this
-  morning's (the first from 06:00) stays as it was made.
+  morning's (the first from half an hour before sunrise) stays as it was made.
 - **Surplus window**: when PV is expected to exceed the consumption by the
   threshold (500 W). **After a full battery**: when the batteries are full and
   PV would be exported or curtailed — the best time for the washing machine.
@@ -182,8 +182,8 @@ Every morning the forecast scores yesterday: the forecast of the evening
 before and of that morning against what came, for PV and for consumption. The
 four tiles name each by the day it is for: **forecast for tomorrow** is the one
 made the evening before, the one to trust for what is decided before the day;
-**forecast for today** is the one made that morning, which already knows part
-of the day.
+**forecast for today** is the one made that morning, half an hour before
+sunrise, with the night's newer weather.
 
 - **± …** is all the range's deviations together, divided by the energy that
   came, so a sunny day counts more than a dull one: *2.2 kWh of 13.1 kWh off*
@@ -295,9 +295,10 @@ The forecast is as good as the weather forecast. Clear and overcast days are
 forecast well; a day of scattered clouds or thunderstorms over your roof is
 not, and the range shows that. The **Accuracy** view tells you how it does for
 your installation. The ranges are learned from its own past errors, so they
-narrow as it proves itself. From 6 in the morning, today's range is learned
-from the errors of the forecasts made that morning, the range of the days after
-from those of the forecasts made the evening before.
+narrow as it proves itself. From half an hour before sunrise, today's range
+is learned from the errors of the forecasts made that morning, before any PV,
+the range of the days after from those of the forecasts made the evening
+before.
 
 ## On MQTT, for home automation
 

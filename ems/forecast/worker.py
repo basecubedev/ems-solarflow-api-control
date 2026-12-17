@@ -20,7 +20,7 @@ Each tick (``TICK_SECONDS``) does what is due and nothing else:
 - the models, once a night and when there is none yet;
 - the forecast, every ``SNAPSHOT_SECONDS`` and after new weather, kept as
   issued at the first forecast after 20:00 (for the next days) and after
-  06:00 (for today) so its accuracy can be scored;
+  half an hour before sunrise (for today) so its accuracy can be scored;
 - yesterday's accuracy, once a day: the day's energy and, hour by hour,
   how far the kept curve was from the readings; the days of the last
   ``RESCORE_DAYS`` (within the minute bucket's retention) scored before the
@@ -768,23 +768,27 @@ class ForecastWorker:
     def _capture(self, store, snapshot, now):
         local = _local(now, self.zone)
         today = local.date().isoformat()
-        if local.hour >= DAYAHEAD_LOCAL_HOUR and not self._captured_today(store, ISSUED_DAYAHEAD, now, DAYAHEAD_LOCAL_HOUR, 1):
+        evening = datetime(local.year, local.month, local.day, DAYAHEAD_LOCAL_HOUR, tzinfo=self.zone).timestamp()
+        morning = self._morning_forecast_at(local.date())
+        if now >= evening and not self._captured_today(store, ISSUED_DAYAHEAD, now, evening, 1):
             dates = {day["date"] for day in snapshot["days"] if day["date"] > today}
             store.write_snapshot(_only_dates(snapshot, dates), ISSUED_DAYAHEAD, self.place)
             self._captured.add((ISSUED_DAYAHEAD, today))
-        if local.hour >= scenarios.INTRADAY_LOCAL_HOUR and not self._captured_today(store, ISSUED_INTRADAY, now, scenarios.INTRADAY_LOCAL_HOUR, 0):
+        if now >= morning and not self._captured_today(store, ISSUED_INTRADAY, now, morning, 0):
             store.write_snapshot(_only_dates(snapshot, {today}), ISSUED_INTRADAY, self.place)
             self._captured.add((ISSUED_INTRADAY, today))
 
-    def _captured_today(self, store, issued, now, hour, days):
-        """Whether today's ``issued`` capture is written: in this run, or before a restart, as the stored day ``days`` ahead shows by an ``issued_at`` from the capture hour on, made for this place. Today's day starts at the quarter hour it was captured, so the whole local day is searched."""
+    def _morning_forecast_at(self, day):
+        return scenarios.morning_forecast_at(day, self.zone, self.settings["latitude"], self.settings["longitude"])
+
+    def _captured_today(self, store, issued, now, since, days):
+        """Whether today's ``issued`` capture is written: in this run, or before a restart, as the stored day ``days`` ahead shows by an ``issued_at`` from ``since`` on, made for this place. Today's day starts at the quarter hour it was captured, so the whole local day is searched."""
 
         local = _local(now, self.zone)
         today = local.date().isoformat()
         if (issued, today) in self._captured:
             return True
         target = (local.date() + timedelta(days=days)).isoformat()
-        since = datetime(local.year, local.month, local.day, hour, tzinfo=self.zone).timestamp()
         stored = store.day_forecasts(_midnight(now, self.zone, days), _midnight(now, self.zone, days + 1), issued).get(target) or {}
         if (stored.get("issued_at") or 0) >= since and stored.get("place") == self.place:
             self._captured.add((issued, today))
@@ -835,7 +839,7 @@ class ForecastWorker:
                 )
 
     def _late_capture(self, date, issued_at):
-        """Whether the morning forecast for ``date`` was kept more than ``LATE_CAPTURE_HOURS`` after the hour it is kept from, ``None`` when its time is not known.
+        """Whether the morning forecast for ``date`` was kept more than ``LATE_CAPTURE_HOURS`` after the time it is kept from, ``None`` when its time is not known.
 
         Its figure for the day holds what was measured before it was kept,
         so the later it was kept, the smaller its error looks.
@@ -843,8 +847,7 @@ class ForecastWorker:
 
         if not issued_at:
             return None
-        day = datetime.strptime(date, "%Y-%m-%d").date()
-        since = datetime(day.year, day.month, day.day, scenarios.INTRADAY_LOCAL_HOUR, tzinfo=self.zone).timestamp()
+        since = self._morning_forecast_at(datetime.strptime(date, "%Y-%m-%d").date())
         return issued_at > since + LATE_CAPTURE_HOURS * HOUR_SECONDS
 
     def _rescore(self, store, now):

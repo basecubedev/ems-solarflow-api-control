@@ -15,7 +15,7 @@ the morning of 18 May 2026.
 import calendar
 import math
 import time
-from datetime import timezone
+from datetime import datetime, timezone
 
 from ems.config import normalize_forecast_config
 from ems.forecast import assemble, battery, efficiency, load_model, pv_model, scenarios, sun, unused
@@ -169,6 +169,7 @@ def forecast_series(query, now=None):
         day["start"] = day["end"] - DAY
         grid = _grid(day["start"], day["end"], STEP)
         pv, load, soc, morning = [], [], [], []
+        made = scenarios.morning_forecast_at(datetime.fromtimestamp(day["start"], tz=_zone()).date(), _zone(), LATITUDE, LONGITUDE)
         for t in grid:
             past = t < now
             ghi = _ghi(t) * (0.93 + 0.12 * math.sin(t / 2700.0))
@@ -176,8 +177,8 @@ def forecast_series(query, now=None):
             pv.append(round(watts, 1) if past else None)
             load.append(round(300 + 200 * math.sin(t / 7000.0) ** 2, 1) if past else None)
             soc.append(round(30 + 40 * max(0.0, math.sin((t - day["start"]) / DAY * math.pi - 0.6)), 1) if past else None)
-            morning.append(round(watts * 1.06, 1) if t >= day["start"] + 6 * 3600 else None)
-        return {"available": True, "view": "today", "start": day["start"], "end": day["end"], "step_seconds": STEP, "time": grid, "actual": {"pv": pv, "load": load, "soc": soc}, "issued": {"intraday": {"pv": morning, "load": [None] * len(grid), "issued_at": day["start"] + 6 * 3600}, "dayahead": {"pv": [None] * len(grid), "load": [None] * len(grid)}}}
+            morning.append(round(watts * 1.06, 1) if t >= made else None)
+        return {"available": True, "view": "today", "start": day["start"], "end": day["end"], "step_seconds": STEP, "time": grid, "actual": {"pv": pv, "load": load, "soc": soc}, "issued": {"intraday": {"pv": morning, "load": [None] * len(grid), "issued_at": made}, "dayahead": {"pv": [None] * len(grid), "load": [None] * len(grid)}}}
     if view == "weather":
         span = {"24h": (12 * 3600, 12 * 3600, 900), "48h": (DAY, DAY, 900), "7d": (DAY, 6 * DAY, 3600)}.get((query.get("range") or ["48h"])[0], (DAY, DAY, 900))
         start, end = now - span[0], now + span[1]

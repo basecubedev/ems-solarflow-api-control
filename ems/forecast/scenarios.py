@@ -6,13 +6,13 @@ The errors are drawn per local day, because a forecast that is wrong is
 wrong for the whole day: one factor on the PV, by the day's sky class, and
 one on the load. Their spread comes from the forecast's own past errors
 (``ErrorModel.from_history``), and from cautious defaults until there are
-enough of them. The day a forecast is issued on counts, from
-``INTRADAY_LOCAL_HOUR``, as the morning's forecast for it and takes the
-spread of the morning forecasts; the days after take that of the forecasts
-made the evening before. The draws come from a generator seeded with the
-issue time, so the same inputs give the same answer. Each run hands the
-interpreter on, so the control loop's thread is not kept waiting for the
-whole computation.
+enough of them. The day a forecast is issued on counts, from half an
+hour before its sunrise (``morning_forecast_at``), as the morning's
+forecast for it and takes the spread of the morning forecasts; the days
+after take that of the forecasts made the evening before. The draws come
+from a generator seeded with the issue time, so the same inputs give the
+same answer. Each run hands the interpreter on, so the control loop's
+thread is not kept waiting for the whole computation.
 
 Import-side-effect-free.
 """
@@ -21,6 +21,7 @@ import math
 import random
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from ems.forecast import battery as battery_module
 from ems.forecast import sun
@@ -31,7 +32,21 @@ DEFAULT_LOAD_SPREAD = 0.15
 COARSE_SPREAD_FACTOR = 1.5
 MIN_HISTORY_DAYS = 10
 SPREAD_LIMITS = (0.03, 0.8)
-INTRADAY_LOCAL_HOUR = 6
+MORNING_LEAD_SECONDS = 1800
+MORNING_FALLBACK_LOCAL_HOUR = 6
+
+
+def morning_forecast_at(day, zone, latitude, longitude):
+    """When the morning's forecast for the local ``day`` starts: half an hour before sunrise, before any PV; 06:00 on a day without sunrise (polar night, or polar day with PV all night)."""
+
+    noon = datetime(day.year, day.month, day.day, 12, tzinfo=zone).timestamp()
+    times = min(
+        (sun.sun_times(int(noon + shift), latitude, longitude) for shift in (-86400, 0, 86400)),
+        key=lambda candidate: abs(candidate.noon - noon),
+    )
+    if times.sunrise is None:
+        return int(datetime(day.year, day.month, day.day, MORNING_FALLBACK_LOCAL_HOUR, tzinfo=zone).timestamp())
+    return int(times.sunrise - MORNING_LEAD_SECONDS)
 
 
 def _learned_spreads(days):
