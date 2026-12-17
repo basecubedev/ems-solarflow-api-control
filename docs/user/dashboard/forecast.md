@@ -295,7 +295,9 @@ The forecast is as good as the weather forecast. Clear and overcast days are
 forecast well; a day of scattered clouds or thunderstorms over your roof is
 not, and the range shows that. The **Accuracy** view tells you how it does for
 your installation. The ranges are learned from its own past errors, so they
-narrow as it proves itself.
+narrow as it proves itself. From 6 in the morning, today's range is learned
+from the errors of the forecasts made that morning, the range of the days after
+from those of the forecasts made the evening before.
 
 ## On MQTT, for home automation
 

@@ -68,11 +68,11 @@ BACKFILL_RETRY_SECONDS = 86400
 HISTORY_SOURCE = "sarah3"
 FIT_LOCAL_HOUR = 2
 DAYAHEAD_LOCAL_HOUR = 20
-INTRADAY_LOCAL_HOUR = 6
 ACCURACY_LOCAL_HOUR = 1
 HOUR_SECONDS = 3600
 CURVE_STEP_SECONDS = 900
 RESCORE_DAYS = 60
+LATE_CAPTURE_HOURS = 2
 RESCORE_CHUNK_DAYS = 7
 RESCORE_MARGIN_DAYS = 2
 LOAD_TEMPERATURE_DAYS = 56
@@ -544,11 +544,15 @@ class ForecastWorker:
         except WeatherError as exc:
             self._problem("forecast_weather_failed", exc.reason)
         self.load_model = load_model.fit(samples, zone=self.zone, now=now, daily_temperatures=temperatures)
-        try:
-            history = store.accuracy(ERROR_HISTORY_DAYS * 86400, self.place)
-        except Exception:
-            history = []
-        self.errors = scenarios.ErrorModel.from_history(history, load_spread=self.load_model.relative_spread)
+        history = {}
+        for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
+            try:
+                history[issued] = store.accuracy(ERROR_HISTORY_DAYS * 86400, self.place, issued=issued)
+            except Exception:
+                history[issued] = []
+        self.errors = scenarios.ErrorModel.from_history(
+            history[ISSUED_DAYAHEAD], load_spread=self.load_model.relative_spread, intraday=history[ISSUED_INTRADAY]
+        )
         log_event(
             logging.INFO,
             "forecast_load_fitted",
@@ -768,7 +772,7 @@ class ForecastWorker:
             dates = {day["date"] for day in snapshot["days"] if day["date"] > today}
             store.write_snapshot(_only_dates(snapshot, dates), ISSUED_DAYAHEAD, self.place)
             self._captured.add((ISSUED_DAYAHEAD, today))
-        if local.hour >= INTRADAY_LOCAL_HOUR and not self._captured_today(store, ISSUED_INTRADAY, now, INTRADAY_LOCAL_HOUR, 0):
+        if local.hour >= scenarios.INTRADAY_LOCAL_HOUR and not self._captured_today(store, ISSUED_INTRADAY, now, scenarios.INTRADAY_LOCAL_HOUR, 0):
             store.write_snapshot(_only_dates(snapshot, {today}), ISSUED_INTRADAY, self.place)
             self._captured.add((ISSUED_INTRADAY, today))
 
@@ -817,16 +821,31 @@ class ForecastWorker:
             if not day:
                 continue
             curve = store.issued_curve(start, stop, issued)
+            late = self._late_capture(date, day.get("issued_at")) if issued == ISSUED_INTRADAY else None
             if day.get("pv_kwh_p50") is not None and actual.get("pv_kwh") is not None:
                 store.write_accuracy(
                     date, start, issued, day.get("sky"), day["pv_kwh_p50"], actual["pv_kwh"], kind="pv",
                     excluded=excluded, place=day.get("place"), hourly=hourly_deviation(curve, hours, "pv_w", "pv"),
+                    late_capture=late,
                 )
             if day.get("load_kwh_p50") is not None and actual.get("load_kwh") is not None:
                 store.write_accuracy(
                     date, start, issued, day.get("sky"), day["load_kwh_p50"], actual["load_kwh"], kind="load",
-                    place=day.get("place"), hourly=hourly_deviation(curve, hours, "load_w", "load"),
+                    place=day.get("place"), hourly=hourly_deviation(curve, hours, "load_w", "load"), late_capture=late,
                 )
+
+    def _late_capture(self, date, issued_at):
+        """Whether the morning forecast for ``date`` was kept more than ``LATE_CAPTURE_HOURS`` after the hour it is kept from, ``None`` when its time is not known.
+
+        Its figure for the day holds what was measured before it was kept,
+        so the later it was kept, the smaller its error looks.
+        """
+
+        if not issued_at:
+            return None
+        day = datetime.strptime(date, "%Y-%m-%d").date()
+        since = datetime(day.year, day.month, day.day, scenarios.INTRADAY_LOCAL_HOUR, tzinfo=self.zone).timestamp()
+        return issued_at > since + LATE_CAPTURE_HOURS * HOUR_SECONDS
 
     def _rescore(self, store, now):
         """Score the hours of the days scored before they were, ``RESCORE_CHUNK_DAYS`` per tick, after the night's scoring."""

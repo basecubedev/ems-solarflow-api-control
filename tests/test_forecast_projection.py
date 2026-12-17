@@ -11,6 +11,7 @@ from a seeded generator so the same inputs give the same answer.
 """
 
 import calendar
+import math
 from dataclasses import replace
 from datetime import date
 from zoneinfo import ZoneInfo
@@ -140,6 +141,35 @@ def test_the_error_spread_is_learned_per_sky_class_once_there_are_enough_days():
     assert errors.load == 0.2
 
 
+def test_the_morning_forecasts_learn_their_own_spread_and_a_class_with_too_few_mornings_takes_the_evening_s():
+    evening = [(sun.SKY_MIXED, 10.0, 14.0)] * 12 + [(sun.SKY_OVERCAST, 2.0, 2.5)] * 12
+    morning = [(sun.SKY_MIXED, 10.0, 10.5)] * 12 + [(sun.SKY_OVERCAST, 2.0, 1.0)] * 3
+
+    errors = scenarios.ErrorModel.from_history(evening, intraday=morning)
+
+    assert errors.pv_spread(sun.SKY_MIXED) == pytest.approx(0.4)
+    assert errors.pv_spread(sun.SKY_MIXED, intraday=True) == pytest.approx(0.05)
+    assert errors.pv_spread(sun.SKY_OVERCAST, intraday=True) == pytest.approx(0.25)
+    assert errors.pv_spread(sun.SKY_CLEAR, intraday=True) == scenarios.DEFAULT_PV_SPREAD[sun.SKY_CLEAR]
+    assert (errors.learned_days, errors.learned_intraday_days) == (24, 15)
+
+
+def test_a_day_forecast_that_morning_draws_its_pv_error_from_the_morning_spread():
+    errors = scenarios.ErrorModel(pv={sky: 0.4 for sky in scenarios.DEFAULT_PV_SPREAD}, pv_intraday={sun.SKY_CLEAR: 0.03})
+    today, tomorrow = date(2026, 6, 15), date(2026, 6, 16)
+
+    ensemble = scenarios.run(
+        [], {}, [0.0, 0.0], [0, HOUR], HOUR, [today, tomorrow], {today: sun.SKY_CLEAR, tomorrow: sun.SKY_CLEAR}, set(), errors,
+        seed=1, intraday_days={today},
+    )
+
+    def spread(day):
+        return math.sqrt(sum((factors[day] - 1.0) ** 2 for factors in ensemble.pv_factors) / len(ensemble.pv_factors))
+
+    assert spread(today) < 0.06
+    assert spread(tomorrow) > 0.3
+
+
 def test_the_quantile_interpolates_and_ignores_missing_values():
     assert scenarios.quantile([1, None, 3, 2], 0.5) == 2
     assert scenarios.quantile([0, 10], 0.1) == pytest.approx(1.0)
@@ -194,6 +224,22 @@ def test_a_sunny_june_day_fills_the_battery_before_noon_and_counts_as_excellent(
     assert today["pv_kwh"]["p10"] <= today["pv_kwh"]["p50"] <= today["pv_kwh"]["p90"]
     assert today["quality_percent"] == 100
     assert today["sky"] == sun.SKY_CLEAR
+
+
+def test_from_six_in_the_morning_today_takes_the_morning_spread_and_tomorrow_the_evening_s():
+    errors = scenarios.ErrorModel(
+        pv={sky: 0.4 for sky in scenarios.DEFAULT_PV_SPREAD}, pv_intraday={sky: 0.03 for sky in scenarios.DEFAULT_PV_SPREAD}
+    )
+
+    def widths(now):
+        days = assemble.build(replace(_inputs(now, runs=100), errors=errors))["days"]
+        return [(day["pv_kwh"]["p90"] - day["pv_kwh"]["p10"]) / day["pv_kwh"]["p50"] for day in days[:2]]
+
+    six_o_clock, five_to_six = widths(_utc(2026, 6, 15, 4, 0)), widths(_utc(2026, 6, 15, 3, 55))
+
+    assert six_o_clock[0] < 0.15
+    assert six_o_clock[1] > 0.5
+    assert five_to_six[0] > 0.5
 
 
 def test_a_dark_december_day_leaves_the_battery_empty_and_counts_as_poor():

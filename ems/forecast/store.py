@@ -417,8 +417,8 @@ union(tables: [pv, load, imported, exported, house])'''
                 result[date] = {key: (number_or_none(value) if key not in ("sky", "place") else value) for key, value in row.items() if not key.startswith("_") and key not in ("result", "table", "date", "issued")}
         return result
 
-    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None):
-        """One day's score; ``hourly`` is ``(deviation_kwh, actual_kwh)`` over the hours both the curve and the readings hold."""
+    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None):
+        """One day's score; ``hourly`` is ``(deviation_kwh, actual_kwh)`` over the hours both the curve and the readings hold, ``late_capture`` whether a morning forecast was kept late in the day."""
 
         fields = {"forecast_kwh": float(forecast_kwh), "actual_kwh": float(actual_kwh), "excluded": bool(excluded)}
         if forecast_kwh and forecast_kwh > 0:
@@ -426,6 +426,8 @@ union(tables: [pv, load, imported, exported, house])'''
         if hourly is not None:
             fields["hourly_deviation_kwh"] = float(hourly[0])
             fields["hourly_actual_kwh"] = float(hourly[1])
+        if late_capture is not None:
+            fields["late_capture"] = bool(late_capture)
         tags = {"issued": issued, "kind": kind, "date": date, "sky": sky or "unknown", "place": place or "unknown"}
         self._write([build_line_protocol("forecast_accuracy", tags, fields, int(start) * 1_000_000_000)])
 
@@ -482,7 +484,7 @@ union(tables: [pv, load])'''
         }
 
     def accuracy(self, seconds_back, place, kind="pv", issued=ISSUED_DAYAHEAD):
-        """``[(sky, forecast_kwh, actual_kwh)]`` of past days forecast for ``place`` that were not left out."""
+        """``[(sky, forecast_kwh, actual_kwh)]`` of past days forecast for ``place`` that were not left out, nor kept late in the day."""
 
         flux = f'''from(bucket: "{self.forecast_bucket}")
   |> range(start: -{int(seconds_back)}s)
@@ -490,7 +492,7 @@ union(tables: [pv, load])'''
   |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'''
         result = []
         for row in self.query(flux):
-            if row.get("excluded") == "true":
+            if row.get("excluded") == "true" or row.get("late_capture") == "true":
                 continue
             result.append((row.get("sky"), number_or_none(row.get("forecast_kwh")), number_or_none(row.get("actual_kwh"))))
         return result

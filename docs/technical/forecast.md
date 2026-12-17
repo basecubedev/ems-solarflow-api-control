@@ -178,7 +178,13 @@ temperature (0.5× to 2×).
 
 The relative error of the day-ahead PV forecast per sky class over 60 days,
 once ten days of a class are scored (defaults: clear 10 %, mixed 25 %, overcast
-40 %), and the day-to-day spread of the consumption (default 15 %).
+40 %), and the day-to-day spread of the consumption (default 15 %). The
+intraday PV forecast's error is learned the same way, apart: it is the spread
+of the day a forecast is issued on from 06:00 local time, the hour its intraday
+forecast is kept from; before 06:00, the days after it, and a sky class with
+fewer than ten scored mornings take the day-ahead spread. An intraday forecast
+kept more than two hours after 06:00 (after a restart, say) already holds much
+of the day's measured PV, so its score is marked `late_capture` and not learned.
 
 ## One forecast
 
@@ -235,7 +241,7 @@ half-hours the model learns from. `<prefix>_forecast`:
 | `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days) |
 | `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour |
 | `forecast_day` | `issued`, `date` | `pv_kwh_p…`, `load_kwh_p…`, `import_kwh_p…`, `surplus_kwh_p…`, `full_probability`, `level`, `sky`, `issued_at` |
-| `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky`, `place` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded`, `hourly_deviation_kwh` and `hourly_actual_kwh` (the sum of each hour's distance between the kept curve and the readings, and what came, over the hours the curve covers in full and the readings hold; 0 and 0 when there is none) |
+| `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky`, `place` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded`, `late_capture` (intraday only: kept more than two hours after 06:00), `hourly_deviation_kwh` and `hourly_actual_kwh` (the sum of each hour's distance between the kept curve and the readings, and what came, over the hours the curve covers in full and the readings hold; 0 and 0 when there is none) |
 | `forecast_flow` | `source` (`measured`, `modelled`) | per half-hour, at its start, in Wh: `unused_full_wh`, `unused_limit_wh`, `export_wh`, `import_wh`, `output_wh`, `charge_wh`, `ac_charge_wh`, `surplus_wh` (modelled only) |
 | `forecast_efficiency` | `device` | per local day, at its midnight: the sums of each path's line (`direct_…`, `discharge_…`: `n`, `sx`, `sy`, `sxx`, `sxy`), each ratio (`pv_charge_…`, `ac_charge_…`: `n`, `given`, `got`) and the idle draw (`idle_n`, `idle_sum`) |
 | `forecast_history_day` | — | per local day, at its midnight: `kind` (`measured`; `provisional`, a day on which a device charged while the model knew no charge ceiling for it, read again the next night; `empty`) |

@@ -91,6 +91,7 @@ class FakeStore:
         self.accuracy_written = []
         self.accuracy_places = []
         self.accuracy_hourly = {}
+        self.accuracy_late = {}
         self.curves = {}
         self.hours = {}
         self.unscored_hours = {}
@@ -214,10 +215,11 @@ class FakeStore:
             if self.day_starts.get((issued, date)) is None or start <= self.day_starts[(issued, date)] < stop
         }
 
-    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None):
+    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None):
         self.accuracy_written.append((date, issued, kind, forecast_kwh, actual_kwh, excluded))
         self.accuracy_places.append(place)
         self.accuracy_hourly[(date, issued, kind)] = hourly
+        self.accuracy_late[(date, issued, kind)] = late_capture
 
     def issued_curve(self, start, stop, issued):
         return {at: values for at, values in self.curves.get(issued, {}).items() if start <= at < stop}
@@ -370,6 +372,53 @@ def _stored_day(store, issued, date, start, issued_at, place=PLACE):
     store.day_starts[(issued, date)] = start
 
 
+@pytest.mark.parametrize(
+    ("kept_at", "late"),
+    [(_utc(2026, 6, 14, 4, 15), False), (_utc(2026, 6, 14, 6, 0), False), (_utc(2026, 6, 14, 6, 15), True), (_utc(2026, 6, 14, 13, 0), True)],
+)
+def test_a_morning_forecast_kept_more_than_two_hours_after_six_is_scored_as_kept_late(tmp_path, kept_at, late):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    _stored_day(store, "intraday", "2026-06-14", kept_at, kept_at)
+    _stored_day(store, "dayahead", "2026-06-14", _utc(2026, 6, 13, 22, 0), _utc(2026, 6, 13, 18, 5))
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_late[("2026-06-14", "intraday", "pv")] is late
+    assert store.accuracy_late[("2026-06-14", "intraday", "load")] is late
+    assert store.accuracy_late[("2026-06-14", "dayahead", "pv")] is None
+
+
+def test_a_morning_forecast_without_its_time_is_not_judged_late(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    _stored_day(store, "intraday", "2026-06-14", _utc(2026, 6, 14, 4, 15), None)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_late[("2026-06-14", "intraday", "pv")] is None
+
+
+def test_the_ranges_leave_out_morning_forecasts_kept_late_and_the_score_says_so():
+    client = _Client(
+        ",result,table,_time,sky,forecast_kwh,actual_kwh,excluded,late_capture\n"
+        ",_result,0,2026-06-13T22:00:00Z,clear,4.0,5.0,false,false\n"
+        ",_result,0,2026-06-14T22:00:00Z,clear,6.0,6.1,false,true\n"
+        ",_result,0,2026-06-15T22:00:00Z,mixed,3.0,2.0,false,\n"
+    )
+    store = store_module.ForecastStore(client, {"bucket_prefix": "ems"})
+
+    rows = store.accuracy(60 * 86400, PLACE, issued="intraday")
+    store.write_accuracy("2026-06-14", _utc(2026, 6, 14, 13, 0), "intraday", "clear", 6.0, 6.1, place=PLACE, late_capture=True)
+    store.write_accuracy("2026-06-14", _utc(2026, 6, 13, 22, 0), "dayahead", "clear", 4.0, 5.0, place=PLACE)
+
+    assert rows == [("clear", 4.0, 5.0), ("mixed", 3.0, 2.0)]
+    assert "late_capture=true" in client.writes[0][1][0]
+    assert "late_capture" not in client.writes[1][1][0]
+
+
 def test_this_mornings_forecast_kept_before_a_restart_is_not_replaced_after_it(tmp_path):
     store = FakeStore(_utc(2026, 6, 15, 4, 20))
     before, _clock, store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 4, 20), store=store)
@@ -435,6 +484,41 @@ def test_yesterday_is_scored_under_the_place_it_was_forecast_for_and_the_ranges_
     assert ("2026-06-14", "dayahead", "pv", 5.0, 1.0, False) in store.accuracy_written
     assert set(store.accuracy_places) == {place_tag(48.14, 11.58)}
     assert store.accuracy_asked and set(store.accuracy_asked) == {PLACE}
+
+
+class _ScoredStore(FakeStore):
+    def __init__(self, now, failing=()):
+        super().__init__(now)
+        self.failing = set(failing)
+
+    def accuracy(self, seconds_back, place, kind="pv", issued="dayahead"):
+        super().accuracy(seconds_back, place, kind, issued)
+        if issued in self.failing:
+            raise OSError("down")
+        if issued == "intraday":
+            return [(sun.SKY_MIXED, 10.0, 10.5)] * 12
+        return [(sun.SKY_MIXED, 10.0, 14.0)] * 12
+
+
+def test_the_ranges_learn_the_evening_forecasts_and_the_morning_forecasts_apart(tmp_path):
+    store = _ScoredStore(_utc(2026, 6, 15, 8, 0))
+    instance, _clock, _store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 8, 0), store=store)
+
+    instance.tick()
+
+    assert instance.errors.pv_spread(sun.SKY_MIXED) == pytest.approx(0.4)
+    assert instance.errors.pv_spread(sun.SKY_MIXED, intraday=True) == pytest.approx(0.05)
+
+
+def test_morning_forecasts_that_cannot_be_read_leave_the_evening_s_spread_learned(tmp_path):
+    store = _ScoredStore(_utc(2026, 6, 15, 8, 0), failing={"intraday"})
+    instance, _clock, _store, _weather = _worker(tmp_path, _utc(2026, 6, 15, 8, 0), store=store)
+
+    instance.tick()
+
+    assert instance.errors.pv_spread(sun.SKY_MIXED) == pytest.approx(0.4)
+    assert instance.errors.pv_spread(sun.SKY_MIXED, intraday=True) == pytest.approx(0.4)
+    assert instance.errors.pv_intraday == {}
 
 
 def test_every_weather_the_worker_reads_is_the_weather_of_its_place(tmp_path):
@@ -1738,6 +1822,21 @@ def test_a_day_scored_again_keeps_the_left_out_mark_it_was_scored_with(tmp_path)
     assert ("2026-06-10", "dayahead", "pv", 4.0, 1.0, True) in store.accuracy_written
     assert ("2026-06-11", "dayahead", "pv", 4.0, 1.0, False) in store.accuracy_written
 
+
+
+def test_a_day_scored_again_marks_a_morning_forecast_kept_late(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    _stored_day(store, "intraday", "2026-06-10", _utc(2026, 6, 10, 11, 0), _utc(2026, 6, 10, 11, 0))
+    _stored_day(store, "intraday", "2026-06-11", _utc(2026, 6, 11, 4, 5), _utc(2026, 6, 11, 4, 5))
+    store.unscored_hours = {"2026-06-10": False, "2026-06-11": False}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_late[("2026-06-10", "intraday", "pv")] is True
+    assert store.accuracy_late[("2026-06-10", "intraday", "load")] is True
+    assert store.accuracy_late[("2026-06-11", "intraday", "pv")] is False
 
 
 def test_a_day_whose_scoring_failed_is_scored_again_after_the_pause(tmp_path):

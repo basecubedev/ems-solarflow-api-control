@@ -153,6 +153,17 @@ def test_the_kept_curve_is_read_for_the_forecast_it_was_kept_for(influx):
     assert curve == {start: {"pv_w": 200.0, "load_w": 400.0}, start + 900: {"pv_w": 250.0, "load_w": 410.0}}
 
 
+def test_a_morning_forecast_kept_late_is_left_out_of_what_the_ranges_learn(influx):
+    influx.ensure_bucket("ems_forecast")
+    store = ForecastStore(influx, {"bucket_prefix": "ems"})
+    day = (int(time.time()) // 86400 - 20) * 86400
+    store.write_accuracy("2020-02-01", day, "intraday", "clear", 4.0, 5.0, place="p", late_capture=False)
+    store.write_accuracy("2020-02-02", day + 86400, "intraday", "clear", 6.0, 6.1, place="p", late_capture=True)
+    store.write_accuracy("2020-02-03", day + 2 * 86400, "intraday", "mixed", 3.0, 2.0, place="p")
+
+    assert store.accuracy(30 * 86400, "p", issued="intraday") == [("clear", 4.0, 5.0), ("mixed", 3.0, 2.0)]
+
+
 def test_the_days_scored_before_their_hours_are_named(influx):
     influx.ensure_bucket("ems_forecast")
     store = ForecastStore(influx, {"bucket_prefix": "ems"})

@@ -6,9 +6,13 @@ The errors are drawn per local day, because a forecast that is wrong is
 wrong for the whole day: one factor on the PV, by the day's sky class, and
 one on the load. Their spread comes from the forecast's own past errors
 (``ErrorModel.from_history``), and from cautious defaults until there are
-enough of them. The draws come from a generator seeded with the issue time,
-so the same inputs give the same answer. Each run hands the interpreter on,
-so the control loop's thread is not kept waiting for the whole computation.
+enough of them. The day a forecast is issued on counts, from
+``INTRADAY_LOCAL_HOUR``, as the morning's forecast for it and takes the
+spread of the morning forecasts; the days after take that of the forecasts
+made the evening before. The draws come from a generator seeded with the
+issue time, so the same inputs give the same answer. Each run hands the
+interpreter on, so the control loop's thread is not kept waiting for the
+whole computation.
 
 Import-side-effect-free.
 """
@@ -27,35 +31,56 @@ DEFAULT_LOAD_SPREAD = 0.15
 COARSE_SPREAD_FACTOR = 1.5
 MIN_HISTORY_DAYS = 10
 SPREAD_LIMITS = (0.03, 0.8)
+INTRADAY_LOCAL_HOUR = 6
+
+
+def _learned_spreads(days):
+    by_sky = {}
+    for sky_class, forecast_kwh, actual_kwh in days:
+        if not forecast_kwh or forecast_kwh <= 0.1 or actual_kwh is None:
+            continue
+        by_sky.setdefault(sky_class, []).append(actual_kwh / forecast_kwh - 1.0)
+    spreads = {}
+    for sky_class, errors in by_sky.items():
+        if len(errors) < MIN_HISTORY_DAYS or sky_class not in DEFAULT_PV_SPREAD:
+            continue
+        spread = math.sqrt(sum(error * error for error in errors) / len(errors))
+        spreads[sky_class] = min(SPREAD_LIMITS[1], max(SPREAD_LIMITS[0], spread))
+    return spreads, sum(len(errors) for errors in by_sky.values())
 
 
 @dataclass
 class ErrorModel:
-    """The relative spread of the PV forecast per sky class and of the load forecast."""
+    """The relative spread of the PV forecast per sky class, made the evening before and that morning, and of the load forecast.
+
+    ``pv_intraday`` holds only the sky classes the morning forecasts have
+    enough days of; any other falls back to ``pv``.
+    """
 
     pv: dict = field(default_factory=lambda: dict(DEFAULT_PV_SPREAD))
+    pv_intraday: dict = field(default_factory=dict)
     load: float = DEFAULT_LOAD_SPREAD
     learned_days: int = 0
+    learned_intraday_days: int = 0
 
     @classmethod
-    def from_history(cls, days, load_spread=None):
-        """From ``(sky_class, forecast_kwh, actual_kwh)`` of past days; defaults where too few."""
+    def from_history(cls, days, load_spread=None, intraday=()):
+        """From ``(sky_class, forecast_kwh, actual_kwh)`` of past days, ``days`` made the evening before, ``intraday`` that morning; defaults where too few."""
 
         model = cls()
         if load_spread is not None:
             model.load = min(SPREAD_LIMITS[1], max(SPREAD_LIMITS[0], float(load_spread)))
-        by_sky = {}
-        for sky_class, forecast_kwh, actual_kwh in days:
-            if not forecast_kwh or forecast_kwh <= 0.1 or actual_kwh is None:
-                continue
-            by_sky.setdefault(sky_class, []).append(actual_kwh / forecast_kwh - 1.0)
-        for sky_class, errors in by_sky.items():
-            if len(errors) < MIN_HISTORY_DAYS or sky_class not in model.pv:
-                continue
-            spread = math.sqrt(sum(error * error for error in errors) / len(errors))
-            model.pv[sky_class] = min(SPREAD_LIMITS[1], max(SPREAD_LIMITS[0], spread))
-        model.learned_days = sum(len(errors) for errors in by_sky.values())
+        learned, model.learned_days = _learned_spreads(days)
+        model.pv.update(learned)
+        model.pv_intraday, model.learned_intraday_days = _learned_spreads(intraday)
         return model
+
+    def pv_spread(self, sky_class, intraday=False):
+        """The PV spread of a day of ``sky_class``, of the morning's forecast for it when ``intraday``."""
+
+        if intraday and sky_class in self.pv_intraday:
+            return self.pv_intraday[sky_class]
+        return self.pv.get(sky_class, DEFAULT_PV_SPREAD[sun.SKY_MIXED])
 
 
 def quantile(values, q):
@@ -82,12 +107,13 @@ class Ensemble:
     load_factors: list
 
 
-def run(batteries, pv_w, load_w, starts, step_seconds, day_of_step, day_sky, coarse_days, errors, seed, runs=RUNS):
+def run(batteries, pv_w, load_w, starts, step_seconds, day_of_step, day_sky, coarse_days, errors, seed, runs=RUNS, intraday_days=frozenset()):
     """The projection with no error and with ``runs`` drawn errors.
 
     ``day_of_step`` names the local day of each step, ``day_sky`` each day's
     sky class, ``coarse_days`` the days beyond the fine forecast, whose PV
-    spread is wider.
+    spread is wider, ``intraday_days`` the days forecast that morning, whose
+    PV spread is that of the morning forecasts.
     """
 
     base = battery_module.project(batteries, pv_w, load_w, starts, step_seconds)
@@ -100,7 +126,7 @@ def run(batteries, pv_w, load_w, starts, step_seconds, day_of_step, day_sky, coa
         pv_factor = {}
         load_factor = {}
         for day in days:
-            spread = errors.pv.get(day_sky.get(day), DEFAULT_PV_SPREAD[sun.SKY_MIXED])
+            spread = errors.pv_spread(day_sky.get(day), intraday=day in intraday_days)
             if day in coarse_days:
                 spread *= COARSE_SPREAD_FACTOR
             pv_factor[day] = max(0.0, generator.gauss(1.0, spread))
