@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Which track a version is on, and which one an operator is offered first.
 
-The Updates page groups every version into Stable, Unstable and Experimental --
-the same three words the Admin console uses -- and offers the newest stable one
+The Updates page groups every version into Stable, Rolling, Release candidate
+and Development -- the words and the order the Admin console uses -- and offers the newest stable one
 as a single button. Both answers come from the backend: a browser that parsed
 version strings itself would be a second reader of the same string, and a
 second reader is how ``0.1.0~rc1`` once compared equal to ``0.1.0``.

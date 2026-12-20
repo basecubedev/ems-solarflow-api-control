@@ -6,6 +6,7 @@
  */
 
 import { STEP_ICONS, STEP_STATES } from "./backups.js";
+import { RELEASE_GROUPS } from "./channels.js";
 
 export const SETUP_STEPS = Object.freeze(["release", "devices", "config", "deployment", "start"]);
 
@@ -25,13 +26,12 @@ export const BUILD_STATES = Object.freeze(["idle", "selected", "validating", "va
 /** A one-shot setup intent the server refused as spent or stale: the start gate has to confirm Fresh Setup again. */
 export const STALE_INTENT = Object.freeze(["setup_intent_consumed", "setup_intent_expired", "setup_state_changed", "setup_intent_required"]);
 
-/** The release channels the selector shows, in its order; another channel is never offered. */
-export const CHANNEL_GROUPS = Object.freeze([
-  { id: "latest", channels: ["latest"] },
-  { id: "stable", channels: ["stable"] },
-  { id: "unstable", channels: ["rc", "release_candidate"] },
-  { id: "experimental", channels: ["development"] },
-]);
+/**
+ * The release channels the selector shows: the Updates page's groups, in its
+ * order and under its names, stable releases first; a build in another channel
+ * is never offered.
+ */
+export const CHANNEL_GROUPS = Object.freeze(RELEASE_GROUPS.filter((group) => group.id !== "other"));
 
 export function channelGroup(channel) {
   return CHANNEL_GROUPS.find((group) => group.channels.includes(channel))?.id || null;

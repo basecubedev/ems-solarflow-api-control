@@ -34,11 +34,11 @@ test("the installed version never reads as missing while Docker is down", () => 
   assert.deepEqual(adminVersion(withDocker("running", { installed: true, version: "v1.0.0" })), { text: "v1.0.0" });
 });
 
-test("releases group by track in the trusted order, an unknown track with the least trusted", () => {
+test("releases group by track in the Admin console's order, an unknown track with the least trusted", () => {
   const items = [{ tag: "a", track: "rc" }, { tag: "b", track: "stable" }, { tag: "c", track: "odd" }, { tag: "latest", track: "latest" }];
   const groups = groupByTrack(items);
-  assert.deepEqual(groups.map((group) => [group.track, group.items.map((item) => item.tag)]), [["stable", ["b"]], ["rc", ["a"]], ["latest", ["latest"]], ["development", ["c"]]]);
-  assert.deepEqual(groupByTrack(items, false).map((group) => group.track), ["stable", "rc", "latest"]);
+  assert.deepEqual(groups.map((group) => [group.track, group.items.map((item) => item.tag)]), [["stable", ["b"]], ["latest", ["latest"]], ["rc", ["a"]], ["development", ["c"]]]);
+  assert.deepEqual(groupByTrack(items, false).map((group) => group.track), ["stable", "latest", "rc"]);
 });
 
 test("only an upgrade is an update; an unknown direction may be the same image", () => {

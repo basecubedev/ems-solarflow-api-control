@@ -17,14 +17,14 @@ const releases = [
 test("the catalogue is grouped by channel and a build in an unknown channel is never offered", () => {
   const grouped = groupReleases(releases);
   assert.deepEqual(grouped.map((group) => [group.id, group.releases.map((release) => release.tag)]), [
-    ["latest", ["latest"]],
     ["stable", ["v9.9.11", "v0.6.0"]],
-    ["unstable", ["v9.9.12-rc1"]],
-    ["experimental", ["dev-main-abc1234-1-1"]],
+    ["latest", ["latest"]],
+    ["rc", ["v9.9.12-rc1"]],
+    ["development", ["dev-main-abc1234-1-1"]],
   ]);
   assert.equal(initialRelease(grouped, { restored: "odd", defaultTag: "v9.9.11" }).tag, "v9.9.11");
   assert.equal(initialRelease(grouped, { restored: "latest", defaultTag: "v9.9.11" }).tag, "latest");
-  assert.equal(initialRelease(grouped, { defaultTag: "gone", preparedTag: "v0.6.0" }).tag, "latest");
+  assert.equal(initialRelease(grouped, { defaultTag: "gone", preparedTag: "v0.6.0" }).tag, "v9.9.11");
   assert.ok(isDevelopmentTag("dev-main-abc1234-1-1"));
   assert.ok(!isDevelopmentTag("v9.9.11"));
 });

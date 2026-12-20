@@ -68,7 +68,8 @@ stepper says where you are: *Step 02 of 05 · Find your devices · 3 devices.*
 ![Guided setup step 01 System Build: v0.8.16 chosen, The Admin console is ready for this build, the six checks passed and Continue, with the Progress card beside it](../../assets/screenshots/admin/admin-guided-setup-start.png)
 
 **What you see:** *Choose a System Build* with a **System Build** list grouped
-**Latest**, **Stable**, **Unstable** and **Experimental**, and the **Progress**
+**Stable**, **Rolling**, **Release candidate** and **Development**, the names
+the **Updates** page uses, and the **Progress**
 card that shows what the server has done for this build: *Chosen*, *Checked*,
 *Admin console updated*, *Reconnected*, *Files verified*, *EMS installed*,
 *System checked*.

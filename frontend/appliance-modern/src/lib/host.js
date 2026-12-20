@@ -95,7 +95,7 @@ export function emsContainer(status) {
 }
 
 /** The words and their order are the Admin console's, so a version reads the same on both surfaces. */
-export const RELEASE_TRACKS = Object.freeze(["stable", "rc", "latest", "development"]);
+export const RELEASE_TRACKS = Object.freeze(["stable", "latest", "rc", "development"]);
 
 /** Development builds are offered in Expert only, as the owner decided for the Manager. */
 export const EXPERT_TRACKS = Object.freeze(["development"]);

@@ -30,6 +30,9 @@ test.describe("Modern Admin: guided setup, the System Build", { tag: ["@smoke", 
     await openSetup(page);
     await expect(page.getByTestId("guide-setup.release")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/admin/guided-setup.html#01--choose-and-verify-the-system-build");
     await expect(page.getByTestId("setup-step-devices")).toBeDisabled();
+    const groups = await page.getByTestId("setup-release-select").locator("optgroup").evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptGroupElement).label));
+    expect(groups[0]).toBe("Stable");
+    expect(groups).toEqual(["Stable", "Rolling", "Release candidate", "Development"].filter((name) => groups.includes(name)));
     await choose(page, "latest");
     await expect(page.getByTestId("setup-build-message")).toHaveText("The Admin console is ready for this build.");
     await expect(page.getByTestId("setup-checks").locator("li[data-passed='yes']").first()).toBeVisible();

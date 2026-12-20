@@ -131,8 +131,9 @@ reports a problem, or, as you enter **03 Settings**, a value in it is away from
 its default, a power limit included. The step-by-step guide shows each card.
 
 1. **01 System Build** — choose one paired Admin + EMS **System Build**, then
-   verify it. The list is grouped **Latest**, **Stable**, **Unstable** and
-   **Experimental**; choosing an Experimental build is itself the explicit
+   verify it. The list is grouped **Stable**, **Rolling**, **Release
+   candidate** and **Development**, as on the **Updates** page; choosing a
+   Development build is itself the explicit
    decision, with no separate acknowledgement checkbox. **Choosing a build does
    not download anything** — it only previews the build, so you can look at
    several releases without contacting the container registry. **Verify the

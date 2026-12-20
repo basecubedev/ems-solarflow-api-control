@@ -61,9 +61,10 @@ page uses most map as follows:
 The Release step selects **one System Build** — a matched Admin + EMS image pair
 identified by matching revision, Build ID and channel (see
 [System Build pairing](system-build-pairing.md) for the full identity model). In
-the UI the catalogue is grouped **Latest**, **Stable**, **Unstable** and
-**Experimental** (the `latest`, `stable`, `rc` and `development` channels
-respectively, always in that order). Selecting an **Experimental** build is
+the UI the catalogue is grouped **Stable**, **Rolling**, **Release candidate**
+and **Development** (the `stable`, `latest`, `rc` and `development` channels
+respectively, always in that order, with the names and the order of the
+**Updates** page). Selecting a **Development** build is
 itself the explicit decision — there is no separate acknowledgement checkbox.
 
 For a current (paired) build the setup resources are **embedded** in the running
@@ -79,8 +80,8 @@ selection pointer is stored under
 Admin Setup is a Docker-only path. Releases from `v0.8.0` onward are listed
 when their setup resources are present; Step 1 then verifies the running
 Admin's embedded resources for the selected build. Older releases are not
-listed. Unstable builds (release candidates) newer than the support
-floor stay selectable in the **Unstable** group with a not-stable warning.
+listed. Release candidates newer than the support floor stay selectable in
+the **Release candidate** group with a not-stable warning.
 
 The release list itself, and whether each release's setup resources are
 present, come from the CI-published release catalogue
@@ -88,7 +89,7 @@ present, come from the CI-published release catalogue
 the content CDN on every listing; a copy from the last day stands in only when
 the CDN cannot be reached) -- see `docs/developer/ci-release.md`. The GitHub API
 is asked only when that catalogue cannot be read, and a catalogue that cannot be
-trusted counts as unreadable rather than as empty. The **Experimental** group
+trusted counts as unreadable rather than as empty. The **Development** group
 comes from the development-build catalogue (`development-builds.json` on the same
 branch, with the same one-day copy) under the same rule: one that cannot be read
 or trusted lists no development builds and the listing says so in its warnings,

@@ -252,8 +252,10 @@ the power is stored instead of lost. More:
 
 A version of the software: an Admin Console and an EMS made to fit together,
 checked as a pair before they are installed. A **Stable** build is a tested
-release and the normal choice; the **Latest** build, also called the rolling
-build, carries the newest code before it is released. More:
+release and the normal choice; the **Rolling** build (`latest`) carries the
+newest code before it is released, a **Release candidate** a release still
+being tested, and a **Development** build unfinished changes for testing.
+More:
 [Guided setup](admin/guided-setup.md#01--choose-and-verify-the-system-build).
 
 ## Winter mode

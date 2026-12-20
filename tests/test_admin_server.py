@@ -2815,8 +2815,8 @@ def test_setup_intent_is_invalid_after_selecting_another_start_path(tmp_path):
 
 
 def test_development_setup_intent_is_required_but_acknowledgement_is_not(tmp_path):
-    # Fresh Setup still needs a valid one-shot intent, but selecting an
-    # Experimental build is itself the decision: no second acknowledgement.
+    # Fresh Setup still needs a valid one-shot intent, but selecting a
+    # Development build is itself the decision: no second acknowledgement.
     alignment = _FakeSystemAlignment(stage="admin_aligned")
     srv, base = _serve(release_manager=_TrackingReleaseManager(tmp_path))
     _attach_system_alignment(srv, alignment)
@@ -2841,7 +2841,7 @@ def test_development_setup_intent_is_required_but_acknowledgement_is_not(tmp_pat
     assert missing_intent["error"] == "setup_intent_required"
     assert accepted_status == 200
     assert accepted["resources_verified"] is True
-    # The server authorised the Experimental build itself (never a browser flag).
+    # The server authorised the Development build itself (never a browser flag).
     assert alignment.confirm_calls == [
         {"requested_tag": _DEV_BUILD_TAG, "mode": "fresh_install"}
     ]
@@ -4138,7 +4138,7 @@ def test_setup_update_admin_revalidates_and_starts_alignment_with_reconnect(tmp_
 
 
 def test_setup_update_admin_authorizes_development_build_without_ack(tmp_path):
-    # An Experimental build no longer needs a checkbox: with a valid setup intent
+    # A Development build no longer needs a checkbox: with a valid setup intent
     # the update starts, and the server authorises the transition itself.
     alignment = _FakeSystemAlignment(stage="admin_update_pending")
     srv, base = _serve(release_manager=_TrackingReleaseManager(tmp_path))
@@ -4480,7 +4480,7 @@ def test_setup_system_build_confirm_authorizes_development_build_without_ack(tmp
     ["v0.8.0", "v0.9.0-rc.1", _DEV_BUILD_TAG],
 )
 def test_fresh_install_confirm_starts_without_acknowledgement(tmp_path, tag):
-    # Stable, Unstable (rc) and Experimental (development) builds all confirm from
+    # Stable, Release candidate (rc) and Development builds all confirm from
     # Fresh Setup with only a valid setup intent — never a risk acknowledgement.
     alignment = _FakeSystemAlignment(stage="admin_aligned")
     srv, base = _serve(release_manager=_TrackingReleaseManager(tmp_path))
@@ -4526,8 +4526,8 @@ def test_fresh_install_confirm_still_validates_build_server_side(tmp_path):
 
 
 def test_development_confirm_does_not_reauthorize_a_consumed_setup_intent(tmp_path):
-    # The one-shot setup intent authorises exactly one mutation even for an
-    # Experimental build; a repeated confirm never revives a consumed intent.
+    # The one-shot setup intent authorises exactly one mutation even for a
+    # Development build: a repeated confirm never revives a consumed intent.
     alignment = _FakeSystemAlignment(stage="admin_aligned")
     srv, base = _serve(release_manager=_TrackingReleaseManager(tmp_path))
     _attach_system_alignment(srv, alignment)
@@ -5010,8 +5010,8 @@ def test_guided_upgrade_hands_off_only_after_alignment_resources_verified(tmp_pa
 
 
 def test_guided_upgrade_still_requires_acknowledgement_for_development_builds(tmp_path):
-    # Guided Upgrade policy is unchanged by the Fresh Setup simplification: an
-    # Experimental target still needs an explicit acknowledgement to execute.
+    # Guided Upgrade policy is unchanged by the Fresh Setup simplification: a
+    # Development target still needs an explicit acknowledgement to execute.
     alignment = _FakeSystemAlignment(stage="admin_aligned", active=False)
     executor = _AlignmentGatedUpgrade()
     srv, base = _serve(
