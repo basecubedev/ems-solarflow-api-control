@@ -48,12 +48,17 @@ const CONSOLE_URL = `http://127.0.0.1:${CONSOLE_PORT}`;
 if (CAPTURE_DOCS) process.env.EMS_DASHBOARD_PREVIEW_URL = BASE_URL;
 if (CAPTURE_DOCS) process.env.TZ = DOCS_ZONE;
 const PINNED_CLOCK = CAPTURE_DOCS ? ` --now ${DOCS_SHOT_TIME}` : "";
+// The dashboard demo the documentation website serves at dashboard-demo/, built and
+// served under the same path (scripts/build_dashboard_demo.py --serve); the
+// docs captures do not need it.
+const DEMO_PORT = Number(process.env.EMS_DASHBOARD_DEMO_PORT ?? 8132);
+process.env.EMS_DASHBOARD_DEMO_URL = `http://127.0.0.1:${DEMO_PORT}/ems-solarflow-api-control/dashboard-demo/`;
 
 export default defineConfig({
   testDir: "./tests/e2e-dashboard",
   // The Modern docs captures write into the tracked PNGs under
   // docs/assets/screenshots/dashboard/, so a default run must not collect them.
-  testIgnore: CAPTURE_DOCS ? [] : ["capture-docs.spec.ts"],
+  testIgnore: CAPTURE_DOCS ? ["demo.spec.ts"] : ["capture-docs.spec.ts"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -81,6 +86,15 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI && !CAPTURE_DOCS,
       timeout: 60_000,
     },
+    ...(CAPTURE_DOCS
+      ? []
+      : [{
+          command: `npm run -s build:dashboard-demo && python3 scripts/build_dashboard_demo.py --serve ${DEMO_PORT}`,
+          url: `${process.env.EMS_DASHBOARD_DEMO_URL}demo-data/index.json`,
+          reuseExistingServer: false,
+          timeout: 180_000,
+          gracefulShutdown: { signal: "SIGINT" as const, timeout: 5000 },
+        }]),
     ...(CAPTURE_DOCS
       ? [{
           command: `python3 scripts/serve_admin_docs_preview.py --host 127.0.0.1 --port ${CONSOLE_PORT} --ems-preview ${BASE_URL}`,

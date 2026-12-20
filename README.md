@@ -23,7 +23,7 @@ the top right, or below the sign-in form.
 > **An independent community project.** EMS SolarFlow is not developed, endorsed or supported by Zendure, and it is not a Zendure product. Zendure, SolarFlow and the other product names mentioned here are trademarks of their respective owners; this project uses them only to say which hardware it works with. For help with this software, open a [GitHub issue](https://github.com/basecubedev/ems-solarflow-api-control/issues), not a ticket with Zendure support.
 
 > [!TIP]
-> **New to EMS SolarFlow?** Start with [Your first day](docs/user/first-day.md): what you need, how to install, and how to tell it works. Read the docs online at <https://basecubedev.github.io/ems-solarflow-api-control/>, or watch the [videos](docs/user/videos.md) on [YouTube](https://www.youtube.com/channel/UCk7i1JfCVML8hqlvzenCJBg).
+> **New to EMS SolarFlow?** Start with [Your first day](docs/user/first-day.md): what you need, how to install, and how to tell it works. Click through the dashboard first in the [demo](https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/), with sample data; the Admin Console is not part of it. Read the docs online at <https://basecubedev.github.io/ems-solarflow-api-control/>, or watch the [videos](docs/user/videos.md) on [YouTube](https://www.youtube.com/channel/UCk7i1JfCVML8hqlvzenCJBg).
 
 > EMS controls real power hardware.
 > Read the [safety guide](docs/user/safety.md) before enabling live writes.

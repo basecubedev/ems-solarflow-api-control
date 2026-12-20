@@ -6,6 +6,10 @@ its full guide with screenshots; you do not need any other page to begin.
 
 Words you do not know yet are explained in the [glossary](glossary.md).
 
+Want to look around first? The [demo](https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/) is the EMS dashboard with sample
+data, in your browser: click through every page, nothing is saved. Only the
+dashboard is in it, not the Admin Console with the guided setup.
+
 ## What you need
 
 - **A Zendure inverter with a battery** that EMS can control, such as a

@@ -12,6 +12,9 @@ on the host itself or a reverse proxy; there it has **Maintenance** and
 **Diagnose** in its menu and **About the Admin console** at the foot of the
 menu.
 
+Every page of it can be tried in the [demo](https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/), with sample data and
+nothing saved; the demo holds the dashboard only, not the Admin Console.
+
 ![EMS Dashboard Overview with the side menu, the four status tiles, the energy flow, the batteries card and the active rules](../../assets/screenshots/dashboard/dashboard-overview.png)
 
 ## Choose your guide

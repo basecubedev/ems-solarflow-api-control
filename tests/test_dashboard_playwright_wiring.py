@@ -27,6 +27,7 @@ CONFIG = "playwright.dashboard.config.ts"
 SPECS = ROOT / "tests" / "e2e-dashboard"
 WORKFLOWS = ROOT / ".github" / "workflows"
 PREVIEW = "scripts/serve_dashboard_preview.py"
+DEMO = "scripts/build_dashboard_demo.py"
 
 
 def workflows_running_it():
@@ -61,7 +62,7 @@ def test_the_workflow_reacts_to_the_code_those_specs_cover():
 
     for path in workflows_running_it():
         watched = triggering_paths(yaml.safe_load(path.read_text(encoding="utf-8")))
-        missing = {"dashboard/**", "tests/e2e-dashboard/**", PREVIEW, CONFIG} - watched
+        missing = {"dashboard/**", "frontend/**", "tests/e2e-dashboard/**", PREVIEW, DEMO, CONFIG} - watched
         assert missing == set(), f"{path.name} does not trigger on: {sorted(missing)}"
 
 

@@ -12,22 +12,66 @@ rather than publishing it broken.
 ## Build and preview locally
 
 ```bash
-python3 -m pip install -r requirements-docs.txt
+python3 -m pip install -r requirements-docs.txt -r requirements.txt
 python3 scripts/docs_site.py stage
 zensical serve                     # http://localhost:8000/ems-solarflow-api-control/
 ```
 
 `zensical serve` watches the staging directory, not `docs/`, so rerun `stage`
-after editing a page. CI runs the full sequence:
+after editing a page. CI runs the full sequence, the dashboard demo included:
 
 ```bash
 python3 scripts/docs_site.py stage
 zensical build --clean --strict
+npm ci
+npm run build:dashboard-demo
+python3 scripts/build_dashboard_demo.py build/docs-site/dashboard-demo
 python3 scripts/docs_site.py check
 ```
 
 The stage and the site land under `build/` and Zensical keeps its cache in
 `.cache/`; git and Docker ignore both.
+
+## The dashboard demo
+
+The site serves the EMS dashboard at `dashboard-demo/`, with sample data, so a reader can
+click through it before installing anything:
+<https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/>. Only the
+dashboard is in it; the Admin console and the Appliance Manager are not.
+
+It is the real dashboard, not a copy. `npm run build:dashboard-demo` builds
+`frontend/dashboard-demo/` to `build/dashboard-demo/`: the dashboard's own
+sources and build recipe, with relative addresses so the page works under any
+path, behind an entry that installs the demo first. Nothing of it is committed.
+[`scripts/build_dashboard_demo.py`](../../scripts/build_dashboard_demo.py)
+then writes the answers of the local preview
+([`serve_dashboard_preview.py`](developer.md#local-dashboard-preview)) for
+four scenarios beside it, read on one instant (21 October 2026, 12:30 in
+Berlin), with two example schedules, each backup's details and restore plan,
+and the session signed in and signed out. The demo's build imports the preview
+and through it parts of the EMS, so the website's build installs
+`requirements.txt` beside Zensical; `tests/test_dashboard_demo.py` holds every
+package that build imports to the two files.
+
+In the browser, `frontend/dashboard-demo/answers.js` answers the dashboard's
+requests to `/api/…` from those files, on a clock held at that instant, and
+polls the live values instead of streaming them. Every change is refused in
+words (*This is a demo: nothing is saved.*) with a status the dashboard does
+not read as an ended session. Signing out and in again works, on the page only.
+What the EMS computes from what was typed, or packs on request, is not in the
+demo: the schedule editor's preview says *Not in the demo: this needs a running
+EMS.*, the battery calculator says the EMS does not answer, and the support
+bundle that it failed. A note at the top of the page says what it
+is, chooses the example (`?example=ac-charging` in the address) and links the
+first-day guide; the page below it moves down by its height.
+
+`python3 scripts/build_dashboard_demo.py --serve 8768` builds the demo into a
+temporary directory and serves it at
+`http://127.0.0.1:8768/ems-solarflow-api-control/dashboard-demo/`, the path the website
+gives it; the browser tests in `tests/e2e-dashboard/demo.spec.ts` read it
+there. [`tests/test_dashboard_demo.py`](../../tests/test_dashboard_demo.py)
+pairs the demo with the preview: every read the preview serves is written out
+or answered by name.
 
 ## What the script does
 

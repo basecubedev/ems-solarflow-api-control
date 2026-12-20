@@ -528,7 +528,14 @@ npm run build:dashboard-modern    # writes dashboard/static/modern/
 npm run build:admin-modern        # writes admin/static/modern/
 npm run test:appliance-modern     # the Appliance Manager's
 npm run build:appliance-modern    # writes appliance/static/modern/
+npm run test:dashboard-demo       # the documentation website's demo (answers.js)
+npm run build:dashboard-demo      # writes build/dashboard-demo/, never committed
 ```
+
+The demo the documentation website serves at `dashboard-demo/` is the dashboard built
+once more from `frontend/dashboard-demo/`, with relative addresses and the
+preview's answers beside it; see
+[docs-site.md](docs-site.md#the-dashboard-demo).
 
 A change in `frontend/shared/` changes every build; rebuild all three. The build
 output is committed with stable file names, so the Python servers, the

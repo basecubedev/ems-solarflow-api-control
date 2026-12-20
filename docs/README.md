@@ -80,6 +80,7 @@ layout.
 
 | Topic | Document | Use |
 |---|---|---|
+| Demo | [https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/](https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/) | The EMS dashboard with sample data in the browser; not the Admin Console. Built by `scripts/build_dashboard_demo.py`. |
 | Your first day | [user/first-day.md](user/first-day.md) | Where a new user starts: what you need, install, setup, and how to tell it works. |
 | How it fits together | [user/how-it-fits-together.md](user/how-it-fits-together.md) | The EMS, the Admin Console and the Appliance Manager: who does what, and where control happens. |
 | Videos | [user/videos.md](user/videos.md) | Videos on YouTube and their guides. |

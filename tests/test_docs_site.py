@@ -345,9 +345,12 @@ def test_main_builds_exactly_what_pull_requests_check():
 
 def test_both_workflows_build_the_way_the_documentation_says():
     commands = [
-        "python -m pip install -r requirements-docs.txt",
+        "python -m pip install -r requirements-docs.txt -r requirements.txt",
         "python3 scripts/docs_site.py stage",
         "zensical build --clean --strict",
+        "npm ci",
+        "npm run build:dashboard-demo",
+        "python3 scripts/build_dashboard_demo.py build/docs-site/dashboard-demo",
         "python3 scripts/docs_site.py check",
     ]
 

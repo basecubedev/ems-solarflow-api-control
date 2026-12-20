@@ -39,11 +39,24 @@ def step(job, name):
     return next(entry for entry in job["steps"] if entry.get("name") == name)
 
 
-def build_directories():
+# Vite outputs that are never committed, with the reason: a Dependabot update
+# has nothing of theirs to push.
+NOT_COMMITTED = {
+    "build/dashboard-demo": "the documentation website's dashboard demo, built by the docs-site workflows",
+}
+
+
+def vite_directories():
     found = set()
     for config in sorted((ROOT / "frontend").glob("*/vite.config.js")):
         found.update(_OUT_DIR.findall(config.read_text(encoding="utf-8")))
     return found
+
+
+def build_directories():
+    """The Vite outputs that are committed beside their sources."""
+
+    return vite_directories() - set(NOT_COMMITTED)
 
 
 def generated_directories():
@@ -55,6 +68,12 @@ def generated_directories():
 
 def test_the_vite_configs_name_the_three_modern_builds():
     assert build_directories() == {"dashboard/static/modern", "admin/static/modern", "appliance/static/modern"}
+
+
+def test_every_vite_output_left_out_is_one_git_ignores():
+    assert set(NOT_COMMITTED) <= vite_directories()
+    for directory in NOT_COMMITTED:
+        assert subprocess.run(["git", "check-ignore", "-q", directory], cwd=ROOT).returncode == 0, directory
 
 
 def test_the_build_job_collects_every_generated_directory():

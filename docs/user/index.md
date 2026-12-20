@@ -9,6 +9,7 @@ Everything a normal user needs: install, operate, diagnose. You do not need the
 | Your situation | Go to |
 | --- | --- |
 | **New to EMS SolarFlow** | [Your first day](first-day.md): what you need, install, setup, and how to tell it works |
+| **Want to look before you install** | The [demo](https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/): the EMS dashboard with sample data, nothing is saved; the Admin Console is not part of it |
 | **Not sure where to start** | The Admin Console's [assistant](admin/assistant.md): what is still to do, and the way to each task |
 | **New installation** | [Supported setups](supported-setups.md) → [Admin Console](admin-console.md) → [Guided setup](admin/guided-setup.md) |
 | **Existing installation** | [Maintenance](admin/maintenance.md) and the [EMS Dashboard guides](dashboard/index.md) |

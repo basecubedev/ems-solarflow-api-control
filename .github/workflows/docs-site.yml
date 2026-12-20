@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 name: Repo docs site
 
-# Builds and checks the documentation website from docs/ on every pull request
-# (docs/developer/docs-site.md). Publishing is docs-site-publish.yml, on main.
+# Builds and checks the documentation website from docs/, with the dashboard
+# demo at dashboard-demo/, on every pull request (docs/developer/docs-site.md).
+# Publishing is docs-site-publish.yml, on main.
 on:
   pull_request:
 
@@ -25,13 +26,25 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-docs.txt
-      - name: Install Zensical
-        run: python -m pip install -r requirements-docs.txt
+          cache-dependency-path: |
+            requirements-docs.txt
+            requirements.txt
+      - name: Install Zensical and what the dashboard demo's build imports
+        run: python -m pip install -r requirements-docs.txt -r requirements.txt
       - name: Stage docs
         run: python3 scripts/docs_site.py stage
       - name: Build site
         run: zensical build --clean --strict
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install the front-end tools
+        run: npm ci
+      - name: Build the dashboard demo
+        run: npm run build:dashboard-demo
+      - name: Add the demo to the site
+        run: python3 scripts/build_dashboard_demo.py build/docs-site/dashboard-demo
       - name: Check links
         run: python3 scripts/docs_site.py check
 

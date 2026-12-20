@@ -48,6 +48,20 @@ def test_the_readme_links_what_the_appliance_claim_means():
     assert "docs/user/appliance/index.md#what-not-confirmed-means" in claim
 
 
+def _demo_url():
+    site = tomllib.loads(read(ROOT / "zensical.toml"))["project"]["site_url"]
+    return f"{site}dashboard-demo/"
+
+
+@pytest.mark.parametrize("page", ["README.md", "docs/user/first-day.md", "docs/user/index.md", "docs/user/dashboard/index.md", "docs/README.md"])
+def test_the_ways_in_offer_the_demo_and_say_the_admin_console_is_not_in_it(page):
+    text = " ".join(read(ROOT / page).split())
+    at = text.index(f"]({_demo_url()})")
+    around = text[max(0, at - 300):at + 300]
+
+    assert "Admin Console" in around
+
+
 def test_the_user_index_names_the_first_day_page_first():
     start = read(DOCS / "user" / "index.md").split("## Start here", 1)[1].split("\n## ", 1)[0]
     rows = [line for line in start.splitlines() if line.startswith("| **")]
