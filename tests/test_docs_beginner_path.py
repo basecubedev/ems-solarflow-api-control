@@ -35,6 +35,19 @@ def test_the_readme_sends_a_new_user_to_the_first_day_page():
     assert "docs/user/first-day.md" in tip
 
 
+def test_the_readme_says_what_you_need_and_how_to_start_before_the_hardware_table():
+    headings = re.findall(r"^## (.+)$", read(ROOT / "README.md"), flags=re.MULTILINE)
+
+    assert headings.index("Hardware requirements") < headings.index("Get started") < headings.index("Supported hardware at a glance")
+
+
+def test_the_readme_links_what_the_appliance_claim_means():
+    text = read(ROOT / "README.md")
+    claim = text[text.index("partly confirmed on physical hardware"):].split("\n\n", 1)[0]
+
+    assert "docs/user/appliance/index.md#what-not-confirmed-means" in claim
+
+
 def test_the_user_index_names_the_first_day_page_first():
     start = read(DOCS / "user" / "index.md").split("## Start here", 1)[1].split("\n## ", 1)[0]
     rows = [line for line in start.splitlines() if line.startswith("| **")]
