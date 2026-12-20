@@ -73,6 +73,7 @@ nav = [
       { "Connection types" = "user/connection-types.md" },
       { "External devices" = "user/external-devices.md" },
       { "Tibber Pulse IR (experimental)" = "user/tibber-pulse.md" },
+      { "Glossary" = "user/glossary.md" },
       { "FAQ" = "user/faq.md" },
       { "Community chat" = "user/community-chat.md" },
       { "Troubleshooting" = "user/troubleshooting.md" },

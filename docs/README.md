@@ -89,6 +89,7 @@ layout.
 | Connection types | [user/connection-types.md](user/connection-types.md) | Local API, Local MQTT and Zendure cloud MQTT — which hardware fits which. |
 | External devices | [user/external-devices.md](user/external-devices.md) | Show an inverter or battery EMS cannot control: what to publish over MQTT, with examples. |
 | Tibber Pulse IR | [user/tibber-pulse.md](user/tibber-pulse.md) | Read a Tibber Pulse IR bridge as an experimental grid meter: limits and setup. |
+| Glossary | [user/glossary.md](user/glossary.md) | The words the app and the docs use, in plain language. |
 | FAQ | [user/faq.md](user/faq.md) | Short answers for Admin, Docker, the appliance, config, dashboard, backups and updates. |
 | Community chat | [user/community-chat.md](user/community-chat.md) | The project's chat room on Matrix: what Matrix is and how to join. |
 | Troubleshooting | [user/troubleshooting.md](user/troubleshooting.md) | Short, Admin-first guide for common problems. |

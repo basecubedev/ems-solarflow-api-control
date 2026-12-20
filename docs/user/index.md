@@ -97,6 +97,7 @@ the browser, [move it to the Admin Console](docker-bootstrap.md#move-to-the-admi
 | Local API vs Local MQTT vs cloud | [Connection types](connection-types.md) |
 | Before enabling hardware writes | [Safety](safety.md) |
 | Standard config layout | [Config layout](config-layout.md) |
+| What a word means | [Glossary](glossary.md) |
 | Short answers | [FAQ](faq.md) |
 | Talk with other users | [Community chat on Matrix](community-chat.md) |
 | Common problems | [Troubleshooting](troubleshooting.md) |
