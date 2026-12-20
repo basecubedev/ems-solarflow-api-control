@@ -87,7 +87,7 @@ starts on its [assistant](admin/assistant.md), which reads the current install
 state:
 
 - **Nothing installed** — the assistant's first step, **Install EMS**, offers
-  **Set up a new system** (and **Restore a backup**); the Overview offers the
+  **Set up a new system** (and **Restore a backup**); the Status page offers the
   same. While nothing is installed, the console always opens on the assistant,
   and its menu leaves out the dashboard's pages, which would have nothing to
   show until EMS has settings.

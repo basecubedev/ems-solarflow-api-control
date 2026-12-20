@@ -24,7 +24,7 @@ style — is described in detail below.
 ## Layout
 
 The guided setup is a page without a place in the side menu: the assistant,
-the Overview of an empty host and **Open the guided setup** on the **System**
+the Status page of an empty host and **Open the guided setup** on the **System**
 page open it (see [Guided setup](../user/admin/guided-setup.md)). It is a
 step-by-step wizard with a stepper and **five steps** — **01 System Build**,
 **02 Devices**, **03 Settings**, **04 Prepare**, **05 Start EMS**. Only the

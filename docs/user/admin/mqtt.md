@@ -200,7 +200,7 @@ default to on, and each can be switched off for read-only validation.
 | Zendure cloud MQTT | **Allow Zendure cloud MQTT control writes** | `allow_mqtt_zendure_control_writes` |
 
 Every runtime write additionally requires dry run and simulation mode off, and
-not being a replay. The Overview's **Control & safety** card shows each
+not being a replay. The Status page's **Control & safety** card shows each
 connection as *allowed · 2 devices*, *allowed · no device uses it* or *not
 allowed*.
 

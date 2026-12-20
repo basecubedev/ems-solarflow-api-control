@@ -5,8 +5,8 @@ Start with the Admin Console if you installed EMS through the recommended path.
 ## Start here
 
 1. Open the Admin Console.
-2. Read the **Overview**: it says whether everything is in order and what needs
-   doing, with the way out of each finding.
+2. Read its **Status** page: it says whether everything is in order and what
+   needs doing, with the way out of each finding.
 3. Open **Diagnostics** and run the checks.
 4. Follow the shown warning or next step.
 
@@ -71,7 +71,7 @@ Open the app at `http://<host-ip>:8090`. The EMS's own dashboard answers on
 the host itself at `http://127.0.0.1:8080`; from another device it is reached
 through the app.
 
-- In the Admin Console, open the **Overview** and use **Open the dashboard**.
+- In the Admin Console, open the **Status** page and use **Open the dashboard**.
 - Make sure the EMS container is running and healthy.
 - If the page loads but has no data yet, wait for the first control cycle.
 

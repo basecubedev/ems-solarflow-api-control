@@ -107,7 +107,7 @@
   </div>
 {/if}
 
-<AssistantWelcome lead={lead()} {kind} attention={attention ? tn("overview.attention", attention) : ""} attentionHref={href("status")} />
+<AssistantWelcome lead={lead()} {kind} attention={attention ? tn("overview.attention", attention) : ""} attentionHref={href("status")} attentionLabel={t("assistant.toStatus")} />
 
 <Card icon="list-checks" tone="c-out" title={t("assistant.next.title")} subtitle={progressText()} span="span-12">
   <StepList>

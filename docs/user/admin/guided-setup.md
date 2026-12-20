@@ -36,7 +36,7 @@ everything first.
 
 **Where:** on a host with nothing installed the console opens on the
 [assistant](assistant.md), whose first step, **Install EMS**, offers **Set up
-a new system**; the Overview of an empty host offers the same button. On an
+a new system**; the Status page of an empty host offers the same button. On an
 installed system, the assistant's **Set up again** tile and **Open the guided
 setup** on the **System** page lead here.
 

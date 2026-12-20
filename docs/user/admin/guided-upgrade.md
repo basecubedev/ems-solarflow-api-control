@@ -32,7 +32,7 @@ never proposes going back by itself. Further back belongs to
 **Where:** **Updates** in the menu; a dot on it says an update waits — a
 release the last look at the versions proposed, or a newer InfluxDB the
 running release ships. The **Update** tile of the [assistant](assistant.md)
-and **Updates** on the Overview's **Versions** card lead here too.
+and **Updates** on the Status page's **Versions** card lead here too.
 
 **What you see,** from the top:
 
@@ -230,7 +230,7 @@ good. **Versions and updates** names the new version without a reload, and *Last
 update: v0.8.16* stays on the page afterwards; the InfluxDB step waits on the
 **Analytics database** line until you take it.
 
-**Verify for yourself:** the Overview shows the new version, and the
+**Verify for yourself:** the Status page shows the new version, and the
 [EMS Dashboard](../dashboard/index.md) shows live telemetry again.
 
 ### 7 — Update the bundled InfluxDB

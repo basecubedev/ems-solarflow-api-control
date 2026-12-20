@@ -223,6 +223,7 @@ test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("assistant-dashboard")).toHaveAttribute("href", "#/overview");
     await expect(page.getByTestId("assistant-attention")).toHaveAttribute("href", "#/status");
     await expect(page.getByTestId("assistant-attention")).toContainText(/needs? your attention/);
+    await expect(page.getByTestId("assistant-attention")).toContainText("Go to the Status page");
     const tasks = page.getByTestId("assistant-tasks");
     await expect(tasks.locator("[data-task]")).toHaveCount(6);
     await expect(tasks.locator('[data-task="reinstall"]')).toContainText("make a backup first");

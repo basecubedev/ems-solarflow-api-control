@@ -232,8 +232,8 @@ def build_maintenance_health(overview):
                     "overview_unreadable",
                     "error",
                     "This installation could not be read",
-                    "The Maintenance overview did not return a usable answer, so "
-                    "nothing here can be trusted as healthy.",
+                    "The state of the installation could not be read, so nothing "
+                    "here can be trusted as healthy.",
                     "Refresh the page; if it stays this way, check that the Admin "
                     "Console can reach the install directory and Docker.",
                 )

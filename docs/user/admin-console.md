@@ -76,11 +76,11 @@ that leads to **Status**, beside **Sign out**, [**Help**](#help) and the
 that, such as *Grid meter offline*, the pill names it as the Overview does and
 leads there instead.
 
-The **Overview** answers whether everything is in order: one verdict, what
+The **Status** page answers whether everything is in order: one verdict, what
 needs your attention, ranked and with the way out of each, tiles for EMS, the
 analytics database, control and the last backup, **Control & safety** — what
 your saved settings allow EMS to do — and **Versions**. See
-[Maintenance](admin/maintenance.md#1--read-the-overview).
+[Maintenance](admin/maintenance.md#1--read-the-status-page).
 
 ### The assistant
 
@@ -102,7 +102,7 @@ settings the console can use. See [The assistant](admin/assistant.md).
 The **Guided setup** installs EMS in five steps — **System Build**,
 **Devices**, **Settings**, **Prepare**, **Start EMS** — and installs nothing
 until the last ones. It has no place in the menu: the assistant's **Set up a
-new system**, the Overview of an empty host and the System page open it. See
+new system**, the Status page of an empty host and the System page open it. See
 [Guided setup](admin/guided-setup.md).
 
 ### Updates

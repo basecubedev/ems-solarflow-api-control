@@ -25,7 +25,7 @@ current state made first.
 
 ![Backups page: four backups, the newest at 11:12, the folder, the four kinds of backup with Everything recommended, Keep a copy elsewhere with Bring a backup back, and the list with a complete System backup and its archives](../../assets/screenshots/admin/admin-backups.png)
 
-**Where:** **Backups**; the **Last backup** tile on the Overview, the **Back up
+**Where:** **Backups**; the **Last backup** tile on the Status page, the **Back up
 or restore** tile and **Make a first backup** of the assistant lead here too.
 
 **What you see:** **Backups** — how many, the **Newest**, and the **Folder**
