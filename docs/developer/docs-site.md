@@ -64,6 +64,14 @@ the site:
 - `toc.slugify` uses `pymdownx.slugs.slugify`, which builds heading anchors the
   way GitHub does, double dashes included.
 
+## Headings the app links to
+
+The apps open chapters of the guide from their pages, cards and settings
+features: `frontend/shared/lib/guides.js` names each page and anchor. Renaming
+or moving such a heading, or a page leaving the navigation, fails
+[`tests/test_docs_in_app_guides.py`](../../tests/test_docs_in_app_guides.py);
+change the topic in `guides.js` with it.
+
 ## Adding a page
 
 Add the page to `nav` in `zensical.toml`. A page that opens a new topic also

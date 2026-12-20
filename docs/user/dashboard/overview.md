@@ -30,7 +30,7 @@ Every day. **Overview** is the page to leave open.
 | **Live · updated 4 s ago** | How the values arrive and how old the newest is. **Live** is the event stream; **Polling** a fallback that asks every 2 s; **Reconnecting**, **Offline** or **Stale** mean the values are not current |
 | **All good**, signed in | In one word how the installation is; it leads to the Admin's **Status**, see [Admin console](../admin-console.md). When EMS itself reports something worse, such as *Grid meter offline*, the pill names that instead and leads to the **Overview** |
 | **Sign in** / **Sign out** | Starts or ends the app's one session, for the Dashboard and the Admin pages; the Dashboard pages stay readable either way, see [Runtime settings](runtime-settings.md#1--sign-in) |
-| **Help** | *Need help?*: the community chat, a question in the Discussions, a problem report, the documentation and the **Support bundle** on the **Diagnostics** page (in the EMS's own copy on port 8080: **Diagnose**), see [Community chat](../community-chat.md) |
+| **Help** | *Need help?*: the community chat, **How this page works** (the page's chapter of the user guide), a question in the Discussions, a problem report, the documentation, the glossary and the **Support bundle** on the **Diagnostics** page (in the EMS's own copy on port 8080: **Diagnose**), see [Community chat](../community-chat.md) |
 | The settings button at the right end | The **Appearance** menu, see [Appearance and language](appearance.md) |
 
 The EMS's own copy on port 8080 shows a **Read-only** / **Write mode** pill
@@ -44,7 +44,7 @@ in place of **All good**.
 | **Self-sufficiency today** | The share *of home use from own energy* so far today |
 | **Solar now** | The solar power of all inverters, and today's solar energy underneath |
 | **Battery** | In place of *Solar now* on an installation without PV: the state of charge, and whether the batteries are charging, discharging or idle |
-| **Savings today** | The estimated savings, *at €0.35 per kWh delivered* (the configured price) |
+| **Savings today** | The estimated savings, *at €0.35 per kWh delivered* (the configured price; see [Energy savings](../energy-savings.md)) |
 
 While today is only partly measured, the self-sufficiency figure says so
 in its tooltip and to a screen reader.

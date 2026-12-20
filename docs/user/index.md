@@ -99,6 +99,7 @@ the browser, [move it to the Admin Console](docker-bootstrap.md#move-to-the-admi
 | Before enabling hardware writes | [Safety](safety.md) |
 | Standard config layout | [Config layout](config-layout.md) |
 | What a word means | [Glossary](glossary.md) |
+| What the savings are and how to set your price | [Energy savings](energy-savings.md) |
 | Short answers | [FAQ](faq.md) |
 | Talk with other users | [Community chat on Matrix](community-chat.md) |
 | Common problems | [Troubleshooting](troubleshooting.md) |

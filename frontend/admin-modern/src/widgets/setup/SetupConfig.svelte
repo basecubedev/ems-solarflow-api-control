@@ -84,7 +84,7 @@
   {/if}
 {/snippet}
 
-<Card icon="file-check" tone={markTone} title={t("setup.config.validation")} span="span-12">
+<Card icon="file-check" tone={markTone} title={t("setup.config.validation")} span="span-12" guide="setup.settings">
   <div class="stack" data-testid="setup-validation" data-tone={tone}>
     <div class="row-wrap">
       <span class="verdict {tone}" data-testid="setup-verdict-state">{t(`setup.config.verdict.${verdict}`)}</span>

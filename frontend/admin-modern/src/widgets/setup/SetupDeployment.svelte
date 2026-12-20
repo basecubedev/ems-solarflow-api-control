@@ -26,7 +26,7 @@
   }
 </script>
 
-<Card icon="package-plus" tone="c-out" title={t("setup.deploy.title")} subtitle={t("setup.deploy.sub")} span="span-8">
+<Card icon="package-plus" tone="c-out" title={t("setup.deploy.title")} subtitle={t("setup.deploy.sub")} span="span-8" guide="setup.deployment">
   <div class="stack" data-testid="setup-deployment">
     <div class="facts two">
       <div class="fact"><div class="fact-label">{t("setup.deploy.config")}</div><div class="fact-value">{setup.generatedReady ? t("setup.deploy.saved") : t("setup.deploy.notSaved")}</div></div>

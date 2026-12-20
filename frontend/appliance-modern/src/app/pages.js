@@ -8,18 +8,19 @@ import { createPageSet } from "../../../shared/shell/pages.js";
  * the page of the same id. The assistant follows the overview, which stays the
  * first page and so the home: the console opens on it until the reader turns
  * that off. The host settings come last: they are read-only here and opened
- * least.
+ * least. "guide" names the page's chapter of the user guide
+ * (shared/lib/guides.js), which Help in the top bar opens.
  */
 export const PAGES = Object.freeze([
-  { id: "overview", icon: "layout-dashboard", group: "main" },
-  { id: "assistant", icon: "compass", group: "main" },
-  { id: "updates", icon: "circle-arrow-up", group: "main" },
-  { id: "admin", icon: "server", group: "main" },
-  { id: "network", icon: "wifi", group: "main" },
-  { id: "access", icon: "key-round", group: "main", shortLabel: "nav.access.short" },
-  { id: "diagnostics", icon: "stethoscope", group: "system" },
-  { id: "settings", icon: "sliders-horizontal", group: "system" },
-  { id: "about", icon: "info", group: "system", shortLabel: "nav.about.short", hidden: true },
+  { id: "overview", icon: "layout-dashboard", group: "main", guide: "appliance.overview" },
+  { id: "assistant", icon: "compass", group: "main", guide: "appliance.assistant" },
+  { id: "updates", icon: "circle-arrow-up", group: "main", guide: "appliance.updates" },
+  { id: "admin", icon: "server", group: "main", guide: "appliance.admin" },
+  { id: "network", icon: "wifi", group: "main", guide: "appliance.network" },
+  { id: "access", icon: "key-round", group: "main", shortLabel: "nav.access.short", guide: "appliance.access" },
+  { id: "diagnostics", icon: "stethoscope", group: "system", guide: "appliance.diagnostics" },
+  { id: "settings", icon: "sliders-horizontal", group: "system", guide: "appliance.settings" },
+  { id: "about", icon: "info", group: "system", shortLabel: "nav.about.short", guide: "appliance.about", hidden: true },
 ]);
 
 export const PAGE_IDS = Object.freeze(PAGES.map((page) => page.id));

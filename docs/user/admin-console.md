@@ -194,11 +194,18 @@ finish, and the way into the guided setup. See
 ### Help
 
 **Help** at the right of the top bar opens *Need help?* on every page: the
-community chat with its QR code, **Ask a question** (Discussions on GitHub),
-**Report a problem** (a new issue on GitHub), **Read the documentation** and
-**Support bundle**, which opens **Diagnostics**: its **Support bundle** button
-downloads the bundle a report needs. The sign-in page shows the same help at the
-foot of its card, without the support bundle.
+community chat with its QR code, **How this page works** (the open page's
+chapter of the user guide), **Ask a question** (Discussions on GitHub),
+**Report a problem** (a new issue on GitHub), **Read the documentation**,
+**Look up a word** (the [glossary](glossary.md)) and **Support bundle**, which
+opens **Diagnostics**: its **Support bundle** button downloads the bundle a
+report needs. The sign-in page shows the same help at the foot of its card,
+without the page's chapter and the support bundle.
+
+A card that explains how the EMS works, such as each step of the guided setup,
+carries a book at the right of its head, and an opened feature under
+**Settings & devices** begins with *Read about this in the guide*: both open
+the user guide's chapter on it in a new tab.
 
 ### Language, colour scheme and density
 

@@ -15,7 +15,7 @@
 
 <section class="help-band" aria-labelledby="sign-in-help-title" data-testid="sign-in-help">
   <h2 class="help-title" id="sign-in-help-title"><span class="icon-tile sm c-out" aria-hidden="true"><Icon name="life-buoy" /></span>{t("help.signInTitle")}</h2>
-  <Help support={false} quiet />
+  <Help support={false} pageHelp={false} quiet />
 </section>
 
 <style>

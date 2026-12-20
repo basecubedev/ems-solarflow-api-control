@@ -194,7 +194,7 @@
   {/if}
 
   {#if setup.step === "release"}
-    <Card icon="circle-arrow-up" tone="c-out" title={t("setup.release.title")} subtitle={t("setup.release.sub")} span="span-8">
+    <Card icon="circle-arrow-up" tone="c-out" title={t("setup.release.title")} subtitle={t("setup.release.sub")} span="span-8" guide="setup.release">
       {#snippet actions()}
         <button class="icon-btn" type="button" onclick={() => loadReleases()} disabled={setup.releasesLoading} aria-label={t("common.refresh")} title={t("common.refresh")}><Icon name="refresh-cw" /></button>
       {/snippet}

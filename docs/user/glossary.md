@@ -199,6 +199,12 @@ address or `YOUR_SN`, the EMS calculates but writes nothing. The Admin
 Console's **Status** page says *EMS writes nothing yet* and names the field.
 More: [When EMS starts writing](safety.md#when-ems-starts-writing).
 
+## Savings
+
+An estimate: the energy your inverters delivered at their output times your
+electricity price, which you enter in the Admin Console. More:
+[Energy savings](energy-savings.md).
+
 ## Schedule
 
 Switch points that change operating settings at set times, once or

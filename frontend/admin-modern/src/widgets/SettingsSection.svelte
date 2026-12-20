@@ -5,6 +5,7 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import Status from "../../../shared/ui/Status.svelte";
   import Switch from "../../../shared/ui/Switch.svelte";
+  import GuideLink from "../../../shared/ui/GuideLink.svelte";
   import SettingField from "./SettingField.svelte";
   import CatalogText from "./CatalogText.svelte";
   import PlaceSearch from "./PlaceSearch.svelte";
@@ -130,6 +131,7 @@
     {/if}
   </div>
   <div class="body" id={bodyId} hidden={!expanded}>
+      <GuideLink topic={`feature.${section.id}`} text />
       {#if lock}
         <p class="note warn lock" id={lockId} data-testid={`section-locked-${section.id}`}>
           <Icon name="lock" />

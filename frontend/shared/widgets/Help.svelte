@@ -6,26 +6,40 @@
   import { useShell } from "../shell/context.js";
   import chatQr from "../brand/community-chat-qr.svg";
   import { COMMUNITY_CHAT, COMMUNITY_CHAT_ELEMENT, DISCUSSIONS, DOCS_SITE, NEW_ISSUE } from "../lib/about.js";
+  import { guideUrl } from "../lib/guides.js";
 
   /**
    * Where a user who needs help turns: the community chat first, with its code
-   * for a phone beside a wide screen, then the Discussions, a new issue, the
-   * documentation and the app's own page that writes a support bundle, which
-   * the shell's ``help.support`` names and ``support`` false leaves out.
+   * for a phone beside a wide screen, then the user guide's chapter on the page
+   * open now, where the page names one (its ``guide``), the Discussions, a new
+   * issue, the documentation, the glossary and the app's own page that writes a
+   * support bundle, which the shell's ``help.support`` names and ``support``
+   * false leaves out; ``pageHelp`` false leaves out the page's guide, where the
+   * page is not what the reader sees, as behind a sign-in.
    * ``quiet`` draws the code smaller and the chat link as a secondary button,
    * for a page whose own action stays its one primary button. ``onleave`` runs
    * when that page is opened, so a popover can close.
    */
-  let { support = true, quiet = false, onleave = undefined } = $props();
+  let { support = true, pageHelp = true, quiet = false, onleave = undefined } = $props();
   const shell = useShell();
 
   const bundle = $derived(supportWay());
+  const guide = $derived(pageHelp ? pageGuide() : null);
   const ways = $derived([
+    ...(guide ? [guide] : []),
     { id: "question", icon: "message-circle-question-mark", tone: "c-inv", label: t("help.question"), hint: t("about.discussions"), href: DISCUSSIONS },
     { id: "problem", icon: "bug", tone: "c-warn", label: t("help.problem"), hint: t("help.problem.hint"), href: NEW_ISSUE },
     { id: "docs", icon: "book-open", tone: "c-grid", label: t("help.docs"), hint: t("help.docs.hint"), href: DOCS_SITE },
+    { id: "glossary", icon: "search", tone: "c-grid", label: t("help.glossary"), hint: t("help.glossary.hint"), href: guideUrl("glossary") },
     ...(bundle ? [bundle] : []),
   ]);
+
+  /** The guide to the page open now, when the page names one. */
+  function pageGuide() {
+    const id = shell?.nav?.router?.page;
+    const href = guideUrl(shell?.pageSet?.pages.find((entry) => entry.id === id)?.guide);
+    return href ? { id: "page", icon: "circle-help", tone: "c-out", label: t("help.page"), hint: t("help.page.hint", { page: t(`nav.${id}`) }), href } : null;
+  }
 
   /** The app's support page as a way, when the shell names one its menu has. */
   function supportWay() {

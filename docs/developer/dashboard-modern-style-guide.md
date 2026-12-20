@@ -74,7 +74,7 @@ app adds only what is its own:
 | `styles/tokens.css`, `styles/base.css`: every colour, distance and the base classes | its pages and widgets |
 | `ui/`: Card, Segmented, Fact, Status, Bar, ConfirmDialog, Dialog, Sheet, Empty, SearchField, Icon, BrandMark | its own `src/icons.json` beside `shared/icons.json` |
 | `shell/`: side menu, top bar (with **Help** and **Appearance**), phone bar, Appearance, the router and the page set | `app/pages.js` (the pages and the four of the phone bar) |
-| `widgets/DiagnosisReport.svelte`: one EMS diagnosis, drawn once; `widgets/About.svelte`: the About & licenses page every app registers as its hidden `about` page; `widgets/Help.svelte`: *Need help?*, the community chat with its QR code (only the link on a phone), the Discussions, a new issue, the documentation and the app's support-bundle page, in the top bar's **Help**; `widgets/SignInHelp.svelte`: the same ways, headed *Questions or ideas?*, cut into the foot of the Admin's and the Manager's sign-in card on `--m-well` | its own `src/i18n/strings.js` |
+| `widgets/DiagnosisReport.svelte`: one EMS diagnosis, drawn once; `widgets/About.svelte`: the About & licenses page every app registers as its hidden `about` page; `widgets/Help.svelte`: *Need help?*, the community chat with its QR code (only the link on a phone), the open page's chapter of the user guide, the Discussions, a new issue, the documentation, the glossary and the app's support-bundle page, in the top bar's **Help**; `widgets/SignInHelp.svelte`: the same ways without the page's chapter, headed *Questions or ideas?*, cut into the foot of the Admin's and the Manager's sign-in card on `--m-well` | its own `src/i18n/strings.js` |
 | `i18n/`: `t`, `tn` (plural forms), `fmt` and the shell's own strings | the auth model of its server |
 | `lib/`: `format.js`, `api.js`, `download.js`, `about.js` (the source links and notice list of the About page, the community links: `COMMUNITY_CHAT` and `DISCUSSIONS` for About and Help, `ISSUES` for About, `NEW_ISSUE` for Help, and `versionText`, the line that names the running build where the side menu and the phone's **More** end: a release by its version, a `latest` build by its build number and short commit, a feature build as `dev` and its short commit; `format.js`'s `list` joins names as the reader's language does) | |
 | `state/`: `prefs.svelte.js` (appearance and language, per browser), `build.svelte.js` (the image's `build.json`, read once and shared by that line and the About page; an app that names its version itself, the Appliance Manager, passes it to the side menu and the phone bar instead) | |
@@ -221,7 +221,7 @@ the product name ("Admin console") is what tells the two apart.
 
 | Component | For |
 | --- | --- |
-| `ui/Card` | every panel; a title, an optional subtitle, an optional mark (`icon` and `tone`: an icon tile in a tone class beside the title, so no page reads black and white) and actions on the right; `fold` makes the title the button that folds a panel a page needs only now and then, with a `summary` line that says how it stands while folded |
+| `ui/Card` | every panel; a title, an optional subtitle, an optional mark (`icon` and `tone`: an icon tile in a tone class beside the title, so no page reads black and white), actions on the right and `guide`, a topic of `lib/guides.js`, which puts a book after them that opens the user guide's chapter on the card; `fold` makes the title the button that folds a panel a page needs only now and then, with a `summary` line that says how it stands while folded |
 | `ui/Segmented` | a choice between two to seven options that applies at once; an option may carry an icon or a dot, in a tone |
 | `ui/Switch` | an on/off setting: a native checkbox in the role of a switch, over its track, so a label and the keyboard work as on a checkbox and a screen reader says on or off. On, the track is a gradient into `--m-choice` with a soft glow and a light thumb; off, an inset track with a grey thumb. In a field it stands right before its label; in a card's head at the right end, with the fold chevron at the left and no pill beside it that repeats its state |
 | `ui/Stepper` | a compact number field, at most 20 rem wide: the number in the middle with its unit after it, **−**/**+** beside it (the arrow keys too), which move it by a step within min and max; it stays a number input to type any value into. `bar`, a [low, high] range, draws a narrow outlined track under the number, filled out of zero where the range holds it with a gradient that grows into `--m-choice` and glows at the value; a value beyond the range only fills it. An empty field shows the default as its placeholder, `note` (*(default)*) after it, and the default's fill in a paler `--m-choice`; `fill` ends that paler fill elsewhere, such as at the bar's top where an empty field means a device's maximum. `mark` ticks the default on the track and `markText` names it in a tip over the tick while the pointer rests on the stepper or the input has the focus; the input is described by it, so the Admin's settings field drops its **Default: …** badge there. No slider: a slider is imprecise on a phone and cannot reach a value off its step |
@@ -236,6 +236,17 @@ the product name ("Admin console") is what tells the two apart.
 | `ui/OperatorGate` | a page or a panel that needs the operator to be signed in |
 | `ui/Empty` | why there is nothing to show, and what would change that |
 | `ui/SearchField` | a search box that narrows a list as you type: the settings, the live MQTT topics |
+| `ui/GuideLink` | the way to the user guide's explanation of a topic of `lib/guides.js`, in a new tab: a book in a card's head (`Card`'s `guide`), or *Read about this in the guide* at the top of an opened settings feature |
+
+The app explains itself through the user guide, never through a second copy of
+it. `lib/guides.js` is the one registry of where the guide explains a part of
+the app: every page names its topic in its `guide` field of `app/pages.js`,
+which **Help** opens as *How this page works*, every feature of the settings has
+its `feature.<id>` topic, and a card that explains how the EMS works names one in
+`guide`. `frontend/shared/tests/guides.test.js` pairs the topics with the pages,
+features and cards, `tests/test_docs_in_app_guides.py` holds every topic to a
+published page and heading, so a new page without a guide or a renamed heading
+fails a test.
 
 A page is a twelve-column grid of cards (`.content`, with `span-12`,
 `span-8`, `span-6` and `span-4`). A card that only
