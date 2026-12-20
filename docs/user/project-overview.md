@@ -439,6 +439,7 @@ Step-by-step, screenshot-led guides:
 
 Reference:
 
+- [Your first day](first-day.md) — where a new user starts
 - [How it fits together](how-it-fits-together.md) — the EMS, the Admin Console and the Appliance Manager in one picture
 - [Supported setups](supported-setups.md)
 - [Connection types](connection-types.md)

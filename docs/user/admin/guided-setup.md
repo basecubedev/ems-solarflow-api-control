@@ -330,7 +330,7 @@ half-discarded. A setup that can no longer be reached here is reset on the
 
 **After a successful setup:**
 
-1. Work through the [first-run checklist](../../first-run-checklist.md).
+1. [Check that it works](../first-day.md#3--check-that-it-works).
 2. Read [Safety](../safety.md) before enabling live hardware writes.
 3. Open the [EMS Dashboard guides](../dashboard/index.md).
 4. Make a first backup — the [assistant](assistant.md) shows it as the next

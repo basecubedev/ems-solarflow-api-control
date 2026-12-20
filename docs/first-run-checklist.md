@@ -1,6 +1,9 @@
 # First-Run Checklist
 
-Use this after the first config edit and before unattended operation.
+Use this after the first config edit by hand and before unattended operation.
+Set up in the browser, with the Admin Console? Then
+[Check that it works](user/first-day.md#3--check-that-it-works) is your
+checklist instead.
 
 ## Docker
 

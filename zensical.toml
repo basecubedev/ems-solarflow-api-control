@@ -16,6 +16,7 @@ nav = [
   { "Home" = "README.md" },
   { "User guide" = [
     "user/index.md",
+    { "Your first day" = "user/first-day.md" },
     { "Setup paths" = [
       { "Admin Console" = "user/admin-console.md" },
       { "Docker Bootstrap (discontinued)" = "user/docker-bootstrap.md" },

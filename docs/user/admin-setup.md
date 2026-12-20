@@ -246,9 +246,8 @@ its default, a power limit included. The step-by-step guide shows each card.
    confirm the install.
 
 After setup, **Open the dashboard** opens the dashboard's pages in the app at
-`http://<host-ip>:8090`. Work
-through the
-[first-run checklist](../first-run-checklist.md), and use
+`http://<host-ip>:8090`.
+[Check that it works](first-day.md#3--check-that-it-works), and use
 [admin-maintenance.md](admin-maintenance.md) for later updates and backups.
 
 If a legacy root `config.json` is present, the Admin Console can use it as source

@@ -9,7 +9,8 @@ Questions or experiences to share? Talk with other users in the
 
 Documentation is split by audience:
 
-- **[docs/user/](user/index.md)** — start here for setup, everyday operation and help.
+- **[docs/user/](user/index.md)** — setup, everyday operation and help. New here? Start with
+  [Your first day](user/first-day.md).
 - **[docs/technical/](technical/)** — architecture, internals and reference.
 - **[docs/developer/](developer/)** — source checkout, tests, CI and design notes.
 
@@ -40,7 +41,8 @@ source-checkout path for development and contributing, not a normal user setup.
 ## User documentation
 
 Setup, everyday operation and help. Normal users only need this section.
-[user/index.md](user/index.md) is the "Start here" landing page.
+[user/first-day.md](user/first-day.md) is where a new user starts;
+[user/index.md](user/index.md) lists every guide.
 
 ### Step-by-step guides
 
@@ -78,10 +80,11 @@ layout.
 
 | Topic | Document | Use |
 |---|---|---|
+| Your first day | [user/first-day.md](user/first-day.md) | Where a new user starts: what you need, install, setup, and how to tell it works. |
 | How it fits together | [user/how-it-fits-together.md](user/how-it-fits-together.md) | The EMS, the Admin Console and the Appliance Manager: who does what, and where control happens. |
 | Videos | [user/videos.md](user/videos.md) | Videos on YouTube and their guides. |
 | Quickstart | [quickstart.md](quickstart.md) | Admin Console install, then the shell commands from config to dashboard. |
-| First-run checklist | [first-run-checklist.md](first-run-checklist.md) | Safe validation sequence after the first config edit. |
+| First-run checklist | [first-run-checklist.md](first-run-checklist.md) | Safe validation sequence after the first config edit by hand. |
 | Common commands | [common-commands.md](common-commands.md) | Daily Docker-first command sheet with native equivalents. |
 | Config layout | [user/config-layout.md](user/config-layout.md) | Standard `config/config.json` layout and legacy migration. |
 | Hardware requirements | [user/hardware-requirements.md](user/hardware-requirements.md) | RAM, storage and which Raspberry Pi models fit which install shape. |

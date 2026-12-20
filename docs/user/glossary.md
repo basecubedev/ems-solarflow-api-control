@@ -4,6 +4,8 @@ The words the app and these pages use, in plain language and in alphabetical
 order. Each entry says what a word means; the link after it leads to the page
 that explains it in full.
 
+New to EMS SolarFlow? [Your first day](first-day.md) is where to start.
+
 ## AC charging
 
 The EMS charges a battery with AC power from the house: from your own solar
