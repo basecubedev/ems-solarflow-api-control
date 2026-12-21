@@ -3,5 +3,5 @@
 pytest
 pytest-xdist==3.8.0
 ruff==0.17.8
-PyYAML>=6.0.4
+PyYAML>=6.0.5
 reuse==6.3.0
