@@ -13,8 +13,6 @@
 }
 .demo-note.failed { color: var(--m-warn); }
 .demo-text { flex: 1 1 24rem; min-width: 0; }
-.demo-choice { display: inline-flex; align-items: center; gap: var(--s2); color: var(--m-muted); }
-.demo-choice select { font: inherit; color: var(--m-text); background: var(--m-surface-1); border: 1px solid var(--m-line); border-radius: var(--m-radius-control); padding: 2px var(--s2); }
 .demo-note a { color: var(--m-text); }
 
 html.demo body { padding-top: var(--demo-note-height, 0px); }

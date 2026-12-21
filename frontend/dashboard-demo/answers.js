@@ -83,7 +83,7 @@ function lookupKeys(pathname, params) {
   return [pathname];
 }
 
-/** The history's answer for the series asked for, from all of the scenario's series. */
+/** The history's answer for the series asked for, from all of the day's series. */
 export function seriesAnswer(all, params) {
   const asked = (params.get("series") || "").split(",").filter(Boolean);
   const known = asked.filter((id) => Object.hasOwn(all.series || {}, id));
@@ -102,20 +102,35 @@ export function logsAnswer(logs, params) {
   return { ...logs, lines: (logs.lines || []).filter((line) => Number(line.seq) > after) };
 }
 
-/** The live snapshot, stamped with the demo's clock so it never reads as stale. */
-export function liveAnswer(snapshot, nowMs) {
-  return { ...snapshot, timestamp: new Date(nowMs).toISOString() };
+function merged(base, change) {
+  if (!change || typeof change !== "object" || Array.isArray(change) || !base || typeof base !== "object" || Array.isArray(base)) return change;
+  const out = { ...base };
+  for (const [key, value] of Object.entries(change)) out[key] = merged(base[key], value);
+  return out;
 }
 
 /**
- * One scenario's file as answers looks it up: each answer under the key of its
+ * The live snapshot of the day at the demo's clock: one frame every
+ * step_seconds from the start, each the base with what changed, the frames
+ * played again from the first once they are through; stamped with the clock
+ * so it never reads as stale.
+ */
+export function liveAnswer(live, nowMs) {
+  const count = live.frames.length;
+  const index = Math.floor((nowMs - Date.parse(live.start)) / 1000 / live.step_seconds);
+  const frame = live.frames[((index % count) + count) % count];
+  return { ...merged(live.base, frame), timestamp: new Date(nowMs).toISOString() };
+}
+
+/**
+ * The day's file as answers looks it up: each answer under the key of its
  * path and parameters, built here, so the build and the page cannot encode a
  * parameter differently.
  */
 export function indexed(file) {
   const responses = {};
   for (const entry of file.answers || []) responses[requestKey(entry.path, entry.params || {})] = entry.body;
-  return { scenario: file.scenario, now: file.now, series: file.series, auth: file.auth, responses, session: { signedIn: true } };
+  return { now: file.now, live: file.live, series: file.series, auth: file.auth, responses, session: { signedIn: true } };
 }
 
 function sessionAnswer(data, pathname) {
@@ -128,7 +143,7 @@ function sessionAnswer(data, pathname) {
 const SESSION = Object.freeze(["/api/auth/login", "/api/auth/logout", "/api/auth/refresh"]);
 
 /**
- * The answer to one request: ``{ status, body }``. data is one scenario's file
+ * The answer to one request: ``{ status, body }``. data is the day's file
  * as indexed returns it, method, url and the parsed JSON body the request's,
  * nowMs the demo's clock, lang the page's.
  */
@@ -146,7 +161,7 @@ export function answer(data, { method = "GET", url, body = null, nowMs, lang = "
   if (pathname === "/api/auth/status") return { status: 200, body: data.session.signedIn ? data.auth.signedIn : data.auth.signedOut };
   if (pathname === "/api/history/series") return { status: 200, body: seriesAnswer(data.series.history, searchParams) };
   if (pathname === "/api/analytics/series") return { status: 200, body: seriesAnswer(data.series.analytics, searchParams) };
-  if (pathname === "/api/live") return { status: 200, body: liveAnswer(data.responses["/api/live"], nowMs) };
+  if (pathname === "/api/live") return { status: 200, body: liveAnswer(data.live, nowMs) };
   if (pathname === "/api/logs") return { status: 200, body: logsAnswer(data.responses["/api/logs"], searchParams) };
   for (const key of lookupKeys(pathname, searchParams)) {
     if (Object.hasOwn(data.responses, key)) return { status: 200, body: data.responses[key] };

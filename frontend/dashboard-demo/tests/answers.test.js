@@ -9,11 +9,15 @@ const ORIGIN = "https://example.github.io";
 const BASE = new URL(`${ORIGIN}/project/demo/`);
 
 const FILE = {
-  scenario: "normal",
   now: "2026-10-21T10:30:00Z",
+  live: {
+    start: "2026-10-21T10:30:00Z",
+    step_seconds: 20,
+    base: { timestamp: "2026-10-21T10:30:00+00:00", grid_power_w: -5, pv_total_w: 900, devices: { WR1: { soc: 99, output_w: 800 }, WR2: { soc: 18 } } },
+    frames: [{}, { pv_total_w: 300, devices: { WR1: { output_w: 300 } } }, { grid_power_w: 1200 }],
+  },
   auth: { signedIn: { authenticated: true, csrf_token: "demo" }, signedOut: { authenticated: false, csrf_token: null } },
   answers: [
-    { path: "/api/live", params: {}, body: { timestamp: "2026-10-21T10:30:00+00:00", grid_power_w: -5 } },
     { path: "/api/runtime", params: {}, body: { system: { enabled: true } } },
     { path: "/api/maintenance/backups/inspect", params: { file: "config.tar.gz" }, body: { name: "config.tar.gz", manifest_available: true } },
     { path: "/api/maintenance/backups/restore-plan", params: { file: "config.tar.gz" }, body: { file: "config.tar.gz", actions: [] } },
@@ -46,10 +50,25 @@ test("a read the build wrote out is answered with it", () => {
   assert.deepEqual(ask("/api/diagnose?profile=control").body, { profile: "control" });
 });
 
-test("the live snapshot carries the demo's clock, so it never reads as stale", () => {
-  const { body } = ask("/api/live");
-  assert.equal(body.timestamp, new Date(NOW + 5000).toISOString());
-  assert.equal(body.grid_power_w, -5);
+const live = (offsetMs) => answer(DATA, { url: new URL("/api/live", ORIGIN), nowMs: NOW + offsetMs }).body;
+
+test("the live snapshot is the day's frame at the demo's clock, stamped with it so it never reads as stale", () => {
+  assert.equal(live(5000).timestamp, new Date(NOW + 5000).toISOString());
+  assert.equal(live(5000).pv_total_w, 900);
+  assert.equal(live(25000).pv_total_w, 300);
+  assert.equal(live(45000).grid_power_w, 1200);
+  assert.equal(live(45000).pv_total_w, 900);
+});
+
+test("a frame changes only what it names, inside the devices too", () => {
+  assert.deepEqual(live(25000).devices, { WR1: { soc: 99, output_w: 300 }, WR2: { soc: 18 } });
+  assert.deepEqual(DATA.live.base.devices.WR1, { soc: 99, output_w: 800 });
+});
+
+test("the frames play again from the first once they are through, and before the start too", () => {
+  assert.equal(live(60000).pv_total_w, 900);
+  assert.equal(live(85000).pv_total_w, 300);
+  assert.equal(live(-15000).grid_power_w, 1200);
 });
 
 test("the history answers the series asked for, and the default three when it knows none of them", () => {
