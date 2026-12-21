@@ -186,7 +186,7 @@
   <span lang={view.lang}>{view.text}</span>
 {/snippet}
 
-<Card icon="search" tone="c-out" title={t("setup.devices.title")} subtitle={t("setup.devices.sub")} span="span-8">
+<Card icon="search" tone="c-out" title={t("setup.devices.title")} subtitle={t("setup.devices.sub")} span="span-8" guide="setup.devices">
   {#snippet actions()}
     <button class="btn small" class:secondary={setupDiscovery.scanning} type="button" onclick={() => (setupDiscovery.running ? cancel() : runDiscovery())} disabled={setupDiscovery.scanning} data-testid="setup-discovery-run">
       <Icon name={setupDiscovery.running ? "x" : "search"} size="sm" />{setupDiscovery.running ? t("setup.devices.cancel") : setupDiscovery.hasRun ? t("setup.devices.runAgain") : t("setup.devices.run")}
@@ -467,11 +467,11 @@
   <SourcesPanel onchanged={() => { loadSourceStatus(); refresh(); }} />
 </Card>
 
-<Card icon="boxes" tone="c-grid" title={t("mqtt.broker.title")} subtitle={t("mqtt.broker.setupSub")} span="span-12" fold bind:open={folds.broker} summary={brokerSummary} testid="setup-fold-broker">
+<Card icon="boxes" tone="c-grid" title={t("mqtt.broker.title")} subtitle={t("mqtt.broker.setupSub")} span="span-12" guide="mqtt.broker" fold bind:open={folds.broker} summary={brokerSummary} testid="setup-fold-broker">
   <MqttBrokerCard />
 </Card>
 
-<Card icon="list-checks" tone="c-grid" title={t("mqtt.mapping.title")} subtitle={t("mqtt.mapping.sub")} span="span-12" fold bind:open={folds.mapping} summary={mappingSummary} testid="setup-fold-mapping">
+<Card icon="list-checks" tone="c-grid" title={t("mqtt.mapping.title")} subtitle={t("mqtt.mapping.sub")} span="span-12" guide="mqtt.mapping" fold bind:open={folds.mapping} summary={mappingSummary} testid="setup-fold-mapping">
   <MqttMappingPanel adoption={mqttAdoption} />
 </Card>
 

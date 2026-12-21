@@ -128,11 +128,11 @@ leaving an Admin that cannot update itself.
    - **Channels**: *Latest stable*, *Current version (reinstall)*, *Previous
      known-good*.
    - **Stable**: every release the registry publishes, newest first.
-   - **Release candidate**: every pre-release tag (`-rc1`, `-beta`, `-dev.3`, …),
-     newest first — the Admin console's own grouping.
    - **Rolling**: `latest`, the build of the main branch the Admin console can
      move itself to; it is pulled, proven by its version label and pinned by
      its digest like any release.
+   - **Release candidate**: every pre-release tag (`-rc1`, `-beta`, `-dev.3`, …),
+     newest first — the Admin console's own grouping.
    - **Development** (Expert only): the `dev-…` feature builds.
 
    Anything but a stable release needs its own confirmation in the plan. Whether

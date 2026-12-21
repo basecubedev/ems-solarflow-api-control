@@ -425,7 +425,7 @@ def test_valid_local_pair_appears_under_experimental(tmp_path):
 
     local = next((r for r in result["releases"] if r["tag"] == "local"), None)
     assert local is not None
-    assert local["channel"] == "development"  # frontend maps this to Experimental
+    assert local["channel"] == "development"  # frontend groups this under Development
     assert local["selectable"] is True
     assert "checkout" in local["name"]
 
@@ -1533,7 +1533,7 @@ def test_a_development_catalogue_that_cannot_be_read_is_named_in_the_listing(tmp
     """"Could not be read" is not "there are no development builds".
 
     An unreachable catalogue without a recent copy, a malformed one and an
-    oversized one all read as an empty catalogue, so the Experimental group
+    oversized one all read as an empty catalogue, so the Development group
     disappeared without a word, while the release catalogue beside it refuses
     to make exactly that mistake.
     """

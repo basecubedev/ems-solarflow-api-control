@@ -223,6 +223,7 @@ test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("assistant-dashboard")).toHaveAttribute("href", "#/overview");
     await expect(page.getByTestId("assistant-attention")).toHaveAttribute("href", "#/status");
     await expect(page.getByTestId("assistant-attention")).toContainText(/needs? your attention/);
+    await expect(page.getByTestId("assistant-attention")).toContainText("Go to the Status page");
     const tasks = page.getByTestId("assistant-tasks");
     await expect(tasks.locator("[data-task]")).toHaveCount(6);
     await expect(tasks.locator('[data-task="reinstall"]')).toContainText("make a backup first");
@@ -685,6 +686,21 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await page.reload();
     await expect(page.locator('[data-section="winter"]').getByRole("switch", { name: "Winter mode on or off" })).toBeChecked({ checked: !before });
     await expect(page.getByTestId("settings-changes")).toHaveCount(0);
+  });
+
+  test("an opened feature leads to its chapter of the user guide, and Help to the page's", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const winter = page.locator('[data-section="winter"]');
+    await expect(winter.locator(".summary")).toHaveAttribute("aria-expanded", "false");
+    await winter.locator(".summary").click();
+    const guide = winter.getByTestId("guide-feature.winter");
+    await expect(guide).toHaveText("Read about this in the guide");
+    await expect(guide).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/winter-mode.html");
+    await expect(guide).toHaveAttribute("target", "_blank");
+    await page.getByTestId("help-button").click();
+    const help = page.getByTestId("help-panel").getByTestId("help-page");
+    await expect(help).toContainText("Settings & devices in the user guide");
+    await expect(help).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/admin/maintenance.html#3--change-settings");
   });
 
   test("the frost recorder is a system feature that names where it writes, logging keeps its values open, and Storage places the trace in its card", async ({ page, seedAdminScenario }) => {

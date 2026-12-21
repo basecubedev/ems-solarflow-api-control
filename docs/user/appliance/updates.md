@@ -80,14 +80,14 @@ confirm; see [Changing something](overview.md#changing-something).
 Below the cards, the Appliance Manager and EMS Admin each have a version list,
 **Choose a Manager version** and **Choose an EMS Admin version**. Both use the
 group names and explanations of the EMS Admin console's version list, and
-**What do Stable, Release candidate, Rolling and Development mean?** opens
+**What do Stable, Rolling, Release candidate and Development mean?** opens
 them:
 
 | Group | What it holds |
 | --- | --- |
 | **Stable** | Recommended versioned releases for normal use. |
-| **Release candidate** | Release candidates for early testing. Mostly complete, but they may still contain issues. |
 | **Rolling** | The rolling build from the main branch (`latest`), rebuilt weekly and after each release. Not a versioned release. |
+| **Release candidate** | Release candidates for early testing. Mostly complete, but they may still contain issues. |
 | **Development** | Feature builds with unfinished changes. Intended for testing only. Shown in Expert only. |
 
 The appliance decides the group from the version itself, never from the

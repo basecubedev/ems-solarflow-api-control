@@ -267,10 +267,18 @@ def test_the_archives_the_console_lists_are_the_ones_the_agent_keeps():
     assert f"export const KEPT_ARCHIVES = {KEEP_ARCHIVES};" in source
 
 
-def test_the_release_tracks_are_the_backends():
+def test_the_release_tracks_are_the_backends_in_the_admin_consoles_order():
+    """The Manager lists the EMS Admin versions under the console's words and in
+    its order (frontend/admin-modern/src/lib/channels.js), so one version reads
+    the same on both surfaces; it once put the candidates before the rolling build."""
+
     from appliance.version import TRACK_DEVELOPMENT, TRACK_LATEST, TRACK_RC, TRACK_STABLE
 
-    assert js_list("lib/host.js", "RELEASE_TRACKS") == [TRACK_STABLE, TRACK_RC, TRACK_LATEST, TRACK_DEVELOPMENT]
+    channels = (ROOT / "frontend" / "admin-modern" / "src" / "lib" / "channels.js").read_text(encoding="utf-8")
+    console = [name for name in re.findall(r'\{ id: "([a-z]+)"', channels) if name != "other"]
+
+    assert js_list("lib/host.js", "RELEASE_TRACKS") == [TRACK_STABLE, TRACK_LATEST, TRACK_RC, TRACK_DEVELOPMENT]
+    assert js_list("lib/host.js", "RELEASE_TRACKS") == console
 
 
 def test_every_operation_state_has_words():

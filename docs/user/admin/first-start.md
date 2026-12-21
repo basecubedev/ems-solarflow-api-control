@@ -125,7 +125,7 @@ page.
 
 - The console reads the install state (is there a `config/config.json`, a
   `docker-compose.yml`, an EMS container?) and turns it into the assistant's
-  steps and the Overview's verdict. It never starts a flow for you.
+  steps and the Status page's verdict. It never starts a flow for you.
 - Authentication is server-side. Hiding a button in the browser is never what
   protects an action; the server checks the session and a CSRF token on every
   change.

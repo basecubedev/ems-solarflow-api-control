@@ -1,0 +1,33 @@
+/* SPDX-FileCopyrightText: 2026 basecubedev */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* On a wide screen the note stands fixed above the page; html.demo moves the
+   app's sticky and fixed parts down by its height (--demo-note-height) and the
+   menus the top bar opens by the part of it in view (--demo-note-visible),
+   both set from the note. The class outranks the shared rules whichever order
+   the bundle loads them in. */
+.demo-note {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4);
+  padding: var(--s2) var(--s4); font-size: 12.5px; color: var(--m-text);
+  background: var(--m-surface-2); border-bottom: 1px solid var(--m-line-strong);
+}
+.demo-note.failed { color: var(--m-warn); }
+.demo-text { flex: 1 1 24rem; min-width: 0; }
+.demo-choice { display: inline-flex; align-items: center; gap: var(--s2); color: var(--m-muted); }
+.demo-choice select { font: inherit; color: var(--m-text); background: var(--m-surface-1); border: 1px solid var(--m-line); border-radius: var(--m-radius-control); padding: 2px var(--s2); }
+.demo-note a { color: var(--m-text); }
+
+html.demo body { padding-top: var(--demo-note-height, 0px); }
+html.demo .app { min-height: calc(100vh - var(--demo-note-height, 0px)); }
+html.demo .sidebar { top: var(--demo-note-height, 0px); height: calc(100vh - var(--demo-note-height, 0px)); }
+html.demo .topbar { top: var(--demo-note-height, 0px); }
+html.demo .popover { top: calc(64px + var(--demo-note-visible, 0px)); max-height: calc(100dvh - 76px - var(--demo-note-visible, 0px)); }
+
+/* On a phone the fixed note and the sticky top bar together would hold a
+   quarter of the screen; there the note scrolls away with the page. */
+@media (max-width: 760px) {
+  .demo-note { position: static; padding: var(--s2) var(--s3); font-size: 12px; gap: var(--s1) var(--s3); }
+  html.demo body { padding-top: 0; }
+  html.demo .app { min-height: 100vh; }
+  html.demo .topbar { top: 0; }
+}

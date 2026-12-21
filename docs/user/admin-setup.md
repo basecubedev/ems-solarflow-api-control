@@ -87,7 +87,7 @@ starts on its [assistant](admin/assistant.md), which reads the current install
 state:
 
 - **Nothing installed** — the assistant's first step, **Install EMS**, offers
-  **Set up a new system** (and **Restore a backup**); the Overview offers the
+  **Set up a new system** (and **Restore a backup**); the Status page offers the
   same. While nothing is installed, the console always opens on the assistant,
   and its menu leaves out the dashboard's pages, which would have nothing to
   show until EMS has settings.
@@ -131,8 +131,9 @@ reports a problem, or, as you enter **03 Settings**, a value in it is away from
 its default, a power limit included. The step-by-step guide shows each card.
 
 1. **01 System Build** — choose one paired Admin + EMS **System Build**, then
-   verify it. The list is grouped **Latest**, **Stable**, **Unstable** and
-   **Experimental**; choosing an Experimental build is itself the explicit
+   verify it. The list is grouped **Stable**, **Rolling**, **Release
+   candidate** and **Development**, as on the **Updates** page; choosing a
+   Development build is itself the explicit
    decision, with no separate acknowledgement checkbox. **Choosing a build does
    not download anything** — it only previews the build, so you can look at
    several releases without contacting the container registry. **Verify the
@@ -246,9 +247,8 @@ its default, a power limit included. The step-by-step guide shows each card.
    confirm the install.
 
 After setup, **Open the dashboard** opens the dashboard's pages in the app at
-`http://<host-ip>:8090`. Work
-through the
-[first-run checklist](../first-run-checklist.md), and use
+`http://<host-ip>:8090`.
+[Check that it works](first-day.md#3--check-that-it-works), and use
 [admin-maintenance.md](admin-maintenance.md) for later updates and backups.
 
 If a legacy root `config.json` is present, the Admin Console can use it as source

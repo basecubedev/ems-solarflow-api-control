@@ -1495,10 +1495,25 @@ test.describe("Modern dashboard: help", () => {
     await expect(panel.getByTestId("help-question")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/discussions");
     await expect(panel.getByTestId("help-problem")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new/choose");
     await expect(panel.getByTestId("help-docs")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control");
+    await expect(panel.getByTestId("help-page")).toContainText("Overview in the user guide");
+    await expect(panel.getByTestId("help-page")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/dashboard/overview.html");
+    await expect(panel.getByTestId("help-glossary")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/glossary.html");
     await expect(panel.getByTestId("help-support")).toContainText("Support bundle");
     await panel.getByTestId("help-support").click();
     await expect(page).toHaveURL(/#\/diagnose$/);
     await expect(panel).toBeHidden();
+  });
+
+  test("on the Control page, Help and the cards lead to the user guide's chapters on it", async ({ page }) => {
+    await openModern(page);
+    await page.locator(".sidebar").getByRole("link", { name: "Control" }).click();
+    await expect(page).toHaveURL(/#\/control$/);
+    const pipeline = page.getByTestId("guide-control.pipeline");
+    await expect(pipeline).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/dashboard/control.html#how-the-target-is-made");
+    await expect(pipeline).toHaveAttribute("target", "_blank");
+    await expect(pipeline).toHaveAccessibleName("Open the guide: How the target is made");
+    await page.getByTestId("help-button").click();
+    await expect(page.getByTestId("help-panel").getByTestId("help-page")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/dashboard/control.html");
   });
 
   test("on a low screen, the panel scrolls, so its last way is still reached", async ({ page }) => {

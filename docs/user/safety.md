@@ -14,8 +14,8 @@ calculates targets and writes nothing. The placeholder values are any address in
 hand out (the template uses `.50`, `.100`, `.101`), `0.0.0.0`, `localhost`,
 `example.com` (and any `*.example.com`), `YOUR_SN` and `YOUR_TOKEN_HERE`. An
 address that cannot be parsed holds writes back the same way.
-`emsctl.py diagnose` and the Admin Console's **Overview** (*EMS writes nothing
-yet*) name every field that still keeps EMS in safe mode.
+`emsctl.py diagnose` and the Admin Console's **Status** page (*EMS writes
+nothing yet*) name every field that still keeps EMS in safe mode.
 
 The moment the last placeholder is replaced and EMS restarts, it writes
 `outputLimit` and reconciles `minSoc`, `socSet`, `acMode` and `inputLimit`.

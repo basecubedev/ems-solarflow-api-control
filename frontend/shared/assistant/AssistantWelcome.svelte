@@ -4,8 +4,12 @@
   import Icon from "../ui/Icon.svelte";
   import { t } from "../i18n/i18n.svelte.js";
 
-  /** The assistant's greeting: what the installation is, in one line, and the way to the overview's findings when there are any. */
-  let { lead, kind = "", attention = "", attentionHref = "" } = $props();
+  /**
+   * The assistant's greeting: what the installation is, in one line, and the
+   * way to the page with its findings when there are any; attentionLabel names
+   * that page where it is not the app's overview, as the console's Status.
+   */
+  let { lead, kind = "", attention = "", attentionHref = "", attentionLabel = "" } = $props();
 </script>
 
 <section class="card welcome span-12 c-out" aria-labelledby="assistant-welcome" data-kind={kind} data-testid="assistant-welcome">
@@ -20,7 +24,7 @@
     <a class="attention inner c-warn" href={attentionHref} data-testid="assistant-attention">
       <Icon name="triangle-alert" />
       <strong>{attention}</strong>
-      <span class="muted">{t("assistant.toOverview")}</span>
+      <span class="muted">{attentionLabel || t("assistant.toOverview")}</span>
       <Icon name="chevron-right" size="sm" />
     </a>
   {/if}

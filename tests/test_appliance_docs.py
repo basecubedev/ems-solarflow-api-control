@@ -476,12 +476,13 @@ LANDING_PAGES = (
     Path("docs/README.md"),
     Path("docs/user/index.md"),
     Path("docs/user/faq.md"),
+    Path("docs/user/first-day.md"),
 )
 
 
 @pytest.mark.parametrize("page", LANDING_PAGES, ids=lambda page: page.name)
 def test_every_page_a_reader_lands_on_says_the_same_thing_about_the_appliance(page):
-    """Three pages introduce it. A reader who meets a different claim on each
+    """Four pages introduce it. A reader who meets a different claim on each
     cannot tell which one is current.
 
     The claim moved from "not confirmed" to "partly confirmed" when a Pi 3B+

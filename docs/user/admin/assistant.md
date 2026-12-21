@@ -91,10 +91,10 @@ kind of installation this host has:
 | Settings in the old place | *Your settings are still in the old place, a config.json beside the installation.* |
 | A complete installation | *Your EMS is installed. Here is what is still open, and the way to what you came for.* |
 
-**The attention line.** When the [Overview](maintenance.md#1--read-the-overview)
-lists a warning or an error, a line under the welcome says so — *One thing
+**The attention line.** When the [Status](maintenance.md#1--read-the-status-page)
+page lists a warning or an error, a line under the welcome says so — *One thing
 needs your attention* or *3 things need your attention* — and **Go to the
-overview** leads there. Notes alone do not raise it.
+Status page** leads there. Notes alone do not raise it.
 
 **What it changes:** nothing.
 
@@ -125,7 +125,7 @@ it is:
 | *Whether EMS runs cannot be told right now; the dashboard may still answer.* | **Open the dashboard** |
 | *The dashboard's address cannot be read from the settings.* | none |
 | *The dashboard shows power, battery and what EMS decides, live.* | **Open the dashboard** |
-| *Loading*, or *This could not be read just now.*, while the overview loads or cannot be read | none |
+| *Loading*, or *This could not be read just now.*, while the installation's state loads or cannot be read | none |
 
 **The next step** is the first row that is **To do**. It is highlighted with a
 coloured frame, and its button is the primary one. Rows further down that are
@@ -142,7 +142,7 @@ done; nothing happens until you act there.
 ### 3 — Know how each step decides
 
 Each step looks at one fact the console already reads for the
-[Overview](maintenance.md#1--read-the-overview), and nothing else.
+[Status](maintenance.md#1--read-the-status-page) page, and nothing else.
 
 **Install EMS** is **Done** when the installation is complete: the standard
 settings file and container setup are found, and — where Docker can be asked —
@@ -152,7 +152,7 @@ what is missing:
 | What the console found | The row says | The buttons |
 | --- | --- | --- |
 | Nothing | *The guided setup chooses the version, finds your devices and starts EMS.* | **Set up a new system** opens the [Guided setup](guided-setup.md); **Restore a backup** opens Backups with **Bring a backup back** ready to press |
-| Part of an installation | *Finish it with the guided setup, or see in the overview what is missing.* | **Set up a new system** and **See what is missing**; the one the console recommends for this host comes first |
+| Part of an installation | *Finish it with the guided setup, or see on the Status page what is missing.* | **Set up a new system** and **See what is missing**; the one the console recommends for this host comes first |
 | Settings, no EMS container | *The settings are in place, but the EMS container does not exist. Install EMS from Updates.* | **Open updates**, where the [Guided Upgrade](guided-upgrade.md) installs EMS |
 | Settings in the old place | *The System page moves them to config/config.json, where this console reads them.* | **Move the settings** opens the System page |
 
@@ -205,12 +205,12 @@ while no EMS container exists to set up over.
 ## What happens in the background
 
 - The assistant asks the server nothing of its own. It reads the same answers
-  the Overview reads — the installation overview, the settings and the backup
+  the Status page reads — the installation's state, the settings and the backup
   list — and turns them into steps.
 - A step is never shown as done on missing information. An answer that is
   still loading or could not be read makes the step **Unknown**, and the count
   is left out until every step is known.
-- When the overview cannot be read at all, the page says so at the top. If an
+- When the installation's state cannot be read at all, the page says so at the top. If an
   earlier answer exists, the steps below show that one, with the time it was
   read.
 - Its buttons are links. The guided setup, an update, a backup and every other
@@ -226,12 +226,12 @@ and the page for anything else you came to do is one click away.
 
 | Symptom | Meaning | What to do |
 | --- | --- | --- |
-| The console opens on the Overview, not the assistant | Something is installed on this host | Expected; open **Assistant** from the menu |
+| The console opens on the dashboard's Overview, not the assistant | Something is installed on this host | Expected; open **Assistant** from the menu |
 | The console opens on the assistant, and the menu has no dashboard pages | Nothing is installed on this host | Expected; the guided setup is the next step |
 | The console opens on **Guided setup** | A guided setup is unfinished on the server | Continue it, or start it over on that page |
 | A bookmark opens another page, not the assistant | The address names a page | Expected; open the bare address, or **Assistant** from the menu |
 | A dot stays beside **Assistant** in the menu | A step is still to do | Open **Assistant**; the highlighted step is the one left |
-| A step stays **Unknown** | Its answer is loading or could not be read | Wait, or refresh the [Overview](maintenance.md#1--read-the-overview); if it stays, run the checks under [Diagnostics](diagnostics-recovery.md) |
+| A step stays **Unknown** | Its answer is loading or could not be read | Wait, or refresh the [Status](maintenance.md#1--read-the-status-page) page; if it stays, run the checks under [Diagnostics](diagnostics-recovery.md) |
 | **Add your devices** stays **To do** although devices are set up | A device, the grid meter or the broker still carries a template example value | Replace the fields the row names, then **Save and apply** |
 | **Make a first backup** stays **To do** after a backup | The backup could not be read | Look at it under [Backups](backup-restore.md); create a new one |
 

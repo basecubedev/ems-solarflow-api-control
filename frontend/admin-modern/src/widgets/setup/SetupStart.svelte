@@ -37,7 +37,7 @@
   }
 </script>
 
-<Card icon="play" tone={startTone(start, message)} title={t("setup.run.title")} subtitle={t("setup.run.sub")} span="span-8">
+<Card icon="play" tone={startTone(start, message)} title={t("setup.run.title")} subtitle={t("setup.run.sub")} span="span-8" guide="setup.start">
   <div class="stack" data-testid="setup-start-step">
     {#if !setupDeploy.prepared}<p class="note warn"><Icon name="triangle-alert" />{t("setup.run.blocked")}</p>{/if}
     <div class="facts two">

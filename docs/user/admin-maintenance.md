@@ -22,8 +22,8 @@ the source of truth and owns the standard `config/config.json` layout.
 
 Start the Admin Console and open `http://127.0.0.1:8090` (see
 [Admin setup](admin-setup.md#start)). It opens on the
-[assistant](admin/assistant.md), or on the Overview if you turned the assistant
-off; the setup is never started on its own. Settings in the old place (a
+[assistant](admin/assistant.md) while nothing is installed, else on the
+dashboard's Overview; the setup is never started on its own. Settings in the old place (a
 legacy root `config.json`) are offered a move to `config/config.json` on the
 **System** page first (see [config-layout.md](config-layout.md)).
 
@@ -31,7 +31,7 @@ An existing installation is managed on these pages:
 
 | Page | What it is |
 |---|---|
-| **Overview** | Is everything in order: what needs your attention, ranked, the tiles, Control & safety, the versions |
+| **Status** | Is everything in order: what needs your attention, ranked, the tiles, Control & safety, the versions |
 | **Updates** | One Target System Build; Admin + EMS aligned together (the guided upgrade) |
 | **Settings & devices** | Features, the safety switches, expert tuning, devices and the network search |
 | **Services** | What runs, **Restart EMS now**, **Repair analytics** |
@@ -39,7 +39,7 @@ An existing installation is managed on these pages:
 | **Diagnostics** | Read-only EMS checks |
 | **System** | Files, device telemetry, an older MQTT setup, unfinished workflows, the guided setup |
 
-Reading and changing are separate: the Overview and Diagnostics never edit
+Reading and changing are separate: the Status page and Diagnostics never edit
 anything; the System page changes something only through a button you confirm
 (moving the settings file to its new place, applying the MQTT migration,
 cancelling or clearing an unfinished workflow); and Settings & devices restarts
@@ -155,7 +155,7 @@ alias) is only a label. Guided upgrade pulls and writes the EMS image into
 `docker-compose.yml` by its exact verified digest
 (`ghcr.io/basecubedev/ems-solarflow-api-control@sha256:…`), not the tag, so a
 later registry change to that tag can never alter the installed EMS image or the
-image a restart/recreate runs. The Maintenance Overview still shows the readable
+image a restart/recreate runs. The Status page still shows the readable
 release (for example `v0.8.0`) — recovered from the running image's build labels,
 the exact local Compose image, or a digest-matching known-good record — alongside
 the digest where space permits; the digest is never shown as the version. A
@@ -211,7 +211,7 @@ alignment (or leave the Admin on a different build) in the normal flow.
 **Admin and EMS are named separately.** **Versions and updates** on the Updates page
 names the EMS container's release and the Admin's own release; the latter is
 read the same way, from the running Admin container's build labels by its
-immutable image id — the answer the Appliance Manager gives too. The Overview's
+immutable image id — the answer the Appliance Manager gives too. The Status page's
 **Versions** and the update's **Runs now** both use it; the Admin's environment is read only when no Admin container runs to
 answer.
 
@@ -270,9 +270,9 @@ docker compose -f docker-compose.admin.yml logs
 docker compose -f docker-compose.admin.yml up -d
 ```
 
-## Overview and Services
+## Status and Services
 
-- **The Overview** is read-only. It answers whether the installation is in
+- **The Status page** is read-only. It answers whether the installation is in
   order, ranks what needs attention (errors before warnings before notes, each
   with what to do), and shows the EMS, analytics, control and backup tiles,
   **Control & safety** and **Versions**: the Admin image and the EMS image as

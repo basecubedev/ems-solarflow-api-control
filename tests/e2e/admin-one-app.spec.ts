@@ -379,6 +379,8 @@ test.describe("One app: help on the sign-in and in the top bar", { tag: ["@smoke
     await expect(help.getByTestId("help-problem")).toHaveAttribute("target", "_blank");
     await expect(help.getByTestId("help-docs")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control");
     await expect(help.getByTestId("help-support")).toHaveCount(0);
+    await expect(help.getByTestId("help-page")).toHaveCount(0);
+    await expect(help.getByTestId("help-glossary")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/glossary.html");
     await expect(help.getByTestId("help-chat-link")).toHaveClass(/\bsecondary\b/);
     await expect(page.locator(".btn:not(.secondary)")).toHaveCount(1);
     const form = await page.getByTestId("sign-in-submit").boundingBox();
@@ -410,6 +412,7 @@ test.describe("One app: help on the sign-in and in the top bar", { tag: ["@smoke
     await page.getByTestId("help-button").click();
     const panel = page.getByTestId("help-panel");
     await expect(panel.getByTestId("help-chat-link")).toHaveAttribute("href", "https://matrix.to/#/#ems-solarflow-api-control:matrix.org");
+    await expect(panel.getByTestId("help-page")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/dashboard/overview.html");
     await expect(panel.getByTestId("help-support")).toContainText("Support bundle");
     await panel.getByTestId("help-support").click();
     await expect(page).toHaveURL(/#\/diagnostics$/);

@@ -1279,10 +1279,10 @@ diagnostics above and [backup-restore.md](backup-restore.md).
 
 ### Installed release shows as unknown
 
-The Admin's **Overview** and **Updates** pages treat a **running** EMS container as the active
+The Admin's **Status** and **Updates** pages treat a **running** EMS container as the active
 baseline and reads its release from the immutable image identity. If a running
 container's identity cannot be established (for example a digest-pinned image
-whose build labels are missing), the overview shows the current release as
+whose build labels are missing), the Status page shows the current release as
 **unknown** and adds a short warning instead of borrowing the Compose or
 last-known-good release. This is intentional: the Compose file and known-good
 record describe the desired or last-successful state, not the bits that are

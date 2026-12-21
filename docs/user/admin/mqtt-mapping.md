@@ -234,7 +234,7 @@ above them, and asks one question first:
      devices the panel keeps offering it, and names the devices that wait,
      until the running EMS reads them as saved, in any tab and after the page
      is opened again, while the running EMS says what it reads; otherwise the
-     overview's *Saved settings are newer than the running EMS* offers it.
+     Status page's *Saved settings are newer than the running EMS* offers it.
 
    The same step follows a rename, and a removal that took the EMS device with
    it, where **Restart later** closes it. A device removed and mapped again

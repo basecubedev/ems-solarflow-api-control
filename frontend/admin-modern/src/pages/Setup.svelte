@@ -194,7 +194,7 @@
   {/if}
 
   {#if setup.step === "release"}
-    <Card icon="circle-arrow-up" tone="c-out" title={t("setup.release.title")} subtitle={t("setup.release.sub")} span="span-8">
+    <Card icon="circle-arrow-up" tone="c-out" title={t("setup.release.title")} subtitle={t("setup.release.sub")} span="span-8" guide="setup.release">
       {#snippet actions()}
         <button class="icon-btn" type="button" onclick={() => loadReleases()} disabled={setup.releasesLoading} aria-label={t("common.refresh")} title={t("common.refresh")}><Icon name="refresh-cw" /></button>
       {/snippet}
@@ -208,7 +208,7 @@
             <span>{t("setup.release.choose")}</span>
             <select class="input" value={setup.build.tag || ""} onchange={(event) => choose(event.currentTarget.value)} disabled={setup.build.locked || ["validating", "confirming", "updating", "reconnecting"].includes(setup.build.state)} data-testid="setup-release-select">
               {#each grouped as group (group.id)}
-                <optgroup label={t(`setup.channel.${group.id}`)}>
+                <optgroup label={t(`updates.channel.${group.id}`)}>
                   {#each group.releases as release (release.tag)}<option value={release.tag} disabled={release.selectable === false} lang="en">{releaseLabel(release)}</option>{/each}
                 </optgroup>
               {/each}
@@ -216,7 +216,7 @@
           </label>
           {#if selected}
             <p class="badges">
-              <span class="badge">{t(`setup.channel.${channelGroup(selected.channel) || "stable"}`)}</span>
+              <span class="badge">{t(`updates.channel.${channelGroup(selected.channel) || "stable"}`)}</span>
               {#if isDevelopmentTag(selected.tag)}<span class="badge">{t("setup.release.development")}</span>{/if}
               {#if selected.docker_supported === false}<span class="badge warn">{t("setup.release.unsupported")}</span>{/if}
             </p>

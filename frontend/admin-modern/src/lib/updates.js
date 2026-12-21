@@ -8,6 +8,7 @@
 
 import { influxNeedsAttention, influxView } from "./influxdb.js";
 import { buildFacts } from "../../../shared/lib/about.js";
+import { RELEASE_GROUPS } from "./channels.js";
 
 export const CHANNELS = Object.freeze(["stable", "rc", "latest", "development", "unknown"]);
 export const UPGRADE_STATES = Object.freeze({
@@ -69,14 +70,7 @@ export function noteView(note) {
  */
 export const CHANNEL_TONES = Object.freeze({ stable: "c-bat", rc: "c-pv", latest: "c-out", development: "c-soc", unknown: "c-idle" });
 
-/** The list's groups in the order an owner reads them: stable releases first, then the rolling build, candidates, development, the rest. */
-export const RELEASE_GROUPS = Object.freeze([
-  { id: "stable", channels: ["stable"] },
-  { id: "latest", channels: ["latest"] },
-  { id: "rc", channels: ["rc"] },
-  { id: "development", channels: ["development"] },
-  { id: "other", channels: ["unknown"] },
-]);
+export { RELEASE_GROUPS };
 
 /** The releases in their groups, each in the order the server listed them; an empty group is left out. */
 export function groupedReleases(releases) {

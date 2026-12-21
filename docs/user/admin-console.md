@@ -76,11 +76,11 @@ that leads to **Status**, beside **Sign out**, [**Help**](#help) and the
 that, such as *Grid meter offline*, the pill names it as the Overview does and
 leads there instead.
 
-The **Overview** answers whether everything is in order: one verdict, what
+The **Status** page answers whether everything is in order: one verdict, what
 needs your attention, ranked and with the way out of each, tiles for EMS, the
 analytics database, control and the last backup, **Control & safety** — what
 your saved settings allow EMS to do — and **Versions**. See
-[Maintenance](admin/maintenance.md#1--read-the-overview).
+[Maintenance](admin/maintenance.md#1--read-the-status-page).
 
 ### The assistant
 
@@ -102,7 +102,7 @@ settings the console can use. See [The assistant](admin/assistant.md).
 The **Guided setup** installs EMS in five steps — **System Build**,
 **Devices**, **Settings**, **Prepare**, **Start EMS** — and installs nothing
 until the last ones. It has no place in the menu: the assistant's **Set up a
-new system**, the Overview of an empty host and the System page open it. See
+new system**, the Status page of an empty host and the System page open it. See
 [Guided setup](admin/guided-setup.md).
 
 ### Updates
@@ -194,11 +194,18 @@ finish, and the way into the guided setup. See
 ### Help
 
 **Help** at the right of the top bar opens *Need help?* on every page: the
-community chat with its QR code, **Ask a question** (Discussions on GitHub),
-**Report a problem** (a new issue on GitHub), **Read the documentation** and
-**Support bundle**, which opens **Diagnostics**: its **Support bundle** button
-downloads the bundle a report needs. The sign-in page shows the same help at the
-foot of its card, without the support bundle.
+community chat with its QR code, **How this page works** (the open page's
+chapter of the user guide), **Ask a question** (Discussions on GitHub),
+**Report a problem** (a new issue on GitHub), **Read the documentation**,
+**Look up a word** (the [glossary](glossary.md)) and **Support bundle**, which
+opens **Diagnostics**: its **Support bundle** button downloads the bundle a
+report needs. The sign-in page shows the same help at the foot of its card,
+without the page's chapter and the support bundle.
+
+A card that explains how the EMS works, such as each step of the guided setup,
+carries a book at the right of its head, and an opened feature under
+**Settings & devices** begins with *Read about this in the guide*: both open
+the user guide's chapter on it in a new tab.
 
 ### Language, colour scheme and density
 

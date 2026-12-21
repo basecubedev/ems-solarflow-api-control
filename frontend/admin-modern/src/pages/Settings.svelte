@@ -342,14 +342,14 @@
       {/if}
     </Card>
   {:else if tab === "addons"}
-    <Card icon="radio-tower" tone="c-grid" title={t("mqtt.broker.title")} subtitle={t("mqtt.broker.sub")} span="span-12">
+    <Card icon="radio-tower" tone="c-grid" title={t("mqtt.broker.title")} subtitle={t("mqtt.broker.sub")} span="span-12" guide="mqtt.broker">
       <MqttBrokerCard onsetup={() => choose("devices")} />
     </Card>
   {:else if tab === "safety"}
     <Card icon="toggle-right" tone="c-out" title={t("control.title")} subtitle={t("control.sub")} span="span-4">
       <ControlState control={config.summary?.control} operating={config.operating} />
     </Card>
-    <Card icon="shield-check" tone="c-soc" title={t("settings.tab.safety")} subtitle={t("settings.tab.safety.sub")} span="span-8">
+    <Card icon="shield-check" tone="c-soc" title={t("settings.tab.safety")} subtitle={t("settings.tab.safety.sub")} span="span-8" guide="admin.safety">
       {#if blocks.length}
         <div class="blocks" data-testid="settings-safety">
           {#each blocks as block (block.id)}{@render safetyBlock(block)}{/each}
@@ -370,10 +370,10 @@
     <Card icon="radio-tower" tone="c-soc" title={t("sources.title")} subtitle={t("sources.sub")} span="span-12">
       <SourcesPanel />
     </Card>
-    <Card icon="list-checks" tone="c-grid" title={t("mqtt.mapping.title")} subtitle={t("mqtt.mapping.sub")} span="span-12">
+    <Card icon="list-checks" tone="c-grid" title={t("mqtt.mapping.title")} subtitle={t("mqtt.mapping.sub")} span="span-12" guide="mqtt.mapping">
       <MqttMappingPanel adoption={mqttAdoption} />
     </Card>
-    <Card icon="zap" tone="c-inv" title={t("settings.devices")} subtitle={tn("settings.devicesSub", devices.length)} span="span-12">
+    <Card icon="zap" tone="c-inv" title={t("settings.devices")} subtitle={tn("settings.devicesSub", devices.length)} span="span-12" guide="admin.devices">
       <DevicesEditor {config} {focus} />
     </Card>
   {/if}

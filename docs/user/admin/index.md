@@ -109,7 +109,7 @@ Use this before you click something you are unsure about.
 
 | Action | Reads | Writes settings | Recreates containers |
 | --- | --- | --- | --- |
-| Assistant, Overview, Diagnostics | Yes | No | No |
+| Assistant, Status, Diagnostics | Yes | No | No |
 | Reading the System page | Yes | No | No |
 | **Move the settings** / **Apply the migration** on System | Yes | Yes | No |
 | **Search my network**, a scan | Yes | No | No |

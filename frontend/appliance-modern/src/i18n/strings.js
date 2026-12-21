@@ -420,7 +420,7 @@ export const STRINGS = {
   "install.installAdmin": s("Install EMS Admin", "EMS-Verwaltung installieren", "EMS-beheer installeren", "Installer l’administration EMS"),
   "install.installSelected": s("Install selected version", "Gewählte Version installieren", "Gekozen versie installeren", "Installer la version choisie"),
 
-  "track.help": s("What do Stable, Release candidate, Rolling and Development mean?", "Was bedeuten Stabil, Release Candidate, Fortlaufend und Entwicklung?", "Wat betekenen Stabiel, Releasekandidaat, Doorlopend en Ontwikkeling?", "Que signifient Stable, Version candidate, En continu et Développement ?"),
+  "track.help": s("What do Stable, Rolling, Release candidate and Development mean?", "Was bedeuten Stabil, Fortlaufend, Release Candidate und Entwicklung?", "Wat betekenen Stabiel, Doorlopend, Releasekandidaat en Ontwikkeling?", "Que signifient Stable, En continu, Version candidate et Développement ?"),
   "track.stable": s("Stable", "Stabil", "Stabiel", "Stable"),
   "track.stable.help": s("Recommended versioned releases for normal use.", "Empfohlene, versionierte Releases für den normalen Betrieb.", "Aanbevolen, geversioneerde releases voor normaal gebruik.", "Versions numérotées recommandées pour un usage normal."),
   "track.rc": s("Release candidate", "Release Candidate", "Releasekandidaat", "Version candidate"),

@@ -8,6 +8,8 @@ Everything a normal user needs: install, operate, diagnose. You do not need the
 
 | Your situation | Go to |
 | --- | --- |
+| **New to EMS SolarFlow** | [Your first day](first-day.md): what you need, install, setup, and how to tell it works |
+| **Want to look before you install** | The [demo](https://basecubedev.github.io/ems-solarflow-api-control/dashboard-demo/): the EMS dashboard with sample data, nothing is saved; the Admin Console is not part of it |
 | **Not sure where to start** | The Admin Console's [assistant](admin/assistant.md): what is still to do, and the way to each task |
 | **New installation** | [Supported setups](supported-setups.md) → [Admin Console](admin-console.md) → [Guided setup](admin/guided-setup.md) |
 | **Existing installation** | [Maintenance](admin/maintenance.md) and the [EMS Dashboard guides](dashboard/index.md) |
@@ -97,10 +99,12 @@ the browser, [move it to the Admin Console](docker-bootstrap.md#move-to-the-admi
 | Local API vs Local MQTT vs cloud | [Connection types](connection-types.md) |
 | Before enabling hardware writes | [Safety](safety.md) |
 | Standard config layout | [Config layout](config-layout.md) |
+| What a word means | [Glossary](glossary.md) |
+| What the savings are and how to set your price | [Energy savings](energy-savings.md) |
 | Short answers | [FAQ](faq.md) |
 | Talk with other users | [Community chat on Matrix](community-chat.md) |
 | Common problems | [Troubleshooting](troubleshooting.md) |
-| First validation after install | [First-run checklist](../first-run-checklist.md) |
+| First validation after install | [Check that it works](first-day.md#3--check-that-it-works); with a config edited by hand, the [first-run checklist](../first-run-checklist.md) |
 | Daily commands | [Common commands](../common-commands.md) |
 
 Full behavioural references for the Admin Console:

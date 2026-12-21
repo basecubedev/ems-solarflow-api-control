@@ -601,7 +601,7 @@ class ReleaseManager:
             warnings.append(DEVELOPMENT_CATALOGUE_UNREADABLE)
             development = []
         releases.extend(development)
-        # A valid locally-built pair is offered as its own explicit Experimental
+        # A valid locally-built pair is offered as its own explicit Development
         # entry — never merged into or presented as the rolling ``latest`` tag.
         local_item = self._local_release_item()
         if local_item is not None:
@@ -1175,7 +1175,7 @@ class ReleaseManager:
         return None
 
     def _local_release_item(self):
-        """Discover a valid locally-built System Build, offered under Experimental.
+        """Discover a valid locally-built System Build, offered under Development.
 
         Returns a release item for the local Admin+EMS pair the official local
         launcher builds and tags ``:local``, or ``None`` when no valid local

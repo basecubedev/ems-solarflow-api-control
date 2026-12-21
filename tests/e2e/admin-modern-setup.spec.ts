@@ -28,7 +28,11 @@ async function choose(page: Page, tag: string) {
 test.describe("Modern Admin: guided setup, the System Build", { tag: ["@smoke", "@setup"] }, () => {
   test("an aligned build is verified, confirmed, and opens the next step", async ({ page }) => {
     await openSetup(page);
+    await expect(page.getByTestId("guide-setup.release")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/admin/guided-setup.html#01--choose-and-verify-the-system-build");
     await expect(page.getByTestId("setup-step-devices")).toBeDisabled();
+    const groups = await page.getByTestId("setup-release-select").locator("optgroup").evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptGroupElement).label));
+    expect(groups[0]).toBe("Stable");
+    expect(groups).toEqual(["Stable", "Rolling", "Release candidate", "Development"].filter((name) => groups.includes(name)));
     await choose(page, "latest");
     await expect(page.getByTestId("setup-build-message")).toHaveText("The Admin console is ready for this build.");
     await expect(page.getByTestId("setup-checks").locator("li[data-passed='yes']").first()).toBeVisible();
@@ -38,6 +42,7 @@ test.describe("Modern Admin: guided setup, the System Build", { tag: ["@smoke", 
     });
     await page.getByTestId("setup-right").click();
     await expect(page.getByTestId("setup-step-devices")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("guide-setup.devices")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/admin/guided-setup.html#02--find-your-devices");
     expect(confirms).toHaveLength(1);
     expect(confirms[0]).not.toBe("");
     await page.getByTestId("setup-step-release").click();

@@ -25,7 +25,7 @@ clean reinstall.
 
 | Page | Use it for | Guide |
 | --- | --- | --- |
-| **Overview** | Is everything in order, and what needs doing | This page |
+| **Status** | Is everything in order, and what needs doing | This page |
 | **Assistant** | What is still to do, and the way to each task | [The assistant](assistant.md) |
 | **Updates** | Move EMS and the Admin Console to a newer System Build, then the bundled InfluxDB to the version it ships | [Guided Upgrade](guided-upgrade.md) |
 | **Settings & devices** | Features, add-ons, safety switches, expert tuning, devices | This page, [Device management](device-management.md), and [MQTT broker and mapping](mqtt-mapping.md) |
@@ -36,8 +36,8 @@ clean reinstall.
 
 Every page has its own address and can be bookmarked, a single settings tab
 included (`#/settings/safety`), and a feature's section of it, opened and
-scrolled to (`#/settings/features/forecast`). Reading and changing are separate: the Overview
-and Diagnostics never edit anything; the System page changes something only
+scrolled to (`#/settings/features/forecast`). Reading and changing are separate: the Status
+page and Diagnostics never edit anything; the System page changes something only
 through a button you confirm (moving the settings file to its new place,
 applying the MQTT migration, cancelling or clearing an unfinished workflow); and
 Settings & devices restarts EMS only when you confirm **Restart EMS now**.
@@ -48,7 +48,7 @@ Read this before clicking something you are unsure about.
 
 | Area | Read-only | Writes settings | Recreates containers |
 | --- | --- | --- | --- |
-| Overview, Control & safety | Yes | No | No |
+| Status, Control & safety | Yes | No | No |
 | Services — reading | Yes | No | No |
 | **Restart EMS now** | No | No | Yes |
 | **Repair analytics** | No | No | No |
@@ -72,9 +72,9 @@ confirmation.
 
 ## Step-by-step instructions
 
-### 1 — Read the overview
+### 1 — Read the Status page
 
-![Overview: Everything is in order, EMS is running v0.8.15 started 6 hours ago, the four tiles EMS, Analytics database, Control and Last backup, Control and safety with the three connections, and the Versions card](../../assets/screenshots/admin/admin-overview.png)
+![Status page: Everything is in order, EMS is running v0.8.15 started 6 hours ago, the four tiles EMS, Analytics database, Control and Last backup, Control and safety with the three connections, and the Versions card](../../assets/screenshots/admin/admin-overview.png)
 
 **What you see:** first the answer to the page's own question — **Everything
 is in order**, *One thing needs your attention*, *2 things to note* — with the
@@ -103,8 +103,8 @@ itself reports, worse than that word, takes its place, named as the
 dashboard's **Overview** names it, and the pill then leads to that Overview.
 
 **The findings** are the ranked answer, not a second opinion: they are built
-from the same read-only overview the tiles show. Errors come before warnings,
-warnings before notes. Two are easy to miss:
+from the same read-only state of the installation the tiles show. Errors come
+before warnings, warnings before notes. Two are easy to miss:
 
 - **Saved settings are newer than the running EMS.** Saving settings writes the
   file; EMS reads it when it starts. Until you restart EMS, part of what you
@@ -114,7 +114,7 @@ warnings before notes. Two are easy to miss:
   setup field, so EMS runs in safe mode, calculating targets but changing no
   inverter. The finding names each field and leads to **Open settings**.
 
-If the overview itself cannot be read, the verdict says *This installation
+If the state of the installation cannot be read, the verdict says *This installation
 could not be read*, and everything below is the last readable answer with the
 time it was read. It never reports a healthy system on missing information.
 
@@ -282,7 +282,7 @@ opens; it does not keep you from saving other fields.
 
 ![Settings and devices on the Safety tab: the Control and safety summary beside the switches What EMS may change, Hold EMS back and the output limits](../../assets/screenshots/admin/admin-settings-safety.png)
 
-**Where:** the **Safety** tab, also opened by **Change** on the Overview's
+**Where:** the **Safety** tab, also opened by **Change** on the Status page's
 Control & safety card.
 
 **What you see:** the **Control & safety** summary beside the switches,
@@ -395,7 +395,7 @@ when the change needs it.
 
 | Symptom | Meaning | What to do |
 | --- | --- | --- |
-| The pill says **Unknown state** | The installation could not be read just now | Press refresh on the Overview; if it stays, run the checks under [Diagnostics](diagnostics-recovery.md) |
+| The pill says **Unknown state** | The installation could not be read just now | Press refresh on the Status page; if it stays, run the checks under [Diagnostics](diagnostics-recovery.md) |
 | **Restart EMS now** is greyed out | Docker or the container setup is not available here, or nothing needs to change | Read **What a restart does** on Services |
 | *Saved settings are newer than the running EMS* | EMS still runs the settings from before your save | **Restart EMS now** |
 | *Something changed since the check* | You edited after **Check changes** | **Check changes** again |

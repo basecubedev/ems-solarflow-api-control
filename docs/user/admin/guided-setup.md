@@ -36,7 +36,7 @@ everything first.
 
 **Where:** on a host with nothing installed the console opens on the
 [assistant](assistant.md), whose first step, **Install EMS**, offers **Set up
-a new system**; the Overview of an empty host offers the same button. On an
+a new system**; the Status page of an empty host offers the same button. On an
 installed system, the assistant's **Set up again** tile and **Open the guided
 setup** on the **System** page lead here.
 
@@ -68,7 +68,8 @@ stepper says where you are: *Step 02 of 05 · Find your devices · 3 devices.*
 ![Guided setup step 01 System Build: v0.8.16 chosen, The Admin console is ready for this build, the six checks passed and Continue, with the Progress card beside it](../../assets/screenshots/admin/admin-guided-setup-start.png)
 
 **What you see:** *Choose a System Build* with a **System Build** list grouped
-**Latest**, **Stable**, **Unstable** and **Experimental**, and the **Progress**
+**Stable**, **Rolling**, **Release candidate** and **Development**, the names
+the **Updates** page uses, and the **Progress**
 card that shows what the server has done for this build: *Chosen*, *Checked*,
 *Admin console updated*, *Reconnected*, *Files verified*, *EMS installed*,
 *System checked*.
@@ -330,7 +331,7 @@ half-discarded. A setup that can no longer be reached here is reset on the
 
 **After a successful setup:**
 
-1. Work through the [first-run checklist](../../first-run-checklist.md).
+1. [Check that it works](../first-day.md#3--check-that-it-works).
 2. Read [Safety](../safety.md) before enabling live hardware writes.
 3. Open the [EMS Dashboard guides](../dashboard/index.md).
 4. Make a first backup — the [assistant](assistant.md) shows it as the next

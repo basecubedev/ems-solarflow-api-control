@@ -38,7 +38,7 @@
   <span class="rule-text"><span class="rule-name">{t(rule.label)}</span>{#if on && rule.reason && rule.reason !== "active"}<span class="rule-reason">{rule.reasonKey ? t(rule.reasonKey) : rule.reason}</span>{:else if !on && rule.reason && rule.reason !== "inactive"}<span class="rule-reason">{t("rules.inactiveReason", { reason: rule.reasonKey ? t(rule.reasonKey) : rule.reason })}</span>{/if}</span>
 {/snippet}
 
-<Card icon="list-checks" tone="c-out" title={t("rules.title")} subtitle={t("rules.sub")}>
+<Card icon="list-checks" tone="c-out" title={t("rules.title")} subtitle={t("rules.sub")} guide="dashboard.rules">
   {#if switches.length}
     <ul class="rules switches" data-testid="ac-switches">
       {#each switches as item (item.key)}

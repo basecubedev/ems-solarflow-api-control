@@ -28,6 +28,9 @@ on:
       # runs against, so a change there has to trigger it too.
       - "scripts/serve_dashboard_preview.py"
       - "scripts/dashboard_preview_data.py"
+      - "scripts/forecast_preview_data.py"
+      - "scripts/build_dashboard_demo.py"
+      - "zensical.toml"
       - "playwright.config.ts"
       - "playwright.appliance.config.ts"
       - "playwright.dashboard.config.ts"
@@ -287,6 +290,7 @@ jobs:
           npm run test:dashboard-modern
           npm run test:admin-modern
           npm run test:appliance-modern
+          npm run test:dashboard-demo
           npm run build:modern
           git diff --exit-code -- dashboard/static/modern admin/static/modern appliance/static/modern
 

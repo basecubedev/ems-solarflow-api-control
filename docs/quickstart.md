@@ -2,6 +2,9 @@
 
 > **Video:** [Install Without Pi](https://www.youtube.com/watch?v=rx4xNv-EDIE)
 
+New to EMS SolarFlow? Start with [Your first day](user/first-day.md), which
+does all of this in the browser.
+
 This guide installs the EMS with the Admin Console, then shows the commands
 that configure it, run diagnostics and open the dashboard on the host of the
 installation. The [Admin Console guide](user/admin-console.md) does the same

@@ -1659,6 +1659,7 @@ test.describe("About & licenses", () => {
     await expect(help.getByTestId("help-chat-qr")).toBeVisible();
     await expect(help.getByTestId("help-problem")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new/choose");
     await expect(help.getByTestId("help-support")).toHaveCount(0);
+    await expect(help.getByTestId("help-page")).toHaveCount(0);
     const form = await page.getByTestId("sign-in-submit").boundingBox();
     const about = await page.getByTestId("sign-in-about").boundingBox();
     const card = await help.boundingBox();
@@ -1668,6 +1669,7 @@ test.describe("About & licenses", () => {
     await createPassword(page);
     await page.getByTestId("help-button").click();
     const panel = page.getByTestId("help-panel");
+    await expect(panel.getByTestId("help-page")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/appliance/overview.html");
     await expect(panel.getByTestId("help-support")).toContainText("Support archive");
     await panel.getByTestId("help-support").click();
     await expect(page).toHaveURL(/#\/diagnostics$/);
