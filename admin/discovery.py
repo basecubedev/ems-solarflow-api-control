@@ -713,9 +713,13 @@ def probe_e3dc_modbus(session, ip, timeout_s, port=None):
 
 SUNSPEC_SCAN_PORT = 502
 SUNSPEC_SCAN_UNIT_IDS = (1, 200, 71)
+SUNSPEC_SMA_UNIT_IDS = (126,)
 SUNSPEC_ALTERNATE_PORT = 1502
 SUNSPEC_ALTERNATE_UNIT_IDS = (1, 71)
-SUNSPEC_SCAN = {SUNSPEC_SCAN_PORT: SUNSPEC_SCAN_UNIT_IDS, SUNSPEC_ALTERNATE_PORT: SUNSPEC_ALTERNATE_UNIT_IDS}
+SUNSPEC_SCAN = {
+    SUNSPEC_SCAN_PORT: (SUNSPEC_SCAN_UNIT_IDS, SUNSPEC_SMA_UNIT_IDS),
+    SUNSPEC_ALTERNATE_PORT: (SUNSPEC_ALTERNATE_UNIT_IDS,),
+}
 SUNSPEC_INVERTER_FIND = "sunspec_inverter"
 
 
@@ -799,9 +803,15 @@ def _sunspec_finds(ip, port, models_found):
 
 
 def _probe_sunspec_port(ip, timeout_s, port, unit_ids):
+    """The finds of ``unit_ids`` on one connection; ``None`` when the port takes no connection."""
+
     client = e3dc_modbus.ReadOnlyModbusTcpClient(ip, port, unit_id=unit_ids[0], timeout=timeout_s)
     try:
         client.connect()
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        client.close()
+        return None
+    try:
         found = _sunspec_units(client, unit_ids)
     except (e3dc_modbus.ModbusError, OSError, ValueError):
         return []
@@ -815,23 +825,28 @@ def probe_sunspec_modbus(session, ip, timeout_s, port=None):
 
     ``session`` is unused. Without a ``port`` it tries 502 and, when that finds
     nothing, 1502, where SolarEdge and KOSTAL inverters often answer. One
-    connection per port tries the unit IDs these devices are commonly served
-    at: on 502 1, 200 (a Fronius inverter's primary meter) and 71 (a Kostal
-    Smart Energy Meter), on 1502 1 and 71 (a KOSTAL Plenticore). A unit with a
-    meter model is offered as a grid meter, the first one only, and the walk
+    connection per group of unit IDs tries the units these devices are commonly
+    served at: on 502 1, 200 (a Fronius inverter's primary meter) and 71 (a
+    Kostal Smart Energy Meter), then, when they serve nothing, 126 on a
+    connection of its own, where an SMA inverter serves SunSpec and may leave
+    the others unanswered; on 1502 1 and 71 (a KOSTAL Plenticore). A unit with
+    a meter model is offered as a grid meter, the first one only, and the walk
     stops there; each unit with an inverter model before it, or at it, as a
-    read-only device. A transport error, a unit that stays silent, ends the walk
-    on that port, so a closed port costs one timeout. Only reads are sent. Each
-    candidate carries its unit ID; one find is returned as it is, several as a
-    tuple.
+    read-only device. A transport error, a unit that stays silent, ends the
+    walk of its group; a port that takes no connection is not asked again, so a
+    closed port costs one timeout. Only reads are sent.
+    Each candidate carries its unit ID; one find is returned as it is, several
+    as a tuple.
     """
 
     ports = (port,) if port is not None else (SUNSPEC_SCAN_PORT, SUNSPEC_ALTERNATE_PORT)
     for candidate_port in ports:
-        unit_ids = SUNSPEC_SCAN.get(candidate_port, SUNSPEC_SCAN_UNIT_IDS)
-        finds = _probe_sunspec_port(ip, timeout_s, candidate_port, unit_ids)
-        if finds:
-            return finds[0] if len(finds) == 1 else tuple(finds)
+        for unit_ids in SUNSPEC_SCAN.get(candidate_port, SUNSPEC_SCAN[SUNSPEC_SCAN_PORT]):
+            finds = _probe_sunspec_port(ip, timeout_s, candidate_port, unit_ids)
+            if finds is None:
+                break
+            if finds:
+                return finds[0] if len(finds) == 1 else tuple(finds)
     return None
 
 

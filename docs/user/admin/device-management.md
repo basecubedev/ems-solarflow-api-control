@@ -146,13 +146,14 @@ that asks for a login, is added by hand. See
 
 **A PV inverter read over SunSpec.** **Add a SunSpec inverter (read only)**
 creates a card for a PV inverter that serves SunSpec models over Modbus TCP,
-such as a SolarEdge, Fronius or KOSTAL inverter: name, address, port (502;
-SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71) and its
+such as a SolarEdge, Fronius, KOSTAL or SMA inverter: name, address, port
+(502; SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71, SMA
+126) and its
 switch. Switch Modbus TCP on in the inverter first. The dashboard shows its
 output, its PV and each MPPT input the inverter lists; EMS only reads it and
 never controls it, and like an E3/DC it counts as a read-only device, not as
-an inverter. The search asks port 502, and 1502 where 502 finds nothing, and
-offers an inverter it finds as **Add as read-only device**, named by its maker,
+an inverter. The search asks port 502 (an SMA at unit ID 126 as well), and
+1502 where 502 finds nothing, and offers an inverter it finds as **Add as read-only device**, named by its maker,
 with its port and unit ID; a SolarEdge with its meter is offered twice, as the
 grid meter and as the read-only inverter. A SolarEdge takes one Modbus
 connection at a time: when its meter is the grid meter, EMS reads both over

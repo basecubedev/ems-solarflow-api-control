@@ -339,7 +339,7 @@ It is **Reverse-engineered**: written from OpenDTU's
 user's sample answer, not yet confirmed on an installation.
 
 A PV inverter that serves SunSpec models over Modbus TCP, such as a SolarEdge,
-Fronius or KOSTAL inverter, can be read the same way: a `devices[]` entry of
+Fronius, KOSTAL or SMA inverter, can be read the same way: a `devices[]` entry of
 type `sunspec_modbus` with its address, port and unit ID
 ([configuration reference](../technical/configuration.md#pv-inverter-read-over-sunspec-sunspec_modbus)).
 It shows the inverter's output and PV, each MPPT input where the inverter lists

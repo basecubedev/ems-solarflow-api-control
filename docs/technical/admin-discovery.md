@@ -373,10 +373,12 @@ placeholder for a later phase.
   did not find as *Not found*.
 - Looks for SunSpec models over Modbus TCP, after the E3/DC probe, on port 502
   and, where 502 finds nothing, on port 1502, where SolarEdge and KOSTAL
-  inverters often answer. One connection per port tries the unit IDs these
-  devices are commonly served at: on 502 1, 200 (a Fronius inverter's primary
-  Smart Meter) and 71 (a Kostal Smart Energy Meter), on 1502 1 and 71 (a
-  KOSTAL Plenticore). It finds the `SunS` marker at register 40000, 0 or 50000
+  inverters often answer. One connection per group of unit IDs tries the
+  units these devices are commonly served at: on 502 1, 200 (a Fronius
+  inverter's primary Smart Meter) and 71 (a Kostal Smart Energy Meter), then,
+  when they serve nothing, 126 on a connection of its own, where an SMA
+  inverter serves SunSpec and may leave the other units unanswered; on 1502 1
+  and 71 (a KOSTAL Plenticore). It finds the `SunS` marker at register 40000, 0 or 50000
   and follows each unit's model chain:
   - a meter model (201 to 204, 211 to 214) → role `grid_meter`, family
     `sunspec_modbus`, named by the device's SunSpec common model (for example

@@ -2287,8 +2287,9 @@ read-only access is on and offers each inverter it reads, with its serial
 ### PV inverter read over SunSpec (`sunspec_modbus`)
 
 A `devices[]` entry of type `sunspec_modbus` reads one PV inverter through the
-SunSpec models it serves over Modbus TCP, as SolarEdge, Fronius and KOSTAL
-inverters do. The EMS finds the `SunS` marker at register 40000, 0 or 50000,
+SunSpec models it serves over Modbus TCP, as SolarEdge, Fronius, KOSTAL and
+SMA inverters do (SMA at unit ID 126, once *SunSpec* is switched on under its
+Modbus settings). The EMS finds the `SunS` marker at register 40000, 0 or 50000,
 follows the model chain at `unit_id` to the first inverter model (101 to 103,
 which carry their points with scale factors, or 111 to 113, which carry them
 as floats) and to model 160 where the inverter serves it. Every 5 seconds, on
@@ -2343,7 +2344,7 @@ four); `available=false` while offline.
 | `type` | required | `sunspec_modbus`. |
 | `ip` | required | IPv4 address or host name of the inverter. |
 | `port` | `502` | Modbus TCP port. |
-| `unit_id` | `1` | Modbus unit ID that serves the inverter model. |
+| `unit_id` | `1` | Modbus unit ID that serves the inverter model: KOSTAL 71, SMA 126. |
 | `enabled` | `true` | `false` hides the device and stops reading it. |
 
 Modbus TCP has to be switched on in the inverter first:

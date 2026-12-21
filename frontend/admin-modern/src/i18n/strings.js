@@ -1830,7 +1830,7 @@ export const STRINGS = {
   "devices.field.sunspecPort": s("Port", "Port", "Poort", "Port"),
   "devices.field.sunspecPort.hint": s("Modbus TCP port. Usually 502; SolarEdge and KOSTAL often use 1502.", "Modbus-TCP-Port. Meist 502; SolarEdge und KOSTAL nutzen oft 1502.", "Modbus TCP-poort. Meestal 502; SolarEdge en KOSTAL gebruiken vaak 1502.", "Port Modbus TCP. En général 502 ; SolarEdge et KOSTAL utilisent souvent 1502."),
   "devices.field.sunspecUnit": s("Modbus unit ID", "Modbus-Unit-ID", "Modbus-unit-ID", "ID d’unité Modbus"),
-  "devices.field.sunspecUnit.hint": s("The inverter's Modbus device ID. Usually 1; KOSTAL uses 71.", "Die Modbus-Geräte-ID des Wechselrichters. Meist 1; KOSTAL nutzt 71.", "De Modbus-apparaat-ID van de omvormer. Meestal 1; KOSTAL gebruikt 71.", "L’ID d’appareil Modbus de l’onduleur. En général 1 ; KOSTAL utilise 71."),
+  "devices.field.sunspecUnit.hint": s("The inverter's Modbus device ID. Usually 1; KOSTAL uses 71, SMA 126.", "Die Modbus-Geräte-ID des Wechselrichters. Meist 1; KOSTAL nutzt 71, SMA 126.", "De Modbus-apparaat-ID van de omvormer. Meestal 1; KOSTAL gebruikt 71, SMA 126.", "L’ID d’appareil Modbus de l’onduleur. En général 1 ; KOSTAL utilise 71, SMA 126."),
   "devices.grid.title": s("Grid meter", "Netzzähler", "Netmeter", "Compteur réseau"),
   "devices.grid.none": s("No grid meter configured", "Kein Netzzähler eingerichtet", "Geen netmeter ingesteld", "Aucun compteur réseau configuré"),
   "devices.grid.noneOption": s("— none —", "— keiner —", "— geen —", "— aucun —"),
