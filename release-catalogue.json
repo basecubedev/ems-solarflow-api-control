@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-21T16:12:56Z",
+  "generated_at": "2026-12-21T16:17:46Z",
   "latest": {
-    "build_serial": 401,
-    "contains_release": "v0.11.5",
-    "created_at": "2026-12-21T16:00:46.269Z",
-    "digest": "sha256:b6c12565f3034d3933ff4d1193cfb6555c8aba3a63dd9a04f2296a4d5b3e5a4d",
+    "build_serial": 403,
+    "contains_release": "v0.11.6",
+    "created_at": "2026-12-21T16:13:57.009Z",
+    "digest": "sha256:6b76305f645f083e65c570124e9a56cf351751b99f6f1f124b86918d14d60aff",
     "revision": "7075a313bcfa311b1d9d167f4934da5886b7fe71"
   },
   "main_resources_present": true,
