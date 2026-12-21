@@ -420,6 +420,10 @@ test.describe("Modern Admin: overview and status", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("influx-upgrade")).toHaveCount(0);
     await expect(page.getByTestId("nav-mark-updates")).toHaveCount(0);
 
+    const wayBack = page.getByTestId("influx-way-back");
+    await expect(wayBack).not.toHaveAttribute("open", "");
+    await expect(page.getByTestId("influx-rollback")).toBeHidden();
+    await wayBack.getByText("Way back to the previous version").click();
     await page.getByTestId("influx-rollback").click();
     const rollback = page.getByRole("dialog", { name: "Roll InfluxDB back to 2.7?" });
     await expect(rollback).toContainText("set aside (not deleted)");
@@ -429,6 +433,7 @@ test.describe("Modern Admin: overview and status", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("influx-current")).toHaveText("2.7");
     await expect(page.getByTestId("influx-last")).toContainText("Rolled back to 2.7");
     await expect(page.getByTestId("influx-rollback")).toHaveCount(0);
+    await expect(page.getByTestId("influx-way-back")).toHaveCount(0);
     await expect(page.getByTestId("influx-upgrade")).toBeVisible();
     await expect(page.getByTestId("nav-mark-updates")).toHaveClass(/info/);
   });
@@ -532,7 +537,8 @@ test.describe("Modern Admin: overview and status", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("update-influxdb")).toContainText("Look at it", { timeout: 15_000 });
     await expect(page.getByTestId("nav-mark-updates")).toHaveClass(/warning/);
     await expect(page.getByTestId("influx-stop-waiting")).toHaveCount(0);
-    await expect(page.getByTestId("influx-rollback")).toBeVisible();
+    await expect(page.getByTestId("influx-way-back")).toBeVisible();
+    await expect(page.getByTestId("influx-rollback")).toBeHidden();
     await page.getByTestId("influx-recheck").click();
 
     await expect(page.getByTestId("influx-recheck-outcome")).toContainText("the upgrade is complete");
