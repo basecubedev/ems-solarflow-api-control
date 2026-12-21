@@ -11,7 +11,7 @@
  * is pure.
  */
 
-import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
+import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
 
 const OPAQUE = /^opaque:v1:[A-Za-z0-9_-]+$/;
 const CONNECTION = /^conn:v1:[A-Za-z0-9_-]+$/;
@@ -235,32 +235,53 @@ const sunspecName = (found) => {
   const maker = text(found?.display_name).split(/\s+/)[0];
   return maker && maker.toLowerCase() !== "sunspec" ? maker : "";
 };
-const opendtuPort = (value) => (value == null || text(value) === "" ? OPENDTU_DEFAULTS.port : Number(value));
-const opendtuEndpoint = (configured, found) => display(configured?.ip) === display(found?.ip) && opendtuPort(configured?.port) === opendtuPort(found?.port);
-const opendtuReachable = (configured) => !scanTarget(`${configured?.ip || ""}/24`).error && opendtuPort(configured?.port) === OPENDTU_DEFAULTS.port;
-
+/** A DTU entry's port, or its kind's default when it names none. */
+const dtuPort = (value, defaults) => (value == null || text(value) === "" ? defaults.port : Number(value));
+const dtuEndpoint = (configured, found, defaults) => display(configured?.ip) === display(found?.ip) && dtuPort(configured?.port, defaults) === dtuPort(found?.port, defaults);
+const dtuReachable = (configured, defaults) => !scanTarget(`${configured?.ip || ""}/24`).error && dtuPort(configured?.port, defaults) === defaults.port;
 /**
- * Whether a saved OpenDTU entry names a found inverter. With a serial, by the
- * serial wherever the find answered, which is a move when the address or port
- * the entry names is not the find's. Without one, by its IPv4 address and port
- * while the OpenDTU there reads this inverter alone, as the EMS then needs it
- * to. A host name cannot be held against the address a find answered at, so
- * an entry that names its OpenDTU by one and has no serial names no find.
+ * Whether a saved OpenDTU or AhoyDTU entry names a found inverter. With a
+ * serial, by the serial wherever the find answered, which is a move when the
+ * address or port the entry names is not the find's. Without one, by its IPv4
+ * address and port while the DTU there reads this inverter alone, as the EMS
+ * then needs it to. A host name cannot be held against the address a find
+ * answered at, so an entry that names its DTU by one and has no serial names
+ * no find.
  */
-function openDtuMatch(configured, found, { alone = false } = {}) {
-  if (text(configured?.serial)) {
-    if (display(configured.serial) !== display(found?.serial_number)) return null;
-    return { moved: !sameAddress(configured, found) || opendtuPort(configured?.port) !== opendtuPort(found?.port) };
-  }
-  return IP_LITERAL.test(display(configured?.ip)) && alone && opendtuEndpoint(configured, found) ? { moved: false } : null;
+function dtuMatch(defaults) {
+  return (configured, found, { alone = false } = {}) => {
+    if (text(configured?.serial)) {
+      if (display(configured.serial) !== display(found?.serial_number)) return null;
+      return { moved: !sameAddress(configured, found) || dtuPort(configured?.port, defaults) !== dtuPort(found?.port, defaults) };
+    }
+    return IP_LITERAL.test(display(configured?.ip)) && alone && dtuEndpoint(configured, found, defaults) ? { moved: false } : null;
+  };
 }
 
-/** The names of the OpenDTU entries no find can name: no serial, the OpenDTU named by host name. */
-function openDtuDoubts(devices) {
-  return (devices || [])
-    .filter((device) => deviceKind(device) === "opendtu_http" && !text(device?.serial) && text(device?.ip) && !IP_LITERAL.test(display(device.ip)))
-    .map((device) => text(device.name) || text(device.ip));
+/** The names of a DTU kind's entries no find can name: no serial, the DTU named by host name. */
+function dtuDoubts(kind) {
+  return (devices) =>
+    (devices || [])
+      .filter((device) => deviceKind(device) === kind && !text(device?.serial) && text(device?.ip) && !IP_LITERAL.test(display(device.ip)))
+      .map((device) => text(device.name) || text(device.ip));
 }
+
+/** The finds of one DTU kind: each inverter it reads, by its serial. */
+function dtuFinds(kind, defaults, newEntry, note) {
+  return {
+    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === kind,
+    match: dtuMatch(defaults),
+    unmatched: (configured, taken) => {
+      if (!dtuReachable(configured, defaults)) return null;
+      return !text(configured?.serial) && taken.some((found) => dtuEndpoint(configured, found, defaults)) ? "unavailable" : "missing";
+    },
+    doubts: dtuDoubts(kind),
+    entry: (devices, found) => newEntry(devices, { ip: found.ip, port: found.port, serial: found.serial_number }),
+    note,
+  };
+}
+
+const ez1Port = (value) => (value == null || text(value) === "" ? EZ1_DEFAULTS.port : Number(value));
 
 /** The role a find the EMS only reads carries, as the server names it. */
 export const READ_ONLY_ROLE = "read_only_device";
@@ -283,17 +304,8 @@ const READ_ONLY_FINDS = Object.freeze({
     entry: (devices, found) => newE3dc(devices, { ip: found.ip, port: found.port }),
     note: "discovery.note.e3dc",
   },
-  opendtu_http: {
-    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "opendtu_http",
-    match: openDtuMatch,
-    unmatched: (configured, taken) => {
-      if (!opendtuReachable(configured)) return null;
-      return !text(configured?.serial) && taken.some((found) => opendtuEndpoint(configured, found)) ? "unavailable" : "missing";
-    },
-    doubts: openDtuDoubts,
-    entry: (devices, found) => newOpenDtu(devices, { ip: found.ip, port: found.port, serial: found.serial_number }),
-    note: "discovery.note.opendtu",
-  },
+  opendtu_http: dtuFinds("opendtu_http", OPENDTU_DEFAULTS, newOpenDtu, "discovery.note.opendtu"),
+  ahoydtu_http: dtuFinds("ahoydtu_http", AHOYDTU_DEFAULTS, newAhoyDtu, "discovery.note.ahoydtu"),
   sunspec_modbus: {
     takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "sunspec_modbus",
     match: (configured, found) => (sameSunSpec(configured, found) ? { moved: false } : null),
@@ -301,6 +313,14 @@ const READ_ONLY_FINDS = Object.freeze({
     doubts: () => [],
     entry: (devices, found) => newSunSpec(devices, { name: sunspecName(found), ip: found.ip, port: found.port, unit_id: found.unit_id }),
     note: "discovery.note.sunspec",
+  },
+  apsystems_ez1: {
+    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "apsystems_ez1",
+    match: (configured, found) => (display(configured?.ip) === display(found?.ip) && ez1Port(configured?.port) === ez1Port(found?.port) ? { moved: false } : null),
+    unmatched: () => null,
+    doubts: () => [],
+    entry: (devices, found) => newEz1(devices, { ip: found.ip, port: found.port }),
+    note: "discovery.note.ez1",
   },
 });
 
@@ -615,9 +635,10 @@ export function updateAddress(devices, item) {
   if (!entry) return null;
   const byName = readOnlyKind(item) && !IP_LITERAL.test(display(entry.ip));
   const moved = { ...entry, ip: byName ? entry.ip : item.discovered?.ip || entry.ip };
-  if (readOnlyKind(item) === "opendtu_http") {
-    const port = opendtuPort(item.discovered?.port);
-    if (port === OPENDTU_DEFAULTS.port) delete moved.port;
+  const dtu = { opendtu_http: OPENDTU_DEFAULTS, ahoydtu_http: AHOYDTU_DEFAULTS }[readOnlyKind(item)];
+  if (dtu) {
+    const port = dtuPort(item.discovered?.port, dtu);
+    if (port === dtu.port) delete moved.port;
     else moved.port = port;
   }
   const next = [...devices];

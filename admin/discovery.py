@@ -25,20 +25,27 @@ from admin.models import (
     ROLE_READ_ONLY_DEVICE,
     DiscoveredDevice,
 )
-from ems import e3dc_modbus, opendtu_http, sunspec
+from ems import ahoydtu_http, apsystems_ez1, e3dc_modbus, opendtu_http, sunspec
 from ems.config import (
     E3DC_MODBUS_DEFAULT_PORT,
     E3DC_MODBUS_DEFAULT_UNIT_ID,
     E3DC_MODBUS_GRID_METER_TYPE,
     HOMEWIZARD_P1_DEFAULT_PORT,
     HOMEWIZARD_P1_GRID_METER_TYPE,
+    AHOYDTU_HTTP_DEFAULT_PORT,
+    APSYSTEMS_EZ1_DEFAULT_PORT,
     OPENDTU_HTTP_DEFAULT_PORT,
     OPENDTU_INVERTER_SERIAL_PATTERN,
     SUNSPEC_MODBUS_GRID_METER_TYPE,
     TIBBER_PULSE_GRID_METER_TYPE,
 )
 from ems.homewizard import HomeWizardError, HomeWizardP1Api
-from ems.read_only_devices import OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE
+from ems.read_only_devices import (
+    AHOYDTU_HTTP_DEVICE_TYPE,
+    APSYSTEMS_EZ1_DEVICE_TYPE,
+    OPENDTU_HTTP_DEVICE_TYPE,
+    SUNSPEC_MODBUS_DEVICE_TYPE,
+)
 from ems.tibber_pulse import REQUEST_TIMEOUT_SECONDS, BridgeError, TibberPulseBridge
 
 logger = logging.getLogger("admin.discovery")
@@ -516,6 +523,63 @@ def probe_opendtu(session, ip, timeout_s, port=OPENDTU_HTTP_DEFAULT_PORT, failur
     return devices or None
 
 
+def probe_ahoydtu(session, ip, timeout_s, port=AHOYDTU_HTTP_DEFAULT_PORT, failure_details=None):
+    """Offer each inverter an AhoyDTU 0.8 lists, switched on in it, as a read-only device.
+
+    AhoyDTU lists its inverters without a login. An inverter whose serial the
+    EMS would refuse is left out; an AhoyDTU that lists none offers nothing.
+    """
+
+    data = _get_json(session, ip, ahoydtu_http.LIST_PATH, timeout_s, port=port, failure_details=failure_details)
+    listed = ahoydtu_http.listed_inverters(data)
+    if listed is None:
+        return None
+    devices = tuple(
+        DiscoveredDevice(
+            ip=ip,
+            api_family=AHOYDTU_HTTP_DEVICE_TYPE,
+            device_type=AHOYDTU_HTTP_DEVICE_TYPE,
+            role_suggestion=ROLE_READ_ONLY_DEVICE,
+            port=port,
+            display_name=name or "AhoyDTU inverter",
+            serial_number=serial,
+            confidence=0.9,
+            config_ready=True,
+            missing_config_fields=[],
+        )
+        for _inverter_id, serial, name in listed
+        if OPENDTU_INVERTER_SERIAL_PATTERN.fullmatch(serial)
+    )
+    return devices or None
+
+
+def probe_apsystems_ez1(session, ip, timeout_s, port=APSYSTEMS_EZ1_DEFAULT_PORT, failure_details=None):
+    """Offer an APsystems EZ1 that answers its local API, Local Mode on, as a read-only device.
+
+    The EZ1 answers only while its panels power it, so a search at night
+    does not find it.
+    """
+
+    info = apsystems_ez1.device_info(_get_json(session, ip, apsystems_ez1.INFO_PATH, timeout_s, port=port, failure_details=failure_details))
+    if info is None:
+        return None
+    serial, firmware = info
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=APSYSTEMS_EZ1_DEVICE_TYPE,
+        device_type=APSYSTEMS_EZ1_DEVICE_TYPE,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        display_name="APsystems EZ1",
+        serial_number=serial,
+        firmware=firmware,
+        model="EZ1",
+        confidence=0.9,
+        config_ready=True,
+        missing_config_fields=[],
+    )
+
+
 HOMEWIZARD_HANDSHAKE_TIMEOUT_S = 3.0
 
 
@@ -857,6 +921,8 @@ PROBES = (
     probe_shelly_3em_gen1,
     probe_ecotracker,
     probe_opendtu,
+    probe_ahoydtu,
+    probe_apsystems_ez1,
     probe_homewizard_p1,
     probe_tibber_bridge,
     probe_e3dc_modbus,

@@ -148,14 +148,16 @@ that asks for a login, is added by hand. See
 creates the same card for one inverter an AhoyDTU 0.8 reaches: name, the
 AhoyDTU's address, the inverter's serial number as the AhoyDTU lists it (left
 empty when it reads only this one inverter), port (80), maximum age (60
-seconds) and its switch. AhoyDTU 0.9 is not read yet. See
+seconds) and its switch. The search finds an AhoyDTU 0.8 and offers each
+inverter it reads, like an OpenDTU's. AhoyDTU 0.9 is not read yet. See
 [Inverter read by an AhoyDTU](../../technical/configuration.md#inverter-read-by-an-ahoydtu-ahoydtu_http).
 
 **An APsystems EZ1.** **Add an APsystems EZ1 (read only)** creates a card for
 an EZ1 microinverter: name, address, port (8050) and its switch. Switch
 **Local Mode** on in the APsystems app first. The dashboard shows the power of
 its two inputs and their sum as its output; at night, when the EZ1 has no
-power and does not answer, it shows 0 W. See
+power and does not answer, it shows 0 W. The search finds an EZ1 in daylight,
+with Local Mode on, and offers it as **Add as read-only device**. See
 [APsystems EZ1](../../technical/configuration.md#apsystems-ez1-apsystems_ez1).
 
 **A PV inverter read over SunSpec.** **Add a SunSpec inverter (read only)**
