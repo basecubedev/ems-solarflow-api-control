@@ -90,7 +90,7 @@ export default defineConfig({
       ? []
       : [{
           command: `npm run -s build:dashboard-demo && python3 scripts/build_dashboard_demo.py --serve ${DEMO_PORT}`,
-          url: `${process.env.EMS_DASHBOARD_DEMO_URL}demo-data/index.json`,
+          url: `${process.env.EMS_DASHBOARD_DEMO_URL}demo-data/day.json`,
           reuseExistingServer: false,
           timeout: 180_000,
           gracefulShutdown: { signal: "SIGINT" as const, timeout: 5000 },

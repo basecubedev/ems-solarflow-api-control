@@ -20,6 +20,7 @@ test.describe("Dashboard demo on the documentation website", () => {
     const note = page.getByTestId("demo-note");
     await expect(note).toContainText("Demo with sample data. Nothing you change is saved.");
     await expect(note).toContainText("Only the EMS dashboard is in the demo, not the Admin console.");
+    await expect(page.getByTestId("demo-scenario")).toHaveCount(0);
     await expect(page.getByTestId("demo-install")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/first-day.html");
     await expect(page.getByText("All normal")).toBeVisible();
     await expect(page.getByText("EMS regulating · 2 of 2 devices online")).toBeVisible();
@@ -43,14 +44,11 @@ test.describe("Dashboard demo on the documentation website", () => {
     await expect(page.getByTestId("sign-out")).toBeVisible();
   });
 
-  test("the reader switches the example, which the address names, and the page shows it after it reloads", async ({ page }) => {
-    const scenario = page.getByTestId("demo-scenario");
-    await expect(scenario).toHaveValue("normal");
-    await Promise.all([page.waitForEvent("load"), scenario.selectOption("ac-charging")]);
-    await expect(page).toHaveURL(/\?example=ac-charging/);
-    await expect(page.getByTestId("energy-flow")).toBeVisible();
-    await expect(page.getByTestId("demo-scenario")).toHaveValue("ac-charging");
-    await expect(page.getByTestId("demo-scenario").locator("option:checked")).toHaveText("Charging from surplus");
+  test("at the start WR2 charges from WR1's PV, and the live values move with the day", async ({ page }) => {
+    await expect(page.getByText("Charging +").first()).toBeVisible();
+    const flow = page.getByTestId("energy-flow");
+    const first = await flow.innerText();
+    await expect.poll(async () => (await flow.innerText()) !== first, { timeout: 30_000 }).toBe(true);
   });
 
   test("the note sits above the page without covering the top bar or the menus it opens", async ({ page }) => {
@@ -109,7 +107,7 @@ test.describe("Dashboard demo on the documentation website", () => {
   });
 
   test("without its sample data the page says so instead of staying blank", async ({ page }) => {
-    await page.route("**/demo-data/index.json", (route) => route.fulfill({ status: 404, body: "" }));
+    await page.route("**/demo-data/day.json", (route) => route.fulfill({ status: 404, body: "" }));
     await page.goto(DEMO);
     await expect(page.getByTestId("demo-note")).toContainText("The demo could not load its sample data.");
   });

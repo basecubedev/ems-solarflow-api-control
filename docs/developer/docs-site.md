@@ -45,10 +45,27 @@ sources and build recipe, with relative addresses so the page works under any
 path, behind an entry that installs the demo first. Nothing of it is committed.
 [`scripts/build_dashboard_demo.py`](../../scripts/build_dashboard_demo.py)
 then writes the answers of the local preview
-([`serve_dashboard_preview.py`](developer.md#local-dashboard-preview)) for
-four scenarios beside it, read on one instant (21 October 2026, 12:30 in
-Berlin), with two example schedules, each backup's details and restore plan,
-and the session signed in and signed out. The demo's build imports the preview
+([`serve_dashboard_preview.py`](developer.md#local-dashboard-preview)) beside
+it for one changeable autumn day, read at 14:00 in Berlin on 21 October 2026,
+with two example schedules, each backup's details and restore plan, and the
+session signed in and signed out. The day comes from
+[`scripts/dashboard_demo_day.py`](../../scripts/dashboard_demo_day.py), a small
+deterministic model: the sun's real course over the preview's place, clouds
+passing in front of it, a household's appliances, and the EMS steering two
+devices, WR1 with PV and a 0.96 kWh battery and WR2, an AC battery. Over the
+last 24 hours the history shows both batteries charging and discharging,
+shared by their usable energy and gently near the reserve as
+[Battery Balancing](../technical/control-logic.md#battery-balancing) and
+[Battery Care](../technical/control-logic.md#battery-care) describe, WR2
+charging from WR1's PV once WR1 is full, the batteries resting near their
+reserve at night and the grid covering what the EMS may not; the live values
+play the 45 minutes from 14:00 in 20-second frames, WR2 charging while
+clouds pass and the dishwasher starts, and then play again. Its snapshots are
+built with the preview's own functions. The snapshot, the history, the control
+explanation and the period cards of today and yesterday are the day's. The
+last 7 days, 4 weeks and 12 months and the lifetime stay the preview's
+figures, each holding at least what today and yesterday hold; the months and
+the years are the preview's as they stand. The demo's build imports the preview
 and through it parts of the EMS, so the website's build installs
 `requirements.txt` beside Zensical; `tests/test_dashboard_demo.py` holds every
 package that build imports to the two files.
@@ -61,9 +78,8 @@ not read as an ended session. Signing out and in again works, on the page only.
 What the EMS computes from what was typed, or packs on request, is not in the
 demo: the schedule editor's preview says *Not in the demo: this needs a running
 EMS.*, the battery calculator says the EMS does not answer, and the support
-bundle that it failed. A note at the top of the page says what it
-is, chooses the example (`?example=ac-charging` in the address) and links the
-first-day guide; the page below it moves down by its height.
+bundle that it failed. A note at the top of the page says what it is and
+links the first-day guide; the page below it moves down by its height.
 
 `python3 scripts/build_dashboard_demo.py --serve 8768` builds the demo into a
 temporary directory and serves it at

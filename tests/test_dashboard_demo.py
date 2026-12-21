@@ -10,6 +10,7 @@ views and ranges are the dashboard's. The website's workflows build the demo
 the way docs/developer/docs-site.md says. See frontend/dashboard-demo/tests/
 for the answers themselves.
 """
+import copy
 import importlib.metadata
 import importlib.util
 import json
@@ -36,6 +37,7 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 _spec = importlib.util.spec_from_file_location("build_dashboard_demo", ROOT / "scripts" / "build_dashboard_demo.py")
 demo = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(demo)
+day = demo.day
 
 # Reads of the preview the demo answers neither from a file nor by name, with the reason.
 NOT_WRITTEN_OUT = {
@@ -57,26 +59,21 @@ def built(tmp_path_factory):
     return demo.build(root / "site" / "demo", _vite_output(root / "vite"))
 
 
-def _file(built, scenario):
-    return json.loads((built / demo.DATA_DIR / f"{scenario}.json").read_text(encoding="utf-8"))
+def _file(built):
+    return json.loads((built / demo.DATA_DIR / demo.DATA_FILE).read_text(encoding="utf-8"))
 
 
-def _answers(built, scenario):
-    return {(entry["path"], tuple(sorted(entry["params"].items()))): entry["body"] for entry in _file(built, scenario)["answers"]}
+def _answers(built):
+    return {(entry["path"], tuple(sorted(entry["params"].items()))): entry["body"] for entry in _file(built)["answers"]}
 
 
-def test_every_scenario_is_written_out_and_the_index_names_them(built):
-    index = json.loads((built / demo.DATA_DIR / "index.json").read_text(encoding="utf-8"))
-
-    assert index["scenarios"] == list(demo.SCENARIOS)
-    assert index["default"] in index["scenarios"]
-    for scenario in demo.SCENARIOS:
-        assert _file(built, scenario)["scenario"] == scenario
+@pytest.fixture(scope="module")
+def states():
+    return day.simulate(datetime.fromtimestamp(demo.DEMO_NOW + demo.LIVE_MINUTES * 60, timezone.utc))
 
 
-@pytest.mark.parametrize("scenario", demo.SCENARIOS)
-def test_a_scenario_holds_every_read_the_page_asks_for(built, scenario):
-    answers = _answers(built, scenario)
+def test_the_day_holds_every_read_the_page_asks_for(built):
+    answers = _answers(built)
     asked = {(path, ()) for path in demo.PLAIN_GETS} | {("/api/forecast", ())}
     asked |= {("/api/diagnose", (("profile", profile),)) for profile in demo.DIAGNOSE_PROFILES}
     asked |= {("/api/forecast/series", tuple(sorted(query.items()))) for query in demo.forecast_queries()}
@@ -85,36 +82,173 @@ def test_a_scenario_holds_every_read_the_page_asks_for(built, scenario):
 
     assert backups
     assert asked <= set(answers)
-    series = _file(built, scenario)["series"]
+    series = _file(built)["series"]
     assert series["history"]["source"] == "sqlite"
     assert series["analytics"]["source"] == "influxdb"
-    assert set(demo.series_ids(scenario)) == set(series["history"]["series"])
+    assert set(demo.series_ids(demo.day_story()[0])) == set(series["history"]["series"])
 
 
 def test_the_demo_starts_signed_in_can_sign_out_and_carries_no_preview_token(built):
-    for scenario in demo.SCENARIOS:
-        auth = _file(built, scenario)["auth"]
-        assert auth["signedIn"] == demo.DEMO_AUTH
-        assert auth["signedIn"]["authenticated"] is True
-        assert auth["signedOut"]["authenticated"] is False
-        assert "preview-csrf-token" not in (built / demo.DATA_DIR / f"{scenario}.json").read_text(encoding="utf-8")
+    auth = _file(built)["auth"]
+
+    assert auth["signedIn"] == demo.DEMO_AUTH
+    assert auth["signedIn"]["authenticated"] is True
+    assert auth["signedOut"]["authenticated"] is False
+    assert "preview-csrf-token" not in (built / demo.DATA_DIR / demo.DATA_FILE).read_text(encoding="utf-8")
 
 
 def test_the_history_holds_every_series_the_preview_answers_for_the_battery_and_winter_views():
     """A list taken from the preview's own sets, not from series_ids: the winter
     view asks pv, ac_charge, battery, output and soc without a device as well."""
 
-    ids = set(demo.series_ids(demo.DEFAULT_SCENARIO))
+    ids = set(demo.series_ids(demo.day_story()[0]))
 
     assert set(demo.PREVIEW_WINTER_DEVICE_SERIES) <= ids
     assert set(demo._PREVIEW_BATTERY_STATES) | set(demo._PREVIEW_BATTERY_VALUES) <= ids
     assert set(demo.preview.PreviewHandler._SERIES_FIELDS) <= ids
 
 
+def test_the_history_lines_are_the_days_not_the_previews_formulas(built):
+    """The preview draws pv, battery, output and soc of its battery view by a
+    formula; the demo draws every one of them, per device too, from the day."""
+
+    history = _file(built)["series"]["history"]
+    stories = demo.day_story()[2]
+    lines = history["series"]
+
+    assert len(history["time"]) == len(stories) == 24 * 3600 // demo.HISTORY_STEP + 1
+    assert lines["pv"] == [state["pv"] for state in stories]
+    assert lines["ac_charge@WR2"] == [state["devices"]["WR2"]["ac_charge"] for state in stories]
+    assert lines["soc@WR1"] == [state["devices"]["WR1"]["soc"] for state in stories]
+
+
+def test_the_live_frames_play_the_next_minutes_and_move(built):
+    live = _file(built)["live"]
+    values = {frame.get("pv_total_w", live["base"]["pv_total_w"]) for frame in live["frames"]}
+
+    assert live["start"] == demo.instant(demo.DEMO_NOW)
+    assert live["step_seconds"] == day.STEP
+    assert len(live["frames"]) == demo.LIVE_MINUTES * 60 // day.STEP + 1
+    assert live["frames"][0] == {}
+    assert len(values) > 20
+
+
+def test_the_day_shows_how_the_ems_steers(states):
+    """What the demo is for: each battery charges and discharges, WR2 charges
+    from WR1's PV once WR1 is full, the batteries rest at their reserve at
+    night, and the grid meets what the EMS may not cover."""
+
+    def at(hour, minute, date=21):
+        moment = day.local(hour, minute, date)
+        return min(states, key=lambda state: abs((state["time"] - moment).total_seconds()))
+
+    for name in ("WR1", "WR2"):
+        assert any(state["devices"][name]["battery"] > 100 for state in states), name
+        assert any(state["devices"][name]["battery"] < -100 for state in states), name
+    passing = [state for state in states if state["devices"]["WR2"]["ac_charge"] > 100]
+    assert passing and all(state["devices"]["WR1"]["soc"] >= 99 for state in passing)
+    assert at(3, 0)["resting"]
+    assert at(14, 0)["devices"]["WR2"]["ac_charge"] > 100
+    assert any(state["grid"] > 1000 for state in states)
+
+
+def test_the_batteries_share_by_usable_energy_and_spare_the_reserve():
+    assert day._share(600, {"WR1": 0.1, "WR2": 0.3}, {"WR1": 800, "WR2": 800}) == {"WR1": 150.0, "WR2": 450.0}
+    assert day._share(600, {"WR1": 0.1, "WR2": 0.3}, {"WR1": 800, "WR2": 300}) == {"WR1": 300.0, "WR2": 300.0}
+    assert day._share(600, {"WR1": 0.0, "WR2": 0.3}, {"WR1": 800, "WR2": 800}) == {"WR1": 0.0, "WR2": 600.0}
+    assert day._care(day.MIN_SOC + 1, 0) == 0
+    assert day._care(day.MIN_SOC + 1, 100) == 35
+    assert day._care(day.MIN_SOC + 2, 0) == 50
+    assert day._care(day.MIN_SOC + 3, 0) == day.DEVICE_MAX_W
+
+
+def test_the_discharge_of_the_day_follows_the_usable_energy(states):
+    both = [state for state in states if state["pv"] == 0 and all(day.MIN_SOC + 3 <= device["soc"] for device in state["devices"].values())
+            and all(device["battery"] < -20 for device in state["devices"].values())]
+    assert both
+    for state in both:
+        wr1, wr2 = state["devices"]["WR1"], state["devices"]["WR2"]
+        usable = [day.CAPACITY_WH[name] * (state["devices"][name]["soc"] - day.MIN_SOC) for name in ("WR1", "WR2")]
+        assert abs(wr1["battery"] / wr2["battery"] - usable[0] / usable[1]) < 0.1 * usable[0] / usable[1] + 0.05
+
+
+def test_the_control_explanation_adds_up(built):
+    data = _file(built)
+    for frame in [data["live"]["base"], *(answers_merged(data["live"]["base"], frame) for frame in data["live"]["frames"])]:
+        explain = frame["control_explain"]
+        shares = sum(max(0, device["allocated_target_w"]) for device in frame["devices"].values())
+        assert explain["allocated_target_total_w"] == explain["commanded_total_w"]
+        assert abs(explain["allocated_target_total_w"] - shares) <= 1
+        assert explain["allocated_target_total_w"] <= explain["requested_total_w"] + 1
+        for device in frame["devices"].values():
+            if device["ac_mode"] == 1:
+                assert device["allocated_target_w"] == -device["ac_charge_w"] or device["ac_charge_w"] == 0
+
+
+def answers_merged(base, frame):
+    merged = copy.deepcopy(base)
+    stack = [(merged, frame)]
+    while stack:
+        target, change = stack.pop()
+        for key, value in change.items():
+            if isinstance(value, dict) and isinstance(target.get(key), dict):
+                stack.append((target[key], value))
+            else:
+                target[key] = value
+    return merged
+
+
+def test_the_signed_out_session_is_the_previews_read_only_one(built):
+    signed_out = _file(built)["auth"]["signedOut"]
+    assert signed_out == demo.preview_data.build_scenario(demo.SIGNED_OUT_SCENARIO, now=demo.DEMO_NOW)["auth"]
+    assert signed_out["auth_configured"] is True
+    assert signed_out != _file(built)["auth"]["signedIn"]
+
+
+def test_the_longer_periods_hold_today_and_yesterday(built):
+    stats = _file(built)["live"]["base"]["energy_stats"]
+    for period in ("last_7_days", "last_4_weeks", "last_12_months", "lifetime"):
+        for channel, value in stats[period]["channels"].items():
+            assert value["kwh"] >= stats["today"]["channels"][channel]["kwh"] + stats["yesterday"]["channels"][channel]["kwh"] - 0.01, (period, channel)
+
+
+def test_the_preview_is_restored_when_its_start_fails(monkeypatch):
+    original = demo.preview.build_scenario
+
+    def refuse(**_kwargs):
+        raise OSError("no port")
+
+    monkeypatch.setattr(demo.preview, "start_server", refuse)
+    with pytest.raises(OSError):
+        with demo.Preview({}):
+            pass
+    assert demo.preview.build_scenario is original
+
+
+def test_the_day_keeps_the_limits_and_the_balance(states):
+    for state in states:
+        outputs = [device["output"] for device in state["devices"].values()]
+        assert max(outputs) <= day.DEVICE_MAX_W + 0.5
+        assert sum(outputs) <= day.MAX_TOTAL_W + 0.5
+        assert all(day.MIN_SOC <= device["soc"] <= day.MAX_SOC for device in state["devices"].values())
+        balance = state["load"] - sum(outputs) + sum(device["ac_charge"] for device in state["devices"].values())
+        assert abs(state["grid"] - balance) <= 6.5
+
+
+def test_the_periods_of_today_and_yesterday_are_the_days(built):
+    stats = _file(built)["live"]["base"]["energy_stats"]
+    today = [state for state in day.simulate(datetime.fromtimestamp(demo.DEMO_NOW, timezone.utc)) if state["time"] >= day.local(0, 0)]
+    sums = day.totals(today)
+
+    assert stats["today"]["channels"]["pv_yield"]["wh"] == round(sums["pv"], 1)
+    assert stats["today"]["inverter_output_wh"] == round(sums["output"], 1)
+    assert stats["yesterday"]["channels"]["home_consumption"]["wh"] > 0
+
+
 def test_the_example_schedules_are_due_on_a_clock_the_scheduler_trusts(built):
     from ems.scheduler import CLOCK_FLOOR
 
-    schedule = _answers(built, demo.DEFAULT_SCENARIO)[("/api/schedule", ())]
+    schedule = _answers(built)[("/api/schedule", ())]
 
     assert datetime.fromtimestamp(demo.DEMO_NOW, timezone.utc) >= CLOCK_FLOOR
     assert schedule["clock_trusted"] is True
@@ -122,7 +256,7 @@ def test_the_example_schedules_are_due_on_a_clock_the_scheduler_trusts(built):
 
 
 def test_the_forecast_is_answered_on_the_demos_instant(built):
-    status = _answers(built, demo.DEFAULT_SCENARIO)[("/api/forecast", ())]
+    status = _answers(built)[("/api/forecast", ())]
     snapshot_days = status["status"]["snapshot"]["days"]
 
     assert snapshot_days[0]["start"] <= demo.DEMO_NOW < snapshot_days[0]["end"]
