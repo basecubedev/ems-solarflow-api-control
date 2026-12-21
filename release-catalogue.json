@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T16:17:46Z",
+  "generated_at": "2026-12-21T16:26:26Z",
   "latest": {
     "build_serial": 403,
     "contains_release": "v0.11.6",
@@ -9,6 +9,14 @@
   },
   "main_resources_present": true,
   "releases": [
+    {
+      "channel": "stable",
+      "name": "v0.11.6",
+      "prerelease": false,
+      "published_at": "2026-12-21T16:25:39Z",
+      "resources_present": true,
+      "tag": "v0.11.6"
+    },
     {
       "channel": "stable",
       "name": "v0.11.5",
