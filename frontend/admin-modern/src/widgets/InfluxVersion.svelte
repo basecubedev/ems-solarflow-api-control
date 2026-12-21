@@ -102,19 +102,23 @@
           <p class="muted small" data-testid="influx-kept">{t("influx.kept", { dirs: view.last.kept.map((name) => `data/${name}`).join(", ") })}</p>
         {/if}
       {/if}
-      {#if recheckable || view.rollback?.available}
+      {#if recheckable}
         <div class="row-wrap actions">
-          {#if recheckable}
-            <button class="btn" type="button" disabled={stale || influxJob.checking || influxJob.running} onclick={recheckInflux} data-testid="influx-recheck">
-              <Icon name={influxJob.checking ? "loader" : "refresh-cw"} size="sm" />{t("influx.recheck")}
-            </button>
-          {/if}
-          {#if view.rollback?.available}
-          <button class="btn secondary" type="button" disabled={stale || influxJob.asking || influxJob.running} onclick={() => askInflux("rollback")} data-testid="influx-rollback">
-            <Icon name={influxJob.running && influxJob.kind === "rollback" ? "loader" : "history"} size="sm" />{t("influx.rollback", { version: view.rollback.to })}
+          <button class="btn" type="button" disabled={stale || influxJob.checking || influxJob.running} onclick={recheckInflux} data-testid="influx-recheck">
+            <Icon name={influxJob.checking ? "loader" : "refresh-cw"} size="sm" />{t("influx.recheck")}
           </button>
-          {/if}
         </div>
+      {/if}
+      {#if view.rollback?.available}
+        <details class="more" data-testid="influx-way-back">
+          <summary><Icon name="chevron-right" />{t("influx.wayBack")}</summary>
+          <div class="body">
+            <p class="muted small">{t("influx.wayBackHint")}</p>
+            <button class="btn secondary" type="button" disabled={stale || influxJob.asking || influxJob.running} onclick={() => askInflux("rollback")} data-testid="influx-rollback">
+              <Icon name={influxJob.running && influxJob.kind === "rollback" ? "loader" : "history"} size="sm" />{t("influx.rollback", { version: view.rollback.to })}
+            </button>
+          </div>
+        </details>
       {/if}
       {#if view.rollback && !view.rollback.available && view.rollback.reason}
         <p class="muted small">{t("influx.noRollback")}<span lang="en">{" "}{view.rollback.reason}</span></p>
@@ -183,5 +187,6 @@
   .state { margin: var(--s3) 0 0; font-size: 13.5px; }
   .small { font-size: 12.5px; overflow-wrap: anywhere; }
   .actions { margin-top: var(--s4); gap: var(--s2); }
+  .more .body .small { margin: 0 0 var(--s3); }
   .with-status { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
 </style>

@@ -272,10 +272,12 @@ Raspberry Pi 3, keep the default retention: longer periods make InfluxDB need
 more memory at every start, not only for the upgrade.
 
 **What you see:** the **InfluxDB version** card below the list with each step,
-then *InfluxDB is upgraded.*, the run and **Roll back to …**. The line says
-**Up to date**, and the dot on **Updates** goes out. A run that did not finish
-leaves the line on **Look at it** and a warning dot on **Updates** until
-**Check again** confirms the upgrade or **Roll back to …** undoes it.
+then *InfluxDB is upgraded.* and the run. The line says **Up to date**, and the
+dot on **Updates** goes out. A run that did not finish leaves the line on
+**Look at it** and a warning dot on **Updates** until **Check again** confirms
+the upgrade or **Roll back to …** undoes it. **Roll back to …** sits in the
+card's closed **Way back to the previous version**, so that it is not pressed
+by accident; open it to reach the button.
 
 **The way back:** the older version cannot open the converted data, so it is
 **Roll back to …**: InfluxDB stops, its data directory is set aside as
