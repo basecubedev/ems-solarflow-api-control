@@ -56,7 +56,8 @@ EMS forward while intentionally leaving the Admin behind.
 
 The **Updates** page lists the versions grouped **Stable releases**, **Rolling
 build**, **Release candidates** and **Development builds**, and recommends one
-(see [Guided Upgrade](admin/guided-upgrade.md) for which). Choosing a
+(see [Guided Upgrade](admin/guided-upgrade.md) for which). Under **All** the
+development builds sit closed until you open them; the **Development** button above the list shows them open. Choosing a
 development build is itself the explicit decision — there is no separate
 acknowledgement checkbox; the acknowledgement is bound automatically to that
 exact build so an interrupted upgrade can resume safely.
@@ -70,7 +71,7 @@ or checking again, clears the previous check, so the new target is checked
 once. If the check stops because the GitHub Container Registry limited the
 downloads, no changes were made — wait and **Check again** (see
 [troubleshooting](../technical/troubleshooting-reference.md)). While the images
-download and verify, the card reads *Checking the version*; on the first run
+download and verify, the update's card reads *Checking v0.8.16*; on the first run
 this can take a few minutes.
 
 The installation-specific preflight (current state, Zendure MQTT migration review,

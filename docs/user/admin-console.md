@@ -286,7 +286,7 @@ settings, Admin Console, EMS install, checks) until the update completes.
 [Download MP4](../assets/videos/admin/admin-guided-upgrade-demo.mp4) ·
 [Download WebM](../assets/videos/admin/admin-guided-upgrade-demo.webm)
 
-![Guided upgrade: the chosen version checked, the options and what happens, before the update starts](../assets/screenshots/admin/admin-guided-upgrade-plan.png)
+![Guided upgrade: the chosen version checked, the options and the closed What happens, before the update starts](../assets/screenshots/admin/admin-guided-upgrade-plan.png)
 
 Individual per-screen images live in
 [docs/assets/screenshots/admin/](../assets/screenshots/admin/); to refresh them

@@ -35,7 +35,7 @@ hostnames.
 | `admin-setup-start.png` | Guided setup — 05 Start EMS: EMS runs, Open the dashboard | `setup` |
 | `admin-updates.png` | Updates — versions and updates (EMS and the Admin, the bundled InfluxDB), the available versions | `installed` |
 | `admin-upgrade-verifying.png` | Updates — a version chosen and being prepared: images downloaded and checked | `installed` |
-| `admin-guided-upgrade-plan.png` | Updates — a version chosen and checked: options and what happens | `installed` |
+| `admin-guided-upgrade-plan.png` | Updates — a version chosen and checked: options, the closed what happens and the start | `installed` |
 | `admin-upgrade-running.png` | Updates — an update running, EMS being installed | `upgrade-running` |
 | `admin-admin-update-reconnect.png` | Updates — the Admin console restarting, the page reconnecting | `upgrade-reconnect` |
 | `admin-upgrade-completed.png` | Updates — Update complete, the InfluxDB update as the next step | `upgrade-done` |

@@ -213,11 +213,8 @@
         <div class="working-text">
           <div class="working-title">{t("upgrade.readyTitle", { tag })}</div>
           <div class="muted small">{t("upgrade.readyText")}</div>
+          <div class="swap small" data-testid="upgrade-swap"><span class="muted">{t("upgrade.now")}</span>{" "}<strong class="num">{system.overview.data?.containers?.ems?.tag || verification?.current_admin?.system_tag || t("version.unknown")}</strong>{" "}<span aria-hidden="true">→</span>{" "}<span class="muted">{t("upgrade.after")}</span>{" "}<strong class="num">{tag}</strong></div>
         </div>
-      </div>
-      <div class="facts two">
-        <div class="fact"><div class="fact-label">{t("upgrade.now")}</div><div class="fact-value wrap num">{system.overview.data?.containers?.ems?.tag || verification?.current_admin?.system_tag || t("version.unknown")}</div></div>
-        <div class="fact"><div class="fact-label">{t("upgrade.after")}</div><div class="fact-value wrap num">{tag}</div></div>
       </div>
       {#if isDevelopment(upgrade.release)}<p class="note warn"><Icon name="triangle-alert" />{t("upgrade.development")}</p>{/if}
       {#if releaseNote}<p class="note"><Icon name="info" />{#if releaseNote.key}{t(releaseNote.key)}{:else}<span lang="en">{releaseNote.text}</span>{/if}</p>{/if}
@@ -226,21 +223,23 @@
       <fieldset class="choices">
         <legend class="sub">{t("upgrade.choices")}</legend>
         {#each ["backup", "settings", "diagnostics"] as choice (choice)}
-          <label class="choice inner">
+          <label class="choice">
             <input type="checkbox" bind:checked={upgrade.choices[choice]} data-testid={`upgrade-choice-${choice}`} />
             <span><span class="choice-title">{t(`upgrade.choice.${choice}`)}</span><span class="muted small">{t(`upgrade.choice.${choice}.desc`)}</span></span>
           </label>
         {/each}
       </fieldset>
-      <h3 class="sub">{t("upgrade.whatHappens")}</h3>
-      <ol class="plan">
-        <li>{t("upgrade.plan.check")}</li>
-        {#if upgrade.choices.backup}<li>{t("upgrade.plan.backup")}</li>{/if}
-        {#if migration.required}<li>{t("upgrade.plan.migration")}</li>{/if}
-        {#if replacing}<li>{t("upgrade.plan.admin")}</li>{/if}
-        <li>{t("upgrade.plan.install", { tag })}</li>
-        {#if upgrade.choices.diagnostics}<li>{t("upgrade.plan.verify")}</li>{/if}
-      </ol>
+      <details class="more plan-more" data-testid="upgrade-plan">
+        <summary><Icon name="chevron-right" />{t("upgrade.whatHappens")}</summary>
+        <ol class="plan body">
+          <li>{t("upgrade.plan.check")}</li>
+          {#if upgrade.choices.backup}<li>{t("upgrade.plan.backup")}</li>{/if}
+          {#if migration.required}<li>{t("upgrade.plan.migration")}</li>{/if}
+          {#if replacing}<li>{t("upgrade.plan.admin")}</li>{/if}
+          <li>{t("upgrade.plan.install", { tag })}</li>
+          {#if upgrade.choices.diagnostics}<li>{t("upgrade.plan.verify")}</li>{/if}
+        </ol>
+      </details>
       {#if !upgrade.choices.backup}<p class="note warn"><Icon name="triangle-alert" />{t("upgrade.noBackup")}</p>{/if}
       <div class="row-wrap actions">
         <button class="btn go" type="button" onclick={() => (confirming = true)} data-testid="upgrade-start"><Icon name="circle-arrow-up" />{t("upgrade.start", { tag })}</button>
@@ -408,7 +407,14 @@
   .actions { gap: var(--s2); }
   .upgrade .btn { white-space: normal; height: auto; min-height: 36px; overflow-wrap: anywhere; text-align: left; }
   .choices { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
-  .choice { display: flex; gap: var(--s3); align-items: flex-start; cursor: pointer; }
+  @container content (min-width: 820px) {
+    .choices { flex-direction: row; gap: var(--s4); }
+    .choice { flex: 1 1 0; }
+  }
+  .choice { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-width: 0; }
+  .swap { margin-top: 4px; overflow-wrap: anywhere; }
+  .swap strong { font-weight: 640; }
+  .plan-more { margin-top: 0; }
   .choice input { margin-top: 3px; flex: none; }
   .choice > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .choice-title { font-weight: 600; }

@@ -50,10 +50,7 @@ and **Updates** on the Status page's **Versions** card lead here too.
   **How an upgrade runs** opens the five things an update does. Below the
   lines: whether the Admin Console and EMS are one build — **Proven pair**,
   **Recorded pair**, **Not verified**, **Not a pair** or **Change in
-  progress**. Once an update has run, *Last update: v0.8.16* names it. While
-  an update is open, a coloured line at its foot names it and says where it
-  is, such as *Update to v0.8.16 · Checking the version*, with a turning
-  symbol while the device works.
+  progress**. Once an update has run, *Last update: v0.8.16* names it.
 - **The update** you chose, once you chose one: its own card, right below
   *Versions and updates*. Steps 2 to 6 happen in it.
 - **Available versions** — *Recommended: v0.8.16*, then the versions grouped
@@ -62,7 +59,8 @@ and **Updates** on the Status page's **Versions** card lead here too.
   or **Already installed**. **Show all … versions** adds the ones that cannot
   be installed now, with the reason. The buttons above the list show **All**
   or a single channel, such as **Stable** or **Rolling**, each with how many
-  versions it lists; the browser remembers the choice.
+  versions it lists; the browser remembers the choice. Under **All** the
+  development builds sit closed, with their number, until you open them.
 
 **Which version is recommended:** the newest stable release that is neither the
 one you run nor behind it, and only a stable release. On a stable release with
@@ -89,7 +87,7 @@ nothing about being installed.
 
 ### 2 — Choose a version
 
-![Update to v0.8.16 being checked: the line Update to v0.8.16 · Checking the version under Versions and updates, and the coloured bar Checking v0.8.16 with a turning symbol, Running for 0:47 and a line along its foot](../../assets/screenshots/admin/admin-upgrade-verifying.png)
+![Update to v0.8.16 being checked: the card Update to v0.8.16 under Versions and updates, with the coloured bar Checking v0.8.16, a turning symbol, Running for 0:47 and a line along its foot](../../assets/screenshots/admin/admin-upgrade-verifying.png)
 
 **What you select:** **Update to v0.8.16** on the **EMS & Admin console**
 line, or **Choose** on any version in the list.
@@ -106,13 +104,14 @@ switched off under **Appearance**, the symbol and the line stand still. A
 download takes a few minutes on a slow line or a Raspberry Pi; the bar stays
 until the check is done. The chosen version in the list says **Checking**.
 
-![v0.8.16 is ready to install: the green box above Runs now v0.8.15 and After the update v0.8.16, the three options and the five things that happen, with the green Update to v0.8.16 and Choose another version](../../assets/screenshots/admin/admin-guided-upgrade-plan.png)
+![v0.8.16 is ready to install: the green box with Runs now v0.8.15 → After the update v0.8.16, the three options side by side, the closed What happens, and the green Update to v0.8.16 beside Choose another version](../../assets/screenshots/admin/admin-guided-upgrade-plan.png)
 
 **Expected result:** the card's mark turns green — *Checked. Nothing has
 changed yet* — and the card opens with a green box: *v0.8.16 is ready to
-install. The images are on the device and were checked as a pair.* Below it
-are **Runs now** and **After the update**, the **Options** and **What
-happens**, in order:
+install. The images are on the device and were checked as a pair.* Its last
+line reads **Runs now** v0.8.15 → **After the update** v0.8.16. Below it are
+the **Options** and the closed **What happens**, then **Update to v0.8.16**.
+**What happens** opens to the steps, in order:
 
 1. The new version is checked once more.
 2. A backup is made and verified.

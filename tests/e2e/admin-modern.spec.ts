@@ -2225,6 +2225,41 @@ test.describe("Modern Admin: on a phone", { tag: ["@smoke"] }, () => {
     expect(await page.evaluate(() => localStorage.getItem("ems-admin.releaseChannel"))).toBe("all");
   });
 
+  test("under All the development builds sit closed with their number, open once one of them is chosen, and only the operator closes them", async ({ page, seedAdminScenario }) => {
+    await openModern(page);
+    await seedAdminScenario("mqtt_migration");
+    await page.goto("/#/updates");
+    await page.reload();
+    await page.evaluate(() => localStorage.removeItem("ems-admin.releaseChannel"));
+    await page.reload();
+    const fold = page.getByTestId("development-builds");
+    const builds = page.locator('[data-group="development"] [data-testid="choose-release"]');
+    await expect(fold.locator("summary")).toHaveText("Development builds (2)");
+    await expect(fold).not.toHaveAttribute("open", "");
+    await expect(builds.first()).toBeHidden();
+    await expect(page.locator('[data-group="stable"] [data-testid="choose-release"]').first()).toBeVisible();
+    await fold.locator("summary").click();
+    await expect(builds).toHaveCount(2);
+    await expect(builds.first()).toBeVisible();
+    await page.reload();
+    await expect(builds.first()).toBeHidden();
+
+    const filter = page.getByTestId("release-filter");
+    await filter.getByRole("button", { name: /^Development/ }).click();
+    await expect(fold).toHaveCount(0);
+    await expect(builds.first()).toBeVisible();
+    await builds.first().click();
+    await expect(page.getByTestId("upgrade")).not.toHaveAttribute("data-stage", "idle");
+    await filter.getByRole("button", { name: /^All/ }).click();
+    await expect(fold).toHaveAttribute("open", "");
+    await expect(builds.first()).toBeVisible();
+    await page.getByTestId("upgrade-close").click();
+    await expect(page.getByTestId("upgrade")).toHaveCount(0);
+    await expect(fold).toHaveAttribute("open", "");
+    await fold.locator("summary").click();
+    await expect(builds.first()).toBeHidden();
+  });
+
   test("a version tapped in the list opens the guided upgrade here and verifies it", async ({ page, seedAdminScenario }) => {
     await openModern(page);
     await seedAdminScenario("mqtt_migration");

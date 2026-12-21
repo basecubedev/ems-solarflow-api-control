@@ -100,7 +100,7 @@ test.describe("Modern Admin: the guided upgrade", { tag: ["@smoke", "@workflow"]
     await expect(panel).toHaveCount(0);
   });
 
-  test("while a chosen version is prepared the page says so at the top, in its card and on the version, then marks it ready", async ({ page, seedAdminScenario }) => {
+  test("while a chosen version is prepared its card and the version say so, then mark it ready", async ({ page, seedAdminScenario }) => {
     await openUpdates(page, seedAdminScenario);
     const release = gate();
     await page.route("**/api/admin/maintenance/upgrade/validate", async (route) => {
@@ -115,7 +115,7 @@ test.describe("Modern Admin: the guided upgrade", { tag: ["@smoke", "@workflow"]
     await page.goto("/#/status");
     await page.goto("/#/updates");
     await expect(page.getByTestId("upgrade-clock")).toHaveText(/Running for 0:(0[2-9]|[1-5]\d)/);
-    await expect(page.getByTestId("upgrade-now")).toContainText(`Update to ${TARGET} · Checking the version`);
+    await expect(page.getByTestId("upgrade-now")).toHaveCount(0);
     await expect(page.locator(`[data-tag="${TARGET}"]`).getByTestId("choose-release")).toContainText("Checking");
     await expect(page.getByTestId("start-upgrade")).toHaveCount(0);
     const order = await page.locator(".content > .card").evaluateAll((cards) => cards.map((card) => card.querySelector(".card-title")?.textContent));
@@ -124,7 +124,13 @@ test.describe("Modern Admin: the guided upgrade", { tag: ["@smoke", "@workflow"]
     await expect(panel).toHaveAttribute("data-stage", "ready", { timeout: 30_000 });
     await expect(page.getByTestId("upgrade-working")).toHaveCount(0);
     await expect(page.getByTestId("upgrade-ready")).toContainText(`${TARGET} is ready to install`);
-    await expect(page.getByTestId("upgrade-now")).toContainText("Checked. Nothing has changed yet");
+    await expect(page.locator(".content > .card").nth(1).locator(".card-sub")).toHaveText("Checked. Nothing has changed yet");
+    await expect(page.getByTestId("upgrade-swap")).toHaveText(/Runs now \S+ → After the update v9\.9\.10/);
+    const plan = page.getByTestId("upgrade-plan");
+    await expect(plan).not.toHaveAttribute("open", "");
+    await expect(plan.locator("ol")).toBeHidden();
+    await plan.locator("summary").click();
+    await expect(plan.locator("ol li").first()).toHaveText("The new version is checked once more.");
     await expect(page.locator(`[data-tag="${TARGET}"]`).getByTestId("choose-release")).toContainText("Chosen");
   });
 
