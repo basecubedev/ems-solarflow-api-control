@@ -40,7 +40,7 @@ from ems.history.provider import (
     pack_cells_of_series,
 )
 from ems.models import PackCells
-from ems.opendtu_http import opendtu_device_state
+from ems.http_inverter import inverter_device_state
 from ems.zendure_mqtt.snapshot import ZendureMqttAggregator, observable_metrics, pack_witness
 
 pytestmark = [pytest.mark.contract]
@@ -96,7 +96,7 @@ def test_each_pack_keeps_its_own_voltage_current_and_power_in_serial_order():
 
 @pytest.mark.parametrize(
     "state",
-    [parse_device({"properties": {"electricLevel": 50}}), zero_device_state(), e3dc_device_state(None), opendtu_device_state(None)],
+    [parse_device({"properties": {"electricLevel": 50}}), zero_device_state(), e3dc_device_state(None), inverter_device_state(None)],
 )
 def test_a_device_without_a_battery_voltage_records_none_rather_than_zero_volts(state):
     lines = build_telemetry_lines([SimpleNamespace(name="Shed")], [state], {"Shed": True}, 0, timestamp_ns=1)

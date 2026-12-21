@@ -596,16 +596,29 @@ def opendtu_http_device_settings(device):
     inverter may be before the device counts as offline.
     """
 
+    return _dtu_inverter_settings(device, "OpenDTU", OPENDTU_HTTP_DEFAULT_PORT, OPENDTU_HTTP_DEFAULT_MAX_AGE_SECONDS)
+
+
+def _http_inverter_address(device, label):
+    """``(name, host, owner)`` of an inverter entry read over a web API, or ``ValueError``."""
+
     device = device if isinstance(device, dict) else {}
     name = str(device.get("name") or "").strip()
     if not name:
-        raise ValueError("OpenDTU device requires a name")
-    owner = f"OpenDTU device {name}"
+        raise ValueError(f"{label} device requires a name")
+    owner = f"{label} device {name}"
     host = str(device.get("ip") or "").strip()
     if not host:
         raise ValueError(f"{owner} requires ip")
     if not plain_host(host):
         raise ValueError(f"{owner}: ip must be an IPv4 address or a host name, without a scheme, port or path")
+    return name, host, owner
+
+
+def _dtu_inverter_settings(device, label, default_port, default_max_age):
+    """Validate one inverter a DTU reads: its DTU's address, the inverter's serial and how old its answer may be."""
+
+    name, host, owner = _http_inverter_address(device, label)
     serial = device.get("serial")
     serial = None if serial is None else str(serial).strip()
     if serial == "":
@@ -615,12 +628,12 @@ def opendtu_http_device_settings(device):
     return {
         "name": name,
         "host": host,
-        "port": _strict_number(device.get("port"), "port", default=OPENDTU_HTTP_DEFAULT_PORT, minimum=CONNECTION_RULES["port"]["min"], maximum=CONNECTION_RULES["port"]["max"]),
+        "port": _strict_number(device.get("port"), "port", default=default_port, minimum=CONNECTION_RULES["port"]["min"], maximum=CONNECTION_RULES["port"]["max"]),
         "serial": serial,
         "max_age_seconds": _strict_number(
             device.get("max_age_seconds"),
             "max_age_seconds",
-            default=OPENDTU_HTTP_DEFAULT_MAX_AGE_SECONDS,
+            default=default_max_age,
             minimum=CONNECTION_RULES["opendtu_max_age_seconds"]["min"],
             maximum=CONNECTION_RULES["opendtu_max_age_seconds"]["max"],
         ),

@@ -213,7 +213,7 @@ def test_a_summary_without_channels_is_no_reading():
 
 
 def test_an_unknown_limit_or_a_string_without_power_is_left_out_and_the_others_keep_their_number():
-    from ems.opendtu_http import history_fields
+    from ems.http_inverter import history_fields
 
     inverter = _inverter(limit=-1, dc=(220.4, 205.1, 180.0))
     inverter["DC"]["1"]["Power"]["v"] = None
