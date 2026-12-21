@@ -120,6 +120,8 @@ from ems.config import (
     grid_meter_mqtt_settings,
     homewizard_p1_grid_meter_settings,
     normalize_mqtt_grid_meter_settings,
+    ahoydtu_http_device_settings,
+    apsystems_ez1_device_settings,
     opendtu_http_device_settings,
     sunspec_modbus_device_settings,
     parse_mqtt_port,
@@ -132,6 +134,8 @@ from ems.config import (
     TLS_INSECURE_WITHOUT_TLS,
 )
 from ems.read_only_devices import (
+    AHOYDTU_HTTP_DEVICE_TYPE,
+    APSYSTEMS_EZ1_DEVICE_TYPE,
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
     READ_ONLY_DEVICE_TYPES,
@@ -832,6 +836,12 @@ _READ_ONLY_KINDS = {
     ),
     SUNSPEC_MODBUS_DEVICE_TYPE: _ReadOnlyKind(
         (), ("port", "unit_id"), sunspec_modbus_device_settings, "sunspec_modbus_device_invalid", True
+    ),
+    AHOYDTU_HTTP_DEVICE_TYPE: _ReadOnlyKind(
+        ("serial",), ("port", "max_age_seconds"), ahoydtu_http_device_settings, "ahoydtu_http_device_invalid", True
+    ),
+    APSYSTEMS_EZ1_DEVICE_TYPE: _ReadOnlyKind(
+        (), ("port",), apsystems_ez1_device_settings, "apsystems_ez1_device_invalid", True
     ),
 }
 

@@ -389,13 +389,14 @@ This page edits an existing installation.
   Adding hardware works like the guided setup: **Search my network** runs
   discovery (plus a **Scan** of one address or range), lists what it found as
   cards with one-click **Add inverter**, **Use as grid meter** or **Add as
-  read-only device** (an E3/DC, an inverter an OpenDTU reads or a PV inverter
-  read over SunSpec, see
+  read-only device** (an E3/DC, an inverter an OpenDTU or AhoyDTU reads, an
+  APsystems EZ1 or a PV inverter read over SunSpec, see
   [device management](admin/device-management.md)) and their match state
   against the current config (**In the settings**, **Not found**, **Address
   changed**), and **Add an inverter**, **Add an inverter over MQTT**, **Add an
-  E3/DC (read only)**, **Add an OpenDTU inverter (read only)** and **Add a
-  SunSpec inverter (read only)** add one by hand. Adding a device — from discovery or by
+  E3/DC (read only)**, **Add an OpenDTU inverter (read only)**, **Add an
+  AhoyDTU inverter (read only)**, **Add a SunSpec inverter (read only)** and
+  **Add an APsystems EZ1 (read only)** add one by hand. Adding a device — from discovery or by
   hand — opens its card, where all device configuration happens. Discovery here
   also surfaces Zendure MQTT config proposals you can add straight to the draft.
   An MQTT proposal recognized as a grid meter offers **Use as grid meter**
@@ -441,8 +442,8 @@ This page edits an existing installation.
   **PV 4**: clear the box of an input with no module and the dashboard no longer
   shows it, nor does the history record it; the PV total stays as the device
   reports. The guided setup offers the same boxes under an inverter's advanced
-  settings, an external MQTT inverter, an inverter an OpenDTU reads and an E3/DC
-  offer them directly on their cards.
+  settings, an external MQTT inverter, an inverter an OpenDTU or AhoyDTU reads,
+  an APsystems EZ1 and an E3/DC offer them directly on their cards.
   When the running EMS sees an input stay dark for three days while another
   input of the same device delivered, or an input marked empty deliver, the
   card says so (**Check PV inputs**) with a button that marks the input empty

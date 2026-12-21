@@ -44,12 +44,16 @@
     newLocalInverter,
     newMqttInverter,
     newOpenDtu,
+    newAhoyDtu,
+    newEz1,
     manualBroker,
     mqttDefaultPort,
     mqttUsesTls,
     operationWords,
     onLocalBroker,
     OPENDTU_DEFAULTS,
+    AHOYDTU_DEFAULTS,
+    EZ1_DEFAULTS,
     PV_INPUT_KINDS,
     pvHints,
     reasonKey,
@@ -178,6 +182,12 @@
     return target.index !== undefined && focus?.device === target.index && group.some((field) => field.path === focus.path);
   }
 
+  /** The two DTUs' cards differ only in their names, hints and defaults. */
+  const DTU_CARDS = {
+    opendtu_http: { key: "opendtu", defaults: OPENDTU_DEFAULTS, model: () => t("devices.model.opendtu") },
+    ahoydtu_http: { key: "ahoydtu", defaults: AHOYDTU_DEFAULTS, model: () => t("devices.model.ahoydtu") },
+  };
+
   function sourceLabel(device) {
     const source = connectionSource(device);
     if (source === "zendure_mqtt") return t("settings.source.zendure_cloud_mqtt");
@@ -185,6 +195,8 @@
     if (source === "modbus_tcp") return t("settings.kind.e3dc_modbus");
     if (source === "opendtu_http") return t("settings.kind.opendtu_http");
     if (source === "sunspec_modbus") return t("settings.kind.sunspec_modbus");
+    if (source === "ahoydtu_http") return t("settings.kind.ahoydtu_http");
+    if (source === "apsystems_ez1") return t("settings.kind.apsystems_ez1");
     if (source === "local_api") return t("settings.kind.local_api");
     return "";
   }
@@ -311,6 +323,21 @@
   <div class="fact-line"><span class="fact-name">{label}</span><span class="fact-text" lang={raw ? "en" : null}>{value}</span>{#if hint}<span class="muted small">{hint}</span>{/if}</div>
 {/snippet}
 
+{#snippet dtuCard(device, index, { key, defaults, model })}
+  <DeviceCard id={`${key}-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={model()} meta={[device.name || t("settings.unnamed"), endpoint(device), device.serial ? `SN ${device.serial}` : "", t("devices.readOnly")].filter(Boolean).join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+    {@render inputHints(device, index)}
+    <div class="fields">
+      {@render enabledField(device, index, key)}
+      <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
+      <SettingField field={own(`${key}Host`)} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
+      <SettingField field={own(`${key}Serial`)} lang={null} value={device.serial ?? ""} onchange={(value) => update(index, { ...device, serial: value })} />
+      <SettingField field={{ ...own(`${key}Port`), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={defaults.port} onchange={(value) => update(index, { ...device, port: value })} />
+      <SettingField field={{ ...own(`${key}MaxAge`), type: "number", ...CONNECTION_RULES.opendtu_max_age_seconds }} lang={null} value={device.max_age_seconds ?? ""} defaultValue={defaults.max_age_seconds} onchange={(value) => update(index, { ...device, max_age_seconds: value })} />
+      <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
+    </div>
+  </DeviceCard>
+{/snippet}
+
 {#snippet enabledField(device, index, kind)}
   {@const line = operatingLine(config.operating, "control", device?.original_name ?? "")}
   <p class="enabled-note"><span>{t(`devices.enabledHint.${kind}`)}</span>{#if line}<span class="badge operating num" title={line.hint} data-testid="operating-value">{line.text}</span>{/if}</p>
@@ -431,16 +458,16 @@
           {@render fact(t("devices.external.deviceId"), String(mqtt.device_id || "") || t("devices.external.missing"), t("devices.external.deviceIdHint"), Boolean(mqtt.device_id))}
         </div>
       </DeviceCard>
-    {:else if kind === "opendtu_http"}
-      <DeviceCard id={`opendtu-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.opendtu")} meta={[device.name || t("settings.unnamed"), endpoint(device), device.serial ? `SN ${device.serial}` : "", t("devices.readOnly")].filter(Boolean).join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+    {:else if kind === "opendtu_http" || kind === "ahoydtu_http"}
+      {@render dtuCard(device, index, DTU_CARDS[kind])}
+    {:else if kind === "apsystems_ez1"}
+      <DeviceCard id={`ez1-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.ez1")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
         <div class="fields">
-          {@render enabledField(device, index, "opendtu")}
+          {@render enabledField(device, index, "ez1")}
           <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
-          <SettingField field={own("opendtuHost")} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
-          <SettingField field={own("opendtuSerial")} lang={null} value={device.serial ?? ""} onchange={(value) => update(index, { ...device, serial: value })} />
-          <SettingField field={{ ...own("opendtuPort"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={OPENDTU_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
-          <SettingField field={{ ...own("opendtuMaxAge"), type: "number", ...CONNECTION_RULES.opendtu_max_age_seconds }} lang={null} value={device.max_age_seconds ?? ""} defaultValue={OPENDTU_DEFAULTS.max_age_seconds} onchange={(value) => update(index, { ...device, max_age_seconds: value })} />
+          <SettingField field={own("ez1Host")} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
+          <SettingField field={{ ...own("ez1Port"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={EZ1_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
       </DeviceCard>
@@ -476,7 +503,9 @@
     <button class="btn secondary small" type="button" onclick={openMqttForm} disabled={Boolean(mqttForm)} data-testid="add-mqtt-inverter"><Icon name="radio-tower" size="sm" />{t("devices.add.mqtt")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newE3dc(devices))} data-testid="add-e3dc"><Icon name="eye" size="sm" />{t("devices.add.e3dc")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newOpenDtu(devices))} data-testid="add-opendtu"><Icon name="eye" size="sm" />{t("devices.add.opendtu")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newAhoyDtu(devices))} data-testid="add-ahoydtu"><Icon name="eye" size="sm" />{t("devices.add.ahoydtu")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newSunSpec(devices))} data-testid="add-sunspec"><Icon name="eye" size="sm" />{t("devices.add.sunspec")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newEz1(devices))} data-testid="add-ez1"><Icon name="eye" size="sm" />{t("devices.add.ez1")}</button>
   </div>
 </div>
 

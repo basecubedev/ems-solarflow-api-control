@@ -144,6 +144,20 @@ fills in the address and the serial; an OpenDTU on another port than 80, or one
 that asks for a login, is added by hand. See
 [Inverter read by an OpenDTU](../../technical/configuration.md#inverter-read-by-an-opendtu-opendtu_http).
 
+**An inverter read by an AhoyDTU.** **Add an AhoyDTU inverter (read only)**
+creates the same card for one inverter an AhoyDTU 0.8 reaches: name, the
+AhoyDTU's address, the inverter's serial number as the AhoyDTU lists it (left
+empty when it reads only this one inverter), port (80), maximum age (60
+seconds) and its switch. AhoyDTU 0.9 is not read yet. See
+[Inverter read by an AhoyDTU](../../technical/configuration.md#inverter-read-by-an-ahoydtu-ahoydtu_http).
+
+**An APsystems EZ1.** **Add an APsystems EZ1 (read only)** creates a card for
+an EZ1 microinverter: name, address, port (8050) and its switch. Switch
+**Local Mode** on in the APsystems app first. The dashboard shows the power of
+its two inputs and their sum as its output; at night, when the EZ1 has no
+power and does not answer, it shows 0 W. See
+[APsystems EZ1](../../technical/configuration.md#apsystems-ez1-apsystems_ez1).
+
 **A PV inverter read over SunSpec.** **Add a SunSpec inverter (read only)**
 creates a card for a PV inverter that serves SunSpec models over Modbus TCP,
 such as a SolarEdge, Fronius, KOSTAL or SMA inverter: name, address, port

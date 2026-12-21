@@ -599,6 +599,11 @@ def opendtu_http_device_settings(device):
     return _dtu_inverter_settings(device, "OpenDTU", OPENDTU_HTTP_DEFAULT_PORT, OPENDTU_HTTP_DEFAULT_MAX_AGE_SECONDS)
 
 
+AHOYDTU_HTTP_DEFAULT_PORT = 80
+AHOYDTU_HTTP_DEFAULT_MAX_AGE_SECONDS = 60
+APSYSTEMS_EZ1_DEFAULT_PORT = 8050
+
+
 def _http_inverter_address(device, label):
     """``(name, host, owner)`` of an inverter entry read over a web API, or ``ValueError``."""
 
@@ -637,6 +642,28 @@ def _dtu_inverter_settings(device, label, default_port, default_max_age):
             minimum=CONNECTION_RULES["opendtu_max_age_seconds"]["min"],
             maximum=CONNECTION_RULES["opendtu_max_age_seconds"]["max"],
         ),
+    }
+
+
+def ahoydtu_http_device_settings(device):
+    """Validate an ``ahoydtu_http`` ``devices[]`` entry: one inverter an AhoyDTU reads.
+
+    ``serial`` names the inverter; without one the AhoyDTU must list exactly
+    one that is switched on. ``max_age_seconds`` is how old the AhoyDTU's last
+    answer from the inverter may be before the device counts as offline.
+    """
+
+    return _dtu_inverter_settings(device, "AhoyDTU", AHOYDTU_HTTP_DEFAULT_PORT, AHOYDTU_HTTP_DEFAULT_MAX_AGE_SECONDS)
+
+
+def apsystems_ez1_device_settings(device):
+    """Validate an ``apsystems_ez1`` ``devices[]`` entry: one EZ1 microinverter and its local API port."""
+
+    name, host, _owner = _http_inverter_address(device, "APsystems EZ1")
+    return {
+        "name": name,
+        "host": host,
+        "port": _strict_number(device.get("port"), "port", default=APSYSTEMS_EZ1_DEFAULT_PORT, minimum=CONNECTION_RULES["port"]["min"], maximum=CONNECTION_RULES["port"]["max"]),
     }
 
 

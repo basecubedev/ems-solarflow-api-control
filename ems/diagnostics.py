@@ -12,6 +12,7 @@ bumping DIAGNOSE_SCHEMA_VERSION / SUPPORT_BUNDLE_VERSION.
 """
 
 import argparse
+import functools
 import io
 import json
 import math
@@ -71,10 +72,14 @@ from ems.zendure_mqtt.builtin_broker import (
     builtin_profile_users,
 )
 from ems.read_only_devices import (
+    AHOYDTU_HTTP_DEVICE_TYPE,
+    APSYSTEMS_EZ1_DEVICE_TYPE,
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
     SUNSPEC_MODBUS_DEVICE_TYPE,
     device_config_type,
+    is_ahoydtu_http_device_config,
+    is_apsystems_ez1_device_config,
     is_e3dc_modbus_device_config,
     is_opendtu_http_device_config,
     is_read_only_device_config,
@@ -1305,6 +1310,22 @@ def diagnose_config_plausibility(checks, args, config_data, runtime_data=None):
             else:
                 diagnose_add(checks, "config", "ok", "opendtu_http_device_read_only", f"devices.{index} is an inverter read through an OpenDTU's web API; the EMS never controls it", index=index)
             continue
+        if is_ahoydtu_http_device_config(item):
+            try:
+                config_mod.ahoydtu_http_device_settings(item)
+            except ValueError as exc:
+                diagnose_add(checks, "config", "error", "ahoydtu_http_device_invalid", f"devices.{index}: {exc}", index=index)
+            else:
+                diagnose_add(checks, "config", "ok", "ahoydtu_http_device_read_only", f"devices.{index} is an inverter read through an AhoyDTU's web API; the EMS never controls it", index=index)
+            continue
+        if is_apsystems_ez1_device_config(item):
+            try:
+                config_mod.apsystems_ez1_device_settings(item)
+            except ValueError as exc:
+                diagnose_add(checks, "config", "error", "apsystems_ez1_device_invalid", f"devices.{index}: {exc}", index=index)
+            else:
+                diagnose_add(checks, "config", "ok", "apsystems_ez1_device_read_only", f"devices.{index} is an APsystems EZ1 read over its local API; the EMS never controls it", index=index)
+            continue
         if is_sunspec_modbus_device_config(item):
             try:
                 config_mod.sunspec_modbus_device_settings(item)
@@ -2520,48 +2541,82 @@ def _diagnose_e3dc_modbus(checks, grid_meter, grid_tracker):
     return grid_tracker
 
 
-def _diagnose_opendtu_http_device(checks, device, name):
-    """Read one inverter an OpenDTU reads, once, as the EMS would."""
+def _diagnose_http_inverter(checks, device, name, *, label, code, settings, reader, read_ok, off, failed_hint=None):
+    """Read one inverter over its device's web API, once, as the EMS would."""
 
     read_tracker = CommHealth(name, kind="read")
     try:
-        settings = config_mod.opendtu_http_device_settings(device)
+        parsed = settings(device)
     except ValueError as exc:
         read_tracker.record_failure(error=exc, latency_ms=None)
-        diagnose_add(checks, "hardware", "warning", "opendtu_http_device_invalid", f"OpenDTU device {name} probe skipped: {exc}", device=name)
+        diagnose_add(checks, "hardware", "warning", f"{code}_device_invalid", f"{label} device {name} probe skipped: {exc}", device=name)
         return read_tracker
 
-    from ems.opendtu_http import OpenDtuDevice
-
     started = time.monotonic()
-    reader = OpenDtuDevice(settings)
-    reader.poll_once()
-    status = reader.status()
+    probe = reader()(parsed)
+    probe.poll_once()
+    status = probe.status()
     latency_ms = (time.monotonic() - started) * 1000.0
     if status.online:
         read_tracker.record_success(latency_ms)
         reading = status.reading
         diagnose_add(
-            checks, "hardware", "ok", "opendtu_http_device_read_ok",
-            f"OpenDTU device {name} returned the inverter's AC power and its strings",
+            checks, "hardware", "ok", f"{code}_device_read_ok",
+            f"{label} device {name} {read_ok}",
             device=name, output_w=round(reading.output_w, 1), solar_w=round(reading.solar_w, 1),
             strings=len(reading.pv_inputs_w), limit_w=reading.limit_w,
         )
     elif status.measured_zero:
         read_tracker.record_success(latency_ms)
-        diagnose_add(
-            checks, "hardware", "info", "opendtu_http_inverter_unreachable",
-            f"OpenDTU device {name} answered, but does not reach the inverter; normal at night",
-            device=name,
-        )
+        diagnose_add(checks, "hardware", "info", f"{code}_inverter_unreachable", f"{label} device {name} {off}", device=name)
     else:
         read_tracker.record_failure(error=status.error, latency_ms=None)
+        hint = {"hint": failed_hint} if failed_hint else {}
         diagnose_add(
-            checks, "hardware", "warning", "opendtu_http_device_read_failed",
-            f"OpenDTU device {name} could not be read: {status.error}",
-            device=name,
+            checks, "hardware", "warning", f"{code}_device_read_failed",
+            f"{label} device {name} could not be read: {status.error}",
+            device=name, **hint,
         )
     return read_tracker
+
+
+def _opendtu_reader():
+    from ems.opendtu_http import OpenDtuDevice
+
+    return OpenDtuDevice
+
+
+def _ahoydtu_reader():
+    from ems.ahoydtu_http import AhoyDtuDevice
+
+    return AhoyDtuDevice
+
+
+def _ez1_reader():
+    from ems.apsystems_ez1 import Ez1Device
+
+    return Ez1Device
+
+
+_diagnose_opendtu_http_device = functools.partial(
+    _diagnose_http_inverter, label="OpenDTU", code="opendtu_http",
+    settings=config_mod.opendtu_http_device_settings, reader=_opendtu_reader,
+    read_ok="returned the inverter's AC power and its strings",
+    off="answered, but does not reach the inverter; normal at night",
+)
+_diagnose_ahoydtu_http_device = functools.partial(
+    _diagnose_http_inverter, label="AhoyDTU", code="ahoydtu_http",
+    settings=config_mod.ahoydtu_http_device_settings, reader=_ahoydtu_reader,
+    read_ok="returned the inverter's AC power and its strings",
+    off="answered, but does not reach the inverter; normal at night",
+)
+_diagnose_apsystems_ez1_device = functools.partial(
+    _diagnose_http_inverter, label="APsystems EZ1", code="apsystems_ez1",
+    settings=config_mod.apsystems_ez1_device_settings, reader=_ez1_reader,
+    read_ok="returned the power of its inputs",
+    off="does not answer after it last produced next to nothing; normal at night, when it has no power",
+    failed_hint="An EZ1 answers only while its panels give it power, and only with Local Mode on in the APsystems app; at night this is expected.",
+)
 
 
 def _diagnose_sunspec_modbus_device(checks, device, name):
@@ -2663,6 +2718,8 @@ READ_ONLY_HARDWARE_PROBES = {
     E3DC_MODBUS_DEVICE_TYPE: _diagnose_e3dc_modbus_device,
     OPENDTU_HTTP_DEVICE_TYPE: _diagnose_opendtu_http_device,
     SUNSPEC_MODBUS_DEVICE_TYPE: _diagnose_sunspec_modbus_device,
+    AHOYDTU_HTTP_DEVICE_TYPE: _diagnose_ahoydtu_http_device,
+    APSYSTEMS_EZ1_DEVICE_TYPE: _diagnose_apsystems_ez1_device,
 }
 
 

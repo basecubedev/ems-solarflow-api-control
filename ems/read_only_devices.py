@@ -16,8 +16,12 @@ from ems.logging_utils import log_event
 E3DC_MODBUS_DEVICE_TYPE = "e3dc_modbus"
 OPENDTU_HTTP_DEVICE_TYPE = "opendtu_http"
 SUNSPEC_MODBUS_DEVICE_TYPE = "sunspec_modbus"
+AHOYDTU_HTTP_DEVICE_TYPE = "ahoydtu_http"
+APSYSTEMS_EZ1_DEVICE_TYPE = "apsystems_ez1"
 
-READ_ONLY_DEVICE_TYPES = frozenset({E3DC_MODBUS_DEVICE_TYPE, OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE})
+READ_ONLY_DEVICE_TYPES = frozenset(
+    {E3DC_MODBUS_DEVICE_TYPE, OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE, AHOYDTU_HTTP_DEVICE_TYPE, APSYSTEMS_EZ1_DEVICE_TYPE}
+)
 
 
 def device_config_type(item):
@@ -44,6 +48,14 @@ def is_opendtu_http_device_config(item):
 
 def is_sunspec_modbus_device_config(item):
     return device_config_type(item) == SUNSPEC_MODBUS_DEVICE_TYPE
+
+
+def is_ahoydtu_http_device_config(item):
+    return device_config_type(item) == AHOYDTU_HTTP_DEVICE_TYPE
+
+
+def is_apsystems_ez1_device_config(item):
+    return device_config_type(item) == APSYSTEMS_EZ1_DEVICE_TYPE
 
 
 class ReadOnlyDevices:
@@ -90,6 +102,8 @@ def read_only_runtime_builders(e3dc_sessions, sunspec_links=None):
     SunSpec meter at the same endpoint; without it the inverter owns its own.
     """
 
+    from ems.ahoydtu_http import build_ahoydtu_device_runtime
+    from ems.apsystems_ez1 import build_ez1_device_runtime
     from ems.e3dc_runtime import build_e3dc_device_runtime
     from ems.opendtu_http import build_opendtu_device_runtime
     from ems.sunspec_inverter import build_sunspec_inverter_runtime
@@ -98,6 +112,8 @@ def read_only_runtime_builders(e3dc_sessions, sunspec_links=None):
         E3DC_MODBUS_DEVICE_TYPE: lambda configs: build_e3dc_device_runtime(configs, e3dc_sessions),
         OPENDTU_HTTP_DEVICE_TYPE: build_opendtu_device_runtime,
         SUNSPEC_MODBUS_DEVICE_TYPE: lambda configs: build_sunspec_inverter_runtime(configs, sunspec_links),
+        AHOYDTU_HTTP_DEVICE_TYPE: build_ahoydtu_device_runtime,
+        APSYSTEMS_EZ1_DEVICE_TYPE: build_ez1_device_runtime,
     }
 
 
