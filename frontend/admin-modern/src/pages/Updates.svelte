@@ -83,6 +83,12 @@
   const filter = $derived(shownChannel(choices, channel));
   const shown = $derived(releasesInChannel(listed, filter, upgrade.stage !== "idle" ? upgrade.target : null));
   const groups = $derived(groupedReleases(shown));
+  /** The development builds open by themselves while one of them is chosen, and only the operator closes them. */
+  let developmentOpen = $state(false);
+  const developmentChosen = $derived(upgrade.stage !== "idle" && Boolean(groups.find((group) => group.id === "development")?.releases.some((release) => release.tag === upgrade.target)));
+  $effect(() => {
+    if (developmentChosen) untrack(() => (developmentOpen = true));
+  });
   const choosable = $derived(shown.filter((release) => release.installable));
   const channelOptions = $derived(
     choices.map((choice) => ({ value: choice.id, tone: choice.tone || undefined, dot: Boolean(choice.tone), label: `${t(FILTER_LABELS[choice.id] || `updates.channel.${choice.id}`)} (${choice.count})` })),
@@ -112,6 +118,29 @@
     </span>
   </span>
   {#if release.state}<Status tone={release.tone} text={t(`updates.state.${release.state}`)} />{/if}
+{/snippet}
+
+{#snippet list(group)}
+  <ul class="releases">
+    {#each group.releases as release (release.tag)}
+      <li data-tag={release.tag}>
+        {#if release.installable}
+          {@const chosen = upgrade.target === release.tag && upgrade.stage !== "idle"}
+          {@const checking = chosen && upgrade.stage === "verifying"}
+          <button class="release inner choice {checking ? STAGE_TONES.verifying : ''}" class:chosen class:checking class:recommended={release.recommended} type="button" onclick={() => choose(release)} disabled={held} data-testid="choose-release">
+            {@render about(release)}
+            {#if checking}
+              <span class="go"><Spinner size="sm" />{t("updates.checking")}</span>
+            {:else}
+              <span class="go">{chosen ? t("updates.chosen") : t("updates.choose")}<Icon name="chevron-right" size="sm" /></span>
+            {/if}
+          </button>
+        {:else}
+          <div class="release inner off">{@render about(release)}</div>
+        {/if}
+      </li>
+    {/each}
+  </ul>
 {/snippet}
 
 <Card icon="circle-arrow-up" tone="c-out" title={t("updates.versions")} subtitle={t("updates.versionsSub")} span="span-12">
@@ -167,12 +196,6 @@
   {#if last}
     <p class="last muted {last.outcome === "completed" ? "c-ok" : "c-fault"}" data-testid="last-upgrade"><Icon name={last.outcome === "completed" ? "circle-check" : "ban"} size="sm" /><span>{t(`updates.last.${last.outcome}`, { tag: last.tag })}{#if last.at}{" "}<span aria-hidden="true">·</span>{" "}<span class="num">{f.when(last.at)}</span>{/if}</span></p>
   {/if}
-  {#if upgrade.stage !== "idle" && upgrade.target}
-    <p class="now {STAGE_TONES[upgrade.stage]}" data-testid="upgrade-now">
-      {#if upgrade.busy}<Spinner size="sm" />{:else}<span class="dot"></span>{/if}
-      <span><span class="now-title">{t("upgrade.title", { tag: upgrade.target })}</span>{" "}<span aria-hidden="true">·</span>{" "}{t(`upgrade.sub.${upgrade.stage}`)}</span>
-    </p>
-  {/if}
 </Card>
 
 {#if upgrade.stage !== "idle"}<UpgradePanel />{/if}
@@ -198,27 +221,15 @@
     <div class="groups" data-testid="releases">
       {#each groups as group (group.id)}
         <section class="group {group.tone}" data-group={group.id} aria-labelledby={`release-group-${group.id}`}>
-          <h3 class="group-title" id={`release-group-${group.id}`}><span class="dot"></span>{t(`updates.group.${group.id}`)}</h3>
-          <ul class="releases">
-            {#each group.releases as release (release.tag)}
-              <li data-tag={release.tag}>
-                {#if release.installable}
-                  {@const chosen = upgrade.target === release.tag && upgrade.stage !== "idle"}
-                  {@const checking = chosen && upgrade.stage === "verifying"}
-                  <button class="release inner choice {checking ? STAGE_TONES.verifying : ''}" class:chosen class:checking class:recommended={release.recommended} type="button" onclick={() => choose(release)} disabled={held} data-testid="choose-release">
-                    {@render about(release)}
-                    {#if checking}
-                      <span class="go"><Spinner size="sm" />{t("updates.checking")}</span>
-                    {:else}
-                      <span class="go">{chosen ? t("updates.chosen") : t("updates.choose")}<Icon name="chevron-right" size="sm" /></span>
-                    {/if}
-                  </button>
-                {:else}
-                  <div class="release inner off">{@render about(release)}</div>
-                {/if}
-              </li>
-            {/each}
-          </ul>
+          {#if group.id === "development" && filter === "all"}
+            <details class="more fold" bind:open={developmentOpen} data-testid="development-builds">
+              <summary><h3 class="group-title" id={`release-group-${group.id}`}><Icon name="chevron-right" /><span class="dot"></span>{t(`updates.group.${group.id}`)} ({group.releases.length})</h3></summary>
+              <div class="body">{@render list(group)}</div>
+            </details>
+          {:else}
+            <h3 class="group-title" id={`release-group-${group.id}`}><span class="dot"></span>{t(`updates.group.${group.id}`)}</h3>
+            {@render list(group)}
+          {/if}
         </section>
       {/each}
     </div>
@@ -233,13 +244,6 @@
   .pair { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: var(--s3) 0 0; font-size: 12.5px; }
   .last { display: flex; align-items: center; gap: 6px; margin: var(--s3) 0 0; font-size: 12.5px; }
   .last :global(svg.i) { color: var(--c); }
-  .now {
-    display: flex; align-items: center; gap: 10px; margin: var(--s3) 0 0; padding: 10px 12px; font-size: 13px;
-    border-radius: var(--m-radius-inner); background: color-mix(in srgb, var(--c) 9%, var(--m-surface-2));
-    border: 1px solid color-mix(in srgb, var(--c) 32%, transparent);
-  }
-  .now :global(svg.i) { color: var(--c); }
-  .now-title { font-weight: 620; }
   .updates { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
   .update { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
   .update .words { flex: 1 1 260px; min-width: 0; }
@@ -252,7 +256,7 @@
     .how li { flex: 1 1 0; min-width: 0; flex-direction: column; align-items: flex-start; }
   }
   .releases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
-  .release { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; width: 100%; }
+  .release { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; width: 100%; padding: 8px var(--s3); }
   .release.off { opacity: 0.6; }
   .choice { color: inherit; font: inherit; text-align: left; cursor: pointer; border: 1px solid var(--m-line); transition: border-color 0.15s; }
   .choice:hover:not(:disabled) { border-color: var(--m-line-strong); background: var(--m-surface-3); }
@@ -271,6 +275,9 @@
   .badge.channel { display: inline-flex; align-items: center; gap: 5px; background: var(--m-surface-3); color: var(--m-muted); }
   .badge.channel::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--m-muted-2)); }
   .groups { display: flex; flex-direction: column; gap: var(--s4); }
+  .fold { margin-top: 0; }
+  .fold > summary .group-title { margin: 0; }
+  .fold > .body { margin-top: var(--s2); }
   .group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--s2); font-size: 12.5px; font-weight: 640; color: var(--m-muted); }
   .small { display: block; font-size: 12.5px; margin-top: 2px; overflow-wrap: anywhere; }
   .more-btn { margin-top: var(--s3); }
