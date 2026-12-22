@@ -31,6 +31,8 @@ from ordering.
 """
 
 import dataclasses
+import json
+from pathlib import Path
 
 from admin.admin_update import ADMIN_IMAGE_REPO, EMS_IMAGE_REPO
 from ems.influx_image import parse_image
@@ -149,6 +151,49 @@ def plan_removals(images, *, protected_digests=(), keep=DEFAULT_KEEP):
 
 class ProtectionUnreadable(Exception):
     """A store that can name a protected image could not be read."""
+
+
+PREVIOUS_BUILD_FILE = "previous-known-good.json"
+
+
+class PreviousBuildStore:
+    """The digests of the build that ran before the known-good one, beside the known-good record.
+
+    That build is the first way back and no other store keeps it once a newer
+    one is known good, so a cleanup before the next update reads it here.
+    """
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def read(self):
+        """The digests, ``None`` when nothing was recorded yet; ProtectionUnreadable when they cannot be read."""
+
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            raise ProtectionUnreadable(f"{self.path} cannot be read: {exc}") from exc
+        digests = data.get("digests") if isinstance(data, dict) else None
+        if not isinstance(digests, list) or not all(isinstance(item, str) for item in digests):
+            raise ProtectionUnreadable(f"{self.path} names no digests")
+        return set(digests)
+
+    def forget(self):
+        """Drop the record, so a cleanup before an update removes nothing until the next one is written."""
+
+        try:
+            self.path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def write(self, digests):
+        from ems.file_io import atomic_write_bytes
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps({"digests": sorted(str(item) for item in digests if item)}, indent=2) + "\n"
+        atomic_write_bytes(str(self.path), payload.encode("utf-8"))
 
 
 def _digests_in(payload):

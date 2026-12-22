@@ -417,8 +417,11 @@ Two bounds make it safe to run unattended:
   both images an InfluxDB upgrade record names (its way back) and the image
   this Admin ships always stay; when the compose file or that record cannot
   be read, InfluxDB is left alone and the builds are still cleaned up.
-- **Never the way back.** Protected digests come from known-good and the pending
-  transition, and are counted against the budget first. Ordering alone would not
+- **Never the way back.** Protected digests come from known-good, the pending
+  transition and, for the build that ran before the known-good one, the
+  `previous-known-good.json` written beside the known-good record; they are
+  counted against the budget first. The cleanup before an update removes
+  nothing while that file is missing or unreadable. Ordering alone would not
   do: a downgrade makes the rollback target an *old* image. `docker rmi` also
   runs without `--force`, so Docker itself refuses an image still in use.
 

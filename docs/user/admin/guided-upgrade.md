@@ -330,7 +330,14 @@ It is on by default and keeps:
   back of an InfluxDB upgrade.
 
 0 keeps everything of its kind. It never removes an image another program on
-the device uses. See [Cleanup](../../technical/configuration.md#cleanup).
+the device uses.
+
+Before an update downloads anything, the cleanup runs first, and then the
+update needs **Free space an update needs** free on the device, 1 GB by
+default. With less, choosing a version stops at once with *Only 0.4 GB are
+free on the device and an update needs 1 GB*: remove old backups on the
+**Backups** page or free space otherwise, then choose the version again. See
+[Cleanup](../../technical/configuration.md#cleanup).
 
 ## What happens in the background
 
@@ -373,6 +380,7 @@ the device uses. See [Cleanup](../../technical/configuration.md#cleanup).
 | A version you expect is not in the list | The buttons above the list show a single channel, or the version cannot be installed now | Choose **All**; then **Show all … versions** |
 | *The update did not start* | The server refused it before any work; *It stopped before anything was changed. EMS runs as before.* | Read the reason, fix it, choose the version again |
 | The update is refused right at the start | The image moved since the check | Choose the version again; it is checked anew |
+| *Only … GB are free on the device and an update needs … GB* | The disk is nearly full, even after the cleanup | Delete old backups on **Backups**, or lower the numbers under **Cleanup**, then choose the version again |
 | *The GitHub Container Registry limits downloads just now* | The registry throttled you | Nothing changed; wait and **Try again** |
 | The sign-in appears in the middle of the update | The Admin Console was replaced | Same password; the page follows the update on |
 | A device would lose control | The MQTT migration review says so | Decide before you start — see [MQTT](mqtt.md) |

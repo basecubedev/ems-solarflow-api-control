@@ -451,6 +451,7 @@ class GuidedUpgradeExecutor:
         ems_tool=None,
         config_apply=None,
         install_context_provider=detect_install_context,
+        space_check=None,
     ):
         self.release_manager = release_manager or ReleaseManager()
         self.compose = compose or DockerCompose()
@@ -463,6 +464,7 @@ class GuidedUpgradeExecutor:
             docker=self.docker_cli, compose=self.compose
         )
         self._install_context_provider = install_context_provider
+        self.space_check = space_check
 
     def execute(self, target_release, options, *, confirm=False, progress=None,
                 system_build=None):
@@ -595,6 +597,10 @@ class GuidedUpgradeExecutor:
             return failed(), None
 
         current_config = self._load_config(Path(run_context.context.config_path))
+        problem = self.space_check() if callable(self.space_check) else None
+        if problem:
+            steps.append(_step("preflight", "error", "Preflight checks", detail=problem))
+            return failed(), None
         steps.append(_step("preflight", "ok", "Preflight checks"))
 
         migration = run_context.migration

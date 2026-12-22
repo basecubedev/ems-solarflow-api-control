@@ -10,6 +10,9 @@ written before the feature existed cleans up as the defaults say; 0 keeps
 everything of its kind, and a minimum of 0 checks nothing. With
 ``enabled: false`` nothing is removed and nothing is checked.
 
+Before an update downloads anything, :class:`SpaceGuard` cleans up and then
+checks that the disk the installation lives on has the space set free.
+
 Import-side-effect-free.
 """
 
@@ -68,3 +71,50 @@ class CleanupSettings:
     @property
     def min_free_bytes(self):
         return int(self.min_free_space_gb * BYTES_PER_GB)
+
+
+def _gigabytes_text(value):
+    return f"{value / BYTES_PER_GB:.1f}".rstrip("0").rstrip(".")
+
+
+class SpaceGuard:
+    """Clean up, then say whether an update may download and back up.
+
+    ``free_bytes`` measures the disk the installation lives on, ``None`` when
+    it cannot, which lets the update go on: an unreadable measurement is no
+    reason to refuse one. Each cleanup is housekeeping and never stops the
+    check, whatever it raises.
+    """
+
+    def __init__(self, *, settings, free_bytes, cleanups=()):
+        self._settings = settings
+        self._free_bytes = free_bytes
+        self._cleanups = tuple(cleanups)
+
+    def _free(self):
+        try:
+            free = self._free_bytes()
+        except Exception:  # noqa: BLE001 - an unreadable disk lets the update go on
+            return None
+        return free if isinstance(free, (int, float)) and not isinstance(free, bool) else None
+
+    def check(self):
+        """``None`` when the update may go on, else the sentence that says why not."""
+
+        settings = self._settings()
+        if not settings.enabled:
+            return None
+        for cleanup in self._cleanups:
+            try:
+                cleanup()
+            except Exception:  # noqa: BLE001 - a cleanup that fails still lets the check run
+                pass
+        needed = settings.min_free_bytes
+        free = self._free()
+        if needed <= 0 or free is None or free >= needed:
+            return None
+        return (
+            f"Only {_gigabytes_text(free)} GB are free on the device and an update needs "
+            f"{_gigabytes_text(needed)} GB (Cleanup: Free space an update needs). Remove old backups on the "
+            "Backups page or free space otherwise, then try again."
+        )

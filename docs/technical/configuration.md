@@ -609,6 +609,7 @@ needs no restart.
 | `enabled` | `true` | `false` removes nothing and checks no free space. |
 | `keep_builds` | `5` | EMS and Admin builds that stay after an update, the running one and the way back among them; `0` keeps all. |
 | `keep_influxdb_images` | `2` | InfluxDB images that stay, the running one and an InfluxDB upgrade's way back among them; `0` keeps all. |
+| `min_free_space_gb` | `1` | Free space, in GB, an update needs on the disk the installation lives on; `0` checks nothing. |
 
 After each update, once the new build is recorded as known good, the oldest
 EMS and Admin images beyond `keep_builds` are removed, and of the `influxdb`
@@ -620,6 +621,20 @@ names, the InfluxDB image this Admin ships, any image of another repository.
 An unused `influxdb:2.x` image of another program on the same computer is an
 InfluxDB image like the bundled one's; set `keep_influxdb_images` to `0`
 there. See [System Build pairing](system-build-pairing.md) for the rules.
+
+Before an update downloads anything, when you choose a version on the
+Updates page or the automatic update does, the Admin console runs the same
+cleanup and then measures the free space of the disk the installation lives
+on. The build before the running one stays here too: the Admin keeps its
+digests in `previous-known-good.json` beside the known-good record, and until
+the known-good build first changed under this Admin, the cleanup before an
+update removes no image. Docker keeps its images in its own data directory;
+where that is another disk than the installation's, the check does not
+measure it. With less than `min_free_space_gb` free the version is not
+checked
+(`not_enough_space`), and the update says how much is free and how much it
+needs. The update's preflight, before its backup, checks again. A disk the
+Admin cannot measure lets the update go on.
 
 ## Battery Full-Charge Assist
 

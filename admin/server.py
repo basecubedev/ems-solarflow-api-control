@@ -154,7 +154,7 @@ from admin.influx_upgrade import UPGRADE_STEPS as INFLUX_UPGRADE_STEPS
 from admin.influx_upgrade import InfluxUpgradeService
 from admin.influx_upgrade import UpgradeRecordStore as InfluxUpgradeRecordStore
 from admin.influx_upgrade import default_target_image as influx_target_image
-from admin.cleanup import CleanupSettings
+from admin.cleanup import CleanupSettings, SpaceGuard
 from ems.influx_image import compose_image as influx_compose_image
 from admin.ems_tool import ems_container_name
 from admin.maintenance import run_maintenance_overview
@@ -215,7 +215,7 @@ from admin.development_catalogue import development_catalogue_source
 from admin.release_catalogue import release_catalogue_source
 from admin.device_identity import IdentityTokenKeyStore
 from admin.releases import ReleaseError, ReleaseManager, default_admin_data_dir
-from admin.image_retention import ImageRetentionService
+from admin.image_retention import PREVIOUS_BUILD_FILE, ImageRetentionService, PreviousBuildStore
 from admin.known_good import KnownGoodStore
 from admin.setup_config import build_setup_catalog
 from admin.guided_setup_workflow import (
@@ -945,6 +945,12 @@ def _installed_cleanup_settings():
     return CleanupSettings.from_config(config)
 
 
+def _installation_free_bytes():
+    """Free bytes on the disk the installation lives on."""
+
+    return shutil.disk_usage(detect_install_context().install_root).free
+
+
 def _influxdb_images_to_keep(admin_data_dir):
     """The InfluxDB images a cleanup must keep: the one the compose file runs, an upgrade's two, the shipped one.
 
@@ -970,6 +976,7 @@ def _build_system_alignment(
     operation_coordinator=None,
     transition_store=None,
     ems_cli=None,
+    space_check=None,
 ):
     """Compose the single productive alignment service for this Admin runtime.
 
@@ -1037,6 +1044,8 @@ def _build_system_alignment(
             settings=_installed_cleanup_settings,
             influxdb_protected=lambda: _influxdb_images_to_keep(admin_data_dir),
         ),
+        space_check=space_check,
+        previous_build_store=PreviousBuildStore(state_dir / PREVIOUS_BUILD_FILE),
     )
 
 
@@ -1160,8 +1169,14 @@ def create_admin_runtime(
         setup_workflows=setup_workflows,
     )
     ems_cli = ems_cli or EmsCliDiagnostics()
+    space_guard = SpaceGuard(
+        settings=_installed_cleanup_settings,
+        free_bytes=_installation_free_bytes,
+        cleanups=(lambda: system_alignment.clean_up_images(),),
+    )
     guided_upgrade = guided_upgrade or GuidedUpgradeExecutor(
-        release_manager=release_manager, ems_cli=ems_cli, config_apply=config_apply
+        release_manager=release_manager, ems_cli=ems_cli, config_apply=config_apply,
+        space_check=space_guard.check,
     )
     # Durable, secret-free Guided Upgrade context beside the transition state, so
     # an automatic resume after an Admin restart can rebuild the run.
@@ -1178,6 +1193,7 @@ def create_admin_runtime(
         operation_coordinator=operation_coordinator,
         transition_store=transition_store,
         ems_cli=ems_cli,
+        space_check=space_guard.check,
     )
     setup_intents = setup_intents or SetupIntentStore()
     setup_lifecycle = SetupLifecycleCoordinator()

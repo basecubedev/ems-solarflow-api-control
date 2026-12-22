@@ -126,3 +126,158 @@ def test_the_admin_keeps_the_influxdb_image_the_compose_file_runs_and_those_an_u
     compose.write_text("services:\n  ems:\n    image: ghcr.io/basecubedev/ems:latest\n", encoding="utf-8")
     with pytest.raises(ValueError, match="names no InfluxDB image"):
         server._influxdb_images_to_keep(tmp_path)
+
+
+def _guard(settings, free, cleanups=()):
+    from admin.cleanup import SpaceGuard
+
+    return SpaceGuard(settings=lambda: settings, free_bytes=free, cleanups=cleanups)
+
+
+def test_the_guard_cleans_up_first_and_lets_an_update_go_on_with_enough_space():
+    ran = []
+    guard = _guard(CleanupSettings(), lambda: 3_000_000_000, cleanups=(lambda: ran.append("images"),))
+
+    assert guard.check() is None
+    assert ran == ["images"]
+
+
+def test_too_little_space_after_the_cleanup_says_how_much_is_free_and_needed():
+    free = iter([400_000_000])
+    guard = _guard(CleanupSettings(min_free_space_gb=1.5), lambda: next(free))
+
+    assert guard.check() == (
+        "Only 0.4 GB are free on the device and an update needs 1.5 GB (Cleanup: Free space an update needs). "
+        "Remove old backups on the Backups page or free space otherwise, then try again."
+    )
+
+
+def test_a_failing_cleanup_an_unreadable_disk_a_zero_minimum_or_the_feature_off_let_an_update_go_on():
+    def broken():
+        raise OSError("docker gone")
+
+    def unreadable():
+        raise OSError("no such directory")
+
+    ran = []
+    assert _guard(CleanupSettings(), lambda: 10, cleanups=(broken,)).check() is not None
+    assert _guard(CleanupSettings(), unreadable).check() is None
+    assert _guard(CleanupSettings(min_free_space_gb=0), lambda: 10).check() is None
+    assert _guard(CleanupSettings(enabled=False), lambda: 10, cleanups=(lambda: ran.append(1),)).check() is None
+    assert ran == []
+
+
+def test_an_update_too_big_for_the_disk_is_refused_before_anything_is_downloaded(tmp_path):
+    from admin.system_alignment import SystemAlignmentError
+    from tests.test_admin_system_alignment import _service
+
+    service, *_ = _service(tmp_path)
+    resolved = []
+    service._resolver.resolve = lambda tag: resolved.append(tag)
+    service._space_check = lambda: "Only 0.4 GB are free"
+
+    with pytest.raises(SystemAlignmentError) as refused:
+        service.validate_upgrade_target(requested_tag="v0.8.0")
+
+    assert (refused.value.code, refused.value.message, resolved) == ("not_enough_space", "Only 0.4 GB are free", [])
+
+
+def test_the_preflight_stops_before_the_backup_when_the_space_is_gone(tmp_path):
+    from tests.test_admin_guided_upgrade import ALL_OPTIONS, TAG, _control_migration_config, _executor_for
+
+    executor = _executor_for(tmp_path, _control_migration_config())
+    executor.space_check = lambda: "Only 0.4 GB are free"
+    rejection, run_context = executor.preflight(TAG, ALL_OPTIONS, confirm=True)
+    assert rejection is None
+
+    failure, preparation = executor.prepare_alignment(run_context)
+
+    assert preparation is None
+    steps = {step["id"]: step for step in failure["steps"]}
+    assert (steps["preflight"]["status"], steps["preflight"]["detail"]) == ("error", "Only 0.4 GB are free")
+    assert "backup" not in steps
+
+
+class _Retention:
+    def __init__(self):
+        self.calls = []
+
+    def run(self, *, also_protected=()):
+        self.calls.append(set(also_protected))
+
+
+def test_the_previous_build_stays_through_the_cleanup_before_an_update_and_without_its_record_nothing_goes(tmp_path):
+    from admin.image_retention import PreviousBuildStore, ProtectionUnreadable
+    from tests.test_admin_system_alignment import _service
+
+    retention = _Retention()
+    service, *_ = _service(tmp_path, image_retention=retention)
+    store = PreviousBuildStore(tmp_path / "state" / "previous-known-good.json")
+
+    service.clean_up_images()
+    service._previous_build = store
+    service.clean_up_images()
+    assert retention.calls == []
+
+    store.write({"sha256:previous-admin", "sha256:previous-ems"})
+    service.clean_up_images()
+    assert retention.calls == [{"sha256:previous-admin", "sha256:previous-ems"}]
+
+    store.path.write_text("{broken", encoding="utf-8")
+    with pytest.raises(ProtectionUnreadable):
+        store.read()
+    service.clean_up_images()
+    assert len(retention.calls) == 1
+
+
+def test_recording_a_known_good_build_keeps_the_one_before_it_for_the_next_cleanup(tmp_path):
+    from types import SimpleNamespace
+
+    from admin.image_retention import PreviousBuildStore
+    from tests.test_admin_system_alignment import _build, _service
+
+    retention = _Retention()
+    service, _transitions, known_good, _launched = _service(tmp_path, image_retention=retention)
+    service._previous_build = PreviousBuildStore(tmp_path / "state" / "previous-known-good.json")
+    record = SimpleNamespace(compatibility_mode="modern_paired", resource_strategy="embedded")
+    first = _build()
+    service._record_known_good(first, record)
+    assert service._previous_build.read() == set()
+
+    second = _build(tag="v0.8.1", admin_digest="sha256:admin-081")
+    service._record_known_good(second, record)
+
+    kept = service._previous_build.read()
+    assert first.admin_digest in kept
+    assert retention.calls[-1] == kept
+
+
+def test_the_way_back_changes_only_with_the_known_good_build_and_a_stale_one_is_dropped(tmp_path):
+    from admin.image_retention import PreviousBuildStore
+    from tests.test_admin_system_alignment import _build, _service
+
+    service, *_ = _service(tmp_path, image_retention=_Retention())
+    store = PreviousBuildStore(tmp_path / "state" / "previous-known-good.json")
+    service._previous_build = store
+    first, second = _build(), _build(tag="v0.8.1", admin_digest="sha256:admin-081")
+    modes = {"compatibility_mode": "modern_paired", "resource_strategy": "embedded"}
+    service._write_known_good(first, **modes)
+    service._write_known_good(second, **modes)
+    way_back = store.read()
+
+    service._write_known_good(second, **modes)
+    assert store.read() == way_back
+
+    service._outgoing_known_good_digests = lambda: None
+    service._write_known_good(first, **modes)
+    assert store.read() is None
+
+    service._outgoing_known_good_digests = lambda: {"sha256:old"}
+
+    def unwritable(_digests):
+        raise OSError("No space left on device")
+
+    store.write({"sha256:stale"})
+    store.write = unwritable
+    service._write_known_good(second, **modes)
+    assert not store.path.exists()
