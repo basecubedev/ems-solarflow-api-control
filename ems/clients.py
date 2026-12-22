@@ -1714,9 +1714,10 @@ def create_grid_meter_client(
 
     ``e3dc_sessions`` lets an E3/DC meter share its connection with an E3/DC
     device read in the same process; without it the meter owns its own.
-    ``sunspec_links`` does the same for a SunSpec meter and a SunSpec inverter
-    at one endpoint, which a SolarEdge inverter, taking a single Modbus leader,
-    needs.
+    ``sunspec_links`` does the same for a meter and an inverter read over
+    Modbus TCP at one endpoint, a SunSpec one or one with its maker's own
+    register map, which a SolarEdge inverter, taking a single Modbus leader,
+    and a Huawei SDongle need.
     ``max_age_seconds`` bounds a cached reading's age; without it the client
     asks at every reading for the ``telemetry_max_age_seconds`` the EMS runs.
     """
@@ -1764,8 +1765,11 @@ def create_grid_meter_client(
 
         profile = cfg.MODBUS_METER_PROFILES[meter_type]
         settings = cfg.modbus_profile_grid_meter_settings(config, meter_type)
+        shared = {}
+        if sunspec_links is not None:
+            shared["client_factory"] = sunspec_links.link(settings["host"], settings["port"]).client
         return ModbusMeterClient(
-            ProfileMeter(settings["host"], profile, port=settings["port"], unit_id=settings["unit_id"]),
+            ProfileMeter(settings["host"], profile, port=settings["port"], unit_id=settings["unit_id"], **shared),
             provider=profile.label,
         )
 

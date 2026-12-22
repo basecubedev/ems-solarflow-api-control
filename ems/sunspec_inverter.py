@@ -101,12 +101,19 @@ class SunSpecInverterDevice:
     inverter that is slow to answer, or unreachable, never holds a cycle up. A
     result older than ``RESULT_STALE_SECONDS`` counts as no read. The models
     are looked up once and again after a failed read.
+
+    ``locate`` and ``read`` say how the inverter is read, its SunSpec models
+    by default; an inverter with its maker's own register map passes its own,
+    and ``event`` names its log events and thread.
     """
 
-    def __init__(self, settings, link, *, clock=time.monotonic):
+    def __init__(self, settings, link, *, clock=time.monotonic, locate=locate_inverter, read=read_inverter, event="sunspec_modbus"):
         """``link`` reads the inverter's unit ID, as :meth:`ems.sunspec.SunSpecLink.unit` hands one out."""
 
         self.name = settings["name"]
+        self._locate = locate
+        self._read = read
+        self.event = event
         self.host = settings["host"]
         self.port = settings["port"]
         self.unit_id = settings["unit_id"]
@@ -132,7 +139,7 @@ class SunSpecInverterDevice:
 
     def start(self):
         if self._thread is None:
-            self._thread = threading.Thread(target=self._run, name=f"sunspec-modbus-{self.name}", daemon=True)
+            self._thread = threading.Thread(target=self._run, name=f"{self.event.replace('_', '-')}-{self.name}", daemon=True)
             self._thread.start()
 
     def stop(self):
@@ -148,7 +155,7 @@ class SunSpecInverterDevice:
             try:
                 delay = self.poll_once()
             except Exception as exc:
-                log_event(logging.ERROR, "sunspec_modbus_reader_failed", device=self.name, error_type=type(exc).__name__, error=exc)
+                log_event(logging.ERROR, f"{self.event}_reader_failed", device=self.name, error_type=type(exc).__name__, error=exc)
                 delay = MAXIMUM_RETRY_SECONDS
             self._stop.wait(delay)
 
@@ -157,8 +164,8 @@ class SunSpecInverterDevice:
 
         try:
             if self._models is None:
-                self._models = locate_inverter(self._link)
-            reading = read_inverter(self._link, self._models)
+                self._models = self._locate(self._link)
+            reading = self._read(self._link, self._models)
         except Exception as exc:
             self._models = None
             return self._failed(exc)
@@ -170,7 +177,7 @@ class SunSpecInverterDevice:
 
     def _succeeded(self, reading):
         if self.consecutive_failures:
-            log_event(logging.INFO, "sunspec_modbus_recovered", device=self.name, failed_reads=self.consecutive_failures)
+            log_event(logging.INFO, f"{self.event}_recovered", device=self.name, failed_reads=self.consecutive_failures)
         self.consecutive_failures = 0
         self._keep(SunSpecInverterStatus(reading, True, None, self._clock()))
         return POLL_SECONDS
@@ -181,7 +188,7 @@ class SunSpecInverterDevice:
         if self.consecutive_failures == 1:
             log_event(
                 logging.WARNING,
-                "sunspec_modbus_read_error",
+                f"{self.event}_read_error",
                 device=self.name,
                 endpoint=self.endpoint,
                 error_type=type(exc).__name__,

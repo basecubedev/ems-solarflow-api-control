@@ -22,7 +22,13 @@ import struct
 import threading
 from dataclasses import dataclass
 
-from ems.e3dc_modbus import ModbusError, ModbusExceptionResponse, ReadOnlyModbusTcpClient, decode_string
+from ems.e3dc_modbus import (
+    READ_HOLDING_REGISTERS,
+    ModbusError,
+    ModbusExceptionResponse,
+    ReadOnlyModbusTcpClient,
+    decode_string,
+)
 from ems.modbus_meters import ModbusTcpMeter
 
 SUNSPEC_BASES = (40000, 0, 50000)
@@ -348,7 +354,7 @@ class SunSpecLink:
 
         return self.unit(unit_id)
 
-    def read_registers(self, address, count, unit_id):
+    def read_registers(self, address, count, unit_id, function_code=READ_HOLDING_REGISTERS):
         if not self._lock.acquire(timeout=self.timeout):
             raise SunSpecLinkBusy(f"the Modbus connection to {self.host}:{self.port} stays busy")
         try:
@@ -357,7 +363,7 @@ class SunSpecLink:
                 client.connect()
                 self._client = client
             try:
-                return self._client.read_registers(address, count, unit_id=unit_id)
+                return self._client.read_registers(address, count, function_code=function_code, unit_id=unit_id)
             except ModbusExceptionResponse:
                 raise
             except Exception:
@@ -395,8 +401,10 @@ class _LinkedClient:
     def connect(self):
         return None
 
-    def read_registers(self, address, count, function_code=None, unit_id=None):
-        return self._link.read_registers(address, count, unit_id=self.unit_id if unit_id is None else unit_id)
+    def read_registers(self, address, count, function_code=READ_HOLDING_REGISTERS, unit_id=None):
+        return self._link.read_registers(
+            address, count, unit_id=self.unit_id if unit_id is None else unit_id, function_code=function_code
+        )
 
     def close(self):
         return None
