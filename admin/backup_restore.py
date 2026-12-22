@@ -390,6 +390,16 @@ class BackupStore:
         os.remove(path)
         return os.path.basename(path)
 
+    def archive_names(self):
+        """The archive names the safe listing offers."""
+
+        return self._iter_names()
+
+    def delete_archive_named(self, name):
+        """Delete one archive the safe listing names."""
+
+        return self.delete_archive(_safe_id(name))
+
     # --- backup sets -----------------------------------------------------
 
     def _set_path(self, set_id):
@@ -793,8 +803,9 @@ class BackupRestoreService:
     """Facade used by ``admin/server.py`` for all backup/restore actions."""
 
     def __init__(self, context_provider=detect_install_context, plans=None,
-                 ems_tool=None, after_config_restore=None):
+                 ems_tool=None, after_config_restore=None, after_backup=None):
         self._context_provider = context_provider
+        self._after_backup = after_backup
         self.plans = plans or RestorePlanRegistry()
         self._ems_tool = ems_tool
         self.restore_lock = threading.Lock()
@@ -987,11 +998,23 @@ class BackupRestoreService:
                            detail=f"Backup directory: {env.display_backup_dir()}"))
         try:
             if scope == "system":
-                return self._create_system(env, steps, password)
-            return self._create_single(env, steps, scope, password)
+                result = self._create_system(env, steps, password)
+            else:
+                result = self._create_single(env, steps, scope, password)
         except BackupRestoreError as exc:
             return {"ok": False, "status": "failed", "message": str(exc),
                     "steps": list(steps), "archives": []}
+        if result.get("ok") and callable(self._after_backup):
+            try:
+                self._after_backup()
+            except Exception:  # noqa: BLE001 - housekeeping never fails the backup it follows
+                pass
+        return result
+
+    def archive_store(self):
+        """The store of the backup directory as it is now."""
+
+        return self._store()
 
     @staticmethod
     def _create_password(request):

@@ -330,7 +330,8 @@ It is on by default and keeps:
   back of an InfluxDB upgrade.
 
 0 keeps everything of its kind. It never removes an image another program on
-the device uses.
+the device uses. It also keeps a number of each kind of backup; see
+[Old backups are removed by themselves](../admin-backup-restore.md#old-backups-are-removed-by-themselves).
 
 Before an update downloads anything, the cleanup runs first, and then the
 update needs **Free space an update needs** free on the device, 1 GB by

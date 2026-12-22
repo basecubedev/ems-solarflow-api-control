@@ -452,6 +452,7 @@ class GuidedUpgradeExecutor:
         config_apply=None,
         install_context_provider=detect_install_context,
         space_check=None,
+        on_backup=None,
     ):
         self.release_manager = release_manager or ReleaseManager()
         self.compose = compose or DockerCompose()
@@ -465,6 +466,7 @@ class GuidedUpgradeExecutor:
         )
         self._install_context_provider = install_context_provider
         self.space_check = space_check
+        self.on_backup = on_backup
 
     def execute(self, target_release, options, *, confirm=False, progress=None,
                 system_build=None):
@@ -1033,6 +1035,11 @@ class GuidedUpgradeExecutor:
                 "backup", "error", "Create backup",
                 detail="The created backup archive could not be identified.",
             )
+        if callable(self.on_backup):
+            try:
+                self.on_backup(archive)
+            except Exception:  # noqa: BLE001 - noting where a backup came from never fails the update
+                pass
         # ``detail`` is the user-safe execution context; ``archive`` is the exact
         # verified archive reference persisted for a durable resume.
         return _step(
