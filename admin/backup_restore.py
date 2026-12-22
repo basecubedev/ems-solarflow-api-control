@@ -40,6 +40,9 @@ CREATE_SCOPES = ("config", "databases", "influxdb", "system")
 RESTORE_SCOPES = ("config", "databases", "influxdb", "system")
 CONFLICT_POLICIES = ("abort", "keep", "replace")
 
+# The most backups one delete request may name.
+MAX_DELETE_IDS = 1000
+
 # InfluxDB has a dedicated EMS/CLI restore flow; its archives must never go
 # through the generic EMS file restore path (backup_mod.restore_backup). Admin
 # orchestrates the EMS CLI restore instead (see docs/user/admin-backup-restore.md).
@@ -962,6 +965,49 @@ class BackupRestoreService:
             return result
         name = store.delete_archive(backup_id)
         return {"ok": True, "deleted": name, "mode": "archive"}
+
+    def delete_backups(self, backup_ids, confirm):
+        """Delete several backups at once: full backups with their archives, then single archives.
+
+        Each ID is resolved through the safe listing as one delete would. An
+        archive that was listed when the request came and is gone once the full
+        backups are deleted went with one of them, also with one whose deletion
+        stopped halfway, and counts as deleted; an ID that names nothing listed
+        fails on its own, and the others are still deleted.
+        """
+
+        if confirm is not True:
+            raise BackupRestoreError("delete requires confirm=true")
+        if not isinstance(backup_ids, list) or not backup_ids or len(backup_ids) > MAX_DELETE_IDS:
+            raise BackupRestoreError(f"ids must be a list of 1 to {MAX_DELETE_IDS} backup ids")
+        if not all(isinstance(backup_id, str) and backup_id for backup_id in backup_ids):
+            raise BackupRestoreError("every id must be a backup id")
+        store = BackupStore(self._env())
+        wanted = list(dict.fromkeys(backup_ids))
+        sets = [backup_id for backup_id in wanted if store.read_set(backup_id) is not None]
+        listed = {_safe_id(name) for name in store.archive_names()}
+        deleted, failed = [], []
+        for set_id in sets:
+            try:
+                store.delete_set(set_id, "metadata_and_archives")
+            except (BackupRestoreError, OSError) as exc:
+                failed.append({"id": set_id, "error": str(exc)})
+                continue
+            deleted.append(set_id)
+        still = {_safe_id(name) for name in store.archive_names()}
+        for backup_id in wanted:
+            if backup_id in sets:
+                continue
+            if backup_id in listed and backup_id not in still:
+                deleted.append(backup_id)
+                continue
+            try:
+                store.delete_archive(backup_id)
+            except (BackupRestoreError, OSError) as exc:
+                failed.append({"id": backup_id, "error": str(exc)})
+                continue
+            deleted.append(backup_id)
+        return {"ok": not failed, "deleted": deleted, "failed": failed}
 
     # --- create ----------------------------------------------------------
 

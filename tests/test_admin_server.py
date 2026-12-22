@@ -6156,6 +6156,10 @@ class _TransitionGateBackupService:
         self.calls.append(("delete", backup_id, confirm, mode))
         return {"ok": True, "deleted": backup_id, "mode": mode}
 
+    def delete_backups(self, backup_ids, *, confirm):
+        self.calls.append(("delete_many", backup_ids, confirm))
+        return {"ok": True, "deleted": backup_ids, "failed": []}
+
 
 @pytest.mark.parametrize(
     ("path", "body", "blocked_call"),
@@ -6170,8 +6174,13 @@ class _TransitionGateBackupService:
             {"id": "backup-1", "confirm": True},
             "delete",
         ),
+        (
+            "/api/admin/maintenance/backups/delete-many",
+            {"ids": ["backup-1"], "confirm": True},
+            "delete_many",
+        ),
     ),
-    ids=("backup-restore", "backup-delete"),
+    ids=("backup-restore", "backup-delete", "backup-delete-many"),
 )
 def test_failed_transition_blocks_unrelated_maintenance_mutations(
     tmp_path, path, body, blocked_call

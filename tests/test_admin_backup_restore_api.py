@@ -256,6 +256,40 @@ def test_delete_endpoint_rejects_unknown_id(server, install):
     assert listing["summary"]["total"] == 1
 
 
+def test_many_backups_are_deleted_behind_one_confirmation_and_a_full_backup_with_its_archives(backup_server, install):
+    base, service = backup_server
+    _make_config_archive(install)
+    _make_config_archive(install)
+    status, listing = _request(base + "/api/admin/maintenance/backups")
+    ids = [backup["id"] for backup in listing["backups"]]
+    assert len(ids) == 2
+
+    status, data = _request(base + "/api/admin/maintenance/backups/delete-many", method="POST", body={"ids": ids})
+    assert (status, listing["summary"]["total"]) == (400, 2)
+
+    status, data = _request(base + "/api/admin/maintenance/backups/delete-many", method="POST", body={"ids": [*ids, "does-not-exist"], "confirm": True})
+
+    assert status == 200
+    assert (data["ok"], sorted(data["deleted"]), [item["id"] for item in data["failed"]]) == (False, sorted(ids), ["does-not-exist"])
+    status, listing = _request(base + "/api/admin/maintenance/backups")
+    assert listing["summary"]["total"] == 0
+
+
+def test_many_backups_are_not_deleted_while_a_restore_or_an_influxdb_job_runs(backup_server, install):
+    base, service = backup_server
+    _make_config_archive(install)
+    status, listing = _request(base + "/api/admin/maintenance/backups")
+    service.restore_lock.acquire()
+    try:
+        status, data = _request(base + "/api/admin/maintenance/backups/delete-many", method="POST", body={"ids": [listing["backups"][0]["id"]], "confirm": True})
+    finally:
+        service.restore_lock.release()
+
+    assert (status, data["error"]) == (409, "backup_job_running")
+    status, listing = _request(base + "/api/admin/maintenance/backups")
+    assert listing["summary"]["total"] == 1
+
+
 def test_delete_endpoint_removes_archive_and_refreshed_list_is_empty(server, install):
     _make_config_archive(install)
     backup_id = _first_backup_id(server)

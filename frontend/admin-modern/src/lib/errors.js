@@ -8,6 +8,7 @@ import { ApiError } from "../../../shared/lib/api.js";
  */
 export const KNOWN_ERRORS = Object.freeze([
   "system_transition_in_progress",
+  "backup_job_running",
   "system_alignment_incomplete",
   "setup_operation_required",
   "operation_mismatch",

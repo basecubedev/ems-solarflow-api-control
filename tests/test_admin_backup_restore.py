@@ -404,6 +404,29 @@ def test_create_system_backup_set_groups_archives(tmp_path):
         assert (_backup_dir(root) / name).is_file()
 
 
+def test_a_full_backup_and_its_own_archives_chosen_together_are_deleted_once(tmp_path):
+    from pathlib import Path
+
+    from admin.backup_restore import _safe_id
+
+    root = _build_install(tmp_path)
+    service = _service(root)
+    created = service.create_backup({"scope": "system"})
+    single = _make_config_archive(root)
+    set_id = created["backup_set"]["id"]
+    member_ids = [_safe_id(archive["name"]) for archive in created["backup_set"]["archives"]]
+
+    result = service.delete_backups([set_id, *member_ids, _safe_id(Path(single).name)], confirm=True)
+
+    assert (result["ok"], result["failed"]) == (True, [])
+    assert sorted(result["deleted"]) == sorted([set_id, *member_ids, _safe_id(Path(single).name)])
+    assert list(_backup_dir(root).glob("ems-*.tar.gz")) == []
+    with pytest.raises(BackupRestoreError, match="1 to 1000"):
+        service.delete_backups([], confirm=True)
+    with pytest.raises(BackupRestoreError, match="confirm"):
+        service.delete_backups([set_id], confirm=False)
+
+
 def test_a_disabled_influxdb_the_ems_finds_stopped_is_a_skip_not_a_failure(
     tmp_path, monkeypatch
 ):

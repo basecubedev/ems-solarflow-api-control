@@ -2105,6 +2105,9 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/maintenance/backups/delete":
             self._handle_backup_delete()
             return
+        if path == "/api/admin/maintenance/backups/delete-many":
+            self._handle_backup_delete_many()
+            return
         if path == "/api/setup/abandon":
             self._handle_setup_abandon()
             return
@@ -5408,6 +5411,37 @@ class AdminHandler(BaseHTTPRequestHandler):
         except BackupRestoreError as exc:
             self._send_json({"ok": False, "error": str(exc)}, status=400)
             return
+        self._send_json(result)
+
+    def _handle_backup_delete_many(self):
+        """Delete the backups ``ids`` names, at most MAX_DELETE_IDS, behind one confirmation.
+
+        Refused while a restore or an InfluxDB job holds the restore lock: such
+        a job may be reading one of them.
+        """
+
+        if self._reject_unrelated_transition_write():
+            return
+        body = self._read_json_body()
+        if body is None:
+            return
+        if not isinstance(body, dict) or set(body) - {"ids", "confirm"}:
+            self._send_json({"error": "unsupported delete field"}, status=400)
+            return
+        if body.get("confirm") is not True:
+            self._send_json({"error": "explicit delete confirmation is required"}, status=400)
+            return
+        service = self.server.backup_service
+        if not service.restore_lock.acquire(blocking=False):
+            self._send_json({"ok": False, "error": "backup_job_running"}, status=409)
+            return
+        try:
+            result = service.delete_backups(body.get("ids"), confirm=True)
+        except BackupRestoreError as exc:
+            self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+        finally:
+            service.restore_lock.release()
         self._send_json(result)
 
     def _handle_release_prepare(self, *, mode):

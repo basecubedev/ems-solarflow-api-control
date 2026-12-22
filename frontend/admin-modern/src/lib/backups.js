@@ -102,6 +102,7 @@ export function setView(set) {
     createdAt: set?.created_at || null,
     status: String(set?.status || ""),
     members: members.map((member) => ({ type: BACKUP_TYPES.includes(member?.type) ? member.type : null, typeText: String(member?.type || ""), present: member?.present !== false })),
+    memberIds: members.map((member) => (typeof member?.id === "string" ? member.id : "")).filter(Boolean),
     complete: members.length > 0 && members.every((member) => member?.present !== false) && set?.status !== "partial",
     missing: members.some((member) => member?.present === false),
     partial: set?.status === "partial",
@@ -111,6 +112,55 @@ export function setView(set) {
 
 /** Why a backup was made (ems/backup.py BACKUP_PURPOSES). */
 export const BACKUP_PURPOSES = Object.freeze(["manual", "auto", "rollback"]);
+
+/** The kinds a backup row can be, in the order the selection offers them. */
+export const ROW_KINDS = Object.freeze(["system", "config", "databases", "influxdb"]);
+
+/** A backup row's kind: a full backup (set) is ``system``, an archive its type. */
+export function rowKind(row) {
+  return row?.rowKind === "set" ? "system" : row?.type || "other";
+}
+
+/** The key a row is selected by, the same for a set and an archive of one id. */
+export const rowKey = (row) => `${row?.rowKind}-${row?.id}`;
+
+/** The ids of the archives a full backup holds, which the list also shows on their own. */
+function memberIds(rows) {
+  return new Set((rows || []).filter((row) => row?.rowKind === "set").flatMap((row) => row.memberIds || []));
+}
+
+const ownArchive = (row, members) => row?.rowKind !== "archive" || !members.has(row.id);
+
+/**
+ * The keys of every row of ``kind``. An archive a full backup holds is left
+ * out: choosing all settings backups must not take a full backup apart.
+ */
+export function keysOfKind(rows, kind) {
+  const members = memberIds(rows);
+  return (rows || []).filter((row) => rowKind(row) === kind && ownArchive(row, members)).map(rowKey);
+}
+
+/** The keys Select all takes: every full backup and every archive no full backup holds. */
+export function allKeys(rows) {
+  const members = memberIds(rows);
+  return (rows || []).filter((row) => ownArchive(row, members)).map(rowKey);
+}
+
+/**
+ * What a selection holds: its rows, how many of each kind, whether a full
+ * backup is among them, and how many chosen archives belong to a full
+ * backup that is not chosen with them, which the deletion leaves incomplete.
+ */
+export function selectionSummary(rows, keys) {
+  const chosen = new Set(keys || []);
+  const picked = (rows || []).filter((row) => chosen.has(rowKey(row)));
+  const counts = {};
+  for (const row of picked) counts[rowKind(row)] = (counts[rowKind(row)] || 0) + 1;
+  const keptSets = (rows || []).filter((row) => row?.rowKind === "set" && !chosen.has(rowKey(row)));
+  const keptMembers = memberIds(keptSets);
+  const orphaned = picked.filter((row) => row.rowKind === "archive" && keptMembers.has(row.id)).length;
+  return { rows: picked, count: picked.length, counts, full: Boolean(counts.system), orphaned };
+}
 
 /**
  * Newest first by creation time, whatever order the server lists them in (it

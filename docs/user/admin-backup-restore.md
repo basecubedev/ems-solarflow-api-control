@@ -179,6 +179,18 @@ traversal, absolute paths, symlinks and unknown files are rejected. Deleting a
 backup set asks whether to remove only the grouping metadata or the metadata
 and its member archives.
 
+To delete many backups at once, tick the box in front of each one, or use the
+bar above the list: **Select all**, or one of the kinds (**Complete system**,
+**Settings**, **Local databases**, **Analytics data**), which ticks every
+backup of that kind; **Clear selection** unticks them. Neither ticks an
+archive a full backup holds, so choosing all settings backups never takes a
+full backup apart; tick such an archive by hand and the question says that
+its full backup will then be incomplete. **Delete selected (N)**
+then asks once, naming how many of each kind go, and deletes them all; a full
+backup goes with its archive files. While a restore or an InfluxDB upgrade
+runs, nothing is deleted this way. A backup that could not be deleted is named
+in the message afterwards, and the others are still deleted.
+
 ## Old backups are removed by themselves
 
 So that backups do not fill the disk, **Cleanup** among the **System features**

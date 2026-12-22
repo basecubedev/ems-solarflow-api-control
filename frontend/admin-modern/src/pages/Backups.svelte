@@ -16,7 +16,7 @@
   import { system, ensure, reload } from "../state/system.svelte.js";
   import { adminDownload, adminSend } from "../state/auth.svelte.js";
   import { backupJobs, contactLost, createBackup, dismissRestore, followAgain, reloadIfGone, startUnanswered, uploadBackup } from "../state/backupJobs.svelte.js";
-  import { CREATE_SCOPES, INFLUX_REASONS, archiveView, listWarningView, newestFirst, setView, scopeAvailable, stepView } from "../lib/backups.js";
+  import { CREATE_SCOPES, INFLUX_REASONS, ROW_KINDS, allKeys, archiveView, keysOfKind, listWarningView, newestFirst, rowKey, rowKind, selectionSummary, setView, scopeAvailable, stepView } from "../lib/backups.js";
   import { errorKey, errorView } from "../lib/errors.js";
 
   ensure("backups");
@@ -58,6 +58,14 @@
   let detailsFor = $state.raw(null);
   let deleting = $state.raw(null);
   let setDeleteMode = $state("metadata_and_archives");
+  let chosen = $state([]);
+  let deletingMany = $state(false);
+  let allBox = $state();
+  const choice = $derived(selectionSummary(rows, chosen));
+  const kindsListed = $derived(ROW_KINDS.filter((kind) => keysOfKind(rows, kind).length));
+  const selectable = $derived(allKeys(rows));
+  const allChosen = $derived(selectable.length > 0 && selectable.every((key) => chosen.includes(key)));
+  const choiceText = $derived(ROW_KINDS.filter((kind) => choice.counts[kind]).map((kind) => `${choice.counts[kind]} × ${t(`backup.type.${kind}`)}`).join(", "));
   let fileInput = $state();
   let createButton = $state();
   let bringBackButton = $state();
@@ -84,6 +92,47 @@
   $effect(() => {
     if (!scopeAvailable(scope, listing)) scope = "system";
   });
+
+  $effect(() => {
+    if (allBox) allBox.indeterminate = choice.count > 0 && !allChosen;
+  });
+
+  /** A chosen backup the list no longer names is no longer chosen. */
+  $effect(() => {
+    const listed = new Set(rows.map(rowKey));
+    if (chosen.some((key) => !listed.has(key))) chosen = chosen.filter((key) => listed.has(key));
+  });
+
+  function toggle(key) {
+    chosen = chosen.includes(key) ? chosen.filter((item) => item !== key) : [...chosen, key];
+  }
+
+  function toggleAll() {
+    chosen = allChosen ? [] : [...new Set([...chosen, ...selectable])];
+  }
+
+  function chooseKind(kind) {
+    chosen = [...new Set([...chosen, ...keysOfKind(rows, kind)])];
+  }
+
+  async function removeMany() {
+    const picked = choice.rows;
+    deletingMany = false;
+    if (!picked.length) return;
+    const ids = picked.map((row) => row.id);
+    try {
+      const result = await adminSend("/api/admin/maintenance/backups/delete-many", { body: { ids, confirm: true } });
+      const failed = Array.isArray(result?.failed) ? result.failed.map((item) => picked.find((row) => row.id === item?.id)?.name || String(item?.id || "")) : [];
+      const deleted = Array.isArray(result?.deleted) ? result.deleted.length : 0;
+      notice = failed.length ? { tone: "partial", text: t("backups.deletedSome", { n: deleted, names: failed.join(", ") }) } : { tone: "ok", text: t("backups.deletedMany", { n: deleted }) };
+      if (restoreTarget && ids.includes(restoreTarget.id)) closeRestore();
+      chosen = [];
+    } catch (error) {
+      notice = { tone: "fault", ...errorView(error, t, t("backups.deleteFailed")) };
+    } finally {
+      reload("backups", "overview");
+    }
+  }
 
   async function download(archive) {
     notice = { tone: "busy", text: t("backups.preparing", { name: archive.name }) };
@@ -217,11 +266,27 @@
   {:else if !archives.length && !sets.length}
     <Empty text={t("backups.none")} icon="archive" />
   {:else}
+    <div class="select-bar" data-testid="backup-select">
+      <label class="check"><input type="checkbox" checked={allChosen} bind:this={allBox} onchange={toggleAll} data-testid="select-all" />{t("backups.selectAll")}</label>
+      {#if kindsListed.length > 1}
+        <span class="muted small">{t("backups.selectKind")}</span>
+        {#each kindsListed as kind (kind)}
+          <button class="btn secondary small" type="button" onclick={() => chooseKind(kind)} aria-label={t("backups.selectKindNamed", { kind: t(`backup.type.${kind}`) })} data-testid={`select-${kind}`}>{t(`backup.type.${kind}`)}</button>
+        {/each}
+      {/if}
+      {#if choice.count}
+        <span class="bar-end">
+          <button class="btn secondary small" type="button" onclick={() => (chosen = [])} data-testid="select-none">{t("backups.selectNone")}</button>
+          <button class="btn danger small" type="button" disabled={busy} onclick={() => (deletingMany = true)} data-testid="delete-selected"><Icon name="trash-2" size="sm" />{t("backups.deleteSelected", { n: choice.count })}</button>
+        </span>
+      {/if}
+    </div>
     <ul class="list" data-testid="backup-list">
       {#each rows as row (`${row.rowKind}-${row.id}`)}
         {#if row.rowKind === "set"}
           {@const set = row}
-          <li class="row inner" data-kind="set">
+          <li class="row inner" class:chosen={chosen.includes(rowKey(set))} data-kind="set">
+            <input class="pick" type="checkbox" checked={chosen.includes(rowKey(set))} onchange={() => toggle(rowKey(set))} aria-label={t("backups.selectNamed", { name: set.name })} data-testid="backup-pick" />
             <span class="icon-tile sm c-inv"><Icon name="boxes" /></span>
             <div class="words">
               <div class="name ellipsis" title={set.name}>{set.name}</div>
@@ -237,7 +302,8 @@
           </li>
         {:else}
           {@const archive = row}
-          <li class="row inner" data-kind="archive" data-type={archive.type || archive.typeText}>
+          <li class="row inner" class:chosen={chosen.includes(rowKey(archive))} data-kind="archive" data-type={archive.type || archive.typeText}>
+            <input class="pick" type="checkbox" checked={chosen.includes(rowKey(archive))} onchange={() => toggle(rowKey(archive))} aria-label={t("backups.selectNamed", { name: archive.name })} data-testid="backup-pick" />
             <span class="icon-tile sm {TYPE_TONES[archive.type] || 'c-idle'}"><Icon name={TYPE_ICONS[archive.type] || "file-archive"} /></span>
             <div class="words">
               <div class="name ellipsis" title={archive.name}>{archive.name}</div>
@@ -279,6 +345,16 @@
   oncancel={() => (deleting = null)}
 />
 
+<ConfirmDialog
+  open={deletingMany}
+  title={t("backups.deleteManyTitle", { n: choice.count })}
+  lines={[t("backups.deleteManyWhat", { what: choiceText }), ...(choice.full ? [t("backups.deleteManyFull")] : []), ...(choice.orphaned ? [t("backups.deleteManyMembers", { n: choice.orphaned })] : []), t("backups.deleteManyUndo")]}
+  confirmLabel={t("backups.deleteSelected", { n: choice.count })}
+  danger
+  onconfirm={removeMany}
+  oncancel={() => (deletingMany = false)}
+/>
+
 <Dialog open={deleting?.kind === "set"} title={t("backups.deleteSetTitle")} onclose={() => (deleting = null)}>
   <p class="muted">{t("backups.deleteSetLead", { name: deleting?.name || "" })}</p>
   <fieldset class="set-modes">
@@ -315,6 +391,12 @@
   .outcome.failed :global(svg.i), .outcome.fault :global(svg.i) { color: var(--m-fault); }
   .outcome.lost :global(svg.i), .outcome.partial :global(svg.i), .outcome.unknown :global(svg.i) { color: var(--m-warn); }
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+  .select-bar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: 0 0 var(--s3); }
+  .select-bar .check { display: inline-flex; align-items: center; gap: 8px; margin-right: var(--s2); font-size: 13px; }
+  .select-bar .small { font-size: 12.5px; }
+  .bar-end { display: inline-flex; gap: var(--s2); margin-left: auto; flex-wrap: wrap; }
+  .pick { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+  .row.chosen { outline: 1px solid color-mix(in srgb, var(--m-fault) 45%, transparent); }
   .row { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
   .row .words { flex: 1 1 180px; min-width: 0; }
   .name { font-weight: 600; font-family: var(--m-mono); font-size: 13px; }
