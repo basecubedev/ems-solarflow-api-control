@@ -113,6 +113,18 @@ export function setView(set) {
 /** Why a backup was made (ems/backup.py BACKUP_PURPOSES). */
 export const BACKUP_PURPOSES = Object.freeze(["manual", "auto", "rollback"]);
 
+/** How many backups one delete request names; a longer selection goes in several (admin/backup_restore.py MAX_DELETE_IDS is the most one takes). */
+export const DELETE_BATCH = 500;
+
+/** ``items`` in consecutive slices of at most ``size``. */
+export function batches(items, size = DELETE_BATCH) {
+  const list = Array.isArray(items) ? items : [];
+  const step = Math.max(1, Math.floor(size) || 1);
+  const out = [];
+  for (let start = 0; start < list.length; start += step) out.push(list.slice(start, start + step));
+  return out;
+}
+
 /** The kinds a backup row can be, in the order the selection offers them. */
 export const ROW_KINDS = Object.freeze(["system", "config", "databases", "influxdb"]);
 

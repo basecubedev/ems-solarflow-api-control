@@ -317,6 +317,8 @@ from ems.zendure_mqtt.config_entries import EXTERNAL_MQTT_TYPE
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 SHARED_STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dashboard", "static")
 MAX_JSON_BODY_BYTES = 4 * 1024
+# A delete of many backups names each by its 64-character id; room for the most it takes.
+MAX_DELETE_MANY_BODY_BYTES = 128 * 1024
 MAX_MQTT_MAPPING_BODY_BYTES = 256 * 1024
 
 # A backup archive is the one request body that is not JSON. It is streamed to
@@ -5422,7 +5424,7 @@ class AdminHandler(BaseHTTPRequestHandler):
 
         if self._reject_unrelated_transition_write():
             return
-        body = self._read_json_body()
+        body = self._read_json_body(max_bytes=MAX_DELETE_MANY_BODY_BYTES)
         if body is None:
             return
         if not isinstance(body, dict) or set(body) - {"ids", "confirm"}:
