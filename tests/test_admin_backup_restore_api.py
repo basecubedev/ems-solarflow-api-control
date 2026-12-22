@@ -275,6 +275,26 @@ def test_many_backups_are_deleted_behind_one_confirmation_and_a_full_backup_with
     assert listing["summary"]["total"] == 0
 
 
+def test_a_long_selection_fits_one_request_up_to_the_most_ids_it_takes(backup_server, install):
+    """The live system held 193 backups; 4 KiB took about 60 ids, and a longer selection deleted nothing."""
+
+    from admin.backup_restore import MAX_DELETE_IDS
+
+    base, _service = backup_server
+    _make_config_archive(install)
+    status, listing = _request(base + "/api/admin/maintenance/backups")
+    real = listing["backups"][0]["id"]
+    ids = [real] + [f"{index:064x}" for index in range(1, MAX_DELETE_IDS)]
+
+    status, data = _request(base + "/api/admin/maintenance/backups/delete-many", method="POST", body={"ids": ids, "confirm": True})
+
+    assert status == 200, data
+    assert data["deleted"] == [real]
+    assert len(data["failed"]) == MAX_DELETE_IDS - 1
+    status, data = _request(base + "/api/admin/maintenance/backups/delete-many", method="POST", body={"ids": ids + ["0" * 64], "confirm": True})
+    assert status == 400
+
+
 def test_many_backups_are_not_deleted_while_a_restore_or_an_influxdb_job_runs(backup_server, install):
     base, service = backup_server
     _make_config_archive(install)
@@ -460,3 +480,17 @@ def test_a_second_restore_is_refused_while_one_runs(install):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_the_page_sends_no_more_ids_in_one_request_than_the_server_takes():
+    import re
+    from pathlib import Path
+
+    from admin.backup_restore import MAX_DELETE_IDS
+    from admin.server import MAX_DELETE_MANY_BODY_BYTES
+
+    source = (Path(__file__).resolve().parents[1] / "frontend/admin-modern/src/lib/backups.js").read_text(encoding="utf-8")
+    batch = int(re.search(r"export const DELETE_BATCH = (\d+);", source).group(1))
+
+    assert 0 < batch <= MAX_DELETE_IDS
+    assert MAX_DELETE_IDS * (64 + 4) + 64 < MAX_DELETE_MANY_BODY_BYTES

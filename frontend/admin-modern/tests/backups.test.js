@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CREATE_SCOPES, CREATE_STEPS, RESTORE_STEPS, FILE_ACTIONS, allKeys, archiveView, keysOfKind, latestBackup, listWarningView, newestFirst, rowKey, rowKind, scopeAvailable, selectionSummary, setView, stepView, fileActionKey } from "../src/lib/backups.js";
+import { CREATE_SCOPES, CREATE_STEPS, RESTORE_STEPS, FILE_ACTIONS, allKeys, archiveView, batches, DELETE_BATCH, keysOfKind, latestBackup, listWarningView, newestFirst, rowKey, rowKind, scopeAvailable, selectionSummary, setView, stepView, fileActionKey } from "../src/lib/backups.js";
 
 const SERVER = readFileSync(new URL("../../../admin/backup_restore.py", import.meta.url), "utf8");
 
@@ -89,4 +89,13 @@ test("a selection counts its backups by kind, and the quick choices leave a full
   assert.equal(selectionSummary(rows, ["archive-m1", "set-s1"]).orphaned, 0);
   assert.equal(rowKey({ rowKind: "set", id: "a1" }) === rowKey(rows[2]), false);
   assert.equal(selectionSummary(rows, []).full, false);
+});
+
+test("a long selection is sent in slices no delete request refuses", () => {
+  const ids = Array.from({ length: 1203 }, (_, index) => `id${index}`);
+  const parts = batches(ids);
+  assert.deepEqual(parts.map((part) => part.length), [DELETE_BATCH, DELETE_BATCH, 203]);
+  assert.deepEqual(parts.flat(), ids);
+  assert.deepEqual(batches([]), []);
+  assert.ok(DELETE_BATCH <= 1000);
 });

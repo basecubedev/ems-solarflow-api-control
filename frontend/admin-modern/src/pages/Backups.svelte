@@ -16,7 +16,7 @@
   import { system, ensure, reload } from "../state/system.svelte.js";
   import { adminDownload, adminSend } from "../state/auth.svelte.js";
   import { backupJobs, contactLost, createBackup, dismissRestore, followAgain, reloadIfGone, startUnanswered, uploadBackup } from "../state/backupJobs.svelte.js";
-  import { CREATE_SCOPES, INFLUX_REASONS, ROW_KINDS, allKeys, archiveView, keysOfKind, listWarningView, newestFirst, rowKey, rowKind, selectionSummary, setView, scopeAvailable, stepView } from "../lib/backups.js";
+  import { CREATE_SCOPES, INFLUX_REASONS, ROW_KINDS, allKeys, archiveView, batches, keysOfKind, listWarningView, newestFirst, rowKey, rowKind, selectionSummary, setView, scopeAvailable, stepView } from "../lib/backups.js";
   import { errorKey, errorView } from "../lib/errors.js";
 
   ensure("backups");
@@ -119,16 +119,19 @@
     const picked = choice.rows;
     deletingMany = false;
     if (!picked.length) return;
-    const ids = picked.map((row) => row.id);
+    const ids = [...picked.filter((row) => row.rowKind === "set"), ...picked.filter((row) => row.rowKind !== "set")].map((row) => row.id);
+    const outcomes = [];
+    const deletedSoFar = () => outcomes.reduce((sum, result) => sum + (Array.isArray(result?.deleted) ? result.deleted.length : 0), 0);
     try {
-      const result = await adminSend("/api/admin/maintenance/backups/delete-many", { body: { ids, confirm: true } });
-      const failed = Array.isArray(result?.failed) ? result.failed.map((item) => picked.find((row) => row.id === item?.id)?.name || String(item?.id || "")) : [];
-      const deleted = Array.isArray(result?.deleted) ? result.deleted.length : 0;
+      for (const part of batches(ids)) outcomes.push(await adminSend("/api/admin/maintenance/backups/delete-many", { body: { ids: part, confirm: true } }));
+      const failed = outcomes.flatMap((result) => (Array.isArray(result?.failed) ? result.failed : [])).map((item) => picked.find((row) => row.id === item?.id)?.name || String(item?.id || ""));
+      const deleted = deletedSoFar();
       notice = failed.length ? { tone: "partial", text: t("backups.deletedSome", { n: deleted, names: failed.join(", ") }) } : { tone: "ok", text: t("backups.deletedMany", { n: deleted }) };
       if (restoreTarget && ids.includes(restoreTarget.id)) closeRestore();
       chosen = [];
     } catch (error) {
-      notice = { tone: "fault", ...errorView(error, t, t("backups.deleteFailed")) };
+      const reason = errorView(error, t, t("backups.deleteFailed"));
+      notice = deletedSoFar() ? { tone: "partial", text: t("backups.deletedThenStopped", { n: deletedSoFar(), reason: reason.text }) } : { tone: "fault", ...reason };
     } finally {
       reload("backups", "overview");
     }
