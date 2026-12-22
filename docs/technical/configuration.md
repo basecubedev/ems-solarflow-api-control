@@ -598,6 +598,29 @@ hours **pauses** the automatic update: it starts nothing until you press
 followed by the bundled InfluxDB upgrade the Updates page offers, which makes
 its own backup first. The Appliance Manager never updates itself here.
 
+## Cleanup
+
+`cleanup` sets what the Admin console removes so the disk does not fill with
+old update images, and is on by default. It is read at each run, so a change
+needs no restart.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `false` removes nothing and checks no free space. |
+| `keep_builds` | `5` | EMS and Admin builds that stay after an update, the running one and the way back among them; `0` keeps all. |
+| `keep_influxdb_images` | `2` | InfluxDB images that stay, the running one and an InfluxDB upgrade's way back among them; `0` keeps all. |
+
+After each update, once the new build is recorded as known good, the oldest
+EMS and Admin images beyond `keep_builds` are removed, and of the `influxdb`
+repository the oldest images tagged with an InfluxDB 2.x version beyond
+`keep_influxdb_images`. Never removed: an image a container uses, the build
+that runs and the one before it, an image a pending update needs, the
+InfluxDB image `docker-compose.yml` runs, the two an InfluxDB upgrade record
+names, the InfluxDB image this Admin ships, any image of another repository.
+An unused `influxdb:2.x` image of another program on the same computer is an
+InfluxDB image like the bundled one's; set `keep_influxdb_images` to `0`
+there. See [System Build pairing](system-build-pairing.md) for the rules.
+
 ## Battery Full-Charge Assist
 
 `battery_full_charge_assist.enabled` defaults to `true` for new configs. The

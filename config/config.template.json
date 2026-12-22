@@ -503,5 +503,26 @@
     "window_start": "00:00",
     "window_end": "05:00",
     "include_influxdb": false
+  },
+
+  "cleanup": {
+    "_comment": [
+      "Cleanup through the Admin console, on by default.",
+      "After each update it keeps the newest keep_builds EMS and Admin builds and",
+      "keep_influxdb_images InfluxDB images, never the running one or the way back.",
+      "Before an update downloads anything it cleans up and needs min_free_space_gb free.",
+      "backups: how many of each kind stay; backups made by hand stay, except full.",
+      "0 keeps everything."
+    ],
+    "enabled": true,
+    "keep_builds": 5,
+    "keep_influxdb_images": 2,
+    "min_free_space_gb": 1,
+    "backups": {
+      "full": 5,
+      "config": 10,
+      "databases": 5,
+      "influxdb": 3
+    }
   }
 }

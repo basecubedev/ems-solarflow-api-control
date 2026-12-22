@@ -12,7 +12,7 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
 export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "e3dc_modbus", "opendtu_http", "ahoydtu_http", "sunspec_modbus", "apsystems_ez1", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
-export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update"]);
+export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update", "cleanup"]);
 
 /**
  * Each feature's mark, in the tone the dashboard gives the same thing: the
@@ -33,6 +33,7 @@ export const FEATURE_LOOKS = Object.freeze({
   influxdb: { icon: "chart-spline", tone: "c-soc" },
   forecast: { icon: "cloud-sun", tone: "c-pv" },
   auto_update: { icon: "calendar-clock", tone: "c-out" },
+  cleanup: { icon: "eraser", tone: "c-idle" },
 });
 export const SECTION_LOOK = Object.freeze({ icon: "settings-2", tone: "c-pv" });
 
@@ -43,7 +44,7 @@ export const SECTION_LOOK = Object.freeze({ icon: "settings-2", tone: "c-pv" });
  */
 export const FEATURE_GROUPS = Object.freeze([
   Object.freeze({ id: "control", features: Object.freeze(["winter", "battery_care", "battery_full_charge_assist", "ac_charge_control"]) }),
-  Object.freeze({ id: "system", features: Object.freeze(["zendure_mqtt", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update"]) }),
+  Object.freeze({ id: "system", features: Object.freeze(["zendure_mqtt", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update", "cleanup"]) }),
 ]);
 
 /** The sections of the Features tab by group, in catalogue order; a group without a section is left out. */

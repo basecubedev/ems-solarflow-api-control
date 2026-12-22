@@ -152,6 +152,10 @@ from admin.influx_upgrade import RECORD_FILE as INFLUX_UPGRADE_RECORD_FILE
 from admin.influx_upgrade import ROLLBACK_STEPS as INFLUX_ROLLBACK_STEPS
 from admin.influx_upgrade import UPGRADE_STEPS as INFLUX_UPGRADE_STEPS
 from admin.influx_upgrade import InfluxUpgradeService
+from admin.influx_upgrade import UpgradeRecordStore as InfluxUpgradeRecordStore
+from admin.influx_upgrade import default_target_image as influx_target_image
+from admin.cleanup import CleanupSettings
+from ems.influx_image import compose_image as influx_compose_image
 from admin.ems_tool import ems_container_name
 from admin.maintenance import run_maintenance_overview
 from admin.maintenance_config import (
@@ -930,6 +934,34 @@ def _running_pair_healthy(docker):
         return False
 
 
+def _installed_cleanup_settings():
+    """The Cleanup feature's settings from the installed config; the defaults where it cannot be read."""
+
+    context = detect_install_context()
+    try:
+        config = json.loads(context.config_path.read_bytes().decode("utf-8")) if context.config_exists else {}
+    except (OSError, UnicodeError, ValueError):
+        config = {}
+    return CleanupSettings.from_config(config)
+
+
+def _influxdb_images_to_keep(admin_data_dir):
+    """The InfluxDB images a cleanup must keep: the one the compose file runs, an upgrade's two, the shipped one.
+
+    Raises when the compose file or the upgrade record cannot be read, so the
+    cleanup leaves InfluxDB alone rather than guess.
+    """
+
+    context = detect_install_context()
+    if not context.compose_exists:
+        raise ValueError("no docker-compose.yml names the InfluxDB image")
+    running = influx_compose_image(Path(context.compose_path).read_text(encoding="utf-8"))
+    if running is None:
+        raise ValueError("docker-compose.yml names no InfluxDB image of one version")
+    record = InfluxUpgradeRecordStore(Path(admin_data_dir) / INFLUX_UPGRADE_RECORD_FILE).read() or {}
+    return {running, record.get("from_image"), record.get("to_image"), influx_target_image()} - {None}
+
+
 def _build_system_alignment(
     *,
     release_manager,
@@ -970,6 +1002,8 @@ def _build_system_alignment(
             print(f"image retention skipped: {result['skipped']}", flush=True)
         elif result.get("removed"):
             print(f"image retention removed {len(result['removed'])} image(s)", flush=True)
+        if result.get("influxdb_skipped"):
+            print(f"image retention left InfluxDB alone: {result['influxdb_skipped']}", flush=True)
 
     return SystemAlignmentService(
         # One verified resolution is reused across validate → Continue / Update
@@ -1000,6 +1034,8 @@ def _build_system_alignment(
             known_good_store=known_good_store,
             transition_store=transition_store,
             on_event=_retention_event,
+            settings=_installed_cleanup_settings,
+            influxdb_protected=lambda: _influxdb_images_to_keep(admin_data_dir),
         ),
     )
 

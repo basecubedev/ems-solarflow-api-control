@@ -317,6 +317,21 @@ last run ended.
 The settings are described in
 [Configuration](../../technical/configuration.md#automatic-update).
 
+## Cleanup
+
+Every update leaves the images it downloaded on the device. So that a small
+card or disk does not fill up, **Cleanup** among the **System features** under
+**Settings & devices → Features** removes the oldest ones after each update.
+It is on by default and keeps:
+
+- **EMS and Admin builds to keep**: 5 by default, the running build and the
+  way back among them;
+- **InfluxDB versions to keep**: 2 by default, the running one and the way
+  back of an InfluxDB upgrade.
+
+0 keeps everything of its kind. It never removes an image another program on
+the device uses. See [Cleanup](../../technical/configuration.md#cleanup).
+
 ## What happens in the background
 
 - **Admin and EMS are one build.** You make one version decision. Updating the

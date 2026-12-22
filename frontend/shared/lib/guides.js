@@ -66,6 +66,7 @@ export const GUIDES = Object.freeze({
   "feature.influxdb": "user/dashboard/energy.md#the-analytics-page",
   "feature.forecast": "user/dashboard/forecast.md",
   "feature.auto_update": "user/admin/guided-upgrade.md#automatic-update",
+  "feature.cleanup": "user/admin/guided-upgrade.md#cleanup",
   glossary: "user/glossary.md",
 });
 

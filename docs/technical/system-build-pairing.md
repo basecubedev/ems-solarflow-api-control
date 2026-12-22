@@ -393,7 +393,10 @@ years of monthly releases — and a full card stops InfluxDB and the EMS from
 writing, whose documented recovery is re-flashing.
 
 [`admin/image_retention.py`](../../admin/image_retention.py) keeps the newest
-**five per repository**, development and release builds sharing one budget. It
+**five per repository** by default, development and release builds sharing one
+budget; the Cleanup feature (`cleanup.keep_builds`, see
+[configuration](configuration.md#cleanup)) sets the number, 0 keeps every
+build, and `cleanup.enabled: false` stops the run. It
 runs at install time rather than on a timer, immediately **after** the
 known-good write: only then is it visible which build is running, which is the
 rollback target, and which a pending transition still needs. A timer would have
@@ -402,11 +405,18 @@ just pulled.
 
 Two bounds make it safe to run unattended:
 
-- **Only the two product repositories.** `MANAGED_REPOSITORIES` is the whole of
-  what may be removed. An image that cannot be proven to come from one of them
-  — a foreign image such as InfluxDB, or a locally built one named without a
-  registry — is never a candidate. Missing an image costs disk space; removing
-  somebody else's costs their data.
+- **Only the two product repositories, and InfluxDB by version.**
+  `MANAGED_REPOSITORIES` is what may be removed of the product. An image that
+  cannot be proven to come from one of them — a foreign image, or a locally
+  built one named without a registry — is never a candidate. Missing an image
+  costs disk space; removing somebody else's costs their data. The one
+  exception is the bundled InfluxDB, whose images pile up with each InfluxDB
+  upgrade: an `influxdb` image tagged with a 2.x version (`influxdb:2.7.11`)
+  is a candidate, of which `cleanup.keep_influxdb_images` stay (2 by default),
+  never one tagged otherwise or untagged. The image `docker-compose.yml` runs,
+  both images an InfluxDB upgrade record names (its way back) and the image
+  this Admin ships always stay; when the compose file or that record cannot
+  be read, InfluxDB is left alone and the builds are still cleaned up.
 - **Never the way back.** Protected digests come from known-good and the pending
   transition, and are counted against the budget first. Ordering alone would not
   do: a downgrade makes the rollback target an *old* image. `docker rmi` also

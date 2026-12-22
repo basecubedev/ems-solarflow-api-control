@@ -17,6 +17,12 @@ host runs whatever else its owner puts there; an image that cannot be proven
 to come from one of these two repositories is never a candidate, including an
 untagged one whose origin is no longer readable.
 
+*InfluxDB by its version tags only.* The bundled InfluxDB is not ours, but
+its images pile up the same way with each InfluxDB upgrade. Of the
+``influxdb`` repository only an image tagged with an InfluxDB 2.x version
+(``influxdb:2.7.11``) is a candidate, never one tagged otherwise or not at
+all, and each is kept by the reference an InfluxDB record names it by.
+
 *Never the way back.* Keeping the newest N is not by itself safe, because the
 rollback target is the build that ran *before*, which is not the same as the
 build that was *built* most recently -- a downgrade makes the previous build an
@@ -27,6 +33,7 @@ from ordering.
 import dataclasses
 
 from admin.admin_update import ADMIN_IMAGE_REPO, EMS_IMAGE_REPO
+from ems.influx_image import parse_image
 
 # The complete set of repositories this module may remove from. Anything else
 # on the host belongs to somebody else.
@@ -38,11 +45,28 @@ MANAGED_REPOSITORIES = (ADMIN_IMAGE_REPO, EMS_IMAGE_REPO)
 # and would otherwise evict the releases it has to be able to return to.
 DEFAULT_KEEP = 5
 
+INFLUXDB_REPOSITORY = "influxdb"
+
 
 def is_managed(repository) -> bool:
     """Whether this repository is one of the two this product owns."""
 
     return str(repository or "") in MANAGED_REPOSITORIES
+
+
+def _candidate(repository, tag):
+    """Whether an image of ``repository`` tagged ``tag`` may ever be removed."""
+
+    if is_managed(repository):
+        return True
+    return repository == INFLUXDB_REPOSITORY and parse_image(f"{INFLUXDB_REPOSITORY}:{tag}") is not None
+
+
+def _budget(keep, repository):
+    """The number of images ``repository`` keeps; 0 keeps every one."""
+
+    value = keep.get(repository, 0) if isinstance(keep, dict) else keep
+    return max(int(value), 0)
 
 
 def plan_removals(images, *, protected_digests=(), keep=DEFAULT_KEEP):
@@ -54,13 +78,15 @@ def plan_removals(images, *, protected_digests=(), keep=DEFAULT_KEEP):
     ``created`` descending, with the digest as a tiebreak so a run is
     reproducible when two images share a timestamp.
 
-    An image is removable only when its repository is managed, its digest is
-    readable, it is not protected, and it falls outside the newest ``keep`` of
-    its repository. Returns digests in the order they may be removed, oldest
+    An image is removable only when its repository is managed (or it is an
+    InfluxDB image tagged with a 2.x version), its digest is readable, it is
+    not protected, and it falls outside the newest ``keep`` of its repository.
+    ``keep`` is one number for every repository or one per repository, where a
+    repository it does not name, and any named 0, keeps everything; an image
+    may also be protected by ``repository:tag``. Returns digests in the order they may be removed, oldest
     first, so a partial run removes the least valuable images.
     """
 
-    budget = max(int(keep), 1)
     protected = {str(d) for d in protected_digests if d}
 
     by_repository = {}
@@ -70,9 +96,10 @@ def plan_removals(images, *, protected_digests=(), keep=DEFAULT_KEEP):
             continue
         repository = str(image.get("repository") or "")
         digest = str(image.get("digest") or "")
+        tag = str(image.get("tag") or "")
         # An image whose origin or identity cannot be read is left alone: it
         # cannot be proven to be ours, and a digest is what removal names.
-        if not digest or not is_managed(repository):
+        if not digest or not _candidate(repository, tag):
             continue
         # One image answers to several strings -- the repo digest a protection
         # record stores, and the local ID a removal names. Under the containerd
@@ -80,6 +107,8 @@ def plan_removals(images, *, protected_digests=(), keep=DEFAULT_KEEP):
         # identity has to be able to trigger protection.
         aliases = {digest}
         aliases.update(str(alias) for alias in image.get("aliases") or () if alias)
+        if tag and tag != "<none>":
+            aliases.add(f"{repository}:{tag}")
         identities.setdefault(digest, set()).update(aliases)
         by_repository.setdefault(repository, []).append((image.get("created") or "", digest))
 
@@ -88,6 +117,9 @@ def plan_removals(images, *, protected_digests=(), keep=DEFAULT_KEEP):
 
     removable = []
     for repository in sorted(by_repository):
+        budget = _budget(keep, repository)
+        if budget == 0:
+            continue
         entries = sorted(
             by_repository[repository], key=lambda item: (str(item[0]), item[1]), reverse=True
         )
@@ -152,15 +184,25 @@ class ImageRetentionService:
 
     Fail-closed: if a store that can name a protected image cannot be read, the
     run removes nothing. Reclaiming disk is worth less than a way back.
+
+    ``settings`` (the Cleanup feature's, read at each run) says how many builds
+    and InfluxDB images stay, and switches the run off; without it ``keep``
+    builds stay and InfluxDB is left alone. InfluxDB images are taken only
+    with ``influxdb_protected``, which names the references that must stay
+    (the image the compose file runs, those an InfluxDB upgrade record names)
+    and raises when it cannot; then InfluxDB is left alone and the builds are
+    still cleaned up.
     """
 
     def __init__(self, *, docker, known_good_store=None, transition_store=None,
-                 keep=DEFAULT_KEEP, on_event=None):
+                 keep=DEFAULT_KEEP, on_event=None, settings=None, influxdb_protected=None):
         self._docker = docker
         self._known_good = known_good_store
         self._transitions = transition_store
         self._keep = keep
         self._on_event = on_event
+        self._settings = settings
+        self._influxdb_protected = influxdb_protected
 
     def protected_digests(self):
         """Every digest that must survive. Raises if a source is unreadable."""
@@ -186,16 +228,32 @@ class ImageRetentionService:
         """
 
         result = {"removed": [], "kept_protected": 0, "skipped": None}
+        settings = self._settings() if callable(self._settings) else None
+        if settings is not None and not settings.enabled:
+            result["skipped"] = "cleanup_off"
+            self._emit(result)
+            return result
         try:
             protected = self.protected_digests() | {str(d) for d in also_protected if d}
         except ProtectionUnreadable as exc:
             result["skipped"] = f"protection_unreadable: {exc}"
             self._emit(result)
             return result
+        builds = self._keep if settings is None else settings.keep_builds
+        keep = {repository: builds for repository in MANAGED_REPOSITORIES}
+        repositories = list(MANAGED_REPOSITORIES)
+        if settings is not None and settings.keep_influxdb_images and callable(self._influxdb_protected):
+            try:
+                protected |= {str(ref) for ref in self._influxdb_protected() if ref}
+            except Exception as exc:  # noqa: BLE001 - InfluxDB is left alone, the builds are not
+                result["influxdb_skipped"] = f"protection_unreadable: {exc}"
+            else:
+                keep[INFLUXDB_REPOSITORY] = settings.keep_influxdb_images
+                repositories.append(INFLUXDB_REPOSITORY)
         result["kept_protected"] = len(protected)
 
         images = []
-        for repository in MANAGED_REPOSITORIES:
+        for repository in repositories:
             try:
                 images.extend(self._docker.list_images(repository) or [])
             except Exception as exc:  # noqa: BLE001 - listing is best-effort
@@ -203,7 +261,7 @@ class ImageRetentionService:
                 self._emit(result)
                 return result
 
-        for digest in plan_removals(images, protected_digests=protected, keep=self._keep):
+        for digest in plan_removals(images, protected_digests=protected, keep=keep):
             try:
                 if self._docker.remove_image(digest):
                     result["removed"].append(digest)
