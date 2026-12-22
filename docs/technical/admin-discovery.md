@@ -337,6 +337,16 @@ placeholder for a later phase.
     address. A saved entry is the find at its address and port. The EZ1 is
     powered by its panels and does not answer at night, so a saved one the
     search does not find is never marked *Not found*.
+  - Huawei SUN2000 — after the SunSpec probe, one connection to port 502
+    reads unit ID 1, as an SDongle serves the inverter: a model name at
+    holding register 30000 that starts with `SUN2000` → role
+    `read_only_device`, family `huawei_sun2000_modbus`, named *Huawei <model>*,
+    with the serial at 30015 and the port and unit ID. A saved entry is the
+    find at its address, port and unit ID; one the search does not find is
+    never marked *Not found*, as an SDongle may need longer to answer than the
+    scan waits. A port 502 that takes no connection is not asked again by
+    the maker probes after it in the same search of that address; the next
+    search asks it anew.
   - HomeWizard P1 Meter — one TLS handshake on port 443, no HTTP request: a
     certificate HomeWizard's Appliance Access CA issued for
     `appliance/p1dongle/<serial>` → role `grid_meter`, family `homewizard_p1`,

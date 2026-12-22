@@ -19,6 +19,7 @@ from ems.runtime_commands import OPERATION_DEVICE_KEYS
 from ems.config_catalog import device_common_defaults, grid_meter_port_carries_over, grid_meter_variant_field_spec
 from ems.read_only_devices import (
     AHOYDTU_HTTP_DEVICE_TYPE,
+    HUAWEI_SUN2000_DEVICE_TYPE,
     APSYSTEMS_EZ1_DEVICE_TYPE,
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
@@ -36,6 +37,7 @@ READ_ONLY_DEVICE_LABELS = {
     SUNSPEC_MODBUS_DEVICE_TYPE: "SunSpec inverter",
     AHOYDTU_HTTP_DEVICE_TYPE: "AhoyDTU",
     APSYSTEMS_EZ1_DEVICE_TYPE: "APsystems EZ1",
+    HUAWEI_SUN2000_DEVICE_TYPE: "Huawei SUN2000",
 }
 
 GRID_METER_CHOICES = (

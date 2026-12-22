@@ -358,6 +358,13 @@ them, and is never controlled. It is **Reverse-engineered**: written from the
 published SunSpec model definitions and SolarEdge's SunSpec technical note, not
 yet confirmed on an installation.
 
+A Huawei SUN2000 inverter, through its SDongle, is read over Huawei's own
+Modbus register map (`huawei_sun2000_modbus`,
+[configuration reference](../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map)):
+its output, its PV and its first four strings, never controlled. It is
+**Reverse-engineered**: written from Huawei's register map as an open client
+library reads it, not yet confirmed on an installation.
+
 A consumer is part of the house load the grid meter already measures. The
 dashboard shows where that load goes and what each consumer cost
 ([Consumers](dashboard/consumers.md)); it never changes what EMS regulates.

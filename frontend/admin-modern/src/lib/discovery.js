@@ -11,7 +11,7 @@
  * is pure.
  */
 
-import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
+import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newModbusInverter, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, MODBUS_INVERTER_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
 
 const OPAQUE = /^opaque:v1:[A-Za-z0-9_-]+$/;
 const CONNECTION = /^conn:v1:[A-Za-z0-9_-]+$/;
@@ -281,6 +281,22 @@ function dtuFinds(kind, defaults, newEntry, note) {
   };
 }
 
+/** A saved Modbus inverter entry's port or unit ID, or its kind's default when it names none. */
+const modbusSetting = (value, kind, key) => (value == null || text(value) === "" ? MODBUS_INVERTER_DEFAULTS[kind][key] : Number(value));
+
+/** The finds of one Modbus inverter kind: the device at an address, port and unit ID. */
+function modbusFinds(kind, note) {
+  const same = (configured, found) => ["port", "unit_id"].every((key) => modbusSetting(configured?.[key], kind, key) === modbusSetting(found?.[key], kind, key));
+  return {
+    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === kind,
+    match: (configured, found) => (display(configured?.ip) === display(found?.ip) && same(configured, found) ? { moved: false } : null),
+    unmatched: () => null,
+    doubts: () => [],
+    entry: (devices, found) => newModbusInverter(devices, kind, { ip: found.ip, port: found.port, unit_id: found.unit_id }),
+    note,
+  };
+}
+
 const ez1Port = (value) => (value == null || text(value) === "" ? EZ1_DEFAULTS.port : Number(value));
 
 /** The role a find the EMS only reads carries, as the server names it. */
@@ -314,6 +330,7 @@ const READ_ONLY_FINDS = Object.freeze({
     entry: (devices, found) => newSunSpec(devices, { name: sunspecName(found), ip: found.ip, port: found.port, unit_id: found.unit_id }),
     note: "discovery.note.sunspec",
   },
+  huawei_sun2000_modbus: modbusFinds("huawei_sun2000_modbus", "discovery.note.huawei"),
   apsystems_ez1: {
     takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "apsystems_ez1",
     match: (configured, found) => (display(configured?.ip) === display(found?.ip) && ez1Port(configured?.port) === ez1Port(found?.port) ? { moved: false } : null),

@@ -94,6 +94,7 @@ COPY ems/opendtu_http.py ./ems/opendtu_http.py
 COPY ems/ahoydtu_http.py ./ems/ahoydtu_http.py
 COPY ems/apsystems_ez1.py ./ems/apsystems_ez1.py
 COPY ems/sunspec_inverter.py ./ems/sunspec_inverter.py
+COPY ems/modbus_inverters.py ./ems/modbus_inverters.py
 # Which PV inputs a device entry marks empty, read by the config checks.
 COPY ems/pv_inputs.py ./ems/pv_inputs.py
 COPY ems/e3dc_modbus.py ./ems/e3dc_modbus.py

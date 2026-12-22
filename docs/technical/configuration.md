@@ -2503,6 +2503,36 @@ name, address, port, unit ID and **Enabled** switch. The network search asks
 port 502, and 1502 where 502 finds nothing, for SunSpec models and offers each
 inverter it finds as a read-only device ([Admin discovery](admin-discovery.md)).
 
+### PV inverter read over its maker's Modbus map
+
+A PV inverter that does not serve SunSpec but publishes its own Modbus
+register map is read the same way as a [SunSpec
+inverter](#pv-inverter-read-over-sunspec-sunspec_modbus): every 5 seconds on a
+thread of its own, over the address's shared Modbus TCP connection (a grid
+meter read from the same device uses that connection too), shown read-only
+and never controlled. Each kind has its `devices[]` type and its defaults:
+
+| Type | Device | Port, unit ID | Read |
+| --- | --- | --- | --- |
+| `huawei_sun2000_modbus` | Huawei SUN2000, through an SDongle | `502`, `1` (at the inverter's own Wi-Fi: `6607`, `0`) | Holding registers, 32-bit values high word first: the active power at 32080 (I32, W) as the output, the input power at 32064 (I32, W) as the PV, the first four strings of the count at 30071 from their voltage (I16, 0.1 V) and current (I16, 0.01 A) at 32016 on, the yield at 32106 (U32, 0.01 kWh). |
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `name` | required | Config name; shown on the dashboard, unique among all devices. |
+| `type` | required | One of the types above. |
+| `ip` | required | Host name or IPv4 address of the device. |
+| `port` | the kind's | Modbus TCP port. |
+| `unit_id` | the kind's | Modbus unit ID. |
+| `enabled` | `true` | `false` hides the device and stops reading it. |
+
+Switch Modbus TCP on in the device first: for a Huawei SDongle in the
+FusionSolar app. Some SDongles answer only a while after a connection is
+opened; one the network search does not find can be added by hand. A Huawei
+that refuses its string or yield registers is read without them. A hybrid
+inverter's battery is not read. In the Admin
+console, **Settings & devices** → **Devices** has an add button per kind,
+and the network search finds them ([Admin discovery](admin-discovery.md)).
+
 ### Config shapes of older releases
 
 v0.11.0 reads only `grid_meter`, with an MQTT meter's connection in
