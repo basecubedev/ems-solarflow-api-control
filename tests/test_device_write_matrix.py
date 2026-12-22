@@ -86,6 +86,7 @@ KINDS = {
     "ahoydtu": {"name": "ahoydtu", "type": "ahoydtu_http", "ip": "192.0.2.72", "serial": "114182937283"},
     "ez1": {"name": "ez1", "type": "apsystems_ez1", "ip": "192.0.2.73"},
     "huawei": {"name": "huawei", "type": "huawei_sun2000_modbus", "ip": "192.0.2.74"},
+    "sungrow": {"name": "sungrow", "type": "sungrow_modbus", "ip": "192.0.2.75"},
 }
 
 _BROKERS = {
@@ -138,6 +139,7 @@ EXPECTED = {
     "ahoydtu":            (False, False, None,           False, False, False, False, False),
     "ez1":                (False, False, None,           False, False, False, False, False),
     "huawei":             (False, False, None,           False, False, False, False, False),
+    "sungrow":            (False, False, None,           False, False, False, False, False),
 }
 # fmt: on
 

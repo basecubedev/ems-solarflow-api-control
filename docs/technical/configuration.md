@@ -2515,6 +2515,7 @@ and never controlled. Each kind has its `devices[]` type and its defaults:
 | Type | Device | Port, unit ID | Read |
 | --- | --- | --- | --- |
 | `huawei_sun2000_modbus` | Huawei SUN2000, through an SDongle | `502`, `1` (at the inverter's own Wi-Fi: `6607`, `0`) | Holding registers, 32-bit values high word first: the active power at 32080 (I32, W) as the output, the input power at 32064 (I32, W) as the PV, the first four strings of the count at 30071 from their voltage (I16, 0.1 V) and current (I16, 0.01 A) at 32016 on, the yield at 32106 (U32, 0.01 kWh). |
+| `sungrow_modbus` | Sungrow SG string or SH hybrid inverter, through a WiNet-S or its LAN port | `502`, `1` | Input registers as Sungrow's document numbers them (the address one below), 32-bit values low word first: the device type code at 5000 (an SH or an SG by the codes Sungrow lists, an unlisted one in 0x0D00 to 0x0EFF read as an SH), the active power at 5031 (SG, U32, W) or 13034 (SH, S32, W) as the output, the total DC power at 5017 (W) as the PV, MPPT 1 and 2 from their voltage and current at 5011 to 5014 (U16, 0.1 V, 0.1 A), the yield at 5004 (U32, kWh). An SG is read in one request, an SH in two, as the WiNet-S drops requests that come too fast. |
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -2526,10 +2527,11 @@ and never controlled. Each kind has its `devices[]` type and its defaults:
 | `enabled` | `true` | `false` hides the device and stops reading it. |
 
 Switch Modbus TCP on in the device first: for a Huawei SDongle in the
-FusionSolar app. Some SDongles answer only a while after a connection is
-opened; one the network search does not find can be added by hand. A Huawei
-that refuses its string or yield registers is read without them. A hybrid
-inverter's battery is not read. In the Admin
+FusionSolar app, for a Sungrow WiNet-S in the iSolarCloud app where it is
+off. Some SDongles answer only a while after a connection is opened; one the
+network search does not find can be added by hand. A Huawei that refuses its
+string or yield registers is read without them. A hybrid inverter's battery is
+not read; an SH's active power holds what its battery gives as well. In the Admin
 console, **Settings & devices** → **Devices** has an add button per kind,
 and the network search finds them ([Admin discovery](admin-discovery.md)).
 

@@ -184,8 +184,10 @@ address, port (502; 6607 at the inverter's own Wi-Fi) and unit ID (1; 0 at the
 inverter's own Wi-Fi) and its switch. Switch Modbus TCP on for the SDongle in
 the FusionSolar app first. The dashboard shows its output, its PV and its
 first four strings; EMS only reads it. When its meter is the grid meter, EMS
-reads both over one connection. The search finds it on port 502 and offers it
-as **Add as read-only device**. See
+reads both over one connection. **Add a Sungrow (read only)** does the same
+for a Sungrow SG or SH: the WiNet-S's address, port 502 and unit ID 1; the
+dashboard shows its output, its PV and MPPT 1 and 2, an SH's battery not. The
+search finds both on port 502 and offers them as **Add as read-only device**. See
 [PV inverter read over its maker's Modbus map](../../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map).
 
 ### 5 — Change the grid meter, or an inverter's connection

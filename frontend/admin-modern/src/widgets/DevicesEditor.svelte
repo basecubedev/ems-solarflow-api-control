@@ -187,6 +187,7 @@
   /** The inverters read over their makers' Modbus register maps: one card, their names, hints and defaults. */
   const MODBUS_CARDS = {
     huawei_sun2000_modbus: { key: "huawei", defaults: MODBUS_INVERTER_DEFAULTS.huawei_sun2000_modbus, model: () => t("devices.model.huawei") },
+    sungrow_modbus: { key: "sungrow", defaults: MODBUS_INVERTER_DEFAULTS.sungrow_modbus, model: () => t("devices.model.sungrow") },
   };
 
   /** The two DTUs' cards differ only in their names, hints and defaults. */
@@ -205,6 +206,7 @@
     if (source === "ahoydtu_http") return t("settings.kind.ahoydtu_http");
     if (source === "apsystems_ez1") return t("settings.kind.apsystems_ez1");
     if (source === "huawei_sun2000_modbus") return t("settings.kind.huawei_sun2000_modbus");
+    if (source === "sungrow_modbus") return t("settings.kind.sungrow_modbus");
     if (source === "local_api") return t("settings.kind.local_api");
     return "";
   }
@@ -482,7 +484,7 @@
       </DeviceCard>
     {:else if kind === "opendtu_http" || kind === "ahoydtu_http"}
       {@render dtuCard(device, index, DTU_CARDS[kind])}
-    {:else if kind === "huawei_sun2000_modbus"}
+    {:else if kind === "huawei_sun2000_modbus" || kind === "sungrow_modbus"}
       {@render modbusCard(device, index, MODBUS_CARDS[kind])}
     {:else if kind === "apsystems_ez1"}
       <DeviceCard id={`ez1-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.ez1")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
@@ -531,6 +533,7 @@
     <button class="btn secondary small" type="button" onclick={() => add(newSunSpec(devices))} data-testid="add-sunspec"><Icon name="eye" size="sm" />{t("devices.add.sunspec")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newEz1(devices))} data-testid="add-ez1"><Icon name="eye" size="sm" />{t("devices.add.ez1")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "huawei_sun2000_modbus"))} data-testid="add-huawei"><Icon name="eye" size="sm" />{t("devices.add.huawei")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "sungrow_modbus"))} data-testid="add-sungrow"><Icon name="eye" size="sm" />{t("devices.add.sungrow")}</button>
   </div>
 </div>
 

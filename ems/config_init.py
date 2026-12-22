@@ -20,6 +20,7 @@ from ems.config_catalog import device_common_defaults, grid_meter_port_carries_o
 from ems.read_only_devices import (
     AHOYDTU_HTTP_DEVICE_TYPE,
     HUAWEI_SUN2000_DEVICE_TYPE,
+    SUNGROW_DEVICE_TYPE,
     APSYSTEMS_EZ1_DEVICE_TYPE,
     E3DC_MODBUS_DEVICE_TYPE,
     OPENDTU_HTTP_DEVICE_TYPE,
@@ -38,6 +39,7 @@ READ_ONLY_DEVICE_LABELS = {
     AHOYDTU_HTTP_DEVICE_TYPE: "AhoyDTU",
     APSYSTEMS_EZ1_DEVICE_TYPE: "APsystems EZ1",
     HUAWEI_SUN2000_DEVICE_TYPE: "Huawei SUN2000",
+    SUNGROW_DEVICE_TYPE: "Sungrow",
 }
 
 GRID_METER_CHOICES = (

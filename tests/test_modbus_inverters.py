@@ -204,7 +204,7 @@ def test_a_port_that_takes_no_connection_is_asked_once_in_a_hosts_probes_and_ane
         return real(*args, **kwargs)
 
     monkeypatch.setattr(discovery.e3dc_modbus, "ReadOnlyModbusTcpClient", counting)
-    makers = (discovery.probe_huawei_modbus, discovery.probe_huawei_modbus)
+    makers = (discovery.probe_huawei_modbus, discovery.probe_sungrow_modbus)
     monkeypatch.setattr(discovery, "PROBES", tuple(functools.partial(probe, port=closed) for probe in makers))
 
     assert discovery.probe_host(None, "127.0.0.1", 0.5) is None
@@ -214,3 +214,74 @@ def test_a_port_that_takes_no_connection_is_asked_once_in_a_hosts_probes_and_ane
     assert discovery.probe_huawei_modbus(None, "127.0.0.1", 0.5, port=closed) is None
     assert discovery.probe_huawei_modbus(None, "127.0.0.1", 0.5, port=closed) is None
     assert len(opened) == 4
+
+
+def _low_first(value):
+    raw = value & 0xFFFFFFFF
+    return [raw & 0xFFFF, raw >> 16]
+
+
+def sungrow(code=0x0027, *, active=4200, dc=4500, hybrid_active=-300):
+    registers = {4999: code}
+    registers.update({4989 + index: word for index, word in enumerate(_string("A2110012345", 10))})
+    block = {address: 0 for address in range(5003, 5032)}
+    block.update(dict(zip((5003, 5004), _low_first(23456))))
+    block.update({5010: 3600, 5011: 63, 5012: 3500, 5013: 60})
+    block.update(dict(zip((5016, 5017), _low_first(dc))))
+    block.update(dict(zip((5030, 5031), _low_first(active))))
+    registers.update(block)
+    registers.update(dict(zip((13033, 13034), _low_first(hybrid_active))))
+    return {(1, READ_INPUT_REGISTERS): registers}
+
+
+def test_a_sungrow_sg_reads_its_active_power_dc_power_two_mppts_and_yield_in_one_request():
+    from ems.modbus_inverters import SUNGROW
+
+    device = _Device(sungrow())
+    unit = SunSpecLink("192.0.2.30", 502, client_factory=device.factory).unit(1)
+    located = SUNGROW.locate(unit)
+    device.requests.clear()
+    reading = SUNGROW.read(unit, located)
+
+    assert located == {"code": 0x0027, "hybrid": False}
+    assert (reading.output_w, reading.solar_w, reading.pv_inputs_w, reading.energy_wh) == (4200.0, 4500.0, (2268.0, 2100.0), 23456000.0)
+    assert [(function, address, count) for _unit_id, function, address, count in device.requests] == [(READ_INPUT_REGISTERS, 5003, 29)]
+
+
+def test_a_sungrow_sh_hybrid_reads_its_signed_active_power_at_13034():
+    from ems.modbus_inverters import SUNGROW
+
+    device = _Device(sungrow(code=0xE0D, hybrid_active=-300))
+    unit = SunSpecLink("192.0.2.31", 502, client_factory=device.factory).unit(1)
+    located = SUNGROW.locate(unit)
+    device.requests.clear()
+    reading = SUNGROW.read(unit, located)
+
+    assert located["hybrid"] is True
+    assert (reading.output_w, reading.solar_w) == (-300.0, 4500.0)
+    assert [(address, count) for *_rest, address, count in device.requests] == [(5003, 15), (13033, 2)]
+
+
+def test_a_sungrow_entry_has_its_defaults_and_the_search_tells_one_by_its_code_and_serial():
+    from admin import discovery
+    from ems import config as cfg
+    from ems.modbus_inverters import sungrow_identity
+
+    entry = {"name": "Garage", "type": "sungrow_modbus", "ip": "192.0.2.30"}
+    assert cfg.modbus_inverter_device_settings(entry) == {"name": "Garage", "host": "192.0.2.30", "port": 502, "unit_id": 1}
+    assert sungrow_identity(_unit(sungrow(code=0xD09))) == (True, "A2110012345")
+    for code in (0x0027, 0x2433, 0x2606, 0x2C10):
+        assert sungrow_identity(_unit(sungrow(code=code))) == (False, "A2110012345")
+    for code in (0x02A0, 0x0D00, 0x4000):
+        assert sungrow_identity(_unit(sungrow(code=code))) is None
+    garbled = sungrow()
+    garbled[(1, READ_INPUT_REGISTERS)].update({4989 + index: 0x0101 for index in range(10)})
+    assert sungrow_identity(_unit(garbled)) is None
+    assert discovery.PROBES.index(discovery.probe_huawei_modbus) < discovery.PROBES.index(discovery.probe_sungrow_modbus)
+
+
+def test_a_sungrow_is_read_as_an_sh_by_its_listed_code_and_as_an_sg_rt_rs_or_cx_by_its_own():
+    from ems.modbus_inverters import SUNGROW
+
+    for code, hybrid in ((0x0E0C, True), (0x0D10, True), (0x0EFF, True), (0x2433, False), (0x2606, False), (0x2C10, False), (0x0122, False)):
+        assert SUNGROW.locate(_unit(sungrow(code=code))) == {"code": code, "hybrid": hybrid}

@@ -982,6 +982,46 @@ def probe_huawei_modbus(session, ip, timeout_s, port=None):
     )
 
 
+def probe_sungrow_modbus(session, ip, timeout_s, port=None):
+    """Offer a Sungrow that answers its device type code and serial at unit ID 1 as a read-only device.
+
+    ``session`` is unused. One connection to port 502 reads input register
+    5000 (a code Sungrow lists for an SG or an SH) and the serial at 4990
+    (printable); anything else is no candidate. Only reads are sent.
+    """
+
+    kind = modbus_inverters.SUNGROW
+    port = kind.default_port if port is None else port
+    client = _modbus_probe_client(ip, port, kind.default_unit_id, timeout_s)
+    if client is None:
+        return None
+    try:
+        identity = modbus_inverters.sungrow_identity(client)
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    if identity is None:
+        return None
+    hybrid, serial = identity
+    model = "SH" if hybrid else "SG"
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=kind.device_type,
+        device_type=kind.device_type,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="modbus_tcp",
+        display_name=f"Sungrow {model}",
+        model=model,
+        serial_number=serial,
+        confidence=0.85,
+        config_ready=True,
+        missing_config_fields=[],
+        unit_id=kind.default_unit_id,
+    )
+
+
 PROBES = (
     probe_zendure,
     probe_zendure_grid_meter,
@@ -996,6 +1036,7 @@ PROBES = (
     probe_e3dc_modbus,
     probe_sunspec_modbus,
     probe_huawei_modbus,
+    probe_sungrow_modbus,
 )
 
 

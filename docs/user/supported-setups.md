@@ -358,12 +358,14 @@ them, and is never controlled. It is **Reverse-engineered**: written from the
 published SunSpec model definitions and SolarEdge's SunSpec technical note, not
 yet confirmed on an installation.
 
-A Huawei SUN2000 inverter, through its SDongle, is read over Huawei's own
-Modbus register map (`huawei_sun2000_modbus`,
+A Huawei SUN2000 inverter, through its SDongle, and a Sungrow SG or SH
+inverter, through its WiNet-S (`sungrow_modbus`; an SH's battery is not
+read), are read over their makers' own Modbus register maps
+(`huawei_sun2000_modbus`,
 [configuration reference](../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map)):
-its output, its PV and its first four strings, never controlled. It is
-**Reverse-engineered**: written from Huawei's register map as an open client
-library reads it, not yet confirmed on an installation.
+their output, their PV and their first PV inputs, never controlled. They are
+**Reverse-engineered**: written from the makers' register maps as open client
+libraries read them, not yet confirmed on an installation.
 
 A consumer is part of the house load the grid meter already measures. The
 dashboard shows where that load goes and what each consumer cost

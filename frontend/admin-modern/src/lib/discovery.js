@@ -331,6 +331,7 @@ const READ_ONLY_FINDS = Object.freeze({
     note: "discovery.note.sunspec",
   },
   huawei_sun2000_modbus: modbusFinds("huawei_sun2000_modbus", "discovery.note.huawei"),
+  sungrow_modbus: modbusFinds("sungrow_modbus", "discovery.note.sungrow"),
   apsystems_ez1: {
     takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "apsystems_ez1",
     match: (configured, found) => (display(configured?.ip) === display(found?.ip) && ez1Port(configured?.port) === ez1Port(found?.port) ? { moved: false } : null),

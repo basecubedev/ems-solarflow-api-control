@@ -347,6 +347,12 @@ placeholder for a later phase.
     scan waits. A port 502 that takes no connection is not asked again by
     the maker probes after it in the same search of that address; the next
     search asks it anew.
+  - Sungrow — after the Huawei probe, one connection to port 502 reads unit
+    ID 1: a device type code at input register 5000 that Sungrow lists for
+    an SG or an SH model and a printable serial at 4990 → role
+    `read_only_device`, family `sungrow_modbus`, named *Sungrow SH* or
+    *Sungrow SG* by that list, with the serial, port and unit ID; matched
+    to saved entries as a Huawei is.
   - HomeWizard P1 Meter — one TLS handshake on port 443, no HTTP request: a
     certificate HomeWizard's Appliance Access CA issued for
     `appliance/p1dongle/<serial>` → role `grid_meter`, family `homewizard_p1`,

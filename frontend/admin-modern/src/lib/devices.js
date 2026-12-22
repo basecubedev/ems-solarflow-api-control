@@ -15,9 +15,10 @@ export const EZ1_DEFAULTS = Object.freeze({ port: 8050 });
 /** Where an inverter read over its maker's Modbus register map answers by default (ems/modbus_inverters.py KINDS). */
 export const MODBUS_INVERTER_DEFAULTS = Object.freeze({
   huawei_sun2000_modbus: Object.freeze({ port: 502, unit_id: 1, name: "Huawei" }),
+  sungrow_modbus: Object.freeze({ port: 502, unit_id: 1, name: "Sungrow" }),
 });
 /** The device kinds the EMS only reads and never controls (``ems.read_only_devices``). */
-export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1", "huawei_sun2000_modbus"]);
+export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1", "huawei_sun2000_modbus", "sungrow_modbus"]);
 
 /** The port an MQTT broker listens on when none is set: 8883 with TLS, else 1883. */
 export function mqttDefaultPort(tls) {
@@ -67,7 +68,7 @@ export const TUNED_KINDS = Object.freeze(["local_api", "zendure_mqtt"]);
 /** How many PV inputs a device reports one by one, numbered from 1 (``ems.pv_inputs``). */
 export const PV_INPUT_COUNT = 4;
 /** The device kinds whose editor offers to mark a PV input empty: those that read their inputs one by one. */
-export const PV_INPUT_KINDS = Object.freeze(["local_api", "zendure_mqtt", "external_mqtt", "opendtu_http", "e3dc_modbus", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1", "huawei_sun2000_modbus"]);
+export const PV_INPUT_KINDS = Object.freeze(["local_api", "zendure_mqtt", "external_mqtt", "opendtu_http", "e3dc_modbus", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1", "huawei_sun2000_modbus", "sungrow_modbus"]);
 export const UNUSED_PV_INPUTS = "unused_pv_inputs";
 
 /** The input numbers a device marks empty, in order, leaving out any that names no input. */
