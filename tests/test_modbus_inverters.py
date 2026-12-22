@@ -204,7 +204,7 @@ def test_a_port_that_takes_no_connection_is_asked_once_in_a_hosts_probes_and_ane
         return real(*args, **kwargs)
 
     monkeypatch.setattr(discovery.e3dc_modbus, "ReadOnlyModbusTcpClient", counting)
-    makers = (discovery.probe_huawei_modbus, discovery.probe_sungrow_modbus)
+    makers = (discovery.probe_huawei_modbus, discovery.probe_sungrow_modbus, discovery.probe_victron_modbus)
     monkeypatch.setattr(discovery, "PROBES", tuple(functools.partial(probe, port=closed) for probe in makers))
 
     assert discovery.probe_host(None, "127.0.0.1", 0.5) is None
@@ -212,7 +212,7 @@ def test_a_port_that_takes_no_connection_is_asked_once_in_a_hosts_probes_and_ane
     assert discovery.probe_host(None, "127.0.0.1", 0.5) is None
     assert len(opened) == 2
     assert discovery.probe_huawei_modbus(None, "127.0.0.1", 0.5, port=closed) is None
-    assert discovery.probe_huawei_modbus(None, "127.0.0.1", 0.5, port=closed) is None
+    assert discovery.probe_victron_modbus(None, "127.0.0.1", 0.5, port=closed) is None
     assert len(opened) == 4
 
 
@@ -285,3 +285,46 @@ def test_a_sungrow_is_read_as_an_sh_by_its_listed_code_and_as_an_sg_rt_rs_or_cx_
 
     for code, hybrid in ((0x0E0C, True), (0x0D10, True), (0x0EFF, True), (0x2433, False), (0x2606, False), (0x2C10, False), (0x0122, False)):
         assert SUNGROW.locate(_unit(sungrow(code=code))) == {"code": code, "hybrid": hybrid}
+
+
+def victron(dc=900, out=(300, 0, 0), grid=(0xFFFF, 0xFFFF, 0xFFFF), serial="c0619ab1d2e3"):
+    registers = {850: dc}
+    registers.update({808 + index: value for index, value in enumerate([*out, *grid])})
+    registers.update({800 + index: word for index, word in enumerate(_string(serial, 6))})
+    return {(100, READ_HOLDING_REGISTERS): registers}
+
+
+def test_a_victron_gx_reads_the_system_pv_as_dc_coupled_on_the_output_and_on_the_grid_side():
+    from ems.modbus_inverters import VICTRON_GX
+
+    unit = _unit(victron(), unit_id=100)
+    reading = VICTRON_GX.read(unit, VICTRON_GX.locate(unit))
+
+    assert (reading.output_w, reading.solar_w, reading.pv_inputs_w, reading.energy_wh) == (1200.0, 1200.0, (900.0, 300.0, None), None)
+
+
+def test_a_victron_gx_without_a_source_leaves_it_out_and_one_without_any_pv_is_no_reading():
+    from ems.modbus_inverters import VICTRON_GX, ModbusInverterError
+
+    registers = victron(dc=0xFFFF, out=(0xFFFF, 0xFFFF, 0xFFFF))
+    del registers[(100, READ_HOLDING_REGISTERS)][850]
+    with pytest.raises(ModbusInverterError, match="no PV"):
+        unit = _unit(registers, unit_id=100)
+        VICTRON_GX.read(unit, VICTRON_GX.locate(unit))
+    only_dc = victron(dc=450)
+    for address in range(808, 814):
+        del only_dc[(100, READ_HOLDING_REGISTERS)][address]
+    unit = _unit(only_dc, unit_id=100)
+    assert VICTRON_GX.read(unit, {}).pv_inputs_w == (450.0, None, None)
+
+
+def test_a_victron_entry_defaults_to_unit_100_and_the_search_tells_a_gx_by_its_serial():
+    from admin import discovery
+    from ems import config as cfg
+    from ems.modbus_inverters import victron_serial
+
+    entry = {"name": "Boat", "type": "victron_gx_modbus", "ip": "192.0.2.40"}
+    assert cfg.modbus_inverter_device_settings(entry)["unit_id"] == 100
+    assert victron_serial(_unit(victron(), unit_id=100)) == "c0619ab1d2e3"
+    assert victron_serial(_unit(victron(serial="a b"), unit_id=100)) is None
+    assert discovery.PROBES.index(discovery.probe_sungrow_modbus) < discovery.PROBES.index(discovery.probe_victron_modbus)

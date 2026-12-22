@@ -1022,6 +1022,44 @@ def probe_sungrow_modbus(session, ip, timeout_s, port=None):
     )
 
 
+def probe_victron_modbus(session, ip, timeout_s, port=None):
+    """Offer a Victron GX whose system service names its serial at unit ID 100 as a read-only device.
+
+    ``session`` is unused. One connection to port 502 reads holding register
+    800 at unit ID 100 (the serial, letters and digits); anything else is no
+    candidate. Modbus TCP must be switched on in the GX. Only reads are sent.
+    """
+
+    kind = modbus_inverters.VICTRON_GX
+    port = kind.default_port if port is None else port
+    client = _modbus_probe_client(ip, port, kind.default_unit_id, timeout_s)
+    if client is None:
+        return None
+    try:
+        serial = modbus_inverters.victron_serial(client)
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    if serial is None:
+        return None
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=kind.device_type,
+        device_type=kind.device_type,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="modbus_tcp",
+        display_name="Victron GX",
+        model="GX",
+        serial_number=serial,
+        confidence=0.85,
+        config_ready=True,
+        missing_config_fields=[],
+        unit_id=kind.default_unit_id,
+    )
+
+
 PROBES = (
     probe_zendure,
     probe_zendure_grid_meter,
@@ -1037,6 +1075,7 @@ PROBES = (
     probe_sunspec_modbus,
     probe_huawei_modbus,
     probe_sungrow_modbus,
+    probe_victron_modbus,
 )
 
 

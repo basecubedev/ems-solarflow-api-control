@@ -360,7 +360,8 @@ yet confirmed on an installation.
 
 A Huawei SUN2000 inverter, through its SDongle, and a Sungrow SG or SH
 inverter, through its WiNet-S (`sungrow_modbus`; an SH's battery is not
-read), are read over their makers' own Modbus register maps
+read), and the PV of a Victron system, through its GX (`victron_gx_modbus`;
+the system's battery is not read), are read over their makers' own Modbus register maps
 (`huawei_sun2000_modbus`,
 [configuration reference](../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map)):
 their output, their PV and their first PV inputs, never controlled. They are

@@ -353,6 +353,11 @@ placeholder for a later phase.
     `read_only_device`, family `sungrow_modbus`, named *Sungrow SH* or
     *Sungrow SG* by that list, with the serial, port and unit ID; matched
     to saved entries as a Huawei is.
+  - Victron GX — after the Sungrow probe, one connection to port 502 reads
+    unit ID 100, the GX's system service: a serial of letters and digits at
+    holding register 800 → role `read_only_device`, family
+    `victron_gx_modbus`, named *Victron GX*; matched as a Huawei is. Modbus
+    TCP has to be switched on in the GX.
   - HomeWizard P1 Meter — one TLS handshake on port 443, no HTTP request: a
     certificate HomeWizard's Appliance Access CA issued for
     `appliance/p1dongle/<serial>` → role `grid_meter`, family `homewizard_p1`,

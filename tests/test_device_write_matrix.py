@@ -87,6 +87,7 @@ KINDS = {
     "ez1": {"name": "ez1", "type": "apsystems_ez1", "ip": "192.0.2.73"},
     "huawei": {"name": "huawei", "type": "huawei_sun2000_modbus", "ip": "192.0.2.74"},
     "sungrow": {"name": "sungrow", "type": "sungrow_modbus", "ip": "192.0.2.75"},
+    "victron": {"name": "victron", "type": "victron_gx_modbus", "ip": "192.0.2.76"},
 }
 
 _BROKERS = {
@@ -140,6 +141,7 @@ EXPECTED = {
     "ez1":                (False, False, None,           False, False, False, False, False),
     "huawei":             (False, False, None,           False, False, False, False, False),
     "sungrow":            (False, False, None,           False, False, False, False, False),
+    "victron":            (False, False, None,           False, False, False, False, False),
 }
 # fmt: on
 

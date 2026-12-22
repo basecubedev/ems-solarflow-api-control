@@ -25,6 +25,13 @@ device shares its connection, and the client underneath cannot send a write.
   (SH, S32, W) as the output. An SH's battery is not read; its active power
   holds what the battery gives too. The WiNet-S drops requests that come too
   fast, so an SG is read in one request and an SH in two.
+- **Victron GX** (holding registers of the system service, unit ID 100): the
+  PV of the whole system, as three inputs, each the sum of its phases where
+  it has several: the DC-coupled PV of the solar chargers at 850 (uint16, W),
+  the AC-coupled PV on the output at 808 to 810 and on the grid side at 811
+  to 813 (uint16, W). Their sum is both the PV and the output; a source the
+  system does not have (0xFFFF, or a Modbus exception) is not reported. The
+  battery of the system is not read.
 
 Import-side-effect-free.
 """
@@ -32,7 +39,13 @@ Import-side-effect-free.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ems.e3dc_modbus import READ_HOLDING_REGISTERS, READ_INPUT_REGISTERS, ModbusExceptionResponse, decode_int16, decode_string
+from ems.e3dc_modbus import (
+    READ_HOLDING_REGISTERS,
+    READ_INPUT_REGISTERS,
+    ModbusExceptionResponse,
+    decode_int16,
+    decode_string,
+)
 from ems.sunspec import InverterReading
 
 PV_INPUT_SLOTS = 4
@@ -215,6 +228,55 @@ def sungrow_identity(client):
     return code in SUNGROW_SH_CODES, serial
 
 
+VICTRON_SERIAL = (800, 6)
+VICTRON_AC_PV = (808, 6)
+VICTRON_DC_PV = 850
+VICTRON_NOT_AVAILABLE = 0xFFFF
+
+
+def _victron_registers(client, address, count):
+    try:
+        return client.read_registers(address, count, function_code=READ_HOLDING_REGISTERS)
+    except ModbusExceptionResponse:
+        return None
+
+
+def _victron_sum(values):
+    present = [value for value in values or () if value != VICTRON_NOT_AVAILABLE]
+    return float(sum(present)) if present else None
+
+
+def locate_victron(client):
+    """Nothing to look up: the system service serves the same registers on every GX."""
+
+    return {}
+
+
+def read_victron(client, located):
+    """The system's PV: DC-coupled, AC-coupled on the output and on the grid side."""
+
+    dc = _victron_registers(client, VICTRON_DC_PV, 1)
+    first, count = VICTRON_AC_PV
+    ac = _victron_registers(client, first, count)
+    inputs = (
+        _victron_sum(dc),
+        _victron_sum(ac[0:3]) if ac else None,
+        _victron_sum(ac[3:6]) if ac else None,
+    )
+    if all(value is None for value in inputs):
+        raise ModbusInverterError("the GX reports no PV, neither DC- nor AC-coupled")
+    total = _power(sum(value for value in inputs if value is not None), "the PV")
+    return InverterReading(output_w=total, solar_w=total, pv_inputs_w=inputs, energy_wh=None, state=None, temperature_c=None)
+
+
+def victron_serial(client):
+    """The GX's serial, ``None`` when what answers names none a GX would."""
+
+    first, count = VICTRON_SERIAL
+    serial = decode_string(client.read_registers(first, count, function_code=READ_HOLDING_REGISTERS))
+    return serial if len(serial) >= 6 and serial.isascii() and serial.isalnum() else None
+
+
 @dataclass(frozen=True)
 class ModbusInverterKind:
     """One maker's inverter: its ``devices[]`` type, its name, where it answers, and how it is read."""
@@ -233,7 +295,9 @@ HUAWEI_SUN2000 = ModbusInverterKind(
 
 SUNGROW = ModbusInverterKind("sungrow_modbus", "Sungrow", 502, 1, locate_sungrow, read_sungrow)
 
-KINDS = {kind.device_type: kind for kind in (HUAWEI_SUN2000, SUNGROW)}
+VICTRON_GX = ModbusInverterKind("victron_gx_modbus", "Victron GX", 502, 100, locate_victron, read_victron)
+
+KINDS = {kind.device_type: kind for kind in (HUAWEI_SUN2000, SUNGROW, VICTRON_GX)}
 
 
 def build_modbus_inverter_runtime(device_configs, device_type, links=None):

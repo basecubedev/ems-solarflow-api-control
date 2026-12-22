@@ -393,7 +393,7 @@ test("a read-only item of no kind the search knows adds nothing", () => {
 
 test("every kind the search finds read only is a read-only kind the devices page edits", () => {
   assert.deepEqual(READ_ONLY_FIND_KINDS.filter((kind) => !READ_ONLY_KINDS.includes(kind)), []);
-  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["ahoydtu_http", "apsystems_ez1", "e3dc_modbus", "huawei_sun2000_modbus", "opendtu_http", "sungrow_modbus", "sunspec_modbus"]);
+  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["ahoydtu_http", "apsystems_ez1", "e3dc_modbus", "huawei_sun2000_modbus", "opendtu_http", "sungrow_modbus", "sunspec_modbus", "victron_gx_modbus"]);
 });
 
 
