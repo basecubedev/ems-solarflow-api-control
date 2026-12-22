@@ -255,6 +255,20 @@ test("each inverter an OpenDTU reads is offered as a read-only device, never as 
   assert.deepEqual(itemAction(review[0], { devices: [] }, false), { label: "addReadOnly", kind: "add", disabled: false });
 });
 
+test("an AhoyDTU's inverters and an EZ1 are offered as read-only devices and added with what the find gives", () => {
+  const ahoy = { ...opendtu("114182937283"), api_family: "ahoydtu_http", device_type: "ahoydtu_http", ip: "192.168.1.71" };
+  const ez1 = { observation_id: "obs:v1:ez1", ip: "192.168.1.72", port: 8050, api_family: "apsystems_ez1", device_type: "apsystems_ez1", role_suggestion: "read_only_device", serial_number: "E07000012345", display_name: "APsystems EZ1" };
+  const review = buildReview([ahoy, ez1], [], { devices: [] }, { devices: [] });
+  assert.deepEqual(review.map((item) => [item.state, readOnlyKind(item)]), [["new", "ahoydtu_http"], ["new", "apsystems_ez1"]]);
+  const added = addFound({ devices: [] }, review[0], catalog);
+  assert.deepEqual(added.devices[0], { kind: "ahoydtu_http", original_name: null, name: "AhoyDTU", ip: "192.168.1.71", serial: "114182937283", enabled: true, has_enabled_key: true });
+  assert.deepEqual(addFound({ devices: [] }, review[1], catalog).devices[0], { kind: "apsystems_ez1", original_name: null, name: "EZ1", ip: "192.168.1.72", enabled: true, has_enabled_key: true });
+  const saved = { devices: [{ kind: "ahoydtu_http", name: "AhoyDTU", original_name: "AhoyDTU", ip: "192.168.1.9", serial: "114182937283", enabled: true }, { kind: "apsystems_ez1", name: "EZ1", original_name: "EZ1", ip: "192.168.1.72", enabled: true }] };
+  assert.deepEqual(buildReview([ahoy, ez1], [], saved, saved).map((item) => item.state), ["conflict", "found"]);
+  const night = { devices: [saved.devices[1]] };
+  assert.deepEqual(buildReview([], [], night, night).map((item) => item.state), []);
+});
+
 test("a found OpenDTU inverter is added with its address and serial, once each", () => {
   const first = { role: "read_only_device", state: "new", discovered: opendtu("116180000001") };
   const second = { role: "read_only_device", state: "new", discovered: opendtu("114180000002") };
@@ -379,7 +393,7 @@ test("a read-only item of no kind the search knows adds nothing", () => {
 
 test("every kind the search finds read only is a read-only kind the devices page edits", () => {
   assert.deepEqual(READ_ONLY_FIND_KINDS.filter((kind) => !READ_ONLY_KINDS.includes(kind)), []);
-  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["e3dc_modbus", "opendtu_http", "sunspec_modbus"]);
+  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["ahoydtu_http", "apsystems_ez1", "e3dc_modbus", "opendtu_http", "sunspec_modbus"]);
 });
 
 

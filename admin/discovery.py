@@ -25,20 +25,27 @@ from admin.models import (
     ROLE_READ_ONLY_DEVICE,
     DiscoveredDevice,
 )
-from ems import e3dc_modbus, opendtu_http, sunspec
+from ems import ahoydtu_http, apsystems_ez1, e3dc_modbus, opendtu_http, sunspec
 from ems.config import (
     E3DC_MODBUS_DEFAULT_PORT,
     E3DC_MODBUS_DEFAULT_UNIT_ID,
     E3DC_MODBUS_GRID_METER_TYPE,
     HOMEWIZARD_P1_DEFAULT_PORT,
     HOMEWIZARD_P1_GRID_METER_TYPE,
+    AHOYDTU_HTTP_DEFAULT_PORT,
+    APSYSTEMS_EZ1_DEFAULT_PORT,
     OPENDTU_HTTP_DEFAULT_PORT,
     OPENDTU_INVERTER_SERIAL_PATTERN,
     SUNSPEC_MODBUS_GRID_METER_TYPE,
     TIBBER_PULSE_GRID_METER_TYPE,
 )
 from ems.homewizard import HomeWizardError, HomeWizardP1Api
-from ems.read_only_devices import OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE
+from ems.read_only_devices import (
+    AHOYDTU_HTTP_DEVICE_TYPE,
+    APSYSTEMS_EZ1_DEVICE_TYPE,
+    OPENDTU_HTTP_DEVICE_TYPE,
+    SUNSPEC_MODBUS_DEVICE_TYPE,
+)
 from ems.tibber_pulse import REQUEST_TIMEOUT_SECONDS, BridgeError, TibberPulseBridge
 
 logger = logging.getLogger("admin.discovery")
@@ -516,6 +523,63 @@ def probe_opendtu(session, ip, timeout_s, port=OPENDTU_HTTP_DEFAULT_PORT, failur
     return devices or None
 
 
+def probe_ahoydtu(session, ip, timeout_s, port=AHOYDTU_HTTP_DEFAULT_PORT, failure_details=None):
+    """Offer each inverter an AhoyDTU 0.8 lists, switched on in it, as a read-only device.
+
+    AhoyDTU lists its inverters without a login. An inverter whose serial the
+    EMS would refuse is left out; an AhoyDTU that lists none offers nothing.
+    """
+
+    data = _get_json(session, ip, ahoydtu_http.LIST_PATH, timeout_s, port=port, failure_details=failure_details)
+    listed = ahoydtu_http.listed_inverters(data)
+    if listed is None:
+        return None
+    devices = tuple(
+        DiscoveredDevice(
+            ip=ip,
+            api_family=AHOYDTU_HTTP_DEVICE_TYPE,
+            device_type=AHOYDTU_HTTP_DEVICE_TYPE,
+            role_suggestion=ROLE_READ_ONLY_DEVICE,
+            port=port,
+            display_name=name or "AhoyDTU inverter",
+            serial_number=serial,
+            confidence=0.9,
+            config_ready=True,
+            missing_config_fields=[],
+        )
+        for _inverter_id, serial, name in listed
+        if OPENDTU_INVERTER_SERIAL_PATTERN.fullmatch(serial)
+    )
+    return devices or None
+
+
+def probe_apsystems_ez1(session, ip, timeout_s, port=APSYSTEMS_EZ1_DEFAULT_PORT, failure_details=None):
+    """Offer an APsystems EZ1 that answers its local API, Local Mode on, as a read-only device.
+
+    The EZ1 answers only while its panels power it, so a search at night
+    does not find it.
+    """
+
+    info = apsystems_ez1.device_info(_get_json(session, ip, apsystems_ez1.INFO_PATH, timeout_s, port=port, failure_details=failure_details))
+    if info is None:
+        return None
+    serial, firmware = info
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=APSYSTEMS_EZ1_DEVICE_TYPE,
+        device_type=APSYSTEMS_EZ1_DEVICE_TYPE,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        display_name="APsystems EZ1",
+        serial_number=serial,
+        firmware=firmware,
+        model="EZ1",
+        confidence=0.9,
+        config_ready=True,
+        missing_config_fields=[],
+    )
+
+
 HOMEWIZARD_HANDSHAKE_TIMEOUT_S = 3.0
 
 
@@ -713,9 +777,13 @@ def probe_e3dc_modbus(session, ip, timeout_s, port=None):
 
 SUNSPEC_SCAN_PORT = 502
 SUNSPEC_SCAN_UNIT_IDS = (1, 200, 71)
+SUNSPEC_SMA_UNIT_IDS = (126,)
 SUNSPEC_ALTERNATE_PORT = 1502
 SUNSPEC_ALTERNATE_UNIT_IDS = (1, 71)
-SUNSPEC_SCAN = {SUNSPEC_SCAN_PORT: SUNSPEC_SCAN_UNIT_IDS, SUNSPEC_ALTERNATE_PORT: SUNSPEC_ALTERNATE_UNIT_IDS}
+SUNSPEC_SCAN = {
+    SUNSPEC_SCAN_PORT: (SUNSPEC_SCAN_UNIT_IDS, SUNSPEC_SMA_UNIT_IDS),
+    SUNSPEC_ALTERNATE_PORT: (SUNSPEC_ALTERNATE_UNIT_IDS,),
+}
 SUNSPEC_INVERTER_FIND = "sunspec_inverter"
 
 
@@ -799,9 +867,15 @@ def _sunspec_finds(ip, port, models_found):
 
 
 def _probe_sunspec_port(ip, timeout_s, port, unit_ids):
+    """The finds of ``unit_ids`` on one connection; ``None`` when the port takes no connection."""
+
     client = e3dc_modbus.ReadOnlyModbusTcpClient(ip, port, unit_id=unit_ids[0], timeout=timeout_s)
     try:
         client.connect()
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        client.close()
+        return None
+    try:
         found = _sunspec_units(client, unit_ids)
     except (e3dc_modbus.ModbusError, OSError, ValueError):
         return []
@@ -815,23 +889,28 @@ def probe_sunspec_modbus(session, ip, timeout_s, port=None):
 
     ``session`` is unused. Without a ``port`` it tries 502 and, when that finds
     nothing, 1502, where SolarEdge and KOSTAL inverters often answer. One
-    connection per port tries the unit IDs these devices are commonly served
-    at: on 502 1, 200 (a Fronius inverter's primary meter) and 71 (a Kostal
-    Smart Energy Meter), on 1502 1 and 71 (a KOSTAL Plenticore). A unit with a
-    meter model is offered as a grid meter, the first one only, and the walk
+    connection per group of unit IDs tries the units these devices are commonly
+    served at: on 502 1, 200 (a Fronius inverter's primary meter) and 71 (a
+    Kostal Smart Energy Meter), then, when they serve nothing, 126 on a
+    connection of its own, where an SMA inverter serves SunSpec and may leave
+    the others unanswered; on 1502 1 and 71 (a KOSTAL Plenticore). A unit with
+    a meter model is offered as a grid meter, the first one only, and the walk
     stops there; each unit with an inverter model before it, or at it, as a
-    read-only device. A transport error, a unit that stays silent, ends the walk
-    on that port, so a closed port costs one timeout. Only reads are sent. Each
-    candidate carries its unit ID; one find is returned as it is, several as a
-    tuple.
+    read-only device. A transport error, a unit that stays silent, ends the
+    walk of its group; a port that takes no connection is not asked again, so a
+    closed port costs one timeout. Only reads are sent.
+    Each candidate carries its unit ID; one find is returned as it is, several
+    as a tuple.
     """
 
     ports = (port,) if port is not None else (SUNSPEC_SCAN_PORT, SUNSPEC_ALTERNATE_PORT)
     for candidate_port in ports:
-        unit_ids = SUNSPEC_SCAN.get(candidate_port, SUNSPEC_SCAN_UNIT_IDS)
-        finds = _probe_sunspec_port(ip, timeout_s, candidate_port, unit_ids)
-        if finds:
-            return finds[0] if len(finds) == 1 else tuple(finds)
+        for unit_ids in SUNSPEC_SCAN.get(candidate_port, SUNSPEC_SCAN[SUNSPEC_SCAN_PORT]):
+            finds = _probe_sunspec_port(ip, timeout_s, candidate_port, unit_ids)
+            if finds is None:
+                break
+            if finds:
+                return finds[0] if len(finds) == 1 else tuple(finds)
     return None
 
 
@@ -842,6 +921,8 @@ PROBES = (
     probe_shelly_3em_gen1,
     probe_ecotracker,
     probe_opendtu,
+    probe_ahoydtu,
+    probe_apsystems_ez1,
     probe_homewizard_p1,
     probe_tibber_bridge,
     probe_e3dc_modbus,

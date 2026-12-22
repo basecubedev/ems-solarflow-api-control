@@ -29,7 +29,7 @@ from ems.device_identity import (
     opaque_observation_id,
     resolve_physical_identity,
 )
-from ems.read_only_devices import OPENDTU_HTTP_DEVICE_TYPE
+from ems.read_only_devices import AHOYDTU_HTTP_DEVICE_TYPE, OPENDTU_HTTP_DEVICE_TYPE
 
 OBSERVATION_ID_FIELD = "observation_id"
 CONNECTION_ID_FIELD = "connection_id"
@@ -41,7 +41,7 @@ IDENTITY_STATUS_FIELD = "identity_status"
 # type-then-address comparison did before a serial could override it.
 _KIND_FIELDS = ("device_type", "api_family", "role_suggestion")
 
-_SEVERAL_DEVICES_PER_ENDPOINT = frozenset({OPENDTU_HTTP_DEVICE_TYPE})
+_SEVERAL_DEVICES_PER_ENDPOINT = frozenset({OPENDTU_HTTP_DEVICE_TYPE, AHOYDTU_HTTP_DEVICE_TYPE})
 
 
 def observation_kind(device):

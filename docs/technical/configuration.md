@@ -2284,11 +2284,88 @@ name, the OpenDTU's address, the inverter's serial number, port, maximum age and
 read-only access is on and offers each inverter it reads, with its serial
 ([Admin discovery](admin-discovery.md)).
 
+### Inverter read by an AhoyDTU (`ahoydtu_http`)
+
+A `devices[]` entry of type `ahoydtu_http` reads one inverter an
+[AhoyDTU](https://github.com/lumapu/ahoy) reaches, over the AhoyDTU's local web API, the
+way an `opendtu_http` entry reads an OpenDTU's. It is written for **AhoyDTU
+0.8**: it asks `GET /api/inverter/list` once for the inverter's position (by
+`serial`, else the only inverter switched on), then every 5 seconds
+`GET /api/index` for whether the inverter answers (`is_avail`) and when it last
+did (`ts_last_success` against the AhoyDTU's clock `ts_now`), and while it
+answers `GET /api/inverter/id/<id>` for:
+
+- the AC power (`ch[0]`, `P_AC`) as the inverter's output,
+- each input's DC power (`ch[1]`, `ch[2]`, …, `P_DC`) as `solar1`, `solar2`, …
+  and their sum as the PV power,
+- `power_limit_read` (%) of `max_pwr` (W) as the inverter's limit, shown
+  read-only; a share that is 0 or above 100 % is left out.
+
+Offline, measured 0 W at dusk, back-off, the tile and the history are as for
+an [OpenDTU](#inverter-read-by-an-opendtu-opendtu_http), with
+`event=ahoydtu_http_read_error`. An AhoyDTU without a clock (`ts_now` 0)
+cannot say how old its answer is, so the device stays offline until it has
+one. AhoyDTU's API needs no password for reading. **AhoyDTU 0.9**, released
+in December 2026, answers in another shape and has no `/api/index`; the device
+then stays offline with a message that only 0.8 is read so far. The EMS only
+ever asks these three paths: AhoyDTU also restarts and resets on some `GET`
+paths, which it never sends.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `name` | required | Config name; shown on the dashboard, unique among all devices. |
+| `type` | required | `ahoydtu_http`. |
+| `ip` | required | IPv4 address or host name of the AhoyDTU, without a scheme, port or path. |
+| `serial` | — | The inverter's serial as the AhoyDTU lists it. Without it the AhoyDTU must list exactly one inverter that is switched on. |
+| `port` | `80` | The AhoyDTU's web port. |
+| `max_age_seconds` | `60` | How old the AhoyDTU's last answer from the inverter may be, `5`–`3600`. |
+| `enabled` | `true` | `false` hides the device and stops reading it. |
+
+In the Admin console, **Add an AhoyDTU inverter (read only)** under
+**Settings & devices** → **Devices** adds its card, with the same fields as an
+OpenDTU's.
+
+### APsystems EZ1 (`apsystems_ez1`)
+
+A `devices[]` entry of type `apsystems_ez1` reads one APsystems EZ1
+microinverter over its local API. Switch **Local Mode** on in the APsystems
+app first; the EZ1 then answers on port 8050. Every 5 seconds, on a thread of
+its own, it sends `GET /getOutputData` and takes the power of the two inputs
+(`p1`, `p2`) as `solar1` and `solar2`, and their sum as both the PV power and
+the output: the EZ1 reports no AC power of its own, and the APsystems app
+shows the same sum. An answer without `"message": "SUCCESS"` is no reading.
+
+The EZ1 is powered by its panels and stops answering at dusk. A connection it
+refuses or lets time out after it last fed at most 25 W has measured that
+0 W, so the energy statistics go on through the night; silence while it fed
+more, and any other failed read, leave the cycle unmeasured
+(`event=apsystems_ez1_read_error`). So does silence before it has answered
+once since the EMS started, as a wrong address or Local Mode switched off
+look the same: after a start at night the EZ1 counts as unmeasured until it
+answers in the morning, and `diagnose` then warns that it could not be
+read. The tile and the history are as for an
+[OpenDTU](#inverter-read-by-an-opendtu-opendtu_http), without a limit. The
+EZ1's setters (`/setMaxPower`, `/setOnOff`) are `GET` requests too; the EMS
+never sends them.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `name` | required | Config name; shown on the dashboard, unique among all devices. |
+| `type` | required | `apsystems_ez1`. |
+| `ip` | required | IPv4 address or host name of the EZ1, without a scheme, port or path. |
+| `port` | `8050` | The EZ1's local API port. |
+| `enabled` | `true` | `false` hides the device and stops reading it. |
+
+In the Admin console, **Add an APsystems EZ1 (read only)** under
+**Settings & devices** → **Devices** adds its card: name, address, port and
+**Enabled** switch.
+
 ### PV inverter read over SunSpec (`sunspec_modbus`)
 
 A `devices[]` entry of type `sunspec_modbus` reads one PV inverter through the
-SunSpec models it serves over Modbus TCP, as SolarEdge, Fronius and KOSTAL
-inverters do. The EMS finds the `SunS` marker at register 40000, 0 or 50000,
+SunSpec models it serves over Modbus TCP, as SolarEdge, Fronius, KOSTAL and
+SMA inverters do (SMA at unit ID 126, once *SunSpec* is switched on under its
+Modbus settings). The EMS finds the `SunS` marker at register 40000, 0 or 50000,
 follows the model chain at `unit_id` to the first inverter model (101 to 103,
 which carry their points with scale factors, or 111 to 113, which carry them
 as floats) and to model 160 where the inverter serves it. Every 5 seconds, on
@@ -2343,7 +2420,7 @@ four); `available=false` while offline.
 | `type` | required | `sunspec_modbus`. |
 | `ip` | required | IPv4 address or host name of the inverter. |
 | `port` | `502` | Modbus TCP port. |
-| `unit_id` | `1` | Modbus unit ID that serves the inverter model. |
+| `unit_id` | `1` | Modbus unit ID that serves the inverter model: KOSTAL 71, SMA 126. |
 | `enabled` | `true` | `false` hides the device and stops reading it. |
 
 Modbus TCP has to be switched on in the inverter first:

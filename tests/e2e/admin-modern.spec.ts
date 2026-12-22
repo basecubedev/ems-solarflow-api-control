@@ -1341,6 +1341,38 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(editor.locator('[data-device="opendtu-3"]')).toContainText("Balcony · 192.168.50.70 · SN 116491234567 · read only");
   });
 
+  test("an AhoyDTU inverter and an APsystems EZ1 are added read only from their own buttons and saved into the config", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    await page.getByTestId("add-ahoydtu").click();
+    const ahoy = editor.locator('[data-device="ahoydtu-3"]');
+    await expect(ahoy).toContainText("Inverter read by an AhoyDTU");
+    await expect(ahoy).toContainText("AhoyDTU, read only");
+    await expect(ahoy.locator('[data-path="ahoydtuPort"] input')).toHaveAttribute("placeholder", "80 (default)");
+    await ahoy.locator('[data-path="ahoydtuHost"] input').fill("192.168.50.80");
+    await ahoy.locator('[data-path="ahoydtuSerial"] input').fill("114182937283");
+    await page.getByTestId("add-ez1").click();
+    const ez1 = editor.locator('[data-device="ez1-4"]');
+    await expect(ez1).toContainText("APsystems EZ1 microinverter");
+    await expect(ez1.locator('[data-path="ez1Port"] input')).toHaveAttribute("placeholder", "8050 (default)");
+    await ez1.locator('[data-path="ez1Host"] input').fill("192.168.50.90");
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8")).devices.filter((device: { type?: string }) => ["ahoydtu_http", "apsystems_ez1"].includes(device.type || ""));
+    expect(written).toEqual([
+      { name: "AhoyDTU", type: "ahoydtu_http", ip: "192.168.50.80", serial: "114182937283", enabled: true },
+      { name: "EZ1", type: "apsystems_ez1", ip: "192.168.50.90", enabled: true },
+    ]);
+    await page.reload();
+    await expect(editor.locator('[data-device="ez1-4"]')).toContainText("EZ1 · 192.168.50.90 · read only");
+  });
+
   test("a PV inverter read over SunSpec is added read only, checked, saved into the config and removed again", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");

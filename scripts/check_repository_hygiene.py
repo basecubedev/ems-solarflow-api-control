@@ -75,6 +75,7 @@ PRIVATE_KEY_MARKERS = (
 SIZE_ALLOWLIST = (
     "docs/assets/*",
     "appliance/static/modern/assets/appliance.js",
+    "admin/static/modern/assets/strings.js",
 )
 
 # A test fixture may legitimately carry a key-shaped or archive-shaped file.

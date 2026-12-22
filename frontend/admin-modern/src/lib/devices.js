@@ -10,8 +10,10 @@
 export const E3DC_DEFAULTS = Object.freeze({ port: 502, unit_id: 1 });
 export const SUNSPEC_DEFAULTS = Object.freeze({ port: 502, unit_id: 1 });
 export const OPENDTU_DEFAULTS = Object.freeze({ port: 80, max_age_seconds: 60 });
+export const AHOYDTU_DEFAULTS = Object.freeze({ port: 80, max_age_seconds: 60 });
+export const EZ1_DEFAULTS = Object.freeze({ port: 8050 });
 /** The device kinds the EMS only reads and never controls (``ems.read_only_devices``). */
-export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http", "sunspec_modbus"]);
+export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1"]);
 
 /** The port an MQTT broker listens on when none is set: 8883 with TLS, else 1883. */
 export function mqttDefaultPort(tls) {
@@ -61,7 +63,7 @@ export const TUNED_KINDS = Object.freeze(["local_api", "zendure_mqtt"]);
 /** How many PV inputs a device reports one by one, numbered from 1 (``ems.pv_inputs``). */
 export const PV_INPUT_COUNT = 4;
 /** The device kinds whose editor offers to mark a PV input empty: those that read their inputs one by one. */
-export const PV_INPUT_KINDS = Object.freeze(["local_api", "zendure_mqtt", "external_mqtt", "opendtu_http", "e3dc_modbus", "sunspec_modbus"]);
+export const PV_INPUT_KINDS = Object.freeze(["local_api", "zendure_mqtt", "external_mqtt", "opendtu_http", "e3dc_modbus", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1"]);
 export const UNUSED_PV_INPUTS = "unused_pv_inputs";
 
 /** The input numbers a device marks empty, in order, leaving out any that names no input. */
@@ -242,10 +244,24 @@ export function newSunSpec(devices, found = {}) {
  * until one is typed.
  */
 export function newOpenDtu(devices, found = {}) {
-  const device = { kind: "opendtu_http", original_name: null, name: freeName(devices, "OpenDTU"), ip: String(found.ip || "") };
+  return newHttpInverter(devices, found, "opendtu_http", "OpenDTU", OPENDTU_DEFAULTS);
+}
+
+/** A new inverter read from an AhoyDTU, named AhoyDTU, AhoyDTU2 and so on, as an OpenDTU's is. */
+export function newAhoyDtu(devices, found = {}) {
+  return newHttpInverter(devices, found, "ahoydtu_http", "AhoyDTU", AHOYDTU_DEFAULTS);
+}
+
+/** A new APsystems EZ1, named EZ1, EZ12 and so on; it has no serial to choose by, its address is the device. */
+export function newEz1(devices, found = {}) {
+  return newHttpInverter(devices, { ip: found.ip, port: found.port }, "apsystems_ez1", "EZ1", EZ1_DEFAULTS);
+}
+
+function newHttpInverter(devices, found, kind, name, defaults) {
+  const device = { kind, original_name: null, name: freeName(devices, name), ip: String(found.ip || "") };
   if (String(found.serial || "").trim()) device.serial = String(found.serial).trim();
   const port = Number(found.port);
-  if (Number.isInteger(port) && port > 0 && port <= 65535 && port !== OPENDTU_DEFAULTS.port) device.port = port;
+  if (Number.isInteger(port) && port > 0 && port <= 65535 && port !== defaults.port) device.port = port;
   return { ...device, enabled: true, has_enabled_key: true };
 }
 
@@ -381,6 +397,8 @@ export function connectionSource(device) {
   if (deviceKind(device) === "e3dc_modbus") return "modbus_tcp";
   if (deviceKind(device) === "opendtu_http") return "opendtu_http";
   if (deviceKind(device) === "sunspec_modbus") return "sunspec_modbus";
+  if (deviceKind(device) === "ahoydtu_http") return "ahoydtu_http";
+  if (deviceKind(device) === "apsystems_ez1") return "apsystems_ez1";
   if (deviceKind(device) !== "zendure_mqtt") return deviceKind(device) === "local_api" ? "local_api" : "";
   const source = String(device?.mqtt?.source || device?.broker?.source || device?.mqtt?.effective_source || "").trim();
   if (!source) return "";

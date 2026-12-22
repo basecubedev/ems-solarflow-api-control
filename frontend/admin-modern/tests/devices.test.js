@@ -21,6 +21,8 @@ import {
   newLocalInverter,
   newMqttInverter,
   newOpenDtu,
+  newAhoyDtu,
+  newEz1,
   newSunSpec,
   nextInverterName,
   reasonKey,
@@ -196,6 +198,16 @@ test("a new OpenDTU inverter is read only, takes the next free OpenDTU name and 
   assert.equal(deviceKind(first), "opendtu_http");
   assert.equal(connectionSource(first), "opendtu_http");
   assert.equal(deviceKind({ kind: "opendtu_http", sn: "x" }), "opendtu_http");
+});
+
+test("a new AhoyDTU inverter and a new EZ1 are read only, take their next free names and keep only what differs from the defaults", () => {
+  const ahoy = newAhoyDtu([{ name: "AhoyDTU" }], { ip: "192.0.2.80", port: 80, serial: " 114182937283 " });
+  assert.deepEqual(ahoy, { kind: "ahoydtu_http", original_name: null, name: "AhoyDTU2", ip: "192.0.2.80", serial: "114182937283", enabled: true, has_enabled_key: true });
+  const ez1 = newEz1([], { ip: "192.0.2.90", port: 8051, serial: "E07000012345" });
+  assert.deepEqual(ez1, { kind: "apsystems_ez1", original_name: null, name: "EZ1", ip: "192.0.2.90", port: 8051, enabled: true, has_enabled_key: true });
+  assert.equal(newEz1([], { port: 8050 }).port, undefined);
+  assert.equal(connectionSource(ahoy), "ahoydtu_http");
+  assert.equal(connectionSource(ez1), "apsystems_ez1");
 });
 
 test("a new SunSpec inverter is read only, takes the next free name and keeps only a port and unit that differ from the defaults", () => {

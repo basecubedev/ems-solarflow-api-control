@@ -144,15 +144,32 @@ fills in the address and the serial; an OpenDTU on another port than 80, or one
 that asks for a login, is added by hand. See
 [Inverter read by an OpenDTU](../../technical/configuration.md#inverter-read-by-an-opendtu-opendtu_http).
 
+**An inverter read by an AhoyDTU.** **Add an AhoyDTU inverter (read only)**
+creates the same card for one inverter an AhoyDTU 0.8 reaches: name, the
+AhoyDTU's address, the inverter's serial number as the AhoyDTU lists it (left
+empty when it reads only this one inverter), port (80), maximum age (60
+seconds) and its switch. The search finds an AhoyDTU 0.8 and offers each
+inverter it reads, like an OpenDTU's. AhoyDTU 0.9 is not read yet. See
+[Inverter read by an AhoyDTU](../../technical/configuration.md#inverter-read-by-an-ahoydtu-ahoydtu_http).
+
+**An APsystems EZ1.** **Add an APsystems EZ1 (read only)** creates a card for
+an EZ1 microinverter: name, address, port (8050) and its switch. Switch
+**Local Mode** on in the APsystems app first. The dashboard shows the power of
+its two inputs and their sum as its output; at night, when the EZ1 has no
+power and does not answer, it shows 0 W. The search finds an EZ1 in daylight,
+with Local Mode on, and offers it as **Add as read-only device**. See
+[APsystems EZ1](../../technical/configuration.md#apsystems-ez1-apsystems_ez1).
+
 **A PV inverter read over SunSpec.** **Add a SunSpec inverter (read only)**
 creates a card for a PV inverter that serves SunSpec models over Modbus TCP,
-such as a SolarEdge, Fronius or KOSTAL inverter: name, address, port (502;
-SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71) and its
+such as a SolarEdge, Fronius, KOSTAL or SMA inverter: name, address, port
+(502; SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71, SMA
+126) and its
 switch. Switch Modbus TCP on in the inverter first. The dashboard shows its
 output, its PV and each MPPT input the inverter lists; EMS only reads it and
 never controls it, and like an E3/DC it counts as a read-only device, not as
-an inverter. The search asks port 502, and 1502 where 502 finds nothing, and
-offers an inverter it finds as **Add as read-only device**, named by its maker,
+an inverter. The search asks port 502 (an SMA at unit ID 126 as well), and
+1502 where 502 finds nothing, and offers an inverter it finds as **Add as read-only device**, named by its maker,
 with its port and unit ID; a SolarEdge with its meter is offered twice, as the
 grid meter and as the read-only inverter. A SolarEdge takes one Modbus
 connection at a time: when its meter is the grid meter, EMS reads both over

@@ -51,6 +51,7 @@ class LoopbackModbus:
     def __init__(self, units):
         self.units = units
         self.requests = []
+        self.connections = 0
         self._listener = socket.create_server(("127.0.0.1", 0))
         self.port = self._listener.getsockname()[1]
         threading.Thread(target=self._serve, daemon=True).start()
@@ -61,6 +62,7 @@ class LoopbackModbus:
                 conn, _address = self._listener.accept()
             except OSError:
                 return
+            self.connections += 1
             with conn:
                 while (head := self._read(conn, 12)) is not None:
                     transaction, _protocol, _length, unit, function, address, count = struct.unpack(">HHHBBHH", head)
@@ -300,6 +302,42 @@ def test_an_inverter_without_a_meter_is_one_read_only_find_after_every_unit_was_
     assert {unit for unit, *_rest in server.requests} == {1, 200, 71}
 
 
+def test_an_sma_inverter_is_found_at_unit_126_on_a_connection_of_its_own(modbus):
+    server = modbus({126: _inverter_registers()})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert (found.role_suggestion, found.unit_id) == ("read_only_device", 126)
+    assert list(dict.fromkeys(unit for unit, *_rest in server.requests)) == [1, 200, 71, 126]
+    assert server.connections == 2
+
+
+def test_a_port_that_takes_no_connection_is_not_asked_again_for_unit_126(monkeypatch):
+    listener = socket.create_server(("127.0.0.1", 0))
+    closed = listener.getsockname()[1]
+    listener.close()
+    asked = []
+    probe = discovery._probe_sunspec_port
+
+    def spy(ip, timeout_s, port, unit_ids):
+        asked.append((port, unit_ids))
+        return probe(ip, timeout_s, port, unit_ids)
+
+    monkeypatch.setattr(discovery, "_probe_sunspec_port", spy)
+
+    assert discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=closed) is None
+    assert asked == [(closed, (1, 200, 71))]
+
+
+def test_unit_126_is_not_asked_once_the_first_units_found_an_inverter(modbus):
+    server = modbus({1: _inverter_registers(), 126: _inverter_registers()})
+
+    found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=server.port)
+
+    assert found.unit_id == 1
+    assert 126 not in {unit for unit, *_rest in server.requests}
+
+
 def test_without_a_port_the_probe_asks_1502_where_502_finds_nothing(modbus, monkeypatch):
     listener = socket.create_server(("127.0.0.1", 0))
     closed = listener.getsockname()[1]
@@ -307,7 +345,7 @@ def test_without_a_port_the_probe_asks_1502_where_502_finds_nothing(modbus, monk
     server = modbus({1: _inverter_registers()})
     monkeypatch.setattr(discovery, "SUNSPEC_SCAN_PORT", closed)
     monkeypatch.setattr(discovery, "SUNSPEC_ALTERNATE_PORT", server.port)
-    monkeypatch.setattr(discovery, "SUNSPEC_SCAN", {closed: (1, 200, 71), server.port: (1, 71)})
+    monkeypatch.setattr(discovery, "SUNSPEC_SCAN", {closed: ((1, 200, 71), (126,)), server.port: ((1, 71),)})
 
     found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S)
 
@@ -319,7 +357,7 @@ def test_a_meter_on_502_keeps_the_probe_off_1502(modbus, monkeypatch):
     server = modbus({1: registers(203, 450, 0)})
     monkeypatch.setattr(discovery, "SUNSPEC_SCAN_PORT", server.port)
     monkeypatch.setattr(discovery, "SUNSPEC_ALTERNATE_PORT", 1)
-    monkeypatch.setattr(discovery, "SUNSPEC_SCAN", {server.port: (1, 200, 71), 1: (1, 71)})
+    monkeypatch.setattr(discovery, "SUNSPEC_SCAN", {server.port: ((1, 200, 71), (126,)), 1: ((1, 71),)})
 
     found = discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S)
 

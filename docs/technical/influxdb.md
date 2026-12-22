@@ -939,8 +939,8 @@ their gap would count a charge that lifts every cell as cells drifting apart.
 Over MQTT it is left out while the two come from different change reports.
 
 The device's own battery voltage, `BatVolt`, is `voltage` on `zendure_device`,
-left out where the device reports none rather than written as 0 V; an E3/DC or
-OpenDTU device writes none.
+left out where the device reports none rather than written as 0 V; an E3/DC,
+OpenDTU, AhoyDTU or EZ1 device writes none.
 
 `power_w` and `state` stay in the raw bucket (`retention.raw_days`, 14 days by
 default). A window's mean of a power without a direction means nothing once the

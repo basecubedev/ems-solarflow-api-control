@@ -322,6 +322,21 @@ placeholder for a later phase.
     inverter then asks whether it is that entry's, rather than being added
     twice unnoticed. A saved entry at a private IPv4 address on port 80 that no
     find names where it answers is *Not found*.
+  - AhoyDTU — `GET /api/inverter/list`, which AhoyDTU 0.8 answers without a
+    login → role `read_only_device`, family `ahoydtu_http`, one candidate for
+    each inverter it lists switched on, named as the AhoyDTU names it and
+    carrying its serial. Only an answer that lists `inverter` beside
+    `max_num_inverters` makes candidates (`ems.ahoydtu_http.listed_inverters`).
+    Everything else is as for an OpenDTU: the serial rule, one observation per
+    inverter, *Add as read-only device* adding an `ahoydtu_http` entry, and
+    the matching of saved entries by serial or, without one, by address.
+  - APsystems EZ1 — `GET /getDeviceInfo` on port 8050, which the EZ1 answers
+    with Local Mode on → role `read_only_device`, family `apsystems_ez1`, with
+    its serial (`deviceId`) and firmware (`devVer`, which must start with
+    `EZ1`). *Add as read-only device* adds an `apsystems_ez1` entry with the
+    address. A saved entry is the find at its address and port. The EZ1 is
+    powered by its panels and does not answer at night, so a saved one the
+    search does not find is never marked *Not found*.
   - HomeWizard P1 Meter — one TLS handshake on port 443, no HTTP request: a
     certificate HomeWizard's Appliance Access CA issued for
     `appliance/p1dongle/<serial>` → role `grid_meter`, family `homewizard_p1`,
@@ -373,10 +388,12 @@ placeholder for a later phase.
   did not find as *Not found*.
 - Looks for SunSpec models over Modbus TCP, after the E3/DC probe, on port 502
   and, where 502 finds nothing, on port 1502, where SolarEdge and KOSTAL
-  inverters often answer. One connection per port tries the unit IDs these
-  devices are commonly served at: on 502 1, 200 (a Fronius inverter's primary
-  Smart Meter) and 71 (a Kostal Smart Energy Meter), on 1502 1 and 71 (a
-  KOSTAL Plenticore). It finds the `SunS` marker at register 40000, 0 or 50000
+  inverters often answer. One connection per group of unit IDs tries the
+  units these devices are commonly served at: on 502 1, 200 (a Fronius
+  inverter's primary Smart Meter) and 71 (a Kostal Smart Energy Meter), then,
+  when they serve nothing, 126 on a connection of its own, where an SMA
+  inverter serves SunSpec and may leave the other units unanswered; on 1502 1
+  and 71 (a KOSTAL Plenticore). It finds the `SunS` marker at register 40000, 0 or 50000
   and follows each unit's model chain:
   - a meter model (201 to 204, 211 to 214) → role `grid_meter`, family
     `sunspec_modbus`, named by the device's SunSpec common model (for example

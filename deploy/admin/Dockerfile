@@ -89,7 +89,10 @@ COPY ems/config.py ./ems/config.py
 COPY ems/diagnostics_section.py ./ems/diagnostics_section.py
 COPY ems/retired_defaults.py ./ems/retired_defaults.py
 COPY ems/read_only_devices.py ./ems/read_only_devices.py
+COPY ems/http_inverter.py ./ems/http_inverter.py
 COPY ems/opendtu_http.py ./ems/opendtu_http.py
+COPY ems/ahoydtu_http.py ./ems/ahoydtu_http.py
+COPY ems/apsystems_ez1.py ./ems/apsystems_ez1.py
 COPY ems/sunspec_inverter.py ./ems/sunspec_inverter.py
 # Which PV inputs a device entry marks empty, read by the config checks.
 COPY ems/pv_inputs.py ./ems/pv_inputs.py
