@@ -1977,6 +1977,56 @@ test.describe("Modern Admin: what the search may use", { tag: ["@smoke"] }, () =
 });
 
 test.describe("Modern Admin: backups", { tag: ["@smoke"] }, () => {
+  test("several backups are chosen by hand or by kind and deleted behind one confirmation", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/backups");
+    const list = page.getByTestId("backup-list");
+    const names = list.locator(".name");
+    await expect(page.getByTestId("create-backup")).toBeEnabled();
+    await page.locator('[data-scope="config"]').click();
+    for (let made = 0; made < 2; made += 1) {
+      const before = await names.count();
+      await page.getByTestId("create-backup").click();
+      await expect(names).toHaveCount(before + 1);
+    }
+    await page.locator('[data-scope="databases"]').click();
+    const before = await names.count();
+    await page.getByTestId("create-backup").click();
+    await expect(names).toHaveCount(before + 1);
+    await page.locator('[data-scope="system"]').click();
+    const beforeFull = await list.locator('li[data-kind="set"]').count();
+    await page.getByTestId("create-backup").click();
+    await expect(list.locator('li[data-kind="set"]')).toHaveCount(beforeFull + 1);
+    const settings = list.locator('li[data-type="config"]');
+    const kept = await list.locator('li:not([data-type="config"])').count();
+    const ownSettings = (await settings.count()) - (beforeFull + 1);
+    await expect(page.getByTestId("delete-selected")).toHaveCount(0);
+
+    await page.getByTestId("select-config").click();
+    await expect(page.getByTestId("delete-selected")).toHaveText(`Delete selected (${ownSettings})`);
+    await list.locator('li[data-type="databases"]').first().getByTestId("backup-pick").check();
+    await list.locator('li[data-type="databases"]').first().getByTestId("backup-pick").uncheck();
+    await page.getByTestId("delete-selected").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(`× Settings`);
+    await expect(dialog).not.toContainText("Local databases");
+    await dialog.getByTestId("confirm").click();
+
+    await expect(page.getByTestId("list-status")).toContainText("Deleted");
+    await expect(settings).toHaveCount(beforeFull + 1);
+    await expect(list.locator('li[data-kind="set"]')).toHaveCount(beforeFull + 1);
+    await expect(list.locator('li[data-kind="set"]').first()).toContainText("Settings, Local databases");
+    await expect(list.locator('li[data-kind="set"]').first()).not.toContainText("Incomplete");
+    await expect(list.locator("li")).toHaveCount(kept + beforeFull + 1);
+    await expect(page.getByTestId("delete-selected")).toHaveCount(0);
+
+    await list.locator('li[data-kind="set"]').first().getByTestId("backup-pick").check();
+    await page.getByTestId("delete-selected").click();
+    await expect(page.getByRole("dialog")).toContainText("A full backup is deleted with its archive files.");
+    await page.getByRole("dialog").getByTestId("confirm").click();
+    await expect(list.locator('li[data-kind="set"]')).toHaveCount(beforeFull);
+    await expect(settings).toHaveCount(beforeFull);
+  });
+
   test("a backup is created, inspected, restored and deleted from the console", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/backups");
     const names = page.getByTestId("backup-list").locator(".name");

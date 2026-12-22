@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CREATE_SCOPES, CREATE_STEPS, RESTORE_STEPS, FILE_ACTIONS, archiveView, latestBackup, listWarningView, newestFirst, scopeAvailable, setView, stepView, fileActionKey } from "../src/lib/backups.js";
+import { CREATE_SCOPES, CREATE_STEPS, RESTORE_STEPS, FILE_ACTIONS, allKeys, archiveView, keysOfKind, latestBackup, listWarningView, newestFirst, rowKey, rowKind, scopeAvailable, selectionSummary, setView, stepView, fileActionKey } from "../src/lib/backups.js";
 
 const SERVER = readFileSync(new URL("../../../admin/backup_restore.py", import.meta.url), "utf8");
 
@@ -71,4 +71,22 @@ test("a list warning the server is known to give is said in the reader's languag
 test("the list reads newest first whatever order the server sends, unreadable times last", () => {
   const items = [{ id: "a", createdAt: "2026-01-01T10:00:00Z" }, { id: "b", createdAt: "" }, { id: "c", createdAt: "2026-03-01T10:00:00Z" }, { id: "d", createdAt: "2025-12-31T10:00:00Z" }, { id: "e" }];
   assert.deepEqual(newestFirst(items).map((item) => item.id), ["c", "a", "d", "b", "e"]);
+});
+
+test("a selection counts its backups by kind, and the quick choices leave a full backup's own archives out", () => {
+  const rows = [
+    { rowKind: "set", id: "s1", name: "System backup", memberIds: ["m1"] },
+    { rowKind: "archive", id: "m1", type: "config" },
+    { rowKind: "archive", id: "a1", type: "config" },
+    { rowKind: "archive", id: "a3", type: "influxdb" },
+  ];
+  assert.deepEqual(rows.map(rowKind), ["system", "config", "config", "influxdb"]);
+  assert.deepEqual(keysOfKind(rows, "config"), ["archive-a1"]);
+  assert.deepEqual(allKeys(rows), ["set-s1", "archive-a1", "archive-a3"]);
+  const summary = selectionSummary(rows, ["set-s1", "archive-a1", "archive-gone"]);
+  assert.deepEqual([summary.count, summary.counts, summary.full, summary.orphaned], [2, { system: 1, config: 1 }, true, 0]);
+  assert.equal(selectionSummary(rows, ["archive-m1"]).orphaned, 1);
+  assert.equal(selectionSummary(rows, ["archive-m1", "set-s1"]).orphaned, 0);
+  assert.equal(rowKey({ rowKind: "set", id: "a1" }) === rowKey(rows[2]), false);
+  assert.equal(selectionSummary(rows, []).full, false);
 });
