@@ -598,6 +598,61 @@ hours **pauses** the automatic update: it starts nothing until you press
 followed by the bundled InfluxDB upgrade the Updates page offers, which makes
 its own backup first. The Appliance Manager never updates itself here.
 
+## Cleanup
+
+`cleanup` sets what the Admin console removes so the disk does not fill with
+old update images, and is on by default. It is read at each run, so a change
+needs no restart.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `false` removes nothing and checks no free space. |
+| `keep_builds` | `5` | EMS and Admin builds that stay after an update, the running one and the way back among them; `0` keeps all. |
+| `keep_influxdb_images` | `2` | InfluxDB images that stay, the running one and an InfluxDB upgrade's way back among them; `0` keeps all. |
+| `min_free_space_gb` | `1` | Free space, in GB, an update needs on the disk the installation lives on; `0` checks nothing. |
+| `backups.full` | `5` | Full backups (system sets) that stay, also those made by hand; `0` keeps all. |
+| `backups.config` | `10` | Automatic config backups that stay; `0` keeps all. |
+| `backups.databases` | `5` | Automatic database backups that stay; `0` keeps all. |
+| `backups.influxdb` | `3` | Automatic InfluxDB backups that stay; `0` keeps all. |
+
+After each update, once the new build is recorded as known good, the oldest
+EMS and Admin images beyond `keep_builds` are removed, and of the `influxdb`
+repository the oldest images tagged with an InfluxDB 2.x version beyond
+`keep_influxdb_images`. Never removed: an image a container uses, the build
+that runs and the one before it, an image a pending update needs, the
+InfluxDB image `docker-compose.yml` runs, the two an InfluxDB upgrade record
+names, the InfluxDB image this Admin ships, any image of another repository.
+An unused `influxdb:2.x` image of another program on the same computer is an
+InfluxDB image like the bundled one's; set `keep_influxdb_images` to `0`
+there. See [System Build pairing](system-build-pairing.md) for the rules.
+
+Before an update downloads anything, when you choose a version on the
+Updates page or the automatic update does, the Admin console runs the same
+cleanup and then measures the free space of the disk the installation lives
+on. The build before the running one stays here too: the Admin keeps its
+digests in `previous-known-good.json` beside the known-good record, and until
+the known-good build first changed under this Admin, the cleanup before an
+update removes no image. Docker keeps its images in its own data directory;
+where that is another disk than the installation's, the check does not
+measure it. The backup cleanup below runs first as well. With less than
+`min_free_space_gb` free the version is not checked
+(`not_enough_space`), and the update says how much is free and how much it
+needs. The update's preflight, before its backup, checks again. A disk the
+Admin cannot measure lets the update go on.
+
+The backup cleanup runs after every backup the Admin console makes and before
+each update. Per kind it keeps the newest `backups.<kind>` and removes older
+ones. Counted are, of the config, database and InfluxDB backups, only the
+automatic ones: an archive named `auto` (the EMS brought the settings file up
+to date) or `rollback` (made before a restore), and one the Admin recorded in
+`backup-origins.json` in its data directory as made before an update or an
+InfluxDB upgrade. The running EMS makes an update's backup with its own
+`emsctl`, which names it `manual`; one made before that record existed counts
+as made by hand. Full backups (system sets) are counted all, as only the
+Backups page makes them. The backup an InfluxDB upgrade record names stays,
+with any set that holds it; when that record cannot be read nothing is
+removed.
+
 ## Battery Full-Charge Assist
 
 `battery_full_charge_assist.enabled` defaults to `true` for new configs. The

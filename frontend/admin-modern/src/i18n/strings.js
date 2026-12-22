@@ -2041,6 +2041,8 @@ export const STRINGS = {
   "feature.forecast.sub": s("PV, consumption and battery ahead", "PV, Verbrauch und Akku im Voraus", "PV, verbruik en batterij vooruit", "PV, consommation et batterie à l’avance"),
   "feature.auto_update": s("Automatic update", "Automatisches Update", "Automatische update", "Mise à jour automatique"),
   "feature.auto_update.sub": s("Installs updates on its own, on a schedule", "Installiert Updates selbst, nach Zeitplan", "Installeert updates zelf, volgens schema", "Installe les mises à jour seule, selon un horaire"),
+  "feature.cleanup": s("Cleanup", "Aufräumen", "Opruimen", "Nettoyage"),
+  "feature.cleanup.sub": s("Removes old images and backups, checks the free space", "Entfernt alte Images und Backups, prüft den freien Platz", "Verwijdert oude images en back-ups, controleert de vrije ruimte", "Supprime les anciennes images et sauvegardes, vérifie l’espace libre"),
   "forecast.place.label": s("Find the place", "Ort suchen", "Plaats zoeken", "Chercher le lieu"),
   "forecast.place.placeholder": s("Town or postal code, e.g. 10115 Berlin or Paris", "Ort oder Postleitzahl, z. B. 10115 Berlin oder Paris", "Plaats of postcode, bijv. 10115 Berlin of Paris", "Ville ou code postal, p. ex. 10115 Berlin ou Paris"),
   "forecast.place.country": s("Country", "Land", "Land", "Pays"),

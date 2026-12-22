@@ -179,6 +179,25 @@ traversal, absolute paths, symlinks and unknown files are rejected. Deleting a
 backup set asks whether to remove only the grouping metadata or the metadata
 and its member archives.
 
+## Old backups are removed by themselves
+
+So that backups do not fill the disk, **Cleanup** among the **System features**
+under **Settings & devices → Features** keeps a number of each kind and removes
+older ones after each new backup and before each update:
+
+| Kind | Kept by default | Counted |
+| --- | --- | --- |
+| Everything (system set) | 5 | every one, also those you made by hand |
+| Settings only | 10 | automatic ones: before an update, before a restore, when the settings file is brought up to date |
+| Local databases | 5 | automatic ones: before a restore |
+| Analytics data | 3 | automatic ones: before an InfluxDB upgrade, before a restore |
+
+A backup you made by hand of settings, databases or analytics data stays until
+you delete it. An update's backup made before this release counts as made by
+hand too. The backup an InfluxDB way back restores always stays, and so does
+the newest of each kind. 0 keeps every backup of its kind. See
+[Cleanup](../technical/configuration.md#cleanup).
+
 ## No hidden EMS image downgrade
 
 Restore only restores data/config files after compatibility checks. It never

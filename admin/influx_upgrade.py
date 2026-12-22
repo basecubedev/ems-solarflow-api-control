@@ -222,6 +222,7 @@ class InfluxUpgradeService:
         on_image_changed=lambda _image: None,
         meminfo=None,
         swaps=None,
+        on_backup=lambda _name: None,
     ):
         self.store = UpgradeRecordStore(record_path)
         self._backups = backups
@@ -235,6 +236,7 @@ class InfluxUpgradeService:
         self._now = now
         self._disk_free = disk_free
         self._on_image_changed = on_image_changed
+        self._on_backup = on_backup
         self._meminfo = meminfo or read_meminfo
         self._swaps = swaps or read_swaps
         self.active = None
@@ -444,6 +446,10 @@ class InfluxUpgradeService:
             return run.failed("backup", result.get("message") or "The backup could not be verified.", changed=False)
         backup = archives[0]["name"]
         run.done("backup", backup)
+        try:
+            self._on_backup(backup)
+        except Exception:  # noqa: BLE001 - noting where a backup came from never fails the upgrade
+            pass
         record = {
             "state": RUNNING,
             "from_image": current,

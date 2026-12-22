@@ -33,6 +33,7 @@ WORD_SWITCH_PATHS = frozenset({
     "battery_care.enabled",
     "battery_full_charge_assist.enable_ac_charge_mode",
     "battery_full_charge_assist.enabled",
+    "cleanup.enabled",
     "config_upgrade.backup_before_apply",
     "dashboard.enabled",
     "dashboard.ssl_auto_generate",

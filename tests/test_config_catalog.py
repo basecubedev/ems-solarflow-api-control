@@ -261,6 +261,7 @@ def test_default_template_order_and_legacy_ha_defaults():
         "storage",
         "forecast",
         "auto_update",
+        "cleanup",
     ]
     assert not (ROOT / "config.template.json").exists()
 

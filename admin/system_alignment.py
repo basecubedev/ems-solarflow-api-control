@@ -216,7 +216,8 @@ class SystemAlignmentService:
                  current_ems_identity=None,
                  operation_coordinator=None, replacement_activity=None, now=None,
                  installed_ems_identity=None, image_retention=None,
-                 running_pair_healthy=None, system_health_verdict=None):
+                 running_pair_healthy=None, system_health_verdict=None, space_check=None,
+                 previous_build_store=None):
         self._resolver = resolver
         self._transitions = transition_store
         self._embedded = embedded_resources
@@ -243,6 +244,8 @@ class SystemAlignmentService:
         # Bounded local image history. Optional: an Admin without it simply
         # keeps every image, which is the behaviour that existed before.
         self._image_retention = image_retention
+        self._space_check = space_check
+        self._previous_build = previous_build_store
         self._running_pair_healthy = running_pair_healthy
         self._system_health_verdict = system_health_verdict
         self._now = now
@@ -752,7 +755,7 @@ class SystemAlignmentService:
         if self.is_transition_pending():
             return {"state": RUNNING_PAIR_TRANSITION_ACTIVE}
         try:
-            recorded = self._known_good.record(
+            recorded, _outgoing = self._write_known_good(
                 build,
                 compatibility_mode=system_build_compatibility(build),
                 resource_strategy=system_build_resource_strategy(build),
@@ -1078,14 +1081,20 @@ class SystemAlignmentService:
         }
 
     def validate_upgrade_target(self, *, requested_tag) -> dict:
-        """Read-only Guided Upgrade validation: resolve, align, check direction.
+        """Guided Upgrade validation: make room, resolve, align, check direction.
 
-        Resolves the requested tag into a verified Admin/EMS pair, decides how
-        the running Admin aligns to it, and assesses the upgrade/downgrade
-        direction against the running EMS identity. It never opens a transition,
-        imports resources, writes config or touches containers.
+        First the space check cleans up old images and backups, as the Cleanup
+        feature sets, and refuses the target when too little space is left.
+        Then it resolves the requested tag into a verified Admin/EMS pair,
+        decides how the running Admin aligns to it, and assesses the
+        upgrade/downgrade direction against the running EMS identity. It never
+        opens a transition, imports resources, writes config or touches
+        containers.
         """
 
+        problem = self._space_check() if callable(self._space_check) else None
+        if problem:
+            raise SystemAlignmentError("not_enough_space", problem)
         build = self._resolver.resolve(requested_tag)
         running_identity = self._current_identity()
         # One effective decision, identical to execution and validate(): a
@@ -2248,8 +2257,7 @@ class SystemAlignmentService:
     def _record_known_good(self, system_build, record) -> dict:
         """Persist ``system_build`` as known-good with the transition's Admin."""
 
-        outgoing = self._outgoing_known_good_digests()
-        recorded = self._known_good.record(
+        recorded, outgoing = self._write_known_good(
             system_build,
             compatibility_mode=record.compatibility_mode,
             resource_strategy=record.resource_strategy,
@@ -2260,6 +2268,36 @@ class SystemAlignmentService:
         # now is no longer in any store, and it is the first way back.
         self._prune_local_images(also_protected=outgoing)
         return recorded
+
+    def _write_known_good(self, system_build, *, compatibility_mode, resource_strategy):
+        """Record ``system_build`` as known good and keep the build it replaces as the first way back.
+
+        Returns the record and the replaced build's digests (None when the old
+        record could not be read). The way back is written beside the record
+        only when the known-good build changes; when the replaced build cannot
+        be named or its digests cannot be written, the old way back is dropped,
+        so the cleanup before the next update removes no image rather than
+        trust a stale one.
+        """
+
+        from admin.image_retention import _digests_in
+
+        outgoing = self._outgoing_known_good_digests()
+        recorded = self._known_good.record(
+            system_build,
+            compatibility_mode=compatibility_mode,
+            resource_strategy=resource_strategy,
+        )
+        store = self._previous_build
+        if store is not None:
+            try:
+                if outgoing is None:
+                    store.forget()
+                elif outgoing != _digests_in(recorded):
+                    store.write(outgoing)
+            except Exception:  # noqa: BLE001 - an unwritten way back only stops the next pre-update cleanup
+                store.forget()
+        return recorded, outgoing
 
     def _outgoing_known_good_digests(self):
         """The digests of the build known good until now, or None where the record cannot be read.
@@ -2279,6 +2317,23 @@ class SystemAlignmentService:
             return _digests_in(current)
         except Exception:  # noqa: BLE001 - unreadable means nothing is pruned
             return None
+
+    def clean_up_images(self) -> None:
+        """Bound the local image history before an update downloads, as after one. Never raises.
+
+        The build that ran before the known-good one is the first way back and
+        stays. Until the known-good build first changed under this Admin, or
+        when that record cannot be read, nothing is removed.
+        """
+
+        if self._previous_build is None:
+            return
+        try:
+            previous = self._previous_build.read()
+        except Exception:  # noqa: BLE001 - an unreadable way back removes nothing
+            return
+        if previous is not None:
+            self._prune_local_images(also_protected=previous)
 
     def _prune_local_images(self, also_protected=()) -> None:
         """Bound the local image history. Never disturbs the install."""

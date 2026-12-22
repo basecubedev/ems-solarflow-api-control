@@ -152,6 +152,17 @@ from admin.influx_upgrade import RECORD_FILE as INFLUX_UPGRADE_RECORD_FILE
 from admin.influx_upgrade import ROLLBACK_STEPS as INFLUX_ROLLBACK_STEPS
 from admin.influx_upgrade import UPGRADE_STEPS as INFLUX_UPGRADE_STEPS
 from admin.influx_upgrade import InfluxUpgradeService
+from admin.influx_upgrade import UpgradeRecordStore as InfluxUpgradeRecordStore
+from admin.influx_upgrade import default_target_image as influx_target_image
+from admin.cleanup import CleanupSettings, SpaceGuard
+from admin.backup_retention import (
+    ORIGIN_INFLUXDB_UPGRADE,
+    ORIGIN_UPDATE,
+    ORIGINS_FILE as BACKUP_ORIGINS_FILE,
+    BackupOrigins,
+    BackupRetentionService,
+)
+from ems.influx_image import compose_image as influx_compose_image
 from admin.ems_tool import ems_container_name
 from admin.maintenance import run_maintenance_overview
 from admin.maintenance_config import (
@@ -211,7 +222,7 @@ from admin.development_catalogue import development_catalogue_source
 from admin.release_catalogue import release_catalogue_source
 from admin.device_identity import IdentityTokenKeyStore
 from admin.releases import ReleaseError, ReleaseManager, default_admin_data_dir
-from admin.image_retention import ImageRetentionService
+from admin.image_retention import PREVIOUS_BUILD_FILE, ImageRetentionService, PreviousBuildStore
 from admin.known_good import KnownGoodStore
 from admin.setup_config import build_setup_catalog
 from admin.guided_setup_workflow import (
@@ -930,6 +941,54 @@ def _running_pair_healthy(docker):
         return False
 
 
+def _installed_cleanup_settings():
+    """The Cleanup feature's settings from the installed config; the defaults where it cannot be read."""
+
+    context = detect_install_context()
+    try:
+        config = json.loads(context.config_path.read_bytes().decode("utf-8")) if context.config_exists else {}
+    except (OSError, UnicodeError, ValueError):
+        config = {}
+    return CleanupSettings.from_config(config)
+
+
+def _installation_free_bytes():
+    """Free bytes on the disk the installation lives on."""
+
+    return shutil.disk_usage(detect_install_context().install_root).free
+
+
+def _backups_to_keep(admin_data_dir):
+    """The backup an InfluxDB upgrade's way back restores; raises when its record cannot be read."""
+
+    record = InfluxUpgradeRecordStore(Path(admin_data_dir) / INFLUX_UPGRADE_RECORD_FILE).read() or {}
+    return {record["backup"]} if record.get("backup") else set()
+
+
+def _backup_retention_event(result):
+    if result.get("skipped") and result["skipped"] != "cleanup_off":
+        print(f"backup cleanup skipped: {result['skipped']}", flush=True)
+    elif result.get("removed"):
+        print(f"backup cleanup removed {len(result['removed'])} archive(s)", flush=True)
+
+
+def _influxdb_images_to_keep(admin_data_dir):
+    """The InfluxDB images a cleanup must keep: the one the compose file runs, an upgrade's two, the shipped one.
+
+    Raises when the compose file or the upgrade record cannot be read, so the
+    cleanup leaves InfluxDB alone rather than guess.
+    """
+
+    context = detect_install_context()
+    if not context.compose_exists:
+        raise ValueError("no docker-compose.yml names the InfluxDB image")
+    running = influx_compose_image(Path(context.compose_path).read_text(encoding="utf-8"))
+    if running is None:
+        raise ValueError("docker-compose.yml names no InfluxDB image of one version")
+    record = InfluxUpgradeRecordStore(Path(admin_data_dir) / INFLUX_UPGRADE_RECORD_FILE).read() or {}
+    return {running, record.get("from_image"), record.get("to_image"), influx_target_image()} - {None}
+
+
 def _build_system_alignment(
     *,
     release_manager,
@@ -938,6 +997,7 @@ def _build_system_alignment(
     operation_coordinator=None,
     transition_store=None,
     ems_cli=None,
+    space_check=None,
 ):
     """Compose the single productive alignment service for this Admin runtime.
 
@@ -970,6 +1030,8 @@ def _build_system_alignment(
             print(f"image retention skipped: {result['skipped']}", flush=True)
         elif result.get("removed"):
             print(f"image retention removed {len(result['removed'])} image(s)", flush=True)
+        if result.get("influxdb_skipped"):
+            print(f"image retention left InfluxDB alone: {result['influxdb_skipped']}", flush=True)
 
     return SystemAlignmentService(
         # One verified resolution is reused across validate → Continue / Update
@@ -1000,7 +1062,11 @@ def _build_system_alignment(
             known_good_store=known_good_store,
             transition_store=transition_store,
             on_event=_retention_event,
+            settings=_installed_cleanup_settings,
+            influxdb_protected=lambda: _influxdb_images_to_keep(admin_data_dir),
         ),
+        space_check=space_check,
+        previous_build_store=PreviousBuildStore(state_dir / PREVIOUS_BUILD_FILE),
     )
 
 
@@ -1124,8 +1190,28 @@ def create_admin_runtime(
         setup_workflows=setup_workflows,
     )
     ems_cli = ems_cli or EmsCliDiagnostics()
+    backup_origins = BackupOrigins(Path(admin_data_dir) / BACKUP_ORIGINS_FILE)
+    backup_retention = BackupRetentionService(
+        store=lambda: backup_service.archive_store(),
+        settings=_installed_cleanup_settings,
+        origins=backup_origins,
+        protected=lambda: _backups_to_keep(admin_data_dir),
+        on_event=_backup_retention_event,
+        lock=lambda: backup_service.restore_lock,
+    )
+
+    def _update_backup_made(archive):
+        backup_origins.record(archive, ORIGIN_UPDATE)
+        backup_retention.run()
+
+    space_guard = SpaceGuard(
+        settings=_installed_cleanup_settings,
+        free_bytes=_installation_free_bytes,
+        cleanups=(backup_retention.run, lambda: system_alignment.clean_up_images()),
+    )
     guided_upgrade = guided_upgrade or GuidedUpgradeExecutor(
-        release_manager=release_manager, ems_cli=ems_cli, config_apply=config_apply
+        release_manager=release_manager, ems_cli=ems_cli, config_apply=config_apply,
+        space_check=space_guard.check, on_backup=_update_backup_made,
     )
     # Durable, secret-free Guided Upgrade context beside the transition state, so
     # an automatic resume after an Admin restart can rebuild the run.
@@ -1142,6 +1228,7 @@ def create_admin_runtime(
         operation_coordinator=operation_coordinator,
         transition_store=transition_store,
         ems_cli=ems_cli,
+        space_check=space_guard.check,
     )
     setup_intents = setup_intents or SetupIntentStore()
     setup_lifecycle = SetupLifecycleCoordinator()
@@ -1163,11 +1250,12 @@ def create_admin_runtime(
         if static_assets is not None
         else build_static_asset_index(STATIC_DIR)
     )
-    backup_service = backup_service or BackupRestoreService()
+    backup_service = backup_service or BackupRestoreService(after_backup=backup_retention.run)
     influx_upgrade = influx_upgrade or InfluxUpgradeService(
         record_path=Path(admin_data_dir) / INFLUX_UPGRADE_RECORD_FILE,
         backups=backup_service,
         on_image_changed=getattr(deployment, "record_influx_image", lambda _image: None),
+        on_backup=lambda name: backup_origins.record(name, ORIGIN_INFLUXDB_UPGRADE),
     )
     runtime = AdminRuntime(
         registry=registry,
