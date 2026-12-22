@@ -23,6 +23,7 @@ import {
   newOpenDtu,
   newAhoyDtu,
   newEz1,
+  newModbusInverter,
   newSunSpec,
   nextInverterName,
   reasonKey,
@@ -284,4 +285,11 @@ test("a meter the settings hold is kept even without a type, a new blank one is 
   const draft = { grid_meter: { present: true, type: "", ip: "10.0.0.5", source: "active" }, grid_meter_alternatives: [{ present: true, type: "homewizard_p1", source: "alternative:0" }] };
   assert.deepEqual(activateGridMeter(draft, 0).grid_meter_alternatives.map((meter) => meter.source), ["active"]);
   assert.deepEqual(parkGridMeter({ grid_meter: { present: true, type: "", ip: "" } }).grid_meter_alternatives, []);
+});
+
+test("a new Modbus inverter takes its maker's name and keeps only a port and unit that differ from the kind's defaults", () => {
+  const first = newModbusInverter([{ name: "Huawei" }], "huawei_sun2000_modbus", { ip: "192.0.2.20", port: 502, unit_id: 1 });
+  assert.deepEqual(first, { kind: "huawei_sun2000_modbus", original_name: null, name: "Huawei2", ip: "192.0.2.20", enabled: true, has_enabled_key: true });
+  assert.deepEqual([newModbusInverter([], "huawei_sun2000_modbus", { port: 6607, unit_id: 0 }).port, newModbusInverter([], "huawei_sun2000_modbus", { port: 6607, unit_id: 0 }).unit_id], [6607, 0]);
+  assert.equal(connectionSource(first), "huawei_sun2000_modbus");
 });

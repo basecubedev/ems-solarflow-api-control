@@ -46,6 +46,7 @@
     newOpenDtu,
     newAhoyDtu,
     newEz1,
+    newModbusInverter,
     manualBroker,
     mqttDefaultPort,
     mqttUsesTls,
@@ -54,6 +55,7 @@
     OPENDTU_DEFAULTS,
     AHOYDTU_DEFAULTS,
     EZ1_DEFAULTS,
+    MODBUS_INVERTER_DEFAULTS,
     PV_INPUT_KINDS,
     pvHints,
     reasonKey,
@@ -182,6 +184,13 @@
     return target.index !== undefined && focus?.device === target.index && group.some((field) => field.path === focus.path);
   }
 
+  /** The inverters read over their makers' Modbus register maps: one card, their names, hints and defaults. */
+  const MODBUS_CARDS = {
+    huawei_sun2000_modbus: { key: "huawei", defaults: MODBUS_INVERTER_DEFAULTS.huawei_sun2000_modbus, model: () => t("devices.model.huawei") },
+    sungrow_modbus: { key: "sungrow", defaults: MODBUS_INVERTER_DEFAULTS.sungrow_modbus, model: () => t("devices.model.sungrow") },
+    victron_gx_modbus: { key: "victron", defaults: MODBUS_INVERTER_DEFAULTS.victron_gx_modbus, model: () => t("devices.model.victron") },
+  };
+
   /** The two DTUs' cards differ only in their names, hints and defaults. */
   const DTU_CARDS = {
     opendtu_http: { key: "opendtu", defaults: OPENDTU_DEFAULTS, model: () => t("devices.model.opendtu") },
@@ -197,6 +206,9 @@
     if (source === "sunspec_modbus") return t("settings.kind.sunspec_modbus");
     if (source === "ahoydtu_http") return t("settings.kind.ahoydtu_http");
     if (source === "apsystems_ez1") return t("settings.kind.apsystems_ez1");
+    if (source === "huawei_sun2000_modbus") return t("settings.kind.huawei_sun2000_modbus");
+    if (source === "sungrow_modbus") return t("settings.kind.sungrow_modbus");
+    if (source === "victron_gx_modbus") return t("settings.kind.victron_gx_modbus");
     if (source === "local_api") return t("settings.kind.local_api");
     return "";
   }
@@ -321,6 +333,20 @@
 
 {#snippet fact(label, value, hint, raw)}
   <div class="fact-line"><span class="fact-name">{label}</span><span class="fact-text" lang={raw ? "en" : null}>{value}</span>{#if hint}<span class="muted small">{hint}</span>{/if}</div>
+{/snippet}
+
+{#snippet modbusCard(device, index, { key, defaults, model })}
+  <DeviceCard id={`${key}-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={model()} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+    {@render inputHints(device, index)}
+    <div class="fields">
+      {@render enabledField(device, index, key)}
+      <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
+      <SettingField field={own(`${key}Host`)} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
+      <SettingField field={{ ...own(`${key}Port`), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={defaults.port} onchange={(value) => update(index, { ...device, port: value })} />
+      <SettingField field={{ ...own(`${key}Unit`), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={defaults.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
+      <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
+    </div>
+  </DeviceCard>
 {/snippet}
 
 {#snippet dtuCard(device, index, { key, defaults, model })}
@@ -460,6 +486,8 @@
       </DeviceCard>
     {:else if kind === "opendtu_http" || kind === "ahoydtu_http"}
       {@render dtuCard(device, index, DTU_CARDS[kind])}
+    {:else if kind === "huawei_sun2000_modbus" || kind === "sungrow_modbus" || kind === "victron_gx_modbus"}
+      {@render modbusCard(device, index, MODBUS_CARDS[kind])}
     {:else if kind === "apsystems_ez1"}
       <DeviceCard id={`ez1-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.ez1")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
@@ -506,6 +534,9 @@
     <button class="btn secondary small" type="button" onclick={() => add(newAhoyDtu(devices))} data-testid="add-ahoydtu"><Icon name="eye" size="sm" />{t("devices.add.ahoydtu")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newSunSpec(devices))} data-testid="add-sunspec"><Icon name="eye" size="sm" />{t("devices.add.sunspec")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newEz1(devices))} data-testid="add-ez1"><Icon name="eye" size="sm" />{t("devices.add.ez1")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "huawei_sun2000_modbus"))} data-testid="add-huawei"><Icon name="eye" size="sm" />{t("devices.add.huawei")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "sungrow_modbus"))} data-testid="add-sungrow"><Icon name="eye" size="sm" />{t("devices.add.sungrow")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "victron_gx_modbus"))} data-testid="add-victron"><Icon name="eye" size="sm" />{t("devices.add.victron")}</button>
   </div>
 </div>
 

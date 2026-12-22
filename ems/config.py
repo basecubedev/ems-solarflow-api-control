@@ -564,6 +564,29 @@ def sunspec_modbus_device_settings(device):
     return settings
 
 
+def modbus_inverter_device_settings(device):
+    """Validate a ``devices[]`` entry of a PV inverter read over its maker's Modbus register map.
+
+    The kind's port and unit ID are the defaults (``ems.modbus_inverters.KINDS``).
+    """
+
+    from ems.modbus_inverters import KINDS
+    from ems.read_only_devices import device_config_type
+
+    device = device if isinstance(device, dict) else {}
+    kind = KINDS.get(device_config_type(device))
+    if kind is None:
+        raise ValueError("not a Modbus inverter entry")
+    name = str(device.get("name") or "").strip()
+    if not name:
+        raise ValueError(f"{kind.label} device requires a name")
+    settings = _modbus_tcp_connection(
+        device, "", f"{kind.label} device {name}", default_port=kind.default_port, default_unit_id=kind.default_unit_id
+    )
+    settings["name"] = name
+    return settings
+
+
 OPENDTU_HTTP_DEFAULT_PORT = 80
 OPENDTU_HTTP_DEFAULT_MAX_AGE_SECONDS = 60
 OPENDTU_INVERTER_SERIAL_PATTERN = re.compile(r"[0-9A-Za-z]{4,20}")

@@ -178,6 +178,22 @@ the same way in both entries. While EMS reads a SolarEdge, the search's own
 connection may be refused and the search not find it. See
 [PV inverter read over SunSpec](../../technical/configuration.md#pv-inverter-read-over-sunspec-sunspec_modbus).
 
+**A PV inverter read over its maker's Modbus map.** **Add a Huawei SUN2000
+(read only)** creates a card for a Huawei inverter: name, the SDongle's
+address, port (502; 6607 at the inverter's own Wi-Fi) and unit ID (1; 0 at the
+inverter's own Wi-Fi) and its switch. Switch Modbus TCP on for the SDongle in
+the FusionSolar app first. The dashboard shows its output, its PV and its
+first four strings; EMS only reads it. When its meter is the grid meter, EMS
+reads both over one connection. **Add a Sungrow (read only)** does the same
+for a Sungrow SG or SH: the WiNet-S's address, port 502 and unit ID 1; the
+dashboard shows its output, its PV and MPPT 1 and 2, an SH's battery not.
+**Add a Victron GX (read only)** shows the PV of a Victron system: the GX's
+address, port 502 and unit ID 100, with Modbus TCP switched on under Settings
+→ Integrations on the GX; its three inputs are the DC-coupled PV, the
+AC-coupled PV on the output and on the grid side. The search finds all three
+kinds on port 502 and offers them as **Add as read-only device**. See
+[PV inverter read over its maker's Modbus map](../../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map).
+
 ### 5 — Change the grid meter, or an inverter's connection
 
 **The grid meter:** open its card and choose the **Meter type** (Shelly,

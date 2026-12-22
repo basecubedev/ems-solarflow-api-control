@@ -18,9 +18,14 @@ OPENDTU_HTTP_DEVICE_TYPE = "opendtu_http"
 SUNSPEC_MODBUS_DEVICE_TYPE = "sunspec_modbus"
 AHOYDTU_HTTP_DEVICE_TYPE = "ahoydtu_http"
 APSYSTEMS_EZ1_DEVICE_TYPE = "apsystems_ez1"
+HUAWEI_SUN2000_DEVICE_TYPE = "huawei_sun2000_modbus"
+SUNGROW_DEVICE_TYPE = "sungrow_modbus"
+VICTRON_GX_DEVICE_TYPE = "victron_gx_modbus"
+MODBUS_INVERTER_DEVICE_TYPES = frozenset({HUAWEI_SUN2000_DEVICE_TYPE, SUNGROW_DEVICE_TYPE, VICTRON_GX_DEVICE_TYPE})
 
 READ_ONLY_DEVICE_TYPES = frozenset(
     {E3DC_MODBUS_DEVICE_TYPE, OPENDTU_HTTP_DEVICE_TYPE, SUNSPEC_MODBUS_DEVICE_TYPE, AHOYDTU_HTTP_DEVICE_TYPE, APSYSTEMS_EZ1_DEVICE_TYPE}
+    | MODBUS_INVERTER_DEVICE_TYPES
 )
 
 
@@ -56,6 +61,12 @@ def is_ahoydtu_http_device_config(item):
 
 def is_apsystems_ez1_device_config(item):
     return device_config_type(item) == APSYSTEMS_EZ1_DEVICE_TYPE
+
+
+def is_modbus_inverter_device_config(item):
+    """True for an inverter read over its maker's own Modbus register map."""
+
+    return device_config_type(item) in MODBUS_INVERTER_DEVICE_TYPES
 
 
 class ReadOnlyDevices:
@@ -105,6 +116,7 @@ def read_only_runtime_builders(e3dc_sessions, sunspec_links=None):
     from ems.ahoydtu_http import build_ahoydtu_device_runtime
     from ems.apsystems_ez1 import build_ez1_device_runtime
     from ems.e3dc_runtime import build_e3dc_device_runtime
+    from ems.modbus_inverters import build_modbus_inverter_runtime
     from ems.opendtu_http import build_opendtu_device_runtime
     from ems.sunspec_inverter import build_sunspec_inverter_runtime
 
@@ -114,6 +126,10 @@ def read_only_runtime_builders(e3dc_sessions, sunspec_links=None):
         SUNSPEC_MODBUS_DEVICE_TYPE: lambda configs: build_sunspec_inverter_runtime(configs, sunspec_links),
         AHOYDTU_HTTP_DEVICE_TYPE: build_ahoydtu_device_runtime,
         APSYSTEMS_EZ1_DEVICE_TYPE: build_ez1_device_runtime,
+        **{
+            device_type: (lambda configs, device_type=device_type: build_modbus_inverter_runtime(configs, device_type, sunspec_links))
+            for device_type in sorted(MODBUS_INVERTER_DEVICE_TYPES)
+        },
     }
 
 

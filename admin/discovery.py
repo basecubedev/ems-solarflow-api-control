@@ -25,7 +25,7 @@ from admin.models import (
     ROLE_READ_ONLY_DEVICE,
     DiscoveredDevice,
 )
-from ems import ahoydtu_http, apsystems_ez1, e3dc_modbus, opendtu_http, sunspec
+from ems import ahoydtu_http, apsystems_ez1, e3dc_modbus, modbus_inverters, opendtu_http, sunspec
 from ems.config import (
     E3DC_MODBUS_DEFAULT_PORT,
     E3DC_MODBUS_DEFAULT_UNIT_ID,
@@ -914,6 +914,152 @@ def probe_sunspec_modbus(session, ip, timeout_s, port=None):
     return None
 
 
+_modbus_unanswered = threading.local()
+
+
+def _modbus_probe_client(ip, port, unit_id, timeout_s):
+    """A connected read-only client for a maker's Modbus probe, or None when the port takes no connection.
+
+    Within one run of the probes against a host (``probe_host``), a port that
+    took none is not asked again by the probes after it, so a firewall that
+    drops the connection silently costs one timeout, not one per maker; the
+    next run asks it anew.
+    """
+
+    key = (ip, port)
+    unanswered = getattr(_modbus_unanswered, "ports", None)
+    if unanswered is not None and key in unanswered:
+        return None
+    client = e3dc_modbus.ReadOnlyModbusTcpClient(ip, port, unit_id=unit_id, timeout=timeout_s)
+    try:
+        client.connect()
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        client.close()
+        if unanswered is not None:
+            unanswered.add(key)
+        return None
+    return client
+
+
+def probe_huawei_modbus(session, ip, timeout_s, port=None):
+    """Offer a Huawei SUN2000 that names itself at register 30000 as a read-only device.
+
+    ``session`` is unused. One connection to port 502 reads unit ID 1, as an
+    SDongle serves the inverter; a model name that does not start with
+    ``SUN2000`` is no candidate. Only reads are sent. An SDongle that needs a
+    moment after the connection before it answers may not be found within
+    the scan's timeout and is added by hand.
+    """
+
+    kind = modbus_inverters.HUAWEI_SUN2000
+    port = kind.default_port if port is None else port
+    client = _modbus_probe_client(ip, port, kind.default_unit_id, timeout_s)
+    if client is None:
+        return None
+    try:
+        model = modbus_inverters.huawei_model(client)
+        if not model.upper().startswith("SUN2000"):
+            return None
+        serial = modbus_inverters.huawei_serial(client)
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=kind.device_type,
+        device_type=kind.device_type,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="modbus_tcp",
+        display_name=f"Huawei {model}",
+        model=model,
+        serial_number=serial or None,
+        confidence=0.9,
+        config_ready=True,
+        missing_config_fields=[],
+        unit_id=kind.default_unit_id,
+    )
+
+
+def probe_sungrow_modbus(session, ip, timeout_s, port=None):
+    """Offer a Sungrow that answers its device type code and serial at unit ID 1 as a read-only device.
+
+    ``session`` is unused. One connection to port 502 reads input register
+    5000 (a code Sungrow lists for an SG or an SH) and the serial at 4990
+    (printable); anything else is no candidate. Only reads are sent.
+    """
+
+    kind = modbus_inverters.SUNGROW
+    port = kind.default_port if port is None else port
+    client = _modbus_probe_client(ip, port, kind.default_unit_id, timeout_s)
+    if client is None:
+        return None
+    try:
+        identity = modbus_inverters.sungrow_identity(client)
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    if identity is None:
+        return None
+    hybrid, serial = identity
+    model = "SH" if hybrid else "SG"
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=kind.device_type,
+        device_type=kind.device_type,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="modbus_tcp",
+        display_name=f"Sungrow {model}",
+        model=model,
+        serial_number=serial,
+        confidence=0.85,
+        config_ready=True,
+        missing_config_fields=[],
+        unit_id=kind.default_unit_id,
+    )
+
+
+def probe_victron_modbus(session, ip, timeout_s, port=None):
+    """Offer a Victron GX whose system service names its serial at unit ID 100 as a read-only device.
+
+    ``session`` is unused. One connection to port 502 reads holding register
+    800 at unit ID 100 (the serial, letters and digits); anything else is no
+    candidate. Modbus TCP must be switched on in the GX. Only reads are sent.
+    """
+
+    kind = modbus_inverters.VICTRON_GX
+    port = kind.default_port if port is None else port
+    client = _modbus_probe_client(ip, port, kind.default_unit_id, timeout_s)
+    if client is None:
+        return None
+    try:
+        serial = modbus_inverters.victron_serial(client)
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    if serial is None:
+        return None
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=kind.device_type,
+        device_type=kind.device_type,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="modbus_tcp",
+        display_name="Victron GX",
+        model="GX",
+        serial_number=serial,
+        confidence=0.85,
+        config_ready=True,
+        missing_config_fields=[],
+        unit_id=kind.default_unit_id,
+    )
+
+
 PROBES = (
     probe_zendure,
     probe_zendure_grid_meter,
@@ -927,6 +1073,9 @@ PROBES = (
     probe_tibber_bridge,
     probe_e3dc_modbus,
     probe_sunspec_modbus,
+    probe_huawei_modbus,
+    probe_sungrow_modbus,
+    probe_victron_modbus,
 )
 
 
@@ -1008,18 +1157,22 @@ def probe_host(session, ip, timeout_s):
     OpenDTU offers each inverter it reads.
     """
 
-    for probe in PROBES:
-        try:
-            device = probe(session, ip, timeout_s)
-        except requests.RequestException:
-            # Unreachable/timeout/refused hosts are the common case in a sweep;
-            # never let one host fail the whole scan.
-            continue
-        except ValueError:
-            continue
-        if device is not None:
-            return device
-    return None
+    _modbus_unanswered.ports = set()
+    try:
+        for probe in PROBES:
+            try:
+                device = probe(session, ip, timeout_s)
+            except requests.RequestException:
+                # Unreachable/timeout/refused hosts are the common case in a sweep;
+                # never let one host fail the whole scan.
+                continue
+            except ValueError:
+                continue
+            if device is not None:
+                return device
+        return None
+    finally:
+        _modbus_unanswered.ports = None
 
 
 class _SavedBridgePasswords:

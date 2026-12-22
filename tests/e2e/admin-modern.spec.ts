@@ -1341,6 +1341,38 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(editor.locator('[data-device="opendtu-3"]')).toContainText("Balcony · 192.168.50.70 · SN 116491234567 · read only");
   });
 
+  test("a Huawei, a Sungrow and a Victron GX are added read only from their own buttons and saved with their defaults left out", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    const kinds = [
+      { add: "add-huawei", key: "huawei", model: "Huawei SUN2000 inverter", unit: "1 (default)", ip: "192.168.50.20" },
+      { add: "add-sungrow", key: "sungrow", model: "Sungrow inverter (SG or SH)", unit: "1 (default)", ip: "192.168.50.30" },
+      { add: "add-victron", key: "victron", model: "PV of a Victron system (GX)", unit: "100 (default)", ip: "192.168.50.40" },
+    ];
+    for (const [offset, kind] of kinds.entries()) {
+      await page.getByTestId(kind.add).click();
+      const card = editor.locator(`[data-device="${kind.key}-${3 + offset}"]`);
+      await expect(card).toContainText(kind.model);
+      await expect(card.locator(`[data-path="${kind.key}Port"] input`)).toHaveAttribute("placeholder", "502 (default)");
+      await expect(card.locator(`[data-path="${kind.key}Unit"] input`)).toHaveAttribute("placeholder", kind.unit);
+      await card.locator(`[data-path="${kind.key}Host"] input`).fill(kind.ip);
+    }
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8")).devices.filter((device: { type?: string }) => (device.type || "").endsWith("_modbus") && device.type !== "e3dc_modbus" && device.type !== "sunspec_modbus");
+    expect(written).toEqual([
+      { name: "Huawei", type: "huawei_sun2000_modbus", ip: "192.168.50.20", enabled: true },
+      { name: "Sungrow", type: "sungrow_modbus", ip: "192.168.50.30", enabled: true },
+      { name: "Victron", type: "victron_gx_modbus", ip: "192.168.50.40", enabled: true },
+    ]);
+  });
+
   test("an AhoyDTU inverter and an APsystems EZ1 are added read only from their own buttons and saved into the config", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");

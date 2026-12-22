@@ -2503,6 +2503,43 @@ name, address, port, unit ID and **Enabled** switch. The network search asks
 port 502, and 1502 where 502 finds nothing, for SunSpec models and offers each
 inverter it finds as a read-only device ([Admin discovery](admin-discovery.md)).
 
+### PV inverter read over its maker's Modbus map
+
+A PV inverter that does not serve SunSpec but publishes its own Modbus
+register map is read the same way as a [SunSpec
+inverter](#pv-inverter-read-over-sunspec-sunspec_modbus): every 5 seconds on a
+thread of its own, over the address's shared Modbus TCP connection (a grid
+meter read from the same device uses that connection too), shown read-only
+and never controlled. Each kind has its `devices[]` type and its defaults:
+
+| Type | Device | Port, unit ID | Read |
+| --- | --- | --- | --- |
+| `huawei_sun2000_modbus` | Huawei SUN2000, through an SDongle | `502`, `1` (at the inverter's own Wi-Fi: `6607`, `0`) | Holding registers, 32-bit values high word first: the active power at 32080 (I32, W) as the output, the input power at 32064 (I32, W) as the PV, the first four strings of the count at 30071 from their voltage (I16, 0.1 V) and current (I16, 0.01 A) at 32016 on, the yield at 32106 (U32, 0.01 kWh). |
+| `sungrow_modbus` | Sungrow SG string or SH hybrid inverter, through a WiNet-S or its LAN port | `502`, `1` | Input registers as Sungrow's document numbers them (the address one below), 32-bit values low word first: the device type code at 5000 (an SH or an SG by the codes Sungrow lists, an unlisted one in 0x0D00 to 0x0EFF read as an SH), the active power at 5031 (SG, U32, W) or 13034 (SH, S32, W) as the output, the total DC power at 5017 (W) as the PV, MPPT 1 and 2 from their voltage and current at 5011 to 5014 (U16, 0.1 V, 0.1 A), the yield at 5004 (U32, kWh). An SG is read in one request, an SH in two, as the WiNet-S drops requests that come too fast. |
+| `victron_gx_modbus` | The PV of a Victron system, through its GX (Cerbo GX, Venus OS) | `502`, `100` | Holding registers of the system service: the DC-coupled PV of the solar chargers at 850 (uint16, W), the AC-coupled PV on the output at 808 to 810 and on the grid side at 811 to 813 (uint16, W), each phase group added up, as three inputs; their sum is the PV and the output. A source the system lacks (0xFFFF or a Modbus exception) is not reported. |
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `name` | required | Config name; shown on the dashboard, unique among all devices. |
+| `type` | required | One of the types above. |
+| `ip` | required | Host name or IPv4 address of the device. |
+| `port` | the kind's | Modbus TCP port. |
+| `unit_id` | the kind's | Modbus unit ID. |
+| `enabled` | `true` | `false` hides the device and stops reading it. |
+
+Switch Modbus TCP on in the device first: for a Huawei SDongle in the
+FusionSolar app, for a Sungrow WiNet-S in the iSolarCloud app where it is
+off. Some SDongles answer only a while after a connection is opened; one the
+network search does not find can be added by hand. A Huawei that refuses its
+string or yield registers is read without them. A hybrid inverter's battery is
+not read; an SH's active power holds what its battery gives as well. A Victron
+GX is read as the PV of the whole system: where the system has a battery of its
+own, part of that PV may go into the battery rather than the house, and the
+tile still shows all of it as output. Switch Modbus TCP on under Settings →
+Integrations on the GX. In the Admin
+console, **Settings & devices** → **Devices** has an add button per kind,
+and the network search finds them ([Admin discovery](admin-discovery.md)).
+
 ### Config shapes of older releases
 
 v0.11.0 reads only `grid_meter`, with an MQTT meter's connection in

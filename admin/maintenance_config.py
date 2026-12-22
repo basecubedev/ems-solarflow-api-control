@@ -122,6 +122,7 @@ from ems.config import (
     normalize_mqtt_grid_meter_settings,
     ahoydtu_http_device_settings,
     apsystems_ez1_device_settings,
+    modbus_inverter_device_settings,
     opendtu_http_device_settings,
     sunspec_modbus_device_settings,
     parse_mqtt_port,
@@ -137,6 +138,7 @@ from ems.read_only_devices import (
     AHOYDTU_HTTP_DEVICE_TYPE,
     APSYSTEMS_EZ1_DEVICE_TYPE,
     E3DC_MODBUS_DEVICE_TYPE,
+    MODBUS_INVERTER_DEVICE_TYPES,
     OPENDTU_HTTP_DEVICE_TYPE,
     READ_ONLY_DEVICE_TYPES,
     SUNSPEC_MODBUS_DEVICE_TYPE,
@@ -843,6 +845,10 @@ _READ_ONLY_KINDS = {
     APSYSTEMS_EZ1_DEVICE_TYPE: _ReadOnlyKind(
         (), ("port",), apsystems_ez1_device_settings, "apsystems_ez1_device_invalid", True
     ),
+    **{
+        device_type: _ReadOnlyKind((), ("port", "unit_id"), modbus_inverter_device_settings, f"{device_type}_device_invalid", True)
+        for device_type in sorted(MODBUS_INVERTER_DEVICE_TYPES)
+    },
 }
 
 

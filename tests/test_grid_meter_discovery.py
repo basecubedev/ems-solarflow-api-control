@@ -142,9 +142,10 @@ def test_a_closed_port_is_no_candidate():
     assert discovery.probe_sunspec_modbus(None, "127.0.0.1", TIMEOUT_S, port=port) is None
 
 
-def test_the_sunspec_probe_runs_last_after_the_e3dc_one():
-    assert discovery.PROBES[-1] is discovery.probe_sunspec_modbus
-    assert discovery.PROBES[-2] is discovery.probe_e3dc_modbus
+def test_the_sunspec_probe_runs_after_the_e3dc_one_and_before_the_makers_own_maps():
+    modbus = discovery.PROBES[discovery.PROBES.index(discovery.probe_e3dc_modbus):]
+    assert modbus[:2] == (discovery.probe_e3dc_modbus, discovery.probe_sunspec_modbus)
+    assert all(probe.__name__.endswith("_modbus") for probe in modbus[2:])
 
 
 def test_a_found_sunspec_meter_reaches_the_config_with_its_unit():
