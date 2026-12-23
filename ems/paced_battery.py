@@ -58,6 +58,7 @@ class PacedBattery:
     min_write_gap_seconds = 10.0
     settle_poll_seconds = 5.0
     maximum_retry_seconds = 120.0
+    hand_back_retry_seconds = None
     close_join_seconds = 4.0
 
     def __init__(self, settings, *, clock=time.monotonic, controlled=False):
@@ -117,12 +118,23 @@ class PacedBattery:
         raise NotImplementedError
 
     def _release(self):
-        """Hand the battery back to its own mode; true when the device took it, raises ``transport_error`` when it did not answer."""
+        """Hand the battery back to its own mode: true when the device took it, false when it refused, ``None`` when there was nothing to hand back; raises ``transport_error`` when it did not answer."""
 
         raise NotImplementedError
 
     def _close_transport(self):
         return None
+
+    def _holds_control(self):
+        """Whether the battery follows the EMS although no target of its own went out yet (a mode it switched); such a battery is handed back too."""
+
+        return False
+
+    def _worker_stopping(self):
+        """True on the worker thread once the EMS stops: what it was still doing must not write after the hand-back."""
+
+        with self._lock:
+            return self._stopping and threading.current_thread() is self._thread
 
     def _device_state(self, reading, output_limit):
         raise NotImplementedError
@@ -167,7 +179,7 @@ class PacedBattery:
         target = int(round(value))
         with self._lock:
             if not self._commandable:
-                if self._sent is not None or self._wanted is not None:
+                if self._sent is not None or self._wanted is not None or self._holds_control():
                     self._hand_back = True
                 self._wanted = None
                 self._wanted_id = None
@@ -195,7 +207,7 @@ class PacedBattery:
         with self._lock:
             was = self._commandable
             self._commandable = bool(commandable)
-            if was and not self._commandable and self.controlled and (self._sent is not None or self._wanted is not None):
+            if was and not self._commandable and self.controlled and (self._sent is not None or self._wanted is not None or self._holds_control()):
                 self._hand_back = True
                 self._wanted = None
                 self._wanted_id = None
@@ -212,8 +224,9 @@ class PacedBattery:
             last_try = max(at for at in (sent_at, self._failed_at, -1e18) if at is not None)
             hand_back = self._hand_back
         if hand_back:
-            if self._failed_at is not None and now - self._failed_at < self.min_write_gap_seconds:
-                return self._failed_at + self.min_write_gap_seconds - now
+            retry = self.min_write_gap_seconds if self.hand_back_retry_seconds is None else self.hand_back_retry_seconds
+            if self._failed_at is not None and now - self._failed_at < retry:
+                return self._failed_at + retry - now
             self._hand_back_now()
             return 0.0
         if self.controlled and wanted is not None and now - last_try >= self.min_write_gap_seconds:
@@ -234,10 +247,11 @@ class PacedBattery:
 
     def _hand_back_now(self):
         try:
-            ok = self._release() is True
+            released = self._release()
+            ok = released is True or released is None
             error = None if ok else self.refused_error
         except self.transport_error as exc:
-            ok, error = False, str(exc)
+            released, ok, error = False, False, str(exc)
         with self._lock:
             if ok:
                 self._hand_back = False
@@ -245,8 +259,9 @@ class PacedBattery:
                 self._sent_at = None
             else:
                 self._failed_at = self._clock()
-        log_event(logging.INFO if ok else logging.WARNING, self.handed_back_event if ok else self.hand_back_failed_event,
-                  device=self.name, **({} if ok else {"error": error}))
+        if released is not None:
+            log_event(logging.INFO if ok else logging.WARNING, self.handed_back_event if ok else self.hand_back_failed_event,
+                      device=self.name, **({} if ok else {"error": error}))
         return ok
 
     def _send(self, target, correlation):
@@ -342,7 +357,7 @@ class PacedBattery:
             self._thread.join(self.close_join_seconds if timeout is None else timeout)
         with self._lock:
             wanted, wanted_id = self._wanted, self._wanted_id
-            commanded = self._sent is not None or self._hand_back
+            commanded = self._sent is not None or self._hand_back or self._holds_control()
         if self.controlled and wanted is not None:
             self._send(wanted, wanted_id)
             commanded = True

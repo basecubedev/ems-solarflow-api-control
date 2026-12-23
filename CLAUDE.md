@@ -146,6 +146,7 @@ construction, controller startup, main loop. All real implementation lives in `e
 - `runtime_devices.py` — which runtime-state entry a device's config entry owns (serial, else name) and what a new one starts with; every device the EMS can control keeps one, switched on or off, until it leaves `config.json`; the EMS and the Admin join entries through it; import-side-effect-free
 - `paced_battery.py` — the worker a battery of another maker shares: the loop reads its last status and queues targets, the worker polls, paces, renews and hands the battery back to its own mode when the EMS may no longer command it and on a stop; a maker's module adds how it reads, sends and hands back; import-side-effect-free
 - `marstek.py` — a Marstek Venus battery over the Marstek Local API (UDP JSON-RPC): read always, controlled only with `capabilities.write_output_limit` and `allow_marstek_control_writes` (off by default); one paced worker per device, `Passive` targets with a countdown, handed back to `Auto` when the EMS may no longer command it and on a stop, only read while the gate is shut; experimental, signs per the community reading; import-side-effect-free
+- `anker.py` — an Anker SOLIX battery (Solarbank Max AC, Max, XE AC, XE, Solarbank 4 E5000 Pro) over Modbus TCP with Anker's published register map: read always, controlled only with `capabilities.write_output_limit` and `allow_anker_control_writes` (off by default); sets third-party control (10064 = 3) and writes the signed setpoint (10071), handed back with setpoint 0 and the mode it found when the EMS may no longer command it and on a stop; the battery has no timeout of its own; its link writes only those two registers; experimental, untested on hardware; import-side-effect-free
 - `device_contract.py` — what the control loop asks of a device it controls, whatever its maker: telemetry, capabilities, signed watts behind its write gate, the bookkeeping of a charge the EMS commanded; `family` names the maker, a device that names none is a Zendure device; import-side-effect-free
 - `zendure/` — what the EMS knows and does only for a Zendure device (the controller runs it only for a device of the Zendure family); the controller's Zendure parts are mixins of `EMSController` here: `full_charge_assist.py`, `ac_role.py`, `device_state.py` (`minSoc`/`socSet`, firmware modes, device settings), `grid_export.py` (surplus export handover); further: `power_command.py` (a signed target as one `smartMode`/`acMode`/`outputLimit`/`inputLimit` write), `capabilities.py` (what the device can do, read from what its firmware reports), and the three modules below
 - `zendure/runtime_intents.py` — runtime AC mode intent (`ac_output`/`ac_input`) reconciliation
@@ -286,7 +287,8 @@ Runtime `outputLimit` writes share the precondition `dry_run=false`,
 transport: API/local-HTTP → `allow_hardware_writes=true`; local MQTT broker →
 `allow_mqtt_local_control_writes=true`; Zendure cloud MQTT →
 `allow_mqtt_zendure_control_writes=true`; Marstek Venus over its Local API →
-`allow_marstek_control_writes=true`, the one gate that defaults off (experimental).
+`allow_marstek_control_writes=true`; Anker SOLIX over Modbus TCP →
+`allow_anker_control_writes=true`; the last two default off (experimental).
 The three Zendure gates default on
 (`RELEASE_WRITE_GATE_DEFAULTS`): the template, config upgrade and normal
 runtime loading resolve missing gate keys to the same release defaults, while

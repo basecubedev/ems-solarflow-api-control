@@ -27,6 +27,7 @@ from ems.pv_inputs import unused_pv_inputs
 from ems.controller import EMSController
 from ems.e3dc_runtime import E3dcSessions
 from ems.sunspec import SunSpecLinks
+from ems.anker import AnkerSolix, build_anker_device_runtime
 from ems.marstek import MarstekVenus, build_marstek_device_runtime
 from ems.read_only_devices import build_read_only_devices, combine_read_only_devices
 from ems.device_identity import broker_sources_from_config
@@ -377,13 +378,17 @@ def main():
                 rejected_control_devices=len(rejected),
             )
 
-    marstek_devices = [
+    paced_batteries = [
         MarstekVenus(cfg.marstek_device_settings(d), controlled=True)
         for d in cfg.marstek_controller_configs()
     ]
-    for marstek_device in marstek_devices:
-        marstek_device.start()
-    devices = devices + marstek_devices
+    paced_batteries += [
+        AnkerSolix(cfg.anker_device_settings(d), controlled=True)
+        for d in cfg.anker_controller_configs()
+    ]
+    for paced_battery in paced_batteries:
+        paced_battery.start()
+    devices = devices + paced_batteries
 
     if not devices:
         log_event(logging.ERROR, "startup_abort", reason="no_devices")
@@ -408,6 +413,7 @@ def main():
     read_only_devices = combine_read_only_devices(
         build_read_only_devices(cfg.CONFIG.get("devices"), e3dc_sessions=e3dc_sessions, sunspec_links=sunspec_links),
         build_marstek_device_runtime(cfg.CONFIG.get("devices"), control_open=cfg.ALLOW_MARSTEK_CONTROL_WRITES),
+        build_anker_device_runtime(cfg.CONFIG.get("devices"), control_open=cfg.ALLOW_ANKER_CONTROL_WRITES),
     )
 
     if args.preflight:
@@ -802,8 +808,8 @@ def main():
         close_grid_meter_client(shelly)
         if read_only_devices is not None:
             read_only_devices.close()
-        for marstek_device in marstek_devices:
-            marstek_device.close()
+        for paced_battery in paced_batteries:
+            paced_battery.close()
         e3dc_sessions.close()
         sunspec_links.close()
         if influx_writer:

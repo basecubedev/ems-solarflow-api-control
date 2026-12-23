@@ -353,6 +353,7 @@ SAFETY_GATE_PATHS = {
     "system.allow_mqtt_local_control_writes",
     "system.allow_mqtt_zendure_control_writes",
     "system.allow_marstek_control_writes",
+    "system.allow_anker_control_writes",
     "system.allow_state_reconciliation_writes",
 }
 

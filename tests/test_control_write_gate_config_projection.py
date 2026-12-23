@@ -218,6 +218,8 @@ def test_control_gate_counts_group_devices_by_their_transport():
             _mqtt_device("cloud-1", "account"),
             {"type": "marstek_venus", "name": "marstek-1", "ip": "192.168.50.30", "capabilities": {"write_output_limit": True}},
             {"type": "marstek_venus", "name": "marstek-read", "ip": "192.168.50.31"},
+            {"type": "anker_solix", "name": "anker-1", "ip": "192.168.50.32", "capabilities": {"write_output_limit": True}},
+            {"type": "anker_solix", "name": "anker-read", "ip": "192.168.50.33"},
         ],
         zendure_mqtt=_brokers(
             home={"host": "192.168.50.10", "source": "local_mqtt"},
@@ -229,6 +231,7 @@ def test_control_gate_counts_group_devices_by_their_transport():
         "mqtt_local": 1,
         "mqtt_zendure": 1,
         "marstek_local": 1,
+        "anker_local": 1,
     }
 
 
@@ -247,6 +250,7 @@ def test_disabled_and_telemetry_only_devices_arm_no_gate():
         "mqtt_local": 0,
         "mqtt_zendure": 0,
         "marstek_local": 0,
+        "anker_local": 0,
     }
 
 
@@ -293,6 +297,7 @@ def test_gate_counts_stay_zero_for_an_unreadable_config(config):
         "mqtt_local": 0,
         "mqtt_zendure": 0,
         "marstek_local": 0,
+        "anker_local": 0,
     }
 
 
@@ -416,6 +421,7 @@ def test_an_explicit_null_gate_is_blocked_in_the_projection_too(gate):
         "allow_mqtt_local_control_writes": "mqtt_local",
         "allow_mqtt_zendure_control_writes": "mqtt_zendure",
         "allow_marstek_control_writes": "marstek_local",
+        "allow_anker_control_writes": "anker_local",
     }[gate]
     assert cfg.resolve_config_write_gate(config, transport).allowed is False
 
