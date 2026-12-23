@@ -124,6 +124,16 @@ _INFLUX_ALIGNMENT = {
     ),
 }
 
+UPDATE_BACKUP_COMMAND = ("backup", "create", "--verify", "--purpose", "auto")
+
+
+def _refuses_the_purpose(result):
+    """Whether an EMS from before ``--purpose`` refused the update's backup command for it (argparse, exit 2)."""
+
+    detail = str(getattr(result, "detail", "") or "")
+    return getattr(result, "returncode", None) == 2 and "unrecognized arguments" in detail and "--purpose" in detail
+
+
 # The created backup archive path printed by ``backup create`` (``.tar.gz`` or
 # its encrypted ``.tar.gz.enc`` variant).
 _BACKUP_ARCHIVE_RE = re.compile(r"(\S+\.tar\.gz(?:\.enc)?)")
@@ -1013,13 +1023,21 @@ class GuidedUpgradeExecutor:
         )
 
     def _run_backup(self, context):
+        """Create and verify the update's backup, named an automatic one (``--purpose auto``).
+
+        An EMS from before the option refuses it as an unknown argument; the
+        backup is then made the way that EMS makes one, named manual.
+        """
+
         # EMS Core creates AND verifies the archive in one command: it validates
         # the manifest and every member checksum (and decrypts when applicable)
         # and exits non-zero if verification fails. Only a verified archive with
         # an identifiable path is accepted, so a bad backup stops the run before
         # any Admin replacement.
         try:
-            result = self.ems_tool.run(context, ("backup", "create", "--verify"))
+            result = self.ems_tool.run(context, UPDATE_BACKUP_COMMAND)
+            if _refuses_the_purpose(result):
+                result = self.ems_tool.run(context, UPDATE_BACKUP_COMMAND[:3])
         except Exception as exc:  # never leak a traceback to the UI
             return _step("backup", "error", "Create backup", detail=str(exc))
         if result.blocked:

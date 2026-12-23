@@ -6,14 +6,15 @@ The Cleanup feature (:mod:`admin.cleanup`) names how many backups of each kind
 stay. Two rules decide which are counted.
 
 *A backup made by hand stays.* Of the config, database and InfluxDB backups
-only automatic ones are counted: an archive whose name says ``auto`` (the
-EMS brought the settings file up to date) or ``rollback`` (made before a
-restore), and one the Admin console recorded as its own in
-``backup-origins.json`` (before an update, before an InfluxDB upgrade). The
-running EMS makes an update's backup with its own ``emsctl``, which names it
-``manual`` like one made on the Backups page, so the Admin records it when it
-sees it made; an update's backup from before this record existed stays as
-made by hand. A full backup, a set of archives the Backups page makes and
+only automatic ones are counted: an archive whose name says ``auto`` (made
+before an update, or when the EMS brought the settings file up to date) or
+``rollback`` (made before a restore), and one the Admin console recorded as
+its own in ``backup-origins.json`` (before an update, before an InfluxDB
+upgrade). The running EMS makes an update's backup with its own ``emsctl``;
+one from before ``backup create --purpose`` names it ``manual`` like one made
+on the Backups page, so the Admin records every update's backup when it sees
+it made; an update's backup from before this record existed stays as made by
+hand. A full backup, a set of archives the Backups page makes and
 nothing else does, is counted whoever made it: the sets are the largest and
 are only ever made by hand.
 

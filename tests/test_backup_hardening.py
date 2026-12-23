@@ -776,3 +776,57 @@ def test_a_non_utf8_outside_path_still_gets_an_archive_name(tmp_path):
     name = backup.outside_project_name(str(tmp_path) + "/caf\udce9.pem")
 
     assert name.startswith(backup.OUTSIDE_PROJECT_PREFIX)
+
+
+@pytest.mark.parametrize("purpose, named", [(None, "manual"), ("manual", "manual"), ("auto", "auto")])
+def test_a_backup_created_for_an_update_is_named_automatic_and_one_by_hand_stays_manual(tmp_path, monkeypatch, capsys, purpose, named):
+    import emsctl
+
+    base, config, config_path = write_project(tmp_path)
+    monkeypatch.setattr(emsctl, "BASE_DIR", base)
+    monkeypatch.setattr(emsctl.sys.stdin, "isatty", lambda: False)
+    overrides = {} if purpose is None else {"purpose": purpose}
+    args = _create_args(
+        emsctl, config=config_path, runtime_state=os.path.join(base, "data", "runtime-state.json"),
+        output_dir=os.path.join(base, "backup"), verify=False, **overrides,
+    )
+
+    assert emsctl.handle_backup_create(args, config) == 0
+    created = os.listdir(os.path.join(base, "backup"))
+    assert len(created) == 1 and created[0].startswith(f"ems-config-{named}-")
+
+
+def test_backup_create_takes_an_automatic_purpose_and_refuses_one_a_restore_owns():
+    import emsctl
+
+    parser = emsctl.build_parser()
+    assert parser.parse_args(["backup", "create", "--verify", "--purpose", "auto"]).purpose == "auto"
+    assert parser.parse_args(["backup", "create"]).purpose == "manual"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["backup", "create", "--purpose", "rollback"])
+
+
+@pytest.mark.parametrize("backup_type", ["databases", "influxdb"])
+def test_a_database_or_analytics_backup_takes_the_purpose_it_is_asked_for(tmp_path, monkeypatch, backup_type):
+    import emsctl
+
+    base, config, config_path = write_project(tmp_path)
+    monkeypatch.setattr(emsctl, "BASE_DIR", base)
+    monkeypatch.setattr(emsctl.sys.stdin, "isatty", lambda: False)
+    asked = []
+
+    def create(_config, **kwargs):
+        asked.append(kwargs["backup_purpose"])
+        return os.path.join(base, f"ems-{backup_type}-{kwargs['backup_purpose']}-2026-12-23-120000.tar.gz")
+
+    monkeypatch.setattr(emsctl.backup_mod, "create_database_backup", create)
+    monkeypatch.setattr(emsctl.backup_mod, "create_influxdb_backup", create)
+    monkeypatch.setattr(emsctl.backup_mod, "evaluate_influxdb_backup", lambda *_a, **_k: {"supported": True})
+    monkeypatch.setattr(emsctl, "make_influx_backup_runner", lambda _config: None)
+
+    for purpose in ("auto", None):
+        overrides = {} if purpose is None else {"purpose": purpose}
+        args = _create_args(emsctl, type=backup_type, config=config_path, verify=False, **overrides)
+        assert emsctl.handle_backup_create(args, config) == 0
+
+    assert asked == ["auto", "manual"]

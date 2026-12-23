@@ -976,6 +976,14 @@ folder on the host because `data/` is mounted into the container. Older
 versions may have used `backup/`; existing archives there can still be restored
 by passing the archive path.
 
+The name says what a backup was made for: `manual` for one made by hand, the
+default; `auto` for one a program made, as the Admin console's update does
+with `backup create --verify --purpose auto` before it replaces the EMS;
+`rollback` for the one a restore makes first. The Admin console's Cleanup
+counts `auto` and `rollback` backups and keeps the newest of them; which
+others it counts too is in
+[Backup & restore in the Admin console](user/admin-backup-restore.md).
+
 `python3 emsctl.py backup` (no action) opens a small menu:
 
 ```text
@@ -996,6 +1004,7 @@ A config backup is a sortable `tar.gz` archive written to `data/backups/`:
 data/backups/ems-config-manual-2026-06-18-221500.tar.gz
 data/backups/ems-config-manual-2026-06-18-221500.tar.gz.enc   # password-protected
 data/backups/ems-config-rollback-2026-06-18-222000.tar.gz     # auto rollback
+data/backups/ems-config-auto-2026-06-18-223000.tar.gz         # before an update
 ```
 
 Included files (when present and configured):

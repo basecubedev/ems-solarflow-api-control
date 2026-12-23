@@ -205,8 +205,10 @@ older ones after each new backup and before each update:
 | Analytics data | 3 | automatic ones: before an InfluxDB upgrade, before a restore |
 
 A backup you made by hand of settings, databases or analytics data stays until
-you delete it. An update's backup made before this release counts as made by
-hand too. The backup an InfluxDB way back restores always stays, and so does
+you delete it. An update names its backup `auto`. One an older EMS made is
+named `manual`; it counts as automatic all the same when the Admin console
+noted it as an update's own, as it has since v0.11.8. An update's backup from
+before v0.11.8 counts as made by hand. The backup an InfluxDB way back restores always stays, and so does
 the newest of each kind. 0 keeps every backup of its kind. See
 [Cleanup](../technical/configuration.md#cleanup).
 
