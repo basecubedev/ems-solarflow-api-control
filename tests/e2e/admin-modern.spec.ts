@@ -1373,6 +1373,30 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     ]);
   });
 
+  test("a Marstek Venus is added from its own button, read only until its control is switched on, and saved as a Marstek entry", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    await page.getByTestId("add-marstek").click();
+    const card = editor.locator('[data-device="marstek-3"]');
+    await expect(card).toContainText("Marstek Venus battery");
+    await expect(card).toContainText("read only");
+    await expect(card.locator('[data-path="marstekPort"] input')).toHaveAttribute("placeholder", "30000 (default)");
+    await expect(card.locator('[data-path="marstekPoll"] input')).toHaveAttribute("placeholder", "60 (default)");
+    await card.locator('[data-path="marstekHost"] input').fill("192.168.50.60");
+    await card.locator('[data-path="marstekControl"] input').check();
+    await expect(card).toContainText("controlled (experimental)");
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8")).devices.filter((device: { type?: string }) => device.type === "marstek_venus");
+    expect(written).toEqual([{ name: "Marstek", type: "marstek_venus", ip: "192.168.50.60", capabilities: { write_output_limit: true }, enabled: true }]);
+  });
+
   test("an AhoyDTU inverter and an APsystems EZ1 are added read only from their own buttons and saved into the config", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");

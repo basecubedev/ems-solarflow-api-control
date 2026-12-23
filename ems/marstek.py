@@ -524,6 +524,34 @@ class MarstekVenus:
         self.udp.close()
 
 
+def identify(host, port=DEFAULT_PORT, *, timeout=1.0, socket_factory=socket.socket):
+    """``Marstek.GetDevice`` once over a connected socket: ``(model, ble_mac)`` of a Venus that answers, else ``None``.
+
+    A connected socket hears a host's refusal (ICMP port unreachable) at once,
+    so a host without a Marstek API costs no full timeout.
+    """
+
+    sock = socket_factory(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(timeout)
+        sock.connect((host, int(port)))
+        sock.send(json.dumps({"id": 0, "method": "Marstek.GetDevice", "params": {"ble_mac": "0"}}).encode("utf-8"))
+        data = sock.recv(65535)
+        answer = json.loads(data.decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    finally:
+        sock.close()
+    result = answer.get("result") if isinstance(answer, dict) else None
+    if not isinstance(result, dict):
+        return None
+    model = result.get("device")
+    if not isinstance(model, str) or not model.strip().lower().startswith("venus") or len(model) > 40:
+        return None
+    mac = result.get("ble_mac")
+    return model.strip(), mac.strip() if isinstance(mac, str) and mac.strip().isalnum() else None
+
+
 class MarstekReadOnlyRuntime:
     """The Marstek batteries the EMS only reads, tiled for the dashboard and the history beside the controlled devices."""
 

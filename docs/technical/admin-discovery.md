@@ -358,6 +358,16 @@ placeholder for a later phase.
     holding register 800 → role `read_only_device`, family
     `victron_gx_modbus`, named *Victron GX*; matched as a Huawei is. Modbus
     TCP has to be switched on in the GX.
+  - Marstek Venus — after the HTTP probes and before the Modbus ones, one UDP request
+    `Marstek.GetDevice` to port 30000 over a connected socket (a host that
+    refuses answers at once, a silent one costs at most one second): a
+    `result.device` that starts with `Venus` → role `read_only_device`,
+    family `marstek_venus`, named *Marstek <device>*, with its Bluetooth MAC
+    as the serial. *Add as read-only device* adds a `marstek_venus` entry that
+    is read only; its card's control switch, together with
+    `system.allow_marstek_control_writes`, lets the EMS control it. A saved
+    entry is the find at its address and port. The Local API has to be
+    switched on in the Marstek app.
   - HomeWizard P1 Meter — one TLS handshake on port 443, no HTTP request: a
     certificate HomeWizard's Appliance Access CA issued for
     `appliance/p1dongle/<serial>` → role `grid_meter`, family `homewizard_p1`,

@@ -982,6 +982,37 @@ def probe_huawei_modbus(session, ip, timeout_s, port=None):
     )
 
 
+def probe_marstek(session, ip, timeout_s, port=None):
+    """Offer a Marstek Venus that answers ``Marstek.GetDevice`` on its Local API port as a battery to add.
+
+    ``session`` is unused. One UDP request to port 30000, nothing else; the
+    battery is added to be read, and is controlled only when its entry and
+    the Marstek write gate say so.
+    """
+
+    from ems import marstek
+
+    port = marstek.DEFAULT_PORT if port is None else port
+    found = marstek.identify(ip, port, timeout=min(float(timeout_s), 1.0))
+    if found is None:
+        return None
+    model, mac = found
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=marstek.MARSTEK_DEVICE_TYPE,
+        device_type=marstek.MARSTEK_DEVICE_TYPE,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="marstek_local_api",
+        display_name=f"Marstek {model}",
+        model=model,
+        serial_number=mac,
+        confidence=0.9,
+        config_ready=True,
+        missing_config_fields=[],
+    )
+
+
 def probe_sungrow_modbus(session, ip, timeout_s, port=None):
     """Offer a Sungrow that answers its device type code and serial at unit ID 1 as a read-only device.
 
@@ -1071,6 +1102,7 @@ PROBES = (
     probe_apsystems_ez1,
     probe_homewizard_p1,
     probe_tibber_bridge,
+    probe_marstek,
     probe_e3dc_modbus,
     probe_sunspec_modbus,
     probe_huawei_modbus,

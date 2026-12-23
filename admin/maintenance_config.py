@@ -97,6 +97,7 @@ from admin.zendure_mqtt_config_draft import (
     zendure_mqtt_untrusted_connection_block,
 )
 from ems.config import (
+    marstek_device_settings,
     plain_host,
     DASHBOARD_DEFAULTS,
     GRID_METER_ALTERNATIVES,
@@ -134,6 +135,7 @@ from ems.config import (
     stored_config_placeholder_fields,
     TLS_INSECURE_WITHOUT_TLS,
 )
+from ems.marstek import MARSTEK_DEVICE_TYPE, is_marstek_device_config, marstek_controlled
 from ems.read_only_devices import (
     AHOYDTU_HTTP_DEVICE_TYPE,
     APSYSTEMS_EZ1_DEVICE_TYPE,
@@ -753,6 +755,8 @@ def _device_draft(device, broker_sources=None, *, entry_ref=None, catalog_ids=(N
         return _with_pv_inputs_draft(zendure_mqtt_device_draft(device, broker_sources=broker_sources), device)
     if is_read_only_device_config(device):
         return _read_only_device_draft(device)
+    if is_marstek_device_config(device):
+        return _marstek_device_draft(device)
     name = str(device.get("name") or "").strip()
     draft = {
         "kind": "local_api",
@@ -850,6 +854,69 @@ _READ_ONLY_KINDS = {
         for device_type in sorted(MODBUS_INVERTER_DEVICE_TYPES)
     },
 }
+
+
+_MARSTEK_NUMBER_KEYS = ("port", "poll_seconds", "max_power", "rated_charge_power_w", "battery_kwh", "min_soc", "max_soc")
+
+
+def _marstek_device_draft(device):
+    """Editable view of a Marstek Venus entry: its connection, its limits, and whether the EMS controls it."""
+
+    name = str(device.get("name") or "").strip()
+    draft = {
+        "kind": MARSTEK_DEVICE_TYPE,
+        "original_name": name,
+        "name": name,
+        "ip": str(device.get("ip") or "").strip(),
+        "enabled": config_entry_enabled(device),
+        "has_enabled_key": "enabled" in device,
+        "control": marstek_controlled(device),
+    }
+    for key in _MARSTEK_NUMBER_KEYS:
+        if device.get(key) is not None:
+            draft[key] = device[key]
+    return draft
+
+
+def _is_marstek_draft_item(item):
+    return item.get("kind") == MARSTEK_DEVICE_TYPE
+
+
+def _materialize_marstek_device(original, item):
+    """Write a Marstek draft item back onto its stored entry, keeping custom keys; ``control`` is ``capabilities.write_output_limit``.
+
+    Like a read-only entry it gets no Zendure defaults and no serial, and an
+    entry of another kind is never turned into one silently.
+    """
+
+    base = original if is_marstek_device_config(original) else {}
+    device = copy.deepcopy(base)
+    device["type"] = MARSTEK_DEVICE_TYPE
+    for key in ("name", "ip"):
+        if key in item:
+            device[key] = str(item.get(key) or "").strip()
+    for key in _MARSTEK_NUMBER_KEYS:
+        if key not in item:
+            continue
+        value = item.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            device.pop(key, None)
+        else:
+            device[key] = _coerce_number(value)
+    if "control" in item:
+        capabilities = dict(device.get("capabilities") or {}) if isinstance(device.get("capabilities"), dict) else {}
+        if item.get("control") is True:
+            capabilities["write_output_limit"] = True
+        else:
+            capabilities.pop("write_output_limit", None)
+        if capabilities:
+            device["capabilities"] = capabilities
+        else:
+            device.pop("capabilities", None)
+    enabled = bool(item.get("enabled", True))
+    if enabled != config_entry_enabled(device) or ("enabled" not in device and item.get("has_enabled_key")):
+        device["enabled"] = enabled
+    return device
 
 
 def _read_only_device_draft(device):
@@ -2305,6 +2372,9 @@ def _merge_devices(
         if _is_read_only_draft_item(item):
             result.append(_materialize_read_only_device(original, item))
             continue
+        if _is_marstek_draft_item(item):
+            result.append(_materialize_marstek_device(original, item))
+            continue
         if _is_mqtt_draft_item(item):
             was_mqtt = is_zendure_mqtt_device_config(original)
             # A resolved proposal authorizes the connection, not the device: one
@@ -2945,6 +3015,16 @@ def _validate(config, merge_issues=()):
                     _append_common_value_warning(
                         validation, device, label, "Zendure MQTT"
                     )
+                continue
+            if is_marstek_device_config(device):
+                if not plain_host(device.get("ip")):
+                    validation["errors"].append(
+                        _issue("device_host_invalid", f"{label} has an invalid IP address or hostname.")
+                    )
+                try:
+                    marstek_device_settings(device)
+                except ValueError as exc:
+                    validation["errors"].append(_issue("marstek_venus_device_invalid", f"{label}: {exc}"))
                 continue
             if is_read_only_device_config(device):
                 if not plain_host(device.get("ip")):
