@@ -82,7 +82,7 @@ from ems.target_control import (
     min_soc_ramp_cap_w,
     pv_power,
 )
-from ems.device_contract import capabilities_of
+from ems.device_contract import capabilities_of, is_zendure
 from ems.zendure.grid_export import ZendureGridExport
 from ems.zendure.device_state import ZendureDeviceState
 from ems.zendure.ac_role import ZendureAcRole
@@ -2766,6 +2766,8 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
 
         from ems.mqtt_control.zendure_profiles import hardware_profile_by_name
 
+        if not is_zendure(dev):
+            return dev.charge_profile()
         resolve = getattr(dev, "resolved_hardware_profile", None)
         profile_id = (
             resolve() if callable(resolve) else getattr(dev, "hardware_profile", None)
@@ -4128,7 +4130,7 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
         )
 
         for dev, state in zip(self.devices, raw_states):
-            if state:
+            if state and is_zendure(dev):
                 self.process_battery_full_charge_assist(
                     dev,
                     state,
@@ -4174,6 +4176,8 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
             )
             self.note_ac_input_provenance(dev.name, uncommanded, intent)
             self.runtime_intents[dev.name] = intent
+            if not is_zendure(dev):
+                continue
             ac_mode_write_ok = self.reconcile_ac_mode_intent(dev, state, intent)
             self.update_full_charge_assist_ac_pending(
                 dev,
@@ -4265,7 +4269,7 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
                     raw_states
                 ):
 
-                    if state:
+                    if state and is_zendure(dev):
                         self.reconcile_device_state_limits(
                             dev,
                             state,
@@ -4278,7 +4282,7 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
             raw_states
         ):
 
-            if state:
+            if state and is_zendure(dev):
 
                 self.apply_runtime_device_state(
                     dev,
@@ -4293,7 +4297,7 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
         self.plan_surplus_export(states, chargeable, load, interval)
         self.take_over_left_bypass()
         for dev, state in zip(self.devices, raw_states):
-            if state:
+            if state and is_zendure(dev):
                 self.apply_grid_export(dev, state)
         meter_fresh = self.grid_meter_reading_is_fresh()
         releasable_output_w = sum(

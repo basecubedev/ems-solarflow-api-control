@@ -380,6 +380,121 @@ class Firmware:
             self.props[key] = value
 
 
+class VendorClient:
+    """A battery of another maker that docks to the EMS through the device contract alone (``ems.device_contract``).
+
+    It names its own family, answers its capabilities and its charge profile
+    itself and takes signed watts. It says it takes state writes, as a battery
+    of its own maker may, and has a ``write_properties`` that records every
+    call as a request to ``/vendor/properties``; it has no AC role, no
+    Max-SoC and no bypass, and its telemetry fills the state fields Zendure
+    firmware reports (``acMode`` 1 while it charges and 2 otherwise,
+    ``smartMode`` 0, ``gridReverse`` 1, all marked reported). Only its family keeps the Zendure state care from it.
+    ``hold`` is its own refusal to discharge, which nothing in its telemetry
+    shows; ``ac_mode`` overrides the mode its telemetry reports, as if its own
+    firmware said ``acMode`` 1 while the EMS has it feed the house. Every setpoint is recorded as a request to ``/vendor/setpoint``.
+    """
+
+    family = "testvendor"
+    control_gate = "api"
+    supports_state_reconciliation = True
+
+    def __init__(self, firmware, recorder):
+        from ems.health import CommHealth
+
+        spec = firmware.spec
+        self.firmware = firmware
+        self.recorder = recorder
+        self.name = spec.name
+        self.ip = firmware.ip
+        self.max_power = float(spec.max_output_w)
+        self.pv_kwp = max(spec.pv_peak_w, 100) / 1000.0
+        self.battery_kwh = spec.battery_wh / 1000.0
+        self.pv_priority_factor = 1.0
+        self.min_soc = float(spec.min_soc)
+        self.max_soc = float(spec.max_soc)
+        self.ac_charge_enabled = True
+        self.ac_discharge_enabled = True
+        self.max_charge_power_w = float(spec.charge_w)
+        self.hardware_profile = None
+        self.observed_product = None
+        self.read_health = CommHealth(self.name, kind="read")
+        self.write_health = CommHealth(self.name, kind="write")
+        self.setpoint = None
+        self.charge_exit_due = False
+        self.charge_exit_exhausted = False
+        self.found_exit_due = False
+        self.found_exit_exhausted = False
+        self.found_exit_attempts = 0
+        self.found_charge_left = None
+        self.hold = False
+        self.ac_mode = None
+
+    @property
+    def charge_commanded(self):
+        return self.setpoint is not None and self.setpoint < 0
+
+    def fetch(self):
+        from ems.models import DeviceState
+
+        firmware = self.firmware
+        if firmware.offline:
+            return None
+        flows = firmware.flows
+        charge, discharge = flows["charge"], flows["discharge"]
+        return DeviceState(
+            soc=int(round(firmware.soc_percent())), min_soc=self.min_soc, max_soc=self.max_soc, solar=int(round(flows["pv"])),
+            output=int(round(flows["out"])), pack_in=int(round(discharge)), pack_out=int(round(charge)), temp=firmware.temp_c,
+            voltage=51.2, rssi=0, remain_minutes=0, solar1=int(round(flows["pv"])), solar2=0, solar3=0, solar4=0,
+            output_limit=max(0, int(self.setpoint or 0)), soc_limit=0, pack_state=1 if charge > 0 else 2 if discharge > 0 else 0,
+            fault_level=0, smart_mode=0, grid_off_mode=0, ac_mode=self.ac_mode if self.ac_mode is not None else 1 if self.charge_commanded else 2, ac_status=0, dc_status=0,
+            grid_state=0, input_limit_w=0, grid_reverse=1,
+            grid_input=int(round(flows["ac_in"])), pack_num=1, ac_mode_reported=True, smart_mode_reported=True,
+            grid_off_mode_reported=True, min_soc_reported=True, max_soc_reported=True, grid_reverse_reported=True,
+        )
+
+    def capabilities(self, state):
+        from ems.models import DeviceCapabilities
+
+        soc = state.soc
+        return DeviceCapabilities(
+            can_charge=soc < self.max_soc and self.firmware.temp_c >= 0, can_discharge=soc > self.min_soc and not self.hold,
+            can_export=True, can_ac_charge=True, reason="vendor",
+        )
+
+    def charge_profile(self):
+        from ems.device_contract import DeviceChargeProfile
+
+        return DeviceChargeProfile(supports_charge=True, rated_charge_power_w=int(self.firmware.spec.charge_w))
+
+    def dispatch_output_limit(self, value, charge_exit=None):
+        value = int(value)
+        self.recorder.write(self.ip, "/vendor/setpoint", {"w": value})
+        if self.firmware.offline:
+            return False
+        self.setpoint = value
+        if value < 0:
+            self.firmware.write({"acMode": 1, "inputLimit": -value, "outputLimit": 0})
+        else:
+            self.firmware.write({"acMode": 2, "outputLimit": value, "inputLimit": 0})
+        return True
+
+    def write_output_limit(self, value):
+        return self.dispatch_output_limit(value)
+
+    def write_properties(self, properties, *, reason, field=None, error_event=None, log_fields=None):
+        from ems.mqtt_control import dispatch
+
+        self.recorder.write(self.ip, "/vendor/properties", {"properties": properties, "reason": reason})
+        return dispatch.published(None)
+
+    def release_charge_record(self):
+        self.setpoint = None
+
+    def resolved_hardware_profile(self):
+        return None
+
+
 class FakeResponse:
     def __init__(self, status_code, payload=None):
         self.status_code = status_code
@@ -776,8 +891,25 @@ def generated_scenario(seed):
     )
 
 
+def vendor_scenarios():
+    """Scenarios with a battery of another maker (:class:`VendorClient`); they need the device contract, so the base revision cannot run them."""
+
+    return [
+        scenario("vendor_beside_zendure", start="2027-06-15T18:30:00", cycles=300,
+                 devices=[FirmwareSpec("SF1", soc=80), FirmwareSpec("V1", soc=70, transport="vendor", pv_peak_w=400, max_output_w=1000, charge_w=1000, battery_wh=2500)],
+                 events=[(80, "offline", "V1", True), (130, "offline", "V1", False), (180, "system", {"enabled": False}), (220, "system", {"enabled": True}),
+                         (250, "vendor_hold", "V1", True), (280, "vendor_hold", "V1", False),
+                         (150, "vendor_ac_mode", "V1", 1), (176, "vendor_ac_mode", "V1", None)],
+                 load=dict(base_w=900, spikes=[(1120, 1126, 1500)])),
+        scenario("vendor_charges_from_surplus", start="2027-06-15T11:30:00", cycles=300,
+                 devices=[FirmwareSpec("V1", soc=30, transport="vendor", pv_shape="none", max_output_w=1000, charge_w=1000, battery_wh=2500),
+                          FirmwareSpec("SF1", soc=60, pv_peak_w=600)],
+                 sections={"ac_charge_control": {"enabled": True}}, load=dict(base_w=250, external_pv_w=1800)),
+    ]
+
+
 def find_scenario(name):
-    for candidate in builtin_scenarios():
+    for candidate in builtin_scenarios() + vendor_scenarios():
         if candidate["name"] == name:
             return candidate
     raise SystemExit(f"unknown scenario {name}")
@@ -786,6 +918,8 @@ def find_scenario(name):
 
 
 def _identity(index, device):
+    if device.transport == "vendor":
+        return f"192.168.78.{10 + index}", f"VENDOR{index:04d}"
     if device.transport == "mqtt":
         return None, f"HOA9MQTT{index:04d}"
     return f"192.168.77.{10 + index}", f"HOA9GOLDEN{index:04d}"
@@ -822,6 +956,8 @@ def _config(spec, workdir, template_path):
         config["zendure_mqtt"] = mqtt_config["zendure_mqtt"]
         mqtt_entries = {entry["name"]: entry for entry in mqtt_config["devices"]}
     for index, device in enumerate(spec["devices"]):
+        if device.transport == "vendor":
+            continue
         if device.transport == "mqtt":
             entry = dict(mqtt_entries[device.name])
             entry.update({"battery_kwh": device.battery_wh / 1000.0, "pv_kwp": max(device.pv_peak_w, 100) / 1000.0})
@@ -984,6 +1120,7 @@ def run(spec, workdir, coverage_out=None):
                                                   shared_services=control_runtime.services_by_ref, credential_resolver=Resolver())
         mqtt_runtime.start()
         devices.extend(control_runtime.devices)
+    devices.extend(VendorClient(firmware, recorder) for firmware in firmwares if firmware.spec.transport == "vendor")
     by_serial = {firmware.sn: firmware for firmware in mqtt_firmwares}
     published = [0]
 
@@ -1062,6 +1199,10 @@ def run(spec, workdir, coverage_out=None):
             apply_device_update(runtime_state, event[2], event[3], validation, source="golden")
         elif kind == "offline":
             by_name[event[2]].offline = event[3]
+        elif kind == "vendor_hold":
+            next(device for device in devices if device.name == event[2]).hold = event[3]
+        elif kind == "vendor_ac_mode":
+            next(device for device in devices if device.name == event[2]).ac_mode = event[3]
         elif kind == "post_fails":
             by_name[event[2]].post_fails = event[3]
         elif kind == "write_status":

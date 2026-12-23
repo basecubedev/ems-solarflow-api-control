@@ -18,7 +18,10 @@ that family; a device that names no family is a Zendure device, as every
 client and test double before this contract was. Import-side-effect-free.
 """
 
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
+
+from ems.power_direction import OPERATION_CHARGE
 
 FAMILY_ZENDURE = "zendure"
 
@@ -58,6 +61,9 @@ CONTRACT_METHODS = (
     "resolved_hardware_profile",
 )
 
+OTHER_FAMILY_METHODS = ("charge_profile",)
+"""What a device of another family answers itself, where a Zendure device's answer comes from the hardware catalogue."""
+
 
 @runtime_checkable
 class ControlledDevice(Protocol):
@@ -95,11 +101,31 @@ class ControlledDevice(Protocol):
     def resolved_hardware_profile(self):
         """The model the device is, as far as it is known, or ``None``."""
 
+    def charge_profile(self):
+        """A device of another family: whether it has an AC charge path and its rated power (:class:`DeviceChargeProfile`)."""
+
+
+@dataclass(frozen=True)
+class DeviceChargeProfile:
+    """What a device of another maker says of its AC charge (``charge_profile()``): whether it has one, and its rated power.
+
+    A Zendure device answers from the hardware catalogue
+    (:mod:`ems.mqtt_control.zendure_profiles`) instead.
+    """
+
+    supports_charge: bool
+    rated_charge_power_w: int = 0
+    device_settings: tuple = ()
+
+    def supports_operation(self, operation):
+        return self.supports_charge if operation == OPERATION_CHARGE else True
+
 
 def device_family(device):
-    """The maker ``device`` names, :data:`FAMILY_ZENDURE` when it names none."""
+    """The maker ``device`` names, :data:`FAMILY_ZENDURE` when it names none (or no word)."""
 
-    return getattr(device, "family", None) or FAMILY_ZENDURE
+    family = getattr(device, "family", None)
+    return family if isinstance(family, str) and family else FAMILY_ZENDURE
 
 
 def is_zendure(device):
@@ -109,11 +135,17 @@ def is_zendure(device):
 
 
 def capabilities_of(device, state):
-    """``device.capabilities(state)``; a device without the method is read as a Zendure device."""
+    """``device.capabilities(state)``; a Zendure device without the method (a test double) is read as Zendure firmware sets its report.
+
+    A device of another family has to answer itself: reading its state as
+    Zendure firmware would be a guess about a battery the EMS knows nothing of.
+    """
 
     answer = getattr(device, "capabilities", None)
     if callable(answer):
         return answer(state)
+    if not is_zendure(device):
+        raise TypeError(f"{device_family(device)} device {getattr(device, 'name', '?')} answers no capabilities")
     from ems.zendure.capabilities import detect_capabilities
 
     return detect_capabilities(state)

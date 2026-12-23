@@ -83,6 +83,14 @@ firmware bypass and the device settings; its MQTT transport is
 `ems/zendure_mqtt/`. The HTTP client (`ems/clients.py`), the MQTT client and
 the simulated client are the Zendure implementations of the contract.
 
+Each Zendure part of the controller is a mixin of `EMSController` in
+`ems/zendure/`: the full-charge assist (`full_charge_assist.py`), the AC role
+(`ac_role.py`), the state reconciliation of `minSoc`/`socSet`, the firmware
+modes and the device settings (`device_state.py`), and the surplus export
+handover (`grid_export.py`). The loop runs them only for a device whose
+`family` is Zendure; a battery of another maker takes part in the allocation
+and gets its watts, and nothing else (`docs/developer/developer.md`).
+
 ### Built-in MQTT broker and MQTT mapping
 
 Owned by the Admin, not by the EMS: `admin/mqtt_broker.py` keeps

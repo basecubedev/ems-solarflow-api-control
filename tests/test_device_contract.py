@@ -4,6 +4,8 @@
 
 import ast
 import inspect
+import os
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -63,3 +65,19 @@ def test_the_capabilities_come_from_the_device_and_a_zendure_report_is_read_as_z
     assert device_contract.capabilities_of(vendor, state) is refused
     assert device_contract.capabilities_of(SimpleNamespace(), state) == detect_capabilities(state)
     assert device_contract.capabilities_of(SimulatedZendureClient("WR1"), state) == detect_capabilities(state)
+
+
+def test_a_device_of_another_family_has_the_contract_and_answers_what_the_catalogue_answers_for_zendure():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden"))
+    import control_harness
+
+    cls = control_harness.VendorClient
+    members = _members(cls)
+    assert [name for name in device_contract.CONTRACT_ATTRIBUTES if name not in members] == []
+    assert [name for name in device_contract.CONTRACT_METHODS + device_contract.OTHER_FAMILY_METHODS if not callable(getattr(cls, name, None))] == []
+    assert cls.family != device_contract.FAMILY_ZENDURE
+
+
+def test_a_device_of_another_family_that_answers_no_capabilities_is_refused_not_read_as_zendure():
+    with pytest.raises(TypeError, match="marstek device M1 answers no capabilities"):
+        device_contract.capabilities_of(SimpleNamespace(family="marstek", name="M1"), make_state())
