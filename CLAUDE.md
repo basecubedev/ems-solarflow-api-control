@@ -144,6 +144,7 @@ construction, controller startup, main loop. All real implementation lives in `e
 - `tibber_pulse.py` — Tibber Pulse IR bridge as an experimental grid meter: a cached background reader that takes the bridge's `/ws` stream and polls only as the fallback, never both at once; the control loop never waits on it; import-side-effect-free
 - `runtime_state.py` — mutable runtime-state read/write
 - `runtime_devices.py` — which runtime-state entry a device's config entry owns (serial, else name) and what a new one starts with; every device the EMS can control keeps one, switched on or off, until it leaves `config.json`; the EMS and the Admin join entries through it; import-side-effect-free
+- `marstek.py` — a Marstek Venus battery over the Marstek Local API (UDP JSON-RPC): read always, controlled only with `capabilities.write_output_limit` and `allow_marstek_control_writes` (off by default); one paced worker per device, `Passive` targets with a countdown, handed back to `Auto` when the EMS may no longer command it and on a stop, only read while the gate is shut; experimental, signs per the community reading; import-side-effect-free
 - `device_contract.py` — what the control loop asks of a device it controls, whatever its maker: telemetry, capabilities, signed watts behind its write gate, the bookkeeping of a charge the EMS commanded; `family` names the maker, a device that names none is a Zendure device; import-side-effect-free
 - `zendure/` — what the EMS knows and does only for a Zendure device (the controller runs it only for a device of the Zendure family); the controller's Zendure parts are mixins of `EMSController` here: `full_charge_assist.py`, `ac_role.py`, `device_state.py` (`minSoc`/`socSet`, firmware modes, device settings), `grid_export.py` (surplus export handover); further: `power_command.py` (a signed target as one `smartMode`/`acMode`/`outputLimit`/`inputLimit` write), `capabilities.py` (what the device can do, read from what its firmware reports), and the three modules below
 - `zendure/runtime_intents.py` — runtime AC mode intent (`ac_output`/`ac_input`) reconciliation
@@ -283,7 +284,9 @@ Runtime `outputLimit` writes share the precondition `dry_run=false`,
 `simulation_mode=false`, not replay, then require the named gate for the device's
 transport: API/local-HTTP → `allow_hardware_writes=true`; local MQTT broker →
 `allow_mqtt_local_control_writes=true`; Zendure cloud MQTT →
-`allow_mqtt_zendure_control_writes=true`. All three gates default on
+`allow_mqtt_zendure_control_writes=true`; Marstek Venus over its Local API →
+`allow_marstek_control_writes=true`, the one gate that defaults off (experimental).
+The three Zendure gates default on
 (`RELEASE_WRITE_GATE_DEFAULTS`): the template, config upgrade and normal
 runtime loading resolve missing gate keys to the same release defaults, while
 the simulation/replay safe config and template placeholder safety force every

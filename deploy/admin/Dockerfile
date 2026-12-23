@@ -136,6 +136,7 @@ COPY ems/sml.py ./ems/sml.py
 COPY ems/tibber_pulse.py ./ems/tibber_pulse.py
 COPY ems/models.py ./ems/models.py
 COPY ems/device_contract.py ./ems/device_contract.py
+COPY ems/marstek.py ./ems/marstek.py
 COPY ems/zendure/__init__.py ./ems/zendure/__init__.py
 COPY ems/zendure/capabilities.py ./ems/zendure/capabilities.py
 COPY ems/zendure/device_settings.py ./ems/zendure/device_settings.py
@@ -182,6 +183,7 @@ COPY ems/zendure_mqtt/runtime.py ./ems/zendure_mqtt/runtime.py
 # leaf module travels with it.
 COPY ems/power_direction.py ./ems/power_direction.py
 COPY ems/mqtt_control/__init__.py ./ems/mqtt_control/__init__.py
+COPY ems/mqtt_control/dispatch.py ./ems/mqtt_control/dispatch.py
 COPY ems/mqtt_control/topic_families.py ./ems/mqtt_control/topic_families.py
 COPY ems/mqtt_control/zendure_profiles.py ./ems/mqtt_control/zendure_profiles.py
 COPY ems/mqtt_control/power_capability.py ./ems/mqtt_control/power_capability.py

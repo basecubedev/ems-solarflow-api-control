@@ -11,6 +11,11 @@ its transport names (``control_gate``). The bookkeeping of a charge the EMS
 commanded (``charge_commanded`` and the exits) lets the loop end a charge it
 started, however the device carries it out.
 
+A device may also answer ``note_commandable(bool)``: each cycle the loop says
+whether it may command the device at all (control and the device switched
+on, its role, its write gate), so a device that keeps a target alive by
+itself -- a Marstek renewing a countdown -- stops, and hands itself back.
+
 ``family`` names the maker. Everything a maker's firmware needs beyond the
 contract -- for Zendure the AC role, the full-charge assist, ``minSoc`` and
 ``socSet``, the bypass and the device settings -- runs only for a device of

@@ -495,6 +495,43 @@ class VendorClient:
         return None
 
 
+class MarstekApi:
+    """The Marstek Local API of one simulated battery, answered in process; every ``ES.SetMode`` is recorded as a request."""
+
+    def __init__(self, firmware, recorder):
+        self.firmware = firmware
+        self.recorder = recorder
+
+    def call(self, method, params):
+        from ems.marstek import MarstekError
+
+        firmware = self.firmware
+        if firmware.offline:
+            raise MarstekError(f"{method}: no answer within 2 s")
+        flows = firmware.flows
+        if method == "ES.GetStatus":
+            return {"id": 0, "bat_soc": int(round(firmware.soc_percent())), "bat_cap": firmware.spec.battery_wh, "pv_power": int(round(flows["pv"])),
+                    "ongrid_power": int(round(flows["ac_in"] - flows["out"])), "bat_power": int(round(flows["charge"] - flows["discharge"]))}
+        if method == "Bat.GetStatus":
+            soc = firmware.soc_percent()
+            return {"id": 0, "soc": int(round(soc)), "charg_flag": soc < 99.5 and firmware.temp_c >= 0, "dischrg_flag": soc > 10.5, "bat_temp": firmware.temp_c}
+        if method == "ES.SetMode":
+            self.recorder.write(firmware.ip, "/marstek/ES.SetMode", params)
+            if params["config"]["mode"] != "Passive":
+                firmware.write({"acMode": 2, "outputLimit": 0, "inputLimit": 0})
+                return {"id": 0, "set_result": True}
+            power = params["config"]["passive_cfg"]["power"]
+            if power < 0:
+                firmware.write({"acMode": 1, "inputLimit": -power, "outputLimit": 0})
+            else:
+                firmware.write({"acMode": 2, "outputLimit": power, "inputLimit": 0})
+            return {"id": 0, "set_result": True}
+        raise MarstekError(f"{method}: error -32601 Method not found")
+
+    def close(self):
+        return None
+
+
 class FakeResponse:
     def __init__(self, status_code, payload=None):
         self.status_code = status_code
@@ -908,8 +945,31 @@ def vendor_scenarios():
     ]
 
 
+def marstek_scenarios():
+    """Scenarios with a Marstek Venus (:class:`MarstekApi`); the base revision has no Marstek client to run them."""
+
+    return [
+        scenario("marstek_beside_zendure", start="2027-06-15T18:30:00", cycles=360,
+                 devices=[FirmwareSpec("SF1", soc=80), FirmwareSpec("M1", soc=70, transport="marstek", pv_shape="none", max_output_w=800, charge_w=2500, battery_wh=5120)],
+                 events=[(120, "offline", "M1", True), (200, "offline", "M1", False), (250, "system", {"enabled": False}), (300, "system", {"enabled": True})],
+                 load=dict(base_w=900, spikes=[(1120, 1126, 1500)])),
+        scenario("marstek_charges_from_surplus", start="2027-06-15T11:30:00", cycles=300,
+                 devices=[FirmwareSpec("M1", soc=30, transport="marstek", pv_shape="none", max_output_w=800, charge_w=2500, battery_wh=5120),
+                          FirmwareSpec("SF1", soc=60, pv_peak_w=600)],
+                 sections={"ac_charge_control": {"enabled": True}}, load=dict(base_w=250, external_pv_w=1800)),
+        scenario("marstek_switched_off_mid_charge", start="2027-06-15T11:30:00", cycles=240,
+                 devices=[FirmwareSpec("M1", soc=30, transport="marstek", pv_shape="none", max_output_w=800, charge_w=2500, battery_wh=5120),
+                          FirmwareSpec("SF1", soc=60, pv_peak_w=600)],
+                 sections={"ac_charge_control": {"enabled": True}}, load=dict(base_w=250, external_pv_w=1800),
+                 events=[(120, "device", "M1", {"enabled": False})]),
+        scenario("marstek_gate_shut", start="2027-06-15T18:30:00", cycles=120, system={"allow_marstek_control_writes": False, "max_total_power": 800},
+                 devices=[FirmwareSpec("SF1", soc=80), FirmwareSpec("M1", soc=70, transport="marstek", pv_shape="none", max_output_w=800, charge_w=2500, battery_wh=5120)],
+                 load=dict(base_w=900)),
+    ]
+
+
 def find_scenario(name):
-    for candidate in builtin_scenarios() + vendor_scenarios():
+    for candidate in builtin_scenarios() + vendor_scenarios() + marstek_scenarios():
         if candidate["name"] == name:
             return candidate
     raise SystemExit(f"unknown scenario {name}")
@@ -918,6 +978,8 @@ def find_scenario(name):
 
 
 def _identity(index, device):
+    if device.transport == "marstek":
+        return f"192.168.79.{10 + index}", f"MARSTEK{index:04d}"
     if device.transport == "vendor":
         return f"192.168.78.{10 + index}", f"VENDOR{index:04d}"
     if device.transport == "mqtt":
@@ -958,6 +1020,13 @@ def _config(spec, workdir, template_path):
     for index, device in enumerate(spec["devices"]):
         if device.transport == "vendor":
             continue
+        if device.transport == "marstek":
+            entry = {"type": "marstek_venus", "name": device.name, "ip": _identity(index, device)[0], "max_power": device.max_output_w,
+                     "battery_kwh": device.battery_wh / 1000.0, "min_soc": device.min_soc, "max_soc": device.max_soc,
+                     "rated_charge_power_w": device.charge_w, "capabilities": {"write_output_limit": True}}
+            entry.update(device.config)
+            devices.append(entry)
+            continue
         if device.transport == "mqtt":
             entry = dict(mqtt_entries[device.name])
             entry.update({"battery_kwh": device.battery_wh / 1000.0, "pv_kwp": max(device.pv_peak_w, 100) / 1000.0})
@@ -996,6 +1065,8 @@ def _config(spec, workdir, template_path):
     config["battery_full_charge_assist"]["state_database_path"] = os.path.join(workdir, "data", "ems_state.sqlite")
     for key, value in spec["system"].items():
         config["system"][key] = value
+    if any(device.transport == "marstek" for device in spec["devices"]) and "allow_marstek_control_writes" not in spec["system"]:
+        config["system"]["allow_marstek_control_writes"] = True
     return config
 
 
@@ -1121,6 +1192,21 @@ def run(spec, workdir, coverage_out=None):
         mqtt_runtime.start()
         devices.extend(control_runtime.devices)
     devices.extend(VendorClient(firmware, recorder) for firmware in firmwares if firmware.spec.transport == "vendor")
+    marstek_devices = []
+    marstek_firmwares = {firmware.spec.name: firmware for firmware in firmwares if firmware.spec.transport == "marstek"}
+    if marstek_firmwares:
+        from ems.marstek import MarstekVenus
+
+        for entry in cfg.marstek_controller_configs():
+            marstek_devices.append(MarstekVenus(cfg.marstek_device_settings(entry), udp=MarstekApi(marstek_firmwares[entry["name"]], recorder),
+                                                clock=CLOCK.monotonic, controlled=True))
+        devices.extend(marstek_devices)
+
+    def run_marstek_workers():
+        for device in marstek_devices:
+            for _turn in range(8):
+                if device.step() > 0:
+                    break
     by_serial = {firmware.sn: firmware for firmware in mqtt_firmwares}
     published = [0]
 
@@ -1241,8 +1327,10 @@ def run(spec, workdir, coverage_out=None):
             firmware.step(loop_seconds, local)
         if network is not None:
             publish_reports()
+        run_marstek_workers()
         ok = controller.run_guarded()
         collect_mqtt_writes()
+        run_marstek_workers()
         status = build_control_status(controller, now=CLOCK.time(), now_monotonic=CLOCK.monotonic())
         try:
             decisions = history_decisions(controller)
@@ -1268,6 +1356,8 @@ def run(spec, workdir, coverage_out=None):
     controller.release_charging_devices()
     controller.restore_grid_export()
     collect_mqtt_writes()
+    for device in marstek_devices:
+        device.close()
     writes, logs = recorder.take()
     frost_files = {}
     frost_dir = os.path.join(workdir, "frost")

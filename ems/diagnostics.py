@@ -35,6 +35,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from dashboard import auth as dashboard_auth
+from ems import marstek
 from ems import config as config_mod
 from ems import storage as storage_mod
 from ems import frost_recorder
@@ -2782,6 +2783,28 @@ READ_ONLY_HARDWARE_PROBES = {
 }
 
 
+def _diagnose_marstek_device(checks, device, name):
+    """Ask a Marstek Venus ``Marstek.GetDevice`` once over its Local API; only reads are sent."""
+
+    read_tracker = CommHealth(name, kind="read")
+    host = str(device.get("ip") or "").strip()
+    port = device.get("port") or marstek.DEFAULT_PORT
+    if not host:
+        diagnose_add(checks, "hardware", "warning", "marstek_device_config_incomplete", f"Marstek device {name} has no ip")
+        return read_tracker
+    start = time.monotonic()
+    found = marstek.identify(host, port, timeout=2.0)
+    latency_ms = (time.monotonic() - start) * 1000.0
+    if found is None:
+        read_tracker.record_failure(error="no_answer", latency_ms=latency_ms)
+        diagnose_add(checks, "hardware", "warning", "marstek_device_unreachable",
+                     f"Marstek device {name} does not answer its Local API on {host}:{port}; switch the Local API on in the Marstek app")
+        return read_tracker
+    read_tracker.record_success(latency_ms)
+    diagnose_add(checks, "hardware", "ok", "marstek_device_reachable", f"Marstek device {name} answers its Local API ({found[0]})")
+    return read_tracker
+
+
 def diagnose_hardware(checks, config_data, runtime_data=None):
     health = {"grid_meter": None, "devices": []}
     if not isinstance(config_data, dict):
@@ -2907,6 +2930,10 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
         if is_read_only_device_config(device):
             probe = READ_ONLY_HARDWARE_PROBES[device_config_type(device)]
             read_tracker = probe(checks, device, name)
+            health["devices"].append({"name": name, "read": read_tracker.snapshot(), "write": None})
+            continue
+        if marstek.is_marstek_device_config(device):
+            read_tracker = _diagnose_marstek_device(checks, device, name)
             health["devices"].append({"name": name, "read": read_tracker.snapshot(), "write": None})
             continue
         read_tracker = CommHealth(name, kind="read")

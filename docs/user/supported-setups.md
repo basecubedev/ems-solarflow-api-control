@@ -380,6 +380,12 @@ mapped by hand. A mapped device is then read like any other external device
 above. An OpenDTU mapped as an inverter is Validated by a user's report; the
 other devices are tested against a real broker, not yet on an installation.
 
+## Batteries of other makers (experimental)
+
+| Device | Type | Status | Notes |
+| --- | --- | --- | --- |
+| Marstek Venus E, A, D, C | `marstek_venus` | Reverse-engineered | Over the Marstek Local API (UDP, switched on in the Marstek app). Read by default; controlled only with the entry's `write_output_limit` and `allow_marstek_control_writes`, which is **off by default**. The API document leaves the signs open; the EMS follows the community's reading. Status read every 60 s, as the battery is said to stop answering when asked more often; handed back to its own Auto mode whenever the EMS stops commanding it. Nobody has confirmed control on a real battery yet: a report helps. |
+
 ## Optional Integrations
 
 - InfluxDB analytics is optional.

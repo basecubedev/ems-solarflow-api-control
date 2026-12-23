@@ -27,7 +27,8 @@ from ems.pv_inputs import unused_pv_inputs
 from ems.controller import EMSController
 from ems.e3dc_runtime import E3dcSessions
 from ems.sunspec import SunSpecLinks
-from ems.read_only_devices import build_read_only_devices
+from ems.marstek import MarstekVenus, build_marstek_device_runtime
+from ems.read_only_devices import build_read_only_devices, combine_read_only_devices
 from ems.device_identity import broker_sources_from_config
 from ems.zendure.device_settings import offered_by_device
 from ems.logging_utils import log_event, setup_logging
@@ -376,6 +377,14 @@ def main():
                 rejected_control_devices=len(rejected),
             )
 
+    marstek_devices = [
+        MarstekVenus(cfg.marstek_device_settings(d), controlled=True)
+        for d in cfg.marstek_controller_configs()
+    ]
+    for marstek_device in marstek_devices:
+        marstek_device.start()
+    devices = devices + marstek_devices
+
     if not devices:
         log_event(logging.ERROR, "startup_abort", reason="no_devices")
         sys.exit(1)
@@ -396,8 +405,9 @@ def main():
         if zendure_mqtt_control_runtime is not None:
             zendure_mqtt_control_runtime.stop()
         sys.exit(1)
-    read_only_devices = build_read_only_devices(
-        cfg.CONFIG.get("devices"), e3dc_sessions=e3dc_sessions, sunspec_links=sunspec_links
+    read_only_devices = combine_read_only_devices(
+        build_read_only_devices(cfg.CONFIG.get("devices"), e3dc_sessions=e3dc_sessions, sunspec_links=sunspec_links),
+        build_marstek_device_runtime(cfg.CONFIG.get("devices"), control_open=cfg.ALLOW_MARSTEK_CONTROL_WRITES),
     )
 
     if args.preflight:
@@ -792,6 +802,8 @@ def main():
         close_grid_meter_client(shelly)
         if read_only_devices is not None:
             read_only_devices.close()
+        for marstek_device in marstek_devices:
+            marstek_device.close()
         e3dc_sessions.close()
         sunspec_links.close()
         if influx_writer:

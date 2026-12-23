@@ -553,6 +553,7 @@ def test_release_write_gate_defaults_are_the_single_authoritative_source():
         "allow_hardware_writes": True,
         "allow_mqtt_local_control_writes": True,
         "allow_mqtt_zendure_control_writes": True,
+        "allow_marstek_control_writes": False,
     }
     file_template = json.loads(Path("config/config.template.json").read_text())
     catalog_template = build_default_template()
@@ -1152,6 +1153,7 @@ def test_upgrade_and_runtime_load_resolve_equivalent_gate_values(tmp_path):
                 "allow_mqtt_zendure_control_writes": (
                     cfg.ALLOW_MQTT_ZENDURE_CONTROL_WRITES
                 ),
+                "allow_marstek_control_writes": cfg.ALLOW_MARSTEK_CONTROL_WRITES,
             }
     finally:
         restore_config_module(snapshot)
