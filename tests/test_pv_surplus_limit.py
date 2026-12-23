@@ -14,7 +14,8 @@ from types import SimpleNamespace
 import pytest
 
 from ems.clients import parse_device
-from ems.target_control import calculate_targets, detect_capabilities
+from ems.target_control import calculate_targets
+from ems.zendure.capabilities import detect_capabilities
 
 pytestmark = [
     pytest.mark.power_control,

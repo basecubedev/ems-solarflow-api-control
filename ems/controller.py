@@ -93,13 +93,13 @@ from ems.target_control import (
     battery_presence,
     calculate_targets,
     cannot_absorb_pv,
-    detect_capabilities,
     derive_soc_runtime_state,
     firmware_recovery_or_ac_charge_active,
     uncommanded_delivery_ceiling,
     min_soc_ramp_cap_w,
     pv_power,
 )
+from ems.device_contract import capabilities_of
 
 
 FULL_CHARGE_ASSIST_REASON = "battery_full_charge_assist"
@@ -6405,8 +6405,8 @@ class EMSController:
                 )
 
         capabilities = [
-            detect_capabilities(state)
-            for state in states
+            capabilities_of(dev, state)
+            for dev, state in zip(self.devices, states)
         ]
         previous_intents = self.runtime_intents
         self.runtime_intents = {}

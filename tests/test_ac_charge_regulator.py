@@ -20,7 +20,7 @@ from ems.config import AC_CHARGE_CONTROL_DEFAULTS
 from ems.controller import EMSController
 from ems.health import CommHealth
 from ems.zendure.runtime_intents import REGULATOR_CHARGE_REASON
-from ems.target_control import detect_capabilities
+from ems.zendure.capabilities import detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device, state
 from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
 
@@ -3212,8 +3212,8 @@ def test_an_mqtt_control_device_charges_through_the_same_loop():
     """A whole transport that had no loop-level coverage.
 
     Everything else here builds a local-HTTP device. The MQTT control client is
-    a different class with a different constructor, no `resolved_hardware_profile`
-    (it carries a pinned one instead) and no state reconciliation -- and that
+    a different class with a different constructor, a `resolved_hardware_profile`
+    that is the profile its entry pins, and no state reconciliation -- and that
     last difference already hid one defect, the charge that was not stopped
     after a restart. So the path is walked once end to end.
 
@@ -3266,7 +3266,7 @@ def test_an_mqtt_control_device_charges_through_the_same_loop():
         smart_mode=1,
     )
     assert dev.supports_state_reconciliation is False
-    assert not hasattr(dev, "resolved_hardware_profile")
+    assert dev.resolved_hardware_profile() == dev.hardware_profile == "solarflow_2400_ac"
 
     harness = Harness([dev], load=-900)
     harness.controller.set_output_limit = hardware

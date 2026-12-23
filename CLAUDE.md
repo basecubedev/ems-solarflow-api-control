@@ -144,9 +144,10 @@ construction, controller startup, main loop. All real implementation lives in `e
 - `tibber_pulse.py` — Tibber Pulse IR bridge as an experimental grid meter: a cached background reader that takes the bridge's `/ws` stream and polls only as the fallback, never both at once; the control loop never waits on it; import-side-effect-free
 - `runtime_state.py` — mutable runtime-state read/write
 - `runtime_devices.py` — which runtime-state entry a device's config entry owns (serial, else name) and what a new one starts with; every device the EMS can control keeps one, switched on or off, until it leaves `config.json`; the EMS and the Admin join entries through it; import-side-effect-free
-- `zendure/` — what the EMS knows and does only for a Zendure device: `power_command.py` (a signed target as one `smartMode`/`acMode`/`outputLimit`/`inputLimit` write), and the three modules below
+- `device_contract.py` — what the control loop asks of a device it controls, whatever its maker: telemetry, capabilities, signed watts behind its write gate, the bookkeeping of a charge the EMS commanded; `family` names the maker, a device that names none is a Zendure device; import-side-effect-free
+- `zendure/` — what the EMS knows and does only for a Zendure device: `power_command.py` (a signed target as one `smartMode`/`acMode`/`outputLimit`/`inputLimit` write), `capabilities.py` (what the device can do, read from what its firmware reports), and the three modules below
 - `zendure/runtime_intents.py` — runtime AC mode intent (`ac_output`/`ac_input`) reconciliation
-- `target_control.py` — capability detection and target/output calculation (core control math)
+- `target_control.py` — target/output calculation (core control math); a device's capabilities come from the device (`ems/device_contract.py`), a Zendure device's from `zendure/capabilities.py`
 - `controller.py` — main EMS control loop, ties everything together (largest module)
 - `winter_policies.py` — winter policy registry and device energy classes; import-side-effect-free, read by catalog, Admin and controller
 - `winter_reserve.py` — per-device winter decisions (daily minSoc step, follow, PV-first export hold)

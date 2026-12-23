@@ -66,6 +66,23 @@ The implementation lives in internal modules under `ems/`.
 This preserves the operational model of one start script and one static config
 while avoiding a large monolithic source file.
 
+### The device boundary
+
+The controller regulates every device through the same contract
+(`ems/device_contract.py`): it reads a device's telemetry (`fetch`) and what the
+device can do this cycle (`capabilities`), allocates the total target by the
+devices' limits and weights, and hands each one signed watts
+(`dispatch_output_limit`: positive feeds the house, negative charges the
+battery) behind the write gate its transport names (`control_gate`). A device
+names its maker in `family`.
+
+What only a Zendure device needs lives in `ems/zendure/`: how a signed target
+becomes one `smartMode`/`acMode`/`outputLimit`/`inputLimit` write, the
+capabilities read from what Zendure firmware reports, the AC role, the
+firmware bypass and the device settings; its MQTT transport is
+`ems/zendure_mqtt/`. The HTTP client (`ems/clients.py`), the MQTT client and
+the simulated client are the Zendure implementations of the contract.
+
 ### Built-in MQTT broker and MQTT mapping
 
 Owned by the Admin, not by the EMS: `admin/mqtt_broker.py` keeps

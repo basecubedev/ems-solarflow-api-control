@@ -29,7 +29,8 @@ from ems.state_store import (
     describe_full_charge_assist_status,
     full_charge_assist_ac_from,
 )
-from ems.target_control import calculate_targets, detect_capabilities
+from ems.target_control import calculate_targets
+from ems.zendure.capabilities import detect_capabilities
 from test_ac_charge_regulator import following_http_device
 from test_battery_full_charge_assist import state
 from test_full_charge_assist_behind_a_shut_gate import _state_writes

@@ -21,7 +21,8 @@ import pytest
 
 from ems import config as cfg
 from ems.controller import EMSController
-from ems.target_control import calculate_targets, detect_capabilities
+from ems.target_control import calculate_targets
+from ems.zendure.capabilities import detect_capabilities
 from ems.winter_reserve import HOLD_WINDOW, SOLAR_CHARGE_REASON
 from tests.test_battery_less_allocation import allocate, device, state
 

@@ -24,7 +24,7 @@ from ems.models import (
     DeviceState,
     battery_presence,
 )
-from ems.target_control import detect_capabilities
+from ems.zendure.capabilities import detect_capabilities
 
 pytestmark = [
     pytest.mark.power_control,

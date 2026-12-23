@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from ems.zendure.runtime_intents import DeviceRuntimeRole
-from ems.target_control import detect_capabilities
+from ems.zendure.capabilities import detect_capabilities
 from ems.winter_reserve import SOLAR_CHARGE_REASON
 from tests.modern_frontend import js_export
 from tests.test_write_gates import state
@@ -415,7 +415,8 @@ def test_a_capability_keeps_the_reason_it_was_made_with():
 
 
 def test_the_strategy_never_reaches_a_device_as_its_decision():
-    from ems.target_control import calculate_targets, detect_capabilities
+    from ems.target_control import calculate_targets
+    from ems.zendure.capabilities import detect_capabilities
     from tests.test_write_gates import device, state
 
     strategies = set()

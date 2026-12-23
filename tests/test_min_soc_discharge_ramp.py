@@ -44,10 +44,10 @@ from ems.target_control import (
     MinSocRamp,
     apply_battery_topup_after_pv_first,
     calculate_targets,
-    detect_capabilities,
     min_soc_ramp_cap_w,
     min_soc_ramp_share,
 )
+from ems.zendure.capabilities import detect_capabilities
 
 pytestmark = [
     pytest.mark.power_control,
