@@ -324,9 +324,10 @@ def test_a_marstek_battery_has_the_device_contract_of_another_family():
     import inspect
 
     members = {name for klass in marstek.MarstekVenus.__mro__ for name in vars(klass)}
-    for node in ast.walk(ast.parse(inspect.getsource(marstek.MarstekVenus))):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self" and isinstance(node.ctx, ast.Store):
-            members.add(node.attr)
+    for klass in marstek.MarstekVenus.__mro__[:-1]:
+        for node in ast.walk(ast.parse(inspect.getsource(klass))):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self" and isinstance(node.ctx, ast.Store):
+                members.add(node.attr)
     assert [name for name in device_contract.CONTRACT_ATTRIBUTES if name not in members] == []
     assert [name for name in device_contract.CONTRACT_METHODS + device_contract.OTHER_FAMILY_METHODS if not callable(getattr(marstek.MarstekVenus, name, None))] == []
     assert not device_contract.is_zendure(marstek.MarstekVenus)
