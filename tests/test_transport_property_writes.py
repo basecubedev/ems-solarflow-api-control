@@ -265,8 +265,7 @@ def test_device_modes_never_write_grid_off_mode_beside_the_runtime_owner():
     state = SimpleNamespace(smart_mode=1, grid_off_mode=2, ac_mode=2)
     controller = EMSController(devices=[], shelly=None, sleep_enabled=False)
     with _with_gates(), patch_controller_name("write_device_properties"
-    ) as write, patch(
-        "ems.controller.firmware_recovery_or_ac_charge_active", lambda state: False
+    ) as write, patch_controller_name("firmware_recovery_or_ac_charge_active", lambda state: False
     ):
         controller.apply_device_modes(dev, state)
     write.assert_not_called()
