@@ -391,9 +391,9 @@ test("a read-only item of no kind the search knows adds nothing", () => {
   assert.equal(readOnlyKind({ role: "inverter", discovered: opendtu("116180000001") }), "");
 });
 
-test("every kind the search finds read only is a kind the devices page edits: a read-only kind, or a Marstek battery added to be read", () => {
-  assert.deepEqual(READ_ONLY_FIND_KINDS.filter((kind) => !READ_ONLY_KINDS.includes(kind)), ["marstek_venus"]);
-  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["ahoydtu_http", "apsystems_ez1", "e3dc_modbus", "huawei_sun2000_modbus", "marstek_venus", "opendtu_http", "sungrow_modbus", "sunspec_modbus", "victron_gx_modbus"]);
+test("every kind the search finds read only is a kind the devices page edits: a read-only kind, or a Marstek or Anker battery added to be read", () => {
+  assert.deepEqual(READ_ONLY_FIND_KINDS.filter((kind) => !READ_ONLY_KINDS.includes(kind)), ["marstek_venus", "anker_solix"]);
+  assert.deepEqual([...READ_ONLY_FIND_KINDS].sort(), ["ahoydtu_http", "anker_solix", "apsystems_ez1", "e3dc_modbus", "huawei_sun2000_modbus", "marstek_venus", "opendtu_http", "sungrow_modbus", "sunspec_modbus", "victron_gx_modbus"]);
 });
 
 test("a Marstek battery the search finds is added to be read, at its address and port", () => {
@@ -402,6 +402,15 @@ test("a Marstek battery the search finds is added to be read, at its address and
   const device = added.devices.at(-1);
   assert.deepEqual([device.kind, device.ip, device.control, device.port], ["marstek_venus", "192.168.1.60", false, undefined]);
   assert.equal(readOnlyKind(item), "marstek_venus");
+});
+
+test("an Anker battery the search finds is added to be read, at its address, and found again at the same port", () => {
+  const item = { role: "read_only_device", discovered: { ip: "192.168.1.61", port: 502, api_family: "anker_solix", role_suggestion: "read_only_device", model: "Solarbank Max AC" } };
+  const added = addFound({ devices: [] }, item, catalog);
+  const device = added.devices.at(-1);
+  assert.deepEqual([device.kind, device.ip, device.control, device.port], ["anker_solix", "192.168.1.61", false, undefined]);
+  assert.equal(readOnlyKind(item), "anker_solix");
+  assert.equal(addFound(added, item, catalog), null);
 });
 
 

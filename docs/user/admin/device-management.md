@@ -204,6 +204,19 @@ default because control is not yet confirmed on a real battery. The search
 finds a Venus on its Local API port. See
 [Marstek Venus battery](../../technical/configuration.md#marstek-venus-battery-experimental).
 
+**Add an Anker SOLIX battery (experimental)** adds a Solarbank Max AC,
+Solarbank Max, XE AC, XE or Solarbank 4 E5000 Pro reached over Modbus TCP: its
+address, port 502 and unit ID 1 unless you changed them (switch Modbus TCP on
+in the Anker app first). It is read only until you set **Let the EMS control
+it**; the EMS then switches the battery to third-party control and shares its
+target with the other devices, but writes to it only while **Allow Anker
+control writes (experimental)** is on, on the **Safety** tab under **What EMS
+may change**; it is off by default because control is not yet confirmed on a
+real battery. The battery has no timeout of its own: if the EMS stops without
+handing it back, it keeps its last power. The search finds it by its serial
+number. See
+[Anker SOLIX battery](../../technical/configuration.md#anker-solix-battery-experimental).
+
 ### 5 — Change the grid meter, or an inverter's connection
 
 **The grid meter:** open its card and choose the **Meter type** (Shelly,

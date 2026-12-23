@@ -419,18 +419,25 @@ class AnkerSolix(PacedBattery):
         )
 
 
-def identify(host, port=DEFAULT_PORT, unit_id=DEFAULT_UNIT_ID, *, timeout=1.0):
-    """The serial number once over Modbus TCP: ``(model, serial)`` of an Anker battery the EMS knows, else ``None``."""
+def read_identity(client):
+    """``(model, serial)`` of an Anker battery the EMS knows, read from its serial number through any reading client, else ``None``."""
 
-    link = AnkerModbusLink(host, port, unit_id, timeout=timeout)
+    serial = decode_string(client.read_registers(SERIAL_REGISTER, SERIAL_COUNT, function_code=READ_INPUT_REGISTERS))
+    model = product_model(serial)
+    return (model, serial) if model else None
+
+
+def identify(host, port=DEFAULT_PORT, unit_id=DEFAULT_UNIT_ID, *, timeout=1.0):
+    """The serial number once over Modbus TCP with the read-only client: ``(model, serial)`` of an Anker battery the EMS knows, else ``None``."""
+
+    client = ReadOnlyModbusTcpClient(host, port, unit_id=unit_id, timeout=timeout)
     try:
-        serial = decode_string(link.read(SERIAL_REGISTER, SERIAL_COUNT, READ_INPUT_REGISTERS))
+        client.connect()
+        return read_identity(client)
     except ModbusError:
         return None
     finally:
-        link.close()
-    model = product_model(serial)
-    return (model, serial) if model else None
+        client.close()
 
 
 def build_anker_device_runtime(device_configs, *, control_open=False, start=True):

@@ -97,6 +97,7 @@ from admin.zendure_mqtt_config_draft import (
     zendure_mqtt_untrusted_connection_block,
 )
 from ems.config import (
+    anker_device_settings,
     marstek_device_settings,
     plain_host,
     DASHBOARD_DEFAULTS,
@@ -135,6 +136,7 @@ from ems.config import (
     stored_config_placeholder_fields,
     TLS_INSECURE_WITHOUT_TLS,
 )
+from ems.anker import ANKER_DEVICE_TYPE, anker_controlled, is_anker_device_config
 from ems.marstek import MARSTEK_DEVICE_TYPE, is_marstek_device_config, marstek_controlled
 from ems.read_only_devices import (
     AHOYDTU_HTTP_DEVICE_TYPE,
@@ -755,8 +757,8 @@ def _device_draft(device, broker_sources=None, *, entry_ref=None, catalog_ids=(N
         return _with_pv_inputs_draft(zendure_mqtt_device_draft(device, broker_sources=broker_sources), device)
     if is_read_only_device_config(device):
         return _read_only_device_draft(device)
-    if is_marstek_device_config(device):
-        return _marstek_device_draft(device)
+    if _paced_battery_kind(device) is not None:
+        return _paced_battery_draft(device)
     name = str(device.get("name") or "").strip()
     draft = {
         "kind": "local_api",
@@ -856,46 +858,60 @@ _READ_ONLY_KINDS = {
 }
 
 
-_MARSTEK_NUMBER_KEYS = ("port", "poll_seconds", "max_power", "rated_charge_power_w", "battery_kwh", "min_soc", "max_soc")
+_BATTERY_NUMBER_KEYS = ("port", "poll_seconds", "max_power", "rated_charge_power_w", "battery_kwh", "min_soc", "max_soc")
+_PACED_BATTERIES = {
+    MARSTEK_DEVICE_TYPE: (is_marstek_device_config, marstek_controlled, marstek_device_settings, _BATTERY_NUMBER_KEYS),
+    ANKER_DEVICE_TYPE: (is_anker_device_config, anker_controlled, anker_device_settings, _BATTERY_NUMBER_KEYS + ("unit_id",)),
+}
 
 
-def _marstek_device_draft(device):
-    """Editable view of a Marstek Venus entry: its connection, its limits, and whether the EMS controls it."""
+def _paced_battery_kind(device):
+    """The type of a battery of another maker the EMS paces (Marstek, Anker), or ``None`` for any other entry."""
 
+    return next((kind for kind, (is_config, *_rest) in _PACED_BATTERIES.items() if is_config(device)), None)
+
+
+def _paced_battery_draft(device):
+    """Editable view of a Marstek or Anker battery entry: its connection, its limits, and whether the EMS controls it."""
+
+    kind = _paced_battery_kind(device)
+    _is_config, controlled, _settings, number_keys = _PACED_BATTERIES[kind]
     name = str(device.get("name") or "").strip()
     draft = {
-        "kind": MARSTEK_DEVICE_TYPE,
+        "kind": kind,
         "original_name": name,
         "name": name,
         "ip": str(device.get("ip") or "").strip(),
         "enabled": config_entry_enabled(device),
         "has_enabled_key": "enabled" in device,
-        "control": marstek_controlled(device),
+        "control": controlled(device),
     }
-    for key in _MARSTEK_NUMBER_KEYS:
+    for key in number_keys:
         if device.get(key) is not None:
             draft[key] = device[key]
     return draft
 
 
-def _is_marstek_draft_item(item):
-    return item.get("kind") == MARSTEK_DEVICE_TYPE
+def _is_paced_battery_draft_item(item):
+    return item.get("kind") in _PACED_BATTERIES
 
 
-def _materialize_marstek_device(original, item):
-    """Write a Marstek draft item back onto its stored entry, keeping custom keys; ``control`` is ``capabilities.write_output_limit``.
+def _materialize_paced_battery(original, item):
+    """Write a Marstek or Anker draft item back onto its stored entry, keeping custom keys; ``control`` is ``capabilities.write_output_limit``.
 
     Like a read-only entry it gets no Zendure defaults and no serial, and an
     entry of another kind is never turned into one silently.
     """
 
-    base = original if is_marstek_device_config(original) else {}
+    kind = item["kind"]
+    is_config, _controlled, _settings, number_keys = _PACED_BATTERIES[kind]
+    base = original if is_config(original) else {}
     device = copy.deepcopy(base)
-    device["type"] = MARSTEK_DEVICE_TYPE
+    device["type"] = kind
     for key in ("name", "ip"):
         if key in item:
             device[key] = str(item.get(key) or "").strip()
-    for key in _MARSTEK_NUMBER_KEYS:
+    for key in number_keys:
         if key not in item:
             continue
         value = item.get(key)
@@ -2372,8 +2388,8 @@ def _merge_devices(
         if _is_read_only_draft_item(item):
             result.append(_materialize_read_only_device(original, item))
             continue
-        if _is_marstek_draft_item(item):
-            result.append(_materialize_marstek_device(original, item))
+        if _is_paced_battery_draft_item(item):
+            result.append(_materialize_paced_battery(original, item))
             continue
         if _is_mqtt_draft_item(item):
             was_mqtt = is_zendure_mqtt_device_config(original)
@@ -3016,15 +3032,16 @@ def _validate(config, merge_issues=()):
                         validation, device, label, "Zendure MQTT"
                     )
                 continue
-            if is_marstek_device_config(device):
+            battery_kind = _paced_battery_kind(device)
+            if battery_kind is not None:
                 if not plain_host(device.get("ip")):
                     validation["errors"].append(
                         _issue("device_host_invalid", f"{label} has an invalid IP address or hostname.")
                     )
                 try:
-                    marstek_device_settings(device)
+                    _PACED_BATTERIES[battery_kind][2](device)
                 except ValueError as exc:
-                    validation["errors"].append(_issue("marstek_venus_device_invalid", f"{label}: {exc}"))
+                    validation["errors"].append(_issue(f"{battery_kind}_device_invalid", f"{label}: {exc}"))
                 continue
             if is_read_only_device_config(device):
                 if not plain_host(device.get("ip")):

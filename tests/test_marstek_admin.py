@@ -22,16 +22,16 @@ def test_a_stored_marstek_entry_is_edited_as_a_marstek_battery_not_as_a_zendure_
     assert (draft["kind"], draft["control"], draft["port"]) == ("marstek_venus", True, 30001)
     assert "sn" not in draft
 
-    saved = mc._materialize_marstek_device(stored, dict(draft, control=False, max_power=600, port=""))
+    saved = mc._materialize_paced_battery(stored, dict(draft, control=False, max_power=600, port=""))
     assert saved == {"type": "marstek_venus", "name": "Venus", "ip": "192.0.2.60", "custom": "kept", "capabilities": {"other": 1}, "max_power": 600}
-    again = mc._materialize_marstek_device(saved, dict(mc._device_draft(saved), control=True))
+    again = mc._materialize_paced_battery(saved, dict(mc._device_draft(saved), control=True))
     assert again["capabilities"] == {"other": 1, "write_output_limit": True}
 
 
 def test_a_new_marstek_item_never_takes_a_zendure_entry_as_its_base():
     zendure = {"name": "SF", "ip": "192.0.2.10", "sn": "HOA1", "smart_mode": 1}
 
-    saved = mc._materialize_marstek_device(zendure, {"kind": "marstek_venus", "name": "Venus", "ip": "192.0.2.60", "control": False})
+    saved = mc._materialize_paced_battery(zendure, {"kind": "marstek_venus", "name": "Venus", "ip": "192.0.2.60", "control": False})
 
     assert saved == {"type": "marstek_venus", "name": "Venus", "ip": "192.0.2.60"}
 
@@ -91,4 +91,4 @@ def test_an_answer_that_is_not_a_venus_and_a_port_that_refuses_are_no_find():
     port = closed.getsockname()[1]
     closed.close()
     assert discovery.probe_marstek(None, "127.0.0.1", 1.0, port=port) is None
-    assert discovery.PROBES.index(discovery.probe_marstek) == discovery.PROBES.index(discovery.probe_e3dc_modbus) - 1
+    assert discovery.PROBES.index(discovery.probe_marstek) < discovery.PROBES.index(discovery.probe_e3dc_modbus)

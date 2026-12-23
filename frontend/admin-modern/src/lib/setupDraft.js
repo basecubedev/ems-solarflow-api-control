@@ -587,9 +587,13 @@ export const WRITE_GATES = Object.freeze([
   ["system.allow_mqtt_local_control_writes", "local_mqtt"],
   ["system.allow_mqtt_zendure_control_writes", "zendure_mqtt"],
   ["system.allow_marstek_control_writes", "marstek_venus"],
+  ["system.allow_anker_control_writes", "anker_solix"],
 ]);
-/** The write gates off until their transport is confirmed on hardware: the line names one only while it is open. */
-export const EXPERIMENTAL_WRITE_GATES = Object.freeze(["system.allow_marstek_control_writes"]);
+/** The write gates off until their transport is confirmed on hardware, each with the part that names it only while it is open. */
+export const EXPERIMENTAL_WRITE_GATES = Object.freeze([
+  ["system.allow_marstek_control_writes", "experimentalWrites"],
+  ["system.allow_anker_control_writes", "experimentalAnkerWrites"],
+]);
 
 /** The fields Guided Setup's Settings step shows in Control and safety, and in Advanced and system without those. */
 export function setupSettingsFields(catalog) {
@@ -610,10 +614,10 @@ export function safetySummary(features, fields) {
   const shown = (path) => (byPath[path] ? shownValue(byPath[path], featureValue(features, byPath[path])) : undefined);
   const parts = [];
   if (byPath["system.enabled"]) parts.push({ key: shown("system.enabled") ? "controlOn" : "controlOff" });
-  const gates = WRITE_GATES.filter(([path]) => byPath[path] && !EXPERIMENTAL_WRITE_GATES.includes(path));
+  const gates = WRITE_GATES.filter(([path]) => byPath[path] && !EXPERIMENTAL_WRITE_GATES.some(([experimental]) => experimental === path));
   const open = gates.filter(([path]) => shown(path)).map(([, source]) => source);
   if (gates.length) parts.push(open.length === gates.length ? { key: "writesOn" } : open.length ? { key: "writesSome", sources: open } : { key: "writesOff" });
-  if (EXPERIMENTAL_WRITE_GATES.some((path) => byPath[path] && shown(path) === true)) parts.push({ key: "experimentalWrites" });
+  for (const [path, key] of EXPERIMENTAL_WRITE_GATES) if (byPath[path] && shown(path) === true) parts.push({ key });
   if (shown("system.dry_run") === true) parts.push({ key: "dryRun" });
   if (shown("system.simulation_mode") === true) parts.push({ key: "simulation" });
   for (const [path, key] of [["system.max_total_power", "max"], ["system.max_device_power", "device"], ["system.min_output_limit", "min"]]) {

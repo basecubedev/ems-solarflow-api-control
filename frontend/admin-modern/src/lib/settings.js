@@ -9,7 +9,7 @@ import { TUNED_KINDS, commonDefaults, deviceFallbacks, deviceFields, deviceKind,
  * here, and the server's preview and apply check every change.
  */
 
-export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "marstek_venus", "e3dc_modbus", "opendtu_http", "ahoydtu_http", "sunspec_modbus", "apsystems_ez1", "huawei_sun2000_modbus", "sungrow_modbus", "victron_gx_modbus", "external_mqtt"]);
+export const DEVICE_KINDS = Object.freeze(["local_api", "zendure_mqtt", "marstek_venus", "anker_solix", "e3dc_modbus", "opendtu_http", "ahoydtu_http", "sunspec_modbus", "apsystems_ez1", "huawei_sun2000_modbus", "sungrow_modbus", "victron_gx_modbus", "external_mqtt"]);
 export const MQTT_SOURCES = Object.freeze(["local_mqtt", "zendure_cloud_mqtt"]);
 /** Feature sections with words in every language; another section keeps the catalogue's own title. */
 export const FEATURE_IDS = Object.freeze(["zendure_mqtt", "winter", "battery_care", "battery_full_charge_assist", "ac_charge_control", "energy_savings", "dashboard", "frost_recorder", "influxdb", "forecast", "auto_update", "cleanup"]);
