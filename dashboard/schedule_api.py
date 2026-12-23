@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import parse_qs, unquote
 
-from ems.device_settings import SETTINGS_BY_KEY
+from ems.zendure.device_settings import SETTINGS_BY_KEY
 from ems.file_io import lock_timed_out
 from ems.runtime_commands import RuntimeWriteError, effective_limits, emsctl_line, run_commands, validate_command
 from ems.schedule_actions import ACTIONS, CHARGE, GROUP_LABELS, action_commands, value_rule
@@ -155,7 +155,7 @@ class ScheduleApi:
         """Every action, with the devices it is offered for.
 
         A device setting is offered only for a device that has it, as its last
-        report shows (``ems.device_settings``).
+        report shows (``ems.zendure.device_settings``).
         """
 
         unsupported = set(effective_limits(context)["ac_role_unsupported"])

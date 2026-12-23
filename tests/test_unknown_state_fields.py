@@ -27,7 +27,7 @@ from ems.charge_record import (
 from ems.clients import ZendureClient, parse_device, zero_device_state
 from ems.controller import EMSController
 from ems.mqtt_control import dispatch
-from ems.runtime_intents import ac_input_intent
+from ems.zendure.runtime_intents import ac_input_intent
 from ems.simulation import state_from_trace_device
 from ems.state_store import BatteryFullChargeStateStore
 from ems.winter_reserve import MIN_SOC_UNMANAGED

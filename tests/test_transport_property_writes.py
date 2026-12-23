@@ -225,7 +225,7 @@ def _controller_with(dev):
 
 def test_reconciliation_paths_skip_mqtt_devices_with_explicit_reason(caplog):
     from ems.models import DeviceState
-    from ems.runtime_intents import ac_output_intent
+    from ems.zendure.runtime_intents import ac_output_intent
 
     dev = _mqtt_device()
     controller = _controller_with(dev)

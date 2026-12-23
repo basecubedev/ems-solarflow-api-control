@@ -24,7 +24,7 @@ from ems import config as cfg
 from ems.clients import ZendureClient, parse_device, zero_device_state
 from ems.controller import EMSController
 from ems.retired_defaults import CONFIG_REVISION_KEY, DEFAULTS_REVISION
-from ems.runtime_intents import ac_input_intent, ac_output_intent
+from ems.zendure.runtime_intents import ac_input_intent, ac_output_intent
 from ems.simulation import state_from_trace_device
 from test_write_gates import RuntimeStateStub, ShellyStub, device, state
 

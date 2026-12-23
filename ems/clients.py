@@ -13,7 +13,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from ems import config as cfg
-from ems import device_settings
+from ems.zendure import device_settings
 from ems.charge_record import (
     CHARGE_EXIT_FINAL,
     CHARGE_EXIT_IN_INPUT,
@@ -721,7 +721,7 @@ class ZendureClient:
             OPERATION_CHARGE,
             hardware_profile_by_name,
         )
-        from ems.power_command import build_zensdk_power_operation
+        from ems.zendure.power_command import build_zensdk_power_operation
 
         target = int(value)
         record = self._charge

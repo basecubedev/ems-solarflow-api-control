@@ -70,7 +70,7 @@ def _device_settings_card(controller, dev, state):
     setting's own values, so a page in another language can name them itself.
     """
 
-    from ems import device_settings
+    from ems.zendure import device_settings
 
     view = device_settings.settings_view(
         dev,

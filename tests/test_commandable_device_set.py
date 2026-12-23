@@ -26,7 +26,7 @@ import pytest
 
 from ems.controller import EMSController
 from ems.models import DeviceState
-from ems.runtime_intents import ac_input_intent, ac_output_intent
+from ems.zendure.runtime_intents import ac_input_intent, ac_output_intent
 from ems.target_control import calculate_targets, detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device
 

@@ -10,7 +10,7 @@ import pytest
 
 from ems.controller import EMSController
 from ems.models import DeviceState
-from ems.runtime_intents import (
+from ems.zendure.runtime_intents import (
     DeviceRuntimeRole,
     ac_input_intent,
     ac_output_intent,

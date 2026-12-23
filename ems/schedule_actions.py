@@ -13,7 +13,7 @@ Import-side-effect-free.
 from dataclasses import dataclass
 
 from ems import value_rules
-from ems.device_settings import SETTINGS, UNMANAGED
+from ems.zendure.device_settings import SETTINGS, UNMANAGED
 from ems.runtime_commands import OFFGRID_SOCKET_MODES, OUTPUT_CONTROL_SECTION, SECTION_FIELDS, field_specs
 
 GROUP_LABELS = {

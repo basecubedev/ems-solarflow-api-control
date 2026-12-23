@@ -144,7 +144,8 @@ construction, controller startup, main loop. All real implementation lives in `e
 - `tibber_pulse.py` — Tibber Pulse IR bridge as an experimental grid meter: a cached background reader that takes the bridge's `/ws` stream and polls only as the fallback, never both at once; the control loop never waits on it; import-side-effect-free
 - `runtime_state.py` — mutable runtime-state read/write
 - `runtime_devices.py` — which runtime-state entry a device's config entry owns (serial, else name) and what a new one starts with; every device the EMS can control keeps one, switched on or off, until it leaves `config.json`; the EMS and the Admin join entries through it; import-side-effect-free
-- `runtime_intents.py` — runtime AC mode intent (`ac_output`/`ac_input`) reconciliation
+- `zendure/` — what the EMS knows and does only for a Zendure device: `power_command.py` (a signed target as one `smartMode`/`acMode`/`outputLimit`/`inputLimit` write), and the three modules below
+- `zendure/runtime_intents.py` — runtime AC mode intent (`ac_output`/`ac_input`) reconciliation
 - `target_control.py` — capability detection and target/output calculation (core control math)
 - `controller.py` — main EMS control loop, ties everything together (largest module)
 - `winter_policies.py` — winter policy registry and device energy classes; import-side-effect-free, read by catalog, Admin and controller
@@ -158,8 +159,8 @@ construction, controller startup, main loop. All real implementation lives in `e
 - `device_fingerprints.py` — one fingerprint per device entry of `config.json`; the EMS writes those it read at start into the control snapshot, the Admin compares them with the file as saved (`admin/ems_device_states.py`); import-side-effect-free
 - `paths.py` — shared project-path resolvers (`BASE_DIR`, `resolve_*_path`); import-side-effect-free
 - `runtime_commands.py` — the one command path for runtime-state edits (whitelist, validators, emsctl-named commands); emsctl, the dashboard, the Admin console and the scheduler all write through it
-- `device_settings.py` — light, fan, buzzer and battery heating: the settings the operator can hand to the EMS and the one reconciler that keeps them (state gates, off is off, local API only)
-- `surplus_export.py` — a full device's firmware bypass (`gridReverse = 1`, `outputLimit` ignored) allowed only while another device can AC-charge its PV, refused otherwise; the bypass device is told its house share and kept out of the charge it fed; import-side-effect-free
+- `zendure/device_settings.py` — light, fan, buzzer and battery heating: the settings the operator can hand to the EMS and the one reconciler that keeps them (state gates, off is off, local API only)
+- `zendure/surplus_export.py` — a full device's firmware bypass (`gridReverse = 1`, `outputLimit` ignored) allowed only while another device can AC-charge its PV, refused otherwise; the bypass device is told its house share and kept out of the charge it fed; import-side-effect-free
 - `file_io.py` — the cross-process file lock, atomic write and file signature that `runtime-state.json` and `schedules.json` share
 - `scheduler.py` — fires due schedule switch points through `runtime_commands`; `schedule_store.py` (`schedules.json`), `schedule_model.py`, `schedule_recurrence.py`, `schedule_actions.py`, `schedule_text.py` and `schedule_cli.py` (`emsctl schedule`) around it; see `docs/scheduler.md`
 
@@ -250,14 +251,14 @@ Each device gets a runtime AC role: `ac_output` (`acMode=2`, normal output
 regulation) or `ac_input` (`acMode=1`, excluded from output regulation, may
 carry `ac_charge_power_w` reconciled as `inputLimit`). *State reconciliation*
 writes of `acMode`/`inputLimit` are owned exclusively by the runtime intent
-reconciler in `runtime_intents.py` — don't add a second writer. The role names
+reconciler in `zendure/runtime_intents.py` — don't add a second writer. The role names
 releases before 2026-06-14 stored (`normal_output`, `ac_input_charge`,
 `reserved`) are rewritten once when the runtime state loads; nothing else reads
 them.
 
 The AC-charging power command is the one other path that sets `acMode`, and it
 does so atomically together with `outputLimit`/`inputLimit` (a direction change
-is one write, see `ems/power_command.py`). The two never both write: a claim
+is one write, see `ems/zendure/power_command.py`). The two never both write: a claim
 whose `desired_ac_mode` is `None` means "the power command owns this device's
 direction", and the reconciler skips it. `regulator_charge_intent` (priority
 100) raises that claim while the regulator charges a device, and

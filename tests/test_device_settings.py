@@ -16,10 +16,11 @@ from unittest.mock import Mock, patch
 import pytest
 
 import emsctl
-from ems import device_settings, runtime_commands
+from ems import runtime_commands
+from ems.zendure import device_settings
 from ems.clients import ZendureClient, parse_device
 from ems.controller import EMSController
-from ems.device_settings import (
+from ems.zendure.device_settings import (
     HOLD_SECONDS,
     MAX_ATTEMPTS,
     RESEND_SECONDS,

@@ -15,7 +15,8 @@ import os
 import threading
 from dataclasses import dataclass
 
-from ems import device_settings, value_rules
+from ems import value_rules
+from ems.zendure import device_settings
 from ems.config import (
     BATTERY_CARE_MAX_PERCENT,
     BATTERY_CARE_MAX_POINTS,

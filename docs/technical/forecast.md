@@ -8,7 +8,7 @@ and what it sends where. The user's view is in
 
 - **Display and publishing only.** Nothing in `ems/forecast/` writes to a
   device, decides a write or feeds the control loop; `ems/controller.py`,
-  `ems/target_control.py`, `ems/ac_charge_control.py` and `ems/power_command.py`
+  `ems/target_control.py`, `ems/ac_charge_control.py` and `ems/zendure/power_command.py`
   do not import it (`tests/test_forecast_cli.py` holds that).
 - **Two threads, following its settings.** `ems/forecast/worker.py` runs
   beside the control loop while `forecast.enabled` holds, outside simulation

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ems import config as cfg
 from ems.device_fingerprints import loaded_devices_record
-from ems import device_settings
+from ems.zendure import device_settings
 from ems.models import battery_presence
 from ems.logging_utils import log_event
 

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from ems.clients import zero_device_state
-from ems.runtime_intents import (
+from ems.zendure.runtime_intents import (
     FIRMWARE_CHARGE_REASON,
     PRIORITY_DEFAULT,
     PRIORITY_FIRMWARE_OBSERVED,

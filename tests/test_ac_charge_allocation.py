@@ -185,10 +185,10 @@ def test_a_device_with_no_reported_ceiling_and_no_rating_charges_nothing():
 
 
 def test_the_export_switch_changes_no_charge_headroom_and_no_charge_ceiling():
-    """gridReverse is ems.surplus_export's to read and to set, not the charge allocation's.
+    """gridReverse is ems.zendure.surplus_export's to read and to set, not the charge allocation's.
 
     A device with export allowed and a full battery stops curtailing: its PV
-    leaves whatever the EMS allocates. ``ems.surplus_export`` models that role
+    leaves whatever the EMS allocates. ``ems.zendure.surplus_export`` models that role
     (tests/test_surplus_export_control.py); what a device may take in by AC
     stays the same either way.
     """

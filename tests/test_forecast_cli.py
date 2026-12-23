@@ -199,7 +199,7 @@ def test_diagnose_reads_the_status_file(tmp_path):
 
 def test_the_control_never_imports_the_forecast():
     probe = (
-        "import sys; import ems.controller, ems.target_control, ems.ac_charge_control, ems.power_command; "
+        "import sys; import ems.controller, ems.target_control, ems.ac_charge_control, ems.zendure.power_command; "
         "print(sorted(name for name in sys.modules if name.startswith('ems.forecast')))"
     )
 

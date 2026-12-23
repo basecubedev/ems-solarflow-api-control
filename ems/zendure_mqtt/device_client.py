@@ -54,7 +54,7 @@ from ems.mqtt_control.zendure_commands import (
     build_power_command,
     next_power_message_id,
 )
-from ems.power_command import (
+from ems.zendure.power_command import (
     ZenSdkOperationError,
     build_zensdk_power_operation,
 )

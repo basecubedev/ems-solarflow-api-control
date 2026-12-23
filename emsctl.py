@@ -15,7 +15,7 @@ import sys
 from datetime import datetime, timezone
 
 from dashboard import auth as dashboard_auth
-from ems import device_settings
+from ems.zendure import device_settings
 from ems import runtime_commands
 from ems.runtime_devices import device_serial, seed_unbuilt_devices
 from ems.runtime_state import (

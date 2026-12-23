@@ -180,7 +180,7 @@ def _strings():
 
 
 def test_every_device_setting_and_value_has_its_words_in_every_language():
-    from ems.device_settings import SETTINGS
+    from ems.zendure.device_settings import SETTINGS
 
     strings = _strings()
     for setting in SETTINGS:

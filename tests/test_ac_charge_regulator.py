@@ -19,7 +19,7 @@ from ems import config as cfg
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
 from ems.controller import EMSController
 from ems.health import CommHealth
-from ems.runtime_intents import REGULATOR_CHARGE_REASON
+from ems.zendure.runtime_intents import REGULATOR_CHARGE_REASON
 from ems.target_control import detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device, state
 from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
@@ -468,7 +468,7 @@ def test_a_commanded_charge_reaches_the_transport_as_a_charge_operation():
     charge command and not just a negative number in a dict.
     """
 
-    from ems.power_command import build_zensdk_power_operation
+    from ems.zendure.power_command import build_zensdk_power_operation
     from ems.power_direction import AC_MODE_INPUT, OPERATION_CHARGE
 
     harness = Harness([charging_device("WR1")], load=-900)
@@ -592,7 +592,7 @@ def test_a_running_charge_is_stopped_even_when_the_target_is_zero():
     assert writes, "the EMS left the device charging without writing anything"
     assert writes[0] == 0
 
-    from ems.power_command import build_zensdk_power_operation
+    from ems.zendure.power_command import build_zensdk_power_operation
     from ems.power_direction import AC_MODE_OUTPUT, OPERATION_IDLE
 
     operation = build_zensdk_power_operation(writes[0])
@@ -902,7 +902,7 @@ def test_the_state_reconciler_does_not_fight_the_regulator_over_ac_mode():
 def test_an_operator_park_still_takes_a_device_away_mid_charge():
     """The regulator's claim must lose to a park, or the park does nothing."""
 
-    from ems.runtime_intents import (
+    from ems.zendure.runtime_intents import (
         PRIORITY_OPERATOR_PARK,
         PRIORITY_REGULATOR,
         ac_input_intent,
@@ -931,7 +931,7 @@ def test_both_directions_ask_the_same_question_about_eligibility():
     code paths.
     """
 
-    from ems.runtime_intents import ac_input_intent
+    from ems.zendure.runtime_intents import ac_input_intent
 
     harness = Harness([charging_device()], load=-900)
     controller = harness.controller
@@ -1151,7 +1151,7 @@ def test_the_full_charge_assist_takes_a_device_away_mid_charge():
     writing a direction at it.
     """
 
-    from ems.runtime_intents import ac_input_intent
+    from ems.zendure.runtime_intents import ac_input_intent
 
     item = surplus_state()
     item.ac_mode = 2
@@ -2759,7 +2759,7 @@ def test_a_charge_left_with_no_sign_of_discharge_steps_up_to_the_house_once(
 
 
 def maintenance_claim_without_a_charge(dev, below=None):
-    from ems.runtime_intents import (
+    from ems.zendure.runtime_intents import (
         PRIORITY_MAINTENANCE,
         DeviceRuntimeIntent,
         DeviceRuntimeRole,

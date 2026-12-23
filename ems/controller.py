@@ -9,8 +9,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from ems import config as cfg
-from ems import device_settings
-from ems import surplus_export
+from ems.zendure import device_settings
+from ems.zendure import surplus_export
 from ems.ac_charge_control import (
     CHARGE_SILENCE_CYCLES,
     OWN_DRAIN_MARGIN_W,
@@ -59,7 +59,7 @@ from ems.power_direction import (
     settling_out_of_charge,
 )
 from ems.runtime_commands import means_device_maximum
-from ems.runtime_intents import (
+from ems.zendure.runtime_intents import (
     regulator_charge_intent,
     PRIORITY_MAINTENANCE,
     DeviceRuntimeIntent,
@@ -503,7 +503,7 @@ class EMSController:
         balanced as no surplus and ended the charge -- every time something
         reset the output memory, switching control back on among them.
 
-        A device in bypass (``ems.surplus_export``) counts in neither: it
+        A device in bypass (``ems.zendure.surplus_export``) counts in neither: it
         delivers its PV whatever the total says.
         """
 
@@ -1896,7 +1896,7 @@ class EMSController:
         that is there. A device the full-charge assist holds to its PV
         ceiling (``assist_caps``) is held at its minSoc too: the allocation
         hands it that ceiling, not its PV. A device in bypass
-        (``ems.surplus_export``) is no part of it: ``max_power`` is already what
+        (``ems.zendure.surplus_export``) is no part of it: ``max_power`` is already what
         it leaves the others.
         """
 
@@ -5561,7 +5561,7 @@ class EMSController:
     def plan_surplus_export(self, states, chargeable, load, interval):
         """Decide which device that cannot store its PV may pass it out this cycle, and who does.
 
-        ``ems.surplus_export`` decides; this reads the devices for it. A device
+        ``ems.zendure.surplus_export`` decides; this reads the devices for it. A device
         is managed when its export switch is one the state reconciler writes:
         state reconciliation on its transport, an identified local model with
         PV inputs whose report carries ``gridReverse``, the device active and control on, and
@@ -5699,7 +5699,7 @@ class EMSController:
     def surplus_export_targets(
         self, targets, effective_targets, states, load, min_output_limit, enabled, max_power
     ):
-        """Tell each device in bypass its share of the house load (``ems.surplus_export``).
+        """Tell each device in bypass its share of the house load (``ems.zendure.surplus_export``).
 
         It delivers its PV whatever it is told; the share is what it falls to
         when the bypass ends, and the device ramp starts from it then. The share
@@ -5885,7 +5885,7 @@ class EMSController:
     def apply_device_settings(self, dev, state):
         """Keep light, fan, buzzer and battery heating where the operator set them.
 
-        Only a setting the operator set is written (``ems.device_settings``),
+        Only a setting the operator set is written (``ems.zendure.device_settings``),
         behind the state gates and off is off, over the local API only. The
         settings are not control: a failure here is logged once and never
         ends the cycle that regulates the output.

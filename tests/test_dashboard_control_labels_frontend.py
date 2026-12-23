@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from ems.runtime_intents import DeviceRuntimeRole
+from ems.zendure.runtime_intents import DeviceRuntimeRole
 from ems.target_control import detect_capabilities
 from ems.winter_reserve import SOLAR_CHARGE_REASON
 from tests.modern_frontend import js_export
