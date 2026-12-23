@@ -269,3 +269,54 @@ def test_the_pv_only_limit_counts_what_a_device_can_deliver(emptier_pv, unmet):
     )
     assert 1100 - sum(targets) == unmet
     assert (pv_only.active, pv_only.value) == (unmet > 0, unmet)
+
+
+def test_what_float_rounding_leaves_of_a_covered_target_asks_no_battery_to_top_up():
+    from ems.target_control import release_balanced_pv, top_up_after_pv_first
+
+    states = [state(60, 400), state(60, 400)]
+    configs = [device("A"), device("B")]
+    assert 0.8 - sum([0.1, 0.7]) > 0
+
+    targets, topped_up, released, delivered = top_up_after_pv_first([0.1, 0.7], states, configs, None, 0.8)
+
+    assert (targets, topped_up, released) == ([0.1, 0.7], False, [0, 0])
+    assert release_balanced_pv([0.1, 0.7], states, 0.8, [800, 800], [1, 1], device_configs=configs) == [0.1, 0.7]
+
+
+def test_a_real_shortfall_after_pv_first_is_still_topped_up_by_a_battery():
+    from ems.target_control import top_up_after_pv_first
+
+    states = [state(60, 400), state(60, 400)]
+    targets, topped_up, _released, _delivered = top_up_after_pv_first([0.1, 0.7], states, [device("A"), device("B")], None, 1.8)
+
+    assert topped_up is True
+    assert sum(targets) == pytest.approx(1.8)
+
+
+def test_a_split_that_rounding_leaves_short_of_its_target_explains_no_top_up(caplog):
+    states = [state(60, 313), state(60, 412)]
+
+    with caplog.at_level(logging.DEBUG):
+        _targets, _current, _new, explanation = calculate_targets(
+            0, states, 1600, device_configs=[device("A"), device("B")], requested_total=51.9, explain=True,
+        )
+
+    limits = {limit.name: limit for limit in explanation.limits}
+    assert (limits["pv_only_target_limit"].active, limits["pv_only_target_limit"].value) == (False, 0)
+    assert limits["battery_topup_after_pv_first"].active is False
+    assert limits["pv_only_final_limits"].active is True
+    assert [device.decision_reason for device in explanation.devices.values()] == ["pv_first_allocation"] * 2
+    assert not [record for record in caplog.records if "pv_first_limited" in record.getMessage()]
+
+
+def test_a_top_up_that_rounding_leaves_short_of_its_target_warns_of_no_shortfall(caplog):
+    from ems.target_control import top_up_after_pv_first
+
+    with caplog.at_level(logging.DEBUG):
+        targets, topped_up, _released, _delivered = top_up_after_pv_first(
+            [0.1, 0.2], [state(60, 400), state(60, 400)], [device("A"), device("B")], None, 1.3,
+        )
+
+    assert topped_up is True and 1.3 - sum(targets) > 0
+    assert not [record for record in caplog.records if "pv_first_battery_topup_unmet" in record.getMessage()]

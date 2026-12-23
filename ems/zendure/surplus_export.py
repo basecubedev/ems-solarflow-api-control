@@ -40,7 +40,7 @@ Import-side-effect-free.
 from dataclasses import dataclass, field
 
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS, safe_float, safe_int
-from ems.device_settings import DeviceSetting, SettingValue, model_settings
+from ems.zendure.device_settings import DeviceSetting, SettingValue, model_settings
 from ems.mqtt_control.zendure_profiles import device_model_class
 from ems.winter_policies import PV_BATTERY, PV_ONLY
 

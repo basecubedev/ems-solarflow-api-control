@@ -135,7 +135,10 @@ COPY ems/clients.py ./ems/clients.py
 COPY ems/sml.py ./ems/sml.py
 COPY ems/tibber_pulse.py ./ems/tibber_pulse.py
 COPY ems/models.py ./ems/models.py
-COPY ems/device_settings.py ./ems/device_settings.py
+COPY ems/device_contract.py ./ems/device_contract.py
+COPY ems/zendure/__init__.py ./ems/zendure/__init__.py
+COPY ems/zendure/capabilities.py ./ems/zendure/capabilities.py
+COPY ems/zendure/device_settings.py ./ems/zendure/device_settings.py
 COPY ems/logging_utils.py ./ems/logging_utils.py
 # Config->runtime convergence: admin.runtime_convergence reconciles the
 # whitelisted maintenance keys into runtime-state via the EMS runtime-state

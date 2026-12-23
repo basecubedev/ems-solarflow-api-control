@@ -19,10 +19,11 @@ from ems import config as cfg
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
 from ems.controller import EMSController
 from ems.health import CommHealth
-from ems.runtime_intents import REGULATOR_CHARGE_REASON
-from ems.target_control import detect_capabilities
+from ems.zendure.runtime_intents import REGULATOR_CHARGE_REASON
+from ems.zendure.capabilities import detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device, state
 from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
+from tests.helpers.controller import patch_controller_name
 
 IMMEDIATE_EXIT = {"charge_hysteresis_w": 50, "exit_confirm_cycles": 1}
 
@@ -260,8 +261,7 @@ def test_simulation_dispatches_no_charge_to_hardware():
         harness.controller
     )
 
-    with patch("ems.controller.cfg.SIMULATION_MODE", True), patch(
-        "ems.controller.dispatch_device_write"
+    with patch("ems.controller.cfg.SIMULATION_MODE", True), patch_controller_name("dispatch_device_write"
     ) as dispatch:
         harness.run(cycles=20)
 
@@ -468,7 +468,7 @@ def test_a_commanded_charge_reaches_the_transport_as_a_charge_operation():
     charge command and not just a negative number in a dict.
     """
 
-    from ems.power_command import build_zensdk_power_operation
+    from ems.zendure.power_command import build_zensdk_power_operation
     from ems.power_direction import AC_MODE_INPUT, OPERATION_CHARGE
 
     harness = Harness([charging_device("WR1")], load=-900)
@@ -592,7 +592,7 @@ def test_a_running_charge_is_stopped_even_when_the_target_is_zero():
     assert writes, "the EMS left the device charging without writing anything"
     assert writes[0] == 0
 
-    from ems.power_command import build_zensdk_power_operation
+    from ems.zendure.power_command import build_zensdk_power_operation
     from ems.power_direction import AC_MODE_OUTPUT, OPERATION_IDLE
 
     operation = build_zensdk_power_operation(writes[0])
@@ -880,8 +880,7 @@ def test_the_state_reconciler_does_not_fight_the_regulator_over_ac_mode():
     harness.controller.set_output_limit = hardware
 
     written = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, properties, **kw: written.append(properties) or True,
     ):
         harness.run(cycles=25, states=[item])
@@ -902,7 +901,7 @@ def test_the_state_reconciler_does_not_fight_the_regulator_over_ac_mode():
 def test_an_operator_park_still_takes_a_device_away_mid_charge():
     """The regulator's claim must lose to a park, or the park does nothing."""
 
-    from ems.runtime_intents import (
+    from ems.zendure.runtime_intents import (
         PRIORITY_OPERATOR_PARK,
         PRIORITY_REGULATOR,
         ac_input_intent,
@@ -931,7 +930,7 @@ def test_both_directions_ask_the_same_question_about_eligibility():
     code paths.
     """
 
-    from ems.runtime_intents import ac_input_intent
+    from ems.zendure.runtime_intents import ac_input_intent
 
     harness = Harness([charging_device()], load=-900)
     controller = harness.controller
@@ -984,7 +983,7 @@ def test_a_device_that_drifts_out_of_charge_mode_is_put_back():
         hardware(dev, value, **kwargs)
 
     harness.controller.set_output_limit = record
-    with patch("ems.controller.write_device_properties", return_value=True):
+    with patch_controller_name("write_device_properties", return_value=True):
         harness.run(cycles=20, states=[item])
         assert harness.controller.charge_direction.charging is True
         assert item.ac_mode == 1
@@ -1089,7 +1088,7 @@ def test_the_rate_limit_is_said_once_per_episode_not_once_per_cycle(lagging_load
 
     harness, item = collapsed_band_harness(0)
 
-    with patch("ems.controller.log_event") as log:
+    with patch_controller_name("log_event") as log:
         for _ in range(200):
             harness.run(cycles=1, states=[item])
 
@@ -1151,7 +1150,7 @@ def test_the_full_charge_assist_takes_a_device_away_mid_charge():
     writing a direction at it.
     """
 
-    from ems.runtime_intents import ac_input_intent
+    from ems.zendure.runtime_intents import ac_input_intent
 
     item = surplus_state()
     item.ac_mode = 2
@@ -2106,8 +2105,7 @@ def test_a_firmware_charge_settling_in_is_not_fought_by_the_reconciler():
     harness, hardware = floor_harness(item, load=300)
     harness.controller.device_state_writes_allowed = lambda dev: True
     reconciled = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, properties, **kw: reconciled.append(properties) or True,
     ):
         harness.run(cycles=2, states=[item])
@@ -2170,8 +2168,7 @@ def test_switching_control_back_on_does_not_end_a_running_charge(soc):
     controller.note_control_enabled(False)
     controller.note_control_enabled(True)
     reconciled = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, properties, **kw: reconciled.append(properties) or True,
     ):
         harness.run(cycles=2, states=[item], load=0)
@@ -2759,7 +2756,7 @@ def test_a_charge_left_with_no_sign_of_discharge_steps_up_to_the_house_once(
 
 
 def maintenance_claim_without_a_charge(dev, below=None):
-    from ems.runtime_intents import (
+    from ems.zendure.runtime_intents import (
         PRIORITY_MAINTENANCE,
         DeviceRuntimeIntent,
         DeviceRuntimeRole,
@@ -3212,8 +3209,8 @@ def test_an_mqtt_control_device_charges_through_the_same_loop():
     """A whole transport that had no loop-level coverage.
 
     Everything else here builds a local-HTTP device. The MQTT control client is
-    a different class with a different constructor, no `resolved_hardware_profile`
-    (it carries a pinned one instead) and no state reconciliation -- and that
+    a different class with a different constructor, a `resolved_hardware_profile`
+    that is the profile its entry pins, and no state reconciliation -- and that
     last difference already hid one defect, the charge that was not stopped
     after a restart. So the path is walked once end to end.
 
@@ -3266,7 +3263,7 @@ def test_an_mqtt_control_device_charges_through_the_same_loop():
         smart_mode=1,
     )
     assert dev.supports_state_reconciliation is False
-    assert not hasattr(dev, "resolved_hardware_profile")
+    assert dev.resolved_hardware_profile() == dev.hardware_profile == "solarflow_2400_ac"
 
     harness = Harness([dev], load=-900)
     harness.controller.set_output_limit = hardware

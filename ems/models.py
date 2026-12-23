@@ -111,7 +111,7 @@ class DeviceState:
     for a field a reconciler writes (``acMode``, ``minSoc``, ``socSet``,
     ``smartMode``, ``gridOffMode``, ``inputLimit``); the value then reads 0,
     which is not a state the device is in (K10, K20). ``setting_properties``
-    holds the ``ems.device_settings`` properties the report carries.
+    holds the ``ems.zendure.device_settings`` properties the report carries.
     ``pass_state`` and ``reverse_state`` are the report's ``pass`` and
     ``reverseState``, None when it carries none: recorded, never acted on.
     So are ``heat_state`` (``heatState``, the battery heating), ``low_temp``
@@ -164,7 +164,7 @@ class DeviceState:
     # was asked for; this is what flows.
     grid_input: int = 0
     # Whether the device exports surplus on its own rather than curtailing at
-    # max SoC. Only ems.surplus_export sets it: 1 while another device can take
+    # max SoC. Only ems.zendure.surplus_export sets it: 1 while another device can take
     # that surplus in, 2 on every other device it manages.
     grid_reverse: int = 0
     grid_reverse_reported: bool = False

@@ -22,19 +22,22 @@ from unittest.mock import patch
 import pytest
 
 from ems import config as cfg
-from ems.controller import FULL_CHARGE_ASSIST_REASON, EMSController
+from ems.controller import EMSController
+from ems.zendure.full_charge_assist import FULL_CHARGE_ASSIST_REASON
 from ems.diagnostics import diagnose_battery_full_charge_status
 from ems.state_store import (
     BatteryFullChargeStateStore,
     describe_full_charge_assist_status,
     full_charge_assist_ac_from,
 )
-from ems.target_control import calculate_targets, detect_capabilities
+from ems.target_control import calculate_targets
+from ems.zendure.capabilities import detect_capabilities
 from test_ac_charge_regulator import following_http_device
 from test_battery_full_charge_assist import state
 from test_full_charge_assist_behind_a_shut_gate import _state_writes
 from test_shutdown_ends_the_full_charge_assist import POWER, Assist
 from test_write_gates import ShellyStub
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -92,7 +95,7 @@ class Day(Assist):
 
         with (
             super().loop(ac_mode=ac_mode, **gate_options),
-            patch("ems.controller.datetime", Clock),
+            patch_controller_name("datetime", Clock),
             patch.object(cfg, "MIN_OUTPUT_LIMIT", self.min_output_limit),
             patch.object(
                 cfg,

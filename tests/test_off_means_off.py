@@ -25,6 +25,7 @@ from tests.test_reconcilers_are_quiet_when_nothing_changed import (
     settled_state,
 )
 from tests.test_write_gates import RuntimeStateStub, ShellyStub
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.power_control,
@@ -58,10 +59,9 @@ def run_cycle(item, runtime_state, *, drift):
     )
 
     with (
-        patch("ems.controller.datetime", WinterMorning),
+        patch_controller_name("datetime", WinterMorning),
         patch("ems.controller.fetch_all_devices", return_value=[item]),
-        patch(
-            "ems.controller.write_device_properties",
+        patch_controller_name("write_device_properties",
             side_effect=lambda dev, props, **kw: (
                 properties.append(props) or True
             ),

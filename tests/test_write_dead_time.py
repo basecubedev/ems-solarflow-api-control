@@ -27,6 +27,7 @@ from ems.health import CommHealth
 from ems.mqtt_control.dispatch import coalesced, failed, published, queued, rejected, superseded
 from ems.write_dead_time import MAX_DEAD_TIME_S, MAX_HELD_IN_A_ROW, PENDING_GIVE_UP_S, WriteDeadTime
 from tests.test_write_gates import RuntimeStateStub, device, state
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -177,8 +178,7 @@ class Loop:
         ]
 
     def run(self, cycles):
-        with patch("time.monotonic", self.clock), patch(
-            "ems.controller.dispatch_device_write", side_effect=self.dispatch
+        with patch("time.monotonic", self.clock), patch_controller_name("dispatch_device_write", side_effect=self.dispatch
         ), patch("ems.controller.fetch_all_devices", side_effect=self.states), patch(
             "ems.controller.cfg.SYSTEM_ENABLED", True
         ), patch("ems.controller.cfg.MAX_TOTAL_POWER", self.max_power), patch(
@@ -651,8 +651,7 @@ def test_only_a_target_that_went_out_dates_the_dead_time(result, noted, waiting)
     ems.write_dead_time.close_cycle(5)
     clock = Clock()
     clock.now = 7.0
-    with gate_open(), patch("time.monotonic", clock), patch(
-        "ems.controller.dispatch_device_write", return_value=result
+    with gate_open(), patch("time.monotonic", clock), patch_controller_name("dispatch_device_write", return_value=result
     ):
         ems.set_output_limit(ems.devices[0], 300)
     ems.write_dead_time.close_cycle(5)
@@ -663,7 +662,7 @@ def test_only_a_target_that_went_out_dates_the_dead_time(result, noted, waiting)
 
 def test_a_target_the_write_gate_kept_back_dates_nothing():
     ems = plain_controller()
-    with patch.object(cfg, "DRY_RUN", True), patch("ems.controller.dispatch_device_write") as dispatch:
+    with patch.object(cfg, "DRY_RUN", True), patch_controller_name("dispatch_device_write") as dispatch:
         ems.set_output_limit(ems.devices[0], 300)
     ems.write_dead_time.close_cycle(5)
 
@@ -676,8 +675,7 @@ def test_a_queued_target_published_later_dates_the_dead_time_from_then():
     ems.write_dead_time.note_published("WR1", 0, 1.0)
     clock = Clock()
     clock.now = 7.0
-    with gate_open(), patch("time.monotonic", clock), patch(
-        "ems.controller.dispatch_device_write", return_value=queued(300)
+    with gate_open(), patch("time.monotonic", clock), patch_controller_name("dispatch_device_write", return_value=queued(300)
     ):
         ems.set_output_limit(ems.devices[0], 300)
         ems.write_dead_time.close_cycle(5)
@@ -696,8 +694,7 @@ def test_a_queued_target_that_failed_to_go_out_is_no_longer_counted(outcome):
 
     ems = plain_controller()
     ems.write_dead_time.note_published("WR1", 0, time.monotonic() - 10)
-    with gate_open(), patch(
-        "ems.controller.dispatch_device_write", side_effect=[queued(300), outcome]
+    with gate_open(), patch_controller_name("dispatch_device_write", side_effect=[queued(300), outcome]
     ):
         ems.set_output_limit(ems.devices[0], 300)
         assert ems.write_dead_time.unseen_w(time.monotonic() - 5, time.monotonic()) == 300
@@ -709,8 +706,7 @@ def test_a_queued_target_that_failed_to_go_out_is_no_longer_counted(outcome):
 def test_a_queued_target_superseded_later_is_no_longer_counted():
     ems = plain_controller()
     ems.write_dead_time.note_published("WR1", 0, time.monotonic() - 10)
-    with gate_open(), patch(
-        "ems.controller.dispatch_device_write", return_value=queued(300)
+    with gate_open(), patch_controller_name("dispatch_device_write", return_value=queued(300)
     ):
         ems.set_output_limit(ems.devices[0], 300)
     assert ems.write_dead_time.unseen_w(time.monotonic() - 5, time.monotonic()) == 300

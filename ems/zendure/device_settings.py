@@ -255,7 +255,7 @@ class DeviceSettingsReconciler:
 
     ``settings``, ``offered`` and ``listed`` default to the operator's settings
     here; a setting the EMS decides itself, such as the grid export of
-    ``ems.surplus_export``, is kept by its own instance under the same rules.
+    ``ems.zendure.surplus_export``, is kept by its own instance under the same rules.
     """
 
     def __init__(self, *, clock=time.monotonic, settings=None, offered=None, listed=None):

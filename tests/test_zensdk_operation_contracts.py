@@ -4,7 +4,7 @@
 
 import pytest
 
-from ems.power_command import (
+from ems.zendure.power_command import (
     ZenSdkOperationError,
     build_zensdk_power_operation,
 )

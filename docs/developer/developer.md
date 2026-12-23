@@ -147,6 +147,32 @@ Future incompatible JSON or bundle changes must increment the relevant version:
 Add or update contract tests whenever a public field, root-cause shape, bundle
 file name, or CLI diagnose variant changes.
 
+## A battery of another maker
+
+The controller regulates every device through `ems/device_contract.py`. A
+client for another maker's battery implements its members and names its own
+`family`:
+
+- `fetch()` returns a `DeviceState` with the neutral fields (SoC, its limits,
+  PV, output, battery charge and discharge, temperature, pack count); the
+  fields only Zendure firmware sets stay at their defaults.
+- `capabilities(state)` says what the device can do this cycle;
+  `charge_profile()` returns a `DeviceChargeProfile` (whether it has an AC
+  charge path, its rated charge power) where a Zendure device answers from
+  the hardware catalogue.
+- `dispatch_output_limit(watts)` takes signed watts: positive feeds the
+  house, negative charges the battery; `control_gate` names the write gate of
+  its transport.
+- The charge bookkeeping (`charge_commanded`, the exits,
+  `release_charge_record()`) tells the loop a charge it commanded is still on.
+
+The loop shares the total target between it and every other device, and runs
+the Zendure state care -- AC role, full-charge assist, `minSoc`/`socSet`,
+`smartMode`/`gridOffMode`, the bypass, the device settings -- only for a device
+of the Zendure family. `tests/test_mixed_installation.py` holds this with a
+contract-only battery beside a Zendure device
+(`tests/golden/control_harness.py`, `VendorClient`).
+
 ## Local Dashboard Preview
 
 `scripts/serve_dashboard_preview.py` starts a local preview server for the

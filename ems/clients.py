@@ -13,7 +13,9 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from ems import config as cfg
-from ems import device_settings
+from ems.device_contract import FAMILY_ZENDURE
+from ems.zendure import device_settings
+from ems.zendure.capabilities import detect_capabilities
 from ems.charge_record import (
     CHARGE_EXIT_FINAL,
     CHARGE_EXIT_IN_INPUT,
@@ -510,6 +512,8 @@ class ZendureClient:
     """
 
     control_gate = "api"
+    family = FAMILY_ZENDURE
+    supports_state_reconciliation = True
 
     def __init__(
         self,
@@ -647,6 +651,11 @@ class ZendureClient:
                 reason="not_a_usable_number",
             )
 
+    def capabilities(self, state):
+        """What the device can do this cycle, read from its firmware's report (ems.device_contract)."""
+
+        return detect_capabilities(state)
+
     def write_output_limit(self, value):
         """POST outputLimit to the local device API; return success."""
 
@@ -721,7 +730,7 @@ class ZendureClient:
             OPERATION_CHARGE,
             hardware_profile_by_name,
         )
-        from ems.power_command import build_zensdk_power_operation
+        from ems.zendure.power_command import build_zensdk_power_operation
 
         target = int(value)
         record = self._charge

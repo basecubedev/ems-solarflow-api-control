@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from ems import surplus_export as se
+from ems.zendure import surplus_export as se
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
 from tests.test_ac_charge_regulator import Harness, charging_device
 from tests.test_write_gates import RuntimeStateStub, state

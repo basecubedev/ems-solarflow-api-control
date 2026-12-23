@@ -308,7 +308,7 @@ def build_telemetry_lines(
     inputs a device's entry marks empty, by its name; none are written.
 
     ``surplus_exporting`` names the devices passing their PV past their limit
-    (``ems.surplus_export``): each device point says ``surplus_export``, and
+    (``ems.zendure.surplus_export``): each device point says ``surplus_export``, and
     the ``ems_runtime`` point adds ``surplus_export_w``, what those devices
     deliver beyond the limit they were told, and ``ac_charging``, whether the
     EMS holds the charge direction. ``decisions`` maps a device's name to what

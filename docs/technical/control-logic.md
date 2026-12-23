@@ -344,7 +344,7 @@ logged at debug level as `grid_reading_corrected`.
 
 A device sent into or out of an AC charge changes its mode before any power
 moves: a SolarFlow 800 Pro 2 drew a commanded charge within 4.5 s
-(`ems/power_command.py`), about 2 s of it between the mode taking effect and
+(`ems/zendure/power_command.py`), about 2 s of it between the mode taking effect and
 the current flowing. Older models may take longer. Behind a pushed meter the
 next reading usually arrives in between. It still shows the surplus the charge is meant to absorb,
 the integrator added it to the charge it had just commanded, and the device
@@ -556,6 +556,10 @@ on devices that:
 When battery top-up is used, the final constraint pass keeps the normal device
 and capability limits but does not clamp the intentional top-up back to the
 PV-only limits.
+
+Unmet demand below a microwatt is what float rounding leaves of a split target,
+not demand: it starts no top-up, and the PV-only limits stay. Python 3.11 and
+3.12 round that split differently, and the EMS decides the same on both.
 
 ## Battery Care
 
@@ -1026,7 +1030,7 @@ without a battery (`packNum = 0`) cannot store its PV for good and is taken
 like a full one; how its firmware takes the switch is not measured.
 
 The EMS uses the bypass only while another device can take that PV in
-(`ems/surplus_export.py`):
+(`ems/zendure/surplus_export.py`):
 
 - It allows the export (`gridReverse = 1`) on at most
   `ac_charge_control.surplus_export_devices` devices that cannot store their

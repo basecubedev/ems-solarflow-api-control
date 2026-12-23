@@ -16,7 +16,8 @@ from ems.models import parse_pack_count
 from ems.power_direction import AC_MODE_OUTPUT
 from ems.runtime_state import RuntimeState, build_runtime_defaults, merge_runtime_defaults
 from ems.state_store import BatteryFullChargeStateStore
-from ems.target_control import detect_capabilities
+from ems.device_contract import FAMILY_ZENDURE
+from ems.zendure.capabilities import detect_capabilities
 
 
 class SimulatedShellyClient:
@@ -36,6 +37,7 @@ class SimulatedZendureClient:
     """Zendure-compatible source for simulation and replay."""
 
     control_gate = "api"
+    family = FAMILY_ZENDURE
 
     def __init__(
         self,
@@ -80,6 +82,11 @@ class SimulatedZendureClient:
 
     def fetch(self):
         return self.state
+
+    def capabilities(self, state):
+        """What the device can do this cycle, read from its firmware's report (ems.device_contract)."""
+
+        return detect_capabilities(state)
 
     def write_output_limit(self, value):
         """Record the virtual outputLimit write; return success."""

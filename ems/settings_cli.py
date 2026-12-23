@@ -24,7 +24,8 @@ import difflib
 import json
 from dataclasses import dataclass
 
-from ems import device_settings, diagnostics_section, frost_recorder
+from ems import diagnostics_section, frost_recorder
+from ems.zendure import device_settings
 from ems import runtime_commands as rc
 from ems import storage as storage_mod
 from ems import value_rules

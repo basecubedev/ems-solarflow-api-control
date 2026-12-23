@@ -186,7 +186,7 @@ NOT_IN_THE_IMAGE = frozenset({
     "ems.energy_channels",
     "ems.history.influx_provider",
     "ems.mqtt_control.dispatch",
-    "ems.power_command",
+    "ems.zendure.power_command",
     "ems.spelled_switches",
 })
 """Modules the image leaves out although a copied module imports them.

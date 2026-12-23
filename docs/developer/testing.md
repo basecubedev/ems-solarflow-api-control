@@ -442,6 +442,42 @@ must stay green:
 pytest tests/ -m "simulation and power_control"
 ```
 
+### The control equivalence net
+
+`tests/golden/control_harness.py` runs the EMS the way the entry script builds
+it, over simulated Zendure firmware behind a fake HTTP session and a fake MQTT
+broker, a grid meter
+that measures what the devices feed and draw, and a fake clock that every
+`time` and `datetime` reading of the EMS comes from. A run records, per cycle,
+every request the EMS sends a device, every log record, the control snapshot,
+what the dashboard and InfluxDB receive and the history decisions, and ends
+with the shutdown the entry script performs. Two runs are the same to the
+byte.
+
+- `tests/test_control_golden.py` (part of the required check) compares each
+  built-in scenario with its file in `tests/golden/control/`: every request in
+  full, the rest as a digest per 20 cycles, which takes every float to six
+  decimal places, because Python 3.11 adds floats differently from 3.12 in
+  the last bit and the required check runs on 3.11 and 3.14.
+- `tests/test_control_equivalence.py` (`slow`) runs every built-in scenario and
+  generated ones over this checkout and over a copy of `ems` from the base
+  revision, and names the first cycle and part of a record that differ. It
+  also proves the net sensitive: a watt more in a write, a renamed log event
+  or a snapshot field read from the wrong quantity must each be noticed.
+
+```bash
+pytest tests/test_control_equivalence.py -n 4                              # base: where the branch leaves origin/main
+EMS_EQUIVALENCE_SEEDS=1-1000 pytest tests/test_control_equivalence.py -n 4  # a thorough run
+EMS_EQUIVALENCE_BASE=v0.11.8 pytest tests/test_control_equivalence.py -n 4  # another base revision
+```
+
+A change meant to alter control behaviour records the golden files again and
+says why in its commit:
+
+```bash
+python -B tests/golden/control_harness.py --record
+```
+
 ## Debugging selection
 
 ```bash

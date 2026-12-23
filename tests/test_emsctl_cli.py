@@ -14,7 +14,7 @@ import pytest
 
 from ems import config as cfg
 from ems import config_init as config_init_mod
-from ems import device_settings
+from ems.zendure import device_settings
 from ems import runtime_commands
 from ems import settings_cli
 from ems.retired_defaults import DEFAULTS_REVISION

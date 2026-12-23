@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ems import surplus_export as se
+from ems.zendure import surplus_export as se
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
 
 pytestmark = [

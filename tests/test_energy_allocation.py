@@ -10,7 +10,8 @@ from unittest.mock import patch
 import pytest
 
 from ems.models import DeviceCapabilities, DeviceState
-from ems.target_control import calculate_targets, detect_capabilities
+from ems.target_control import calculate_targets
+from ems.zendure.capabilities import detect_capabilities
 
 pytestmark = [
     pytest.mark.power_control,

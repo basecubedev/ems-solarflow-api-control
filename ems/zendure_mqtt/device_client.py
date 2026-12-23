@@ -54,7 +54,7 @@ from ems.mqtt_control.zendure_commands import (
     build_power_command,
     next_power_message_id,
 )
-from ems.power_command import (
+from ems.zendure.power_command import (
     ZenSdkOperationError,
     build_zensdk_power_operation,
 )
@@ -68,6 +68,8 @@ from ems.mqtt_control.zendure_profiles import (
     WRITE_PROFILE_LEGACY_OBJECT,
     hardware_profile_by_name,
 )
+from ems.device_contract import FAMILY_ZENDURE
+from ems.zendure.capabilities import detect_capabilities
 from ems.zendure_mqtt.config_entries import control_gate_for_broker_source
 from ems.zendure_mqtt.service import SNAPSHOT_STALE
 from ems.zendure_mqtt.snapshot import observable_metrics, pack_witness
@@ -222,6 +224,8 @@ class ZendureMqttDeviceClient:
 
     ip = "mqtt"
     supports_state_reconciliation = False
+    family = FAMILY_ZENDURE
+    observed_product = None
     # ``_enforce_power_limit`` refuses a charge above ``max_power``; the
     # regulator reads this so it never allocates a charge the transport drops.
     charge_bounded_by_max_power = True
@@ -495,6 +499,16 @@ class ZendureMqttDeviceClient:
             return None
         self.read_health.record_success((time.monotonic() - start) * 1000.0)
         return state
+
+    def capabilities(self, state):
+        """What the device can do this cycle, read from its firmware's report (ems.device_contract)."""
+
+        return detect_capabilities(state)
+
+    def resolved_hardware_profile(self):
+        """The model the device is: the profile its config entry pins (ems.device_contract)."""
+
+        return self.hardware_profile
 
     def write_output_limit(self, value):
         """Publish a power write; return whether the request was accepted (bool).

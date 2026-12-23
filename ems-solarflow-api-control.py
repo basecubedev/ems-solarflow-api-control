@@ -29,7 +29,7 @@ from ems.e3dc_runtime import E3dcSessions
 from ems.sunspec import SunSpecLinks
 from ems.read_only_devices import build_read_only_devices
 from ems.device_identity import broker_sources_from_config
-from ems.device_settings import offered_by_device
+from ems.zendure.device_settings import offered_by_device
 from ems.logging_utils import log_event, setup_logging
 from ems.runtime_commands import LiveValidationContext
 from ems.file_io import FileLockTimeout

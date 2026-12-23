@@ -22,6 +22,7 @@ from ems.controller import EMSController
 from ems.property_writes import write_device_properties
 from ems.zendure_mqtt.device_client import ZendureMqttDeviceClient
 from ems.zendure_mqtt.topics import FAMILY_LEGACY_JSON
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.mqtt,
@@ -225,7 +226,7 @@ def _controller_with(dev):
 
 def test_reconciliation_paths_skip_mqtt_devices_with_explicit_reason(caplog):
     from ems.models import DeviceState
-    from ems.runtime_intents import ac_output_intent
+    from ems.zendure.runtime_intents import ac_output_intent
 
     dev = _mqtt_device()
     controller = _controller_with(dev)
@@ -263,10 +264,8 @@ def test_device_modes_never_write_grid_off_mode_beside_the_runtime_owner():
     )
     state = SimpleNamespace(smart_mode=1, grid_off_mode=2, ac_mode=2)
     controller = EMSController(devices=[], shelly=None, sleep_enabled=False)
-    with _with_gates(), patch(
-        "ems.controller.write_device_properties"
-    ) as write, patch(
-        "ems.controller.firmware_recovery_or_ac_charge_active", lambda state: False
+    with _with_gates(), patch_controller_name("write_device_properties"
+    ) as write, patch_controller_name("firmware_recovery_or_ac_charge_active", lambda state: False
     ):
         controller.apply_device_modes(dev, state)
     write.assert_not_called()

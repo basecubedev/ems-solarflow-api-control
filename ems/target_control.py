@@ -9,7 +9,6 @@ from ems.logging_utils import log_event
 from ems.models import (
     BATTERY_ABSENT,
     BATTERY_PRESENT,
-    DeviceCapabilities,
     battery_presence,
 )
 
@@ -110,82 +109,6 @@ def pv_power(state):
         for field in ("solar1", "solar2", "solar3", "solar4")
     )
     return max(getattr(state, "solar", 0) or 0, strings)
-
-
-def detect_capabilities(state):
-    """Derive runtime capabilities from firmware telemetry."""
-
-    reasons = []
-
-    fault_observed = state.fault_level > 0
-    pv_evidence = state.solar > 0
-    output_evidence = state.output > 0
-    output_limit_evidence = state.output_limit > 0
-    ac_evidence = state.ac_status != 0
-    discharge_evidence = (
-        state.dc_status != 0
-        or state.pack_in > 0
-        or output_evidence
-    )
-    export_evidence = (
-        pv_evidence
-        or output_evidence
-        or output_limit_evidence
-        or ac_evidence
-    )
-    paths_inactive = state.dc_status == 0 and state.ac_status == 0
-
-    # faultLevel is observed firmware telemetry. Live testing showed it may be
-    # present while output/PV export is still possible, so it is logged as a
-    # warning signal instead of being used as a blanket capability blocker.
-    can_charge = state.soc_limit != 1
-    can_discharge = (
-        state.soc_limit != 2
-        and discharge_evidence
-    )
-    can_export = export_evidence or (
-        state.soc_limit != 2
-        and not paths_inactive
-    )
-    can_ac_charge = state.ac_status == 2 and can_charge
-
-    if state.soc_limit == 1:
-        reasons.append("charge_inhibit")
-
-    if state.soc_limit == 2:
-        reasons.append("discharge_inhibit")
-
-    if state.dc_status == 0:
-        reasons.append("dc_inactive")
-
-    if state.ac_status == 0:
-        reasons.append("ac_inactive")
-
-    if state.pack_state == 0:
-        reasons.append("pack_standby")
-
-    if fault_observed:
-        reasons.append("fault_observed")
-
-    if pv_evidence:
-        reasons.append("pv_evidence")
-
-    if output_evidence:
-        reasons.append("output_evidence")
-
-    if output_limit_evidence:
-        reasons.append("output_limit_evidence")
-
-    if ac_evidence:
-        reasons.append("ac_evidence")
-
-    return DeviceCapabilities(
-        can_charge=can_charge,
-        can_discharge=can_discharge,
-        can_export=can_export,
-        can_ac_charge=can_ac_charge,
-        reason=",".join(reasons) if reasons else "normal"
-    )
 
 
 def derive_soc_runtime_state(state):
@@ -632,6 +555,22 @@ def pv_held_back(cap, pv):
     return cap is not None and cap < round(pv)
 
 
+ROUNDING_RESIDUE_W = 1e-6
+
+
+def beyond_rounding(missing_w):
+    """``missing_w`` when it is a shortfall, else 0: what float rounding leaves of a covered target is none.
+
+    A target split by weights rarely adds back to itself exactly: 5.7e-14 W
+    could stay missing, which asked a battery to top up, dropped the PV-only
+    final limits and explained a top-up nobody made. The residue also differs
+    between Python 3.11 and 3.12, whose ``sum()`` of floats is compensated, so
+    the same cycle decided one way on one and the other way on the other.
+    """
+
+    return missing_w if missing_w > ROUNDING_RESIDUE_W else 0
+
+
 def release_balanced_pv(
     targets,
     states,
@@ -654,7 +593,7 @@ def release_balanced_pv(
     battery, and a device the EMS cannot write to stays at what it delivers.
     """
 
-    missing = requested_total - sum(targets)
+    missing = beyond_rounding(requested_total - sum(targets))
     if missing <= 0:
         return targets
     headroom = []
@@ -819,7 +758,7 @@ def top_up_after_pv_first(
 
     targets = deliverable_targets
     pv_first_total = sum(targets)
-    missing = max(0, requested_total - pv_first_total)
+    missing = beyond_rounding(requested_total - pv_first_total)
     released = [0] * len(targets)
 
     if missing <= 0:
@@ -917,7 +856,7 @@ def top_up_after_pv_first(
         released = [after - before for after, before in zip(given, targets)]
         targets = given
 
-    unmet = max(0, requested_total - sum(targets))
+    unmet = beyond_rounding(requested_total - sum(targets))
 
     if unmet > 0:
         reason = "no_topup_candidates" if topup_total <= 0 else "topup_limited"
@@ -1344,7 +1283,7 @@ def calculate_targets(
                     pv_only_limits
                 )
 
-            pv_unmet = new_total - sum(targets)
+            pv_unmet = beyond_rounding(new_total - sum(targets))
             if explain:
                 add_limit(
                     "pv_only_target_limit",
@@ -1383,7 +1322,7 @@ def calculate_targets(
                 kept_pv=(pv_only_limits, base_pv_weights)
             )
             if explain:
-                still_unmet = max(0, new_total - delivered_pv_first - sum(released))
+                still_unmet = beyond_rounding(new_total - delivered_pv_first - sum(released))
                 for limit in explanation_limits:
                     if limit.name == "pv_only_target_limit":
                         limit.active = still_unmet > 0

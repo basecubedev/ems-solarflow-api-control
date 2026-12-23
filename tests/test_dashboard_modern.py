@@ -180,7 +180,7 @@ def _strings():
 
 
 def test_every_device_setting_and_value_has_its_words_in_every_language():
-    from ems.device_settings import SETTINGS
+    from ems.zendure.device_settings import SETTINGS
 
     strings = _strings()
     for setting in SETTINGS:
@@ -238,8 +238,10 @@ def _limit_reasons_the_ems_gives():
 
     import ast
 
+    from tests.helpers.controller import controller_sources
+
     reasons = set()
-    for source in (ROOT / "ems" / "target_control.py", ROOT / "ems" / "controller.py"):
+    for source in (ROOT / "ems" / "target_control.py", *(ROOT / path for path in controller_sources())):
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call) or len(node.args) < 4:
                 continue
@@ -265,8 +267,10 @@ def _explanation_notes_the_ems_writes():
 
     import ast
 
+    from tests.helpers.controller import controller_sources
+
     fixed, formatted = set(), []
-    for source in (ROOT / "ems" / "target_control.py", ROOT / "ems" / "controller.py"):
+    for source in (ROOT / "ems" / "target_control.py", *(ROOT / path for path in controller_sources())):
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             values = []
             if isinstance(node, ast.keyword) and node.arg == "notes" and isinstance(node.value, ast.List):

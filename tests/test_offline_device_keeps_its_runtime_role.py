@@ -19,7 +19,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from ems.controller import EMSController
-from ems.runtime_intents import (
+from ems.zendure.runtime_intents import (
     FIRMWARE_CHARGE_REASON,
     DeviceRuntimeIntent,
     DeviceRuntimeRole,

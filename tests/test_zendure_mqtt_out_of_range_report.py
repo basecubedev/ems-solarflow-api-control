@@ -16,7 +16,7 @@ import pytest
 
 from ems.mqtt_control.dispatch import WriteDispatchStatus
 from ems.state_store import BatteryFullChargeStateStore
-from ems.target_control import detect_capabilities
+from ems.zendure.capabilities import detect_capabilities
 from ems.zendure_mqtt.device_client import ZendureMqttDeviceClient
 from ems.zendure_mqtt.payloads import coerce_scalar, parse_report_payload
 from ems.zendure_mqtt.runtime import build_zendure_mqtt_runtime

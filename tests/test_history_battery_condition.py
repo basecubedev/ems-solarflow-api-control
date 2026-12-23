@@ -31,7 +31,7 @@ from ems.history.provider import (
     normalize_series,
     pack_cells_of_series,
 )
-from ems.runtime_intents import DeviceRuntimeRole
+from ems.zendure.runtime_intents import DeviceRuntimeRole
 
 pytestmark = [pytest.mark.contract]
 

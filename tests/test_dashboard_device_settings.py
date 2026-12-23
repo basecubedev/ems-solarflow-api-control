@@ -9,8 +9,9 @@ import pytest
 
 from dashboard.server import _offered_device_settings
 from dashboard.telemetry import _device_settings_card
-from ems import device_settings, runtime_commands
-from ems.device_settings import SETTINGS
+from ems import runtime_commands
+from ems.zendure import device_settings
+from ems.zendure.device_settings import SETTINGS
 from tests.test_device_settings import Inverter, _ems, _set, make_install
 
 pytestmark = [
