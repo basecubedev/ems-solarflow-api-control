@@ -22,7 +22,8 @@ from unittest.mock import patch
 import pytest
 
 from ems import config as cfg
-from ems.controller import FULL_CHARGE_ASSIST_REASON, EMSController
+from ems.controller import EMSController
+from ems.zendure.full_charge_assist import FULL_CHARGE_ASSIST_REASON
 from ems.diagnostics import diagnose_battery_full_charge_status
 from ems.state_store import (
     BatteryFullChargeStateStore,

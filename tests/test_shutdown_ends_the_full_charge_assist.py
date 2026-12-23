@@ -30,11 +30,8 @@ import pytest
 from ems import config as cfg
 from ems.charge_record import EXIT_RESEND_SECONDS, FOUND_EXIT_ATTEMPTS
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
-from ems.controller import (
-    FULL_CHARGE_ASSIST_REASON,
-    FULL_CHARGE_ASSIST_RESTORE_REASON,
-    EMSController,
-)
+from ems.controller import EMSController
+from ems.zendure.full_charge_assist import FULL_CHARGE_ASSIST_REASON, FULL_CHARGE_ASSIST_RESTORE_REASON
 from ems.state_store import BatteryFullChargeStateStore
 from tests.test_ac_charge_regulator import (
     IDLE_EXIT,

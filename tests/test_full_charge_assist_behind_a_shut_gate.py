@@ -29,7 +29,7 @@ import pytest
 
 from dashboard.telemetry import _battery_full_charge_assist_payload
 from ems import config as cfg
-from ems.controller import FULL_CHARGE_ASSIST_REASON
+from ems.zendure.full_charge_assist import FULL_CHARGE_ASSIST_REASON
 from test_ac_charge_regulator import IDLE_EXIT, following_mqtt_device
 from test_shutdown_ends_the_full_charge_assist import (
     DUE,

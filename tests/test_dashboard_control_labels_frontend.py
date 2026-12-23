@@ -63,7 +63,7 @@ UNREADABLE = {
     ("ems/target_control.py", "calculate_targets", "cap.reason"):
         "a capability's reason, which DeviceCapabilities, frozen, takes where one is made or "
         "replaced; every DeviceCapabilities(...) and replace(..., reason=...) call in ems/ is walked",
-    ("ems/target_control.py", "detect_capabilities", "','.join(reasons)"):
+    ("ems/zendure/capabilities.py", "detect_capabilities", "','.join(reasons)"):
         "the signals detect_capabilities puts into reasons; every use of the name reasons in it, "
         "or in a function nested in it, is walked, and one that is not a method call, a plain "
         "assignment, the join or a truth test in its own scope is reported",
@@ -479,4 +479,4 @@ def test_only_the_full_charge_assist_holds_a_device_in_its_output_role():
         for node in ast.walk(module.tree):
             if isinstance(node, ast.Call) and _may_hold_an_output_role(node):
                 holders.add((module.rel, getattr(module.scope_of.get(node), "name", None)))
-    assert holders == {("ems/controller.py", "full_charge_assist_intent")}
+    assert holders == {("ems/zendure/full_charge_assist.py", "full_charge_assist_intent")}
