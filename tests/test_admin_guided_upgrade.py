@@ -486,7 +486,7 @@ def test_backup_uses_compose_run_when_no_running_container(tmp_path):
     assert compose.oneoff_calls
     call = compose.oneoff_calls[0]
     assert call["service"] == "ems"
-    assert call["command"] == ["python3", "emsctl.py", "backup", "create", "--verify"]
+    assert call["command"] == ["python3", "emsctl.py", "backup", "create", "--verify", "--purpose", "auto"]
     backup = next(s for s in result["steps"] if s["id"] == "backup")
     assert backup["status"] == "ok"
     assert backup["detail"] == "via compose one-off EMS container"
@@ -517,8 +517,8 @@ def test_backup_uses_docker_exec_when_ems_container_running(tmp_path):
     assert len(exec_calls) == 1
     argv = exec_calls[0]
     assert argv[:3] == ["docker", "exec", "ems-solarflow-api-control"]
-    assert argv[-5:] == [
-        "python3", "/app/emsctl.py", "backup", "create", "--verify",
+    assert argv[-7:] == [
+        "python3", "/app/emsctl.py", "backup", "create", "--verify", "--purpose", "auto",
     ]
     # The backup is bounded where it runs, not only in this process.
     assert EXEC_GUARD in argv
@@ -2938,3 +2938,65 @@ def test_an_unreadable_config_stops_the_upgrade_before_anything_is_written(
     assert result["ok"] is False
     assert result["reason"] == "config_invalid"
     assert config.read_text(encoding="utf-8") == content
+
+
+def test_the_update_backup_of_an_ems_from_before_the_purpose_option_is_made_without_it(tmp_path):
+    install = _install(tmp_path)
+    releases = _prepared_release(tmp_path)
+    docker = FakeDockerWithContainer(container=_running_ems())
+
+    class OldEms(FakeRun):
+        def __call__(self, argv, *args, **kwargs):
+            if argv[:2] == ["docker", "exec"] and "--purpose" in argv:
+                self.calls.append({"argv": list(argv)})
+                return SimpleNamespace(returncode=2, stdout="", stderr="emsctl.py: error: unrecognized arguments: --purpose auto")
+            return super().__call__(argv, *args, **kwargs)
+
+    fake_run = OldEms(returncode=0, stdout=f"Backup created:\n  {BACKUP_ARCHIVE_PATH}\nVerified: 2 files")
+    compose = FakeCompose()
+    executor = GuidedUpgradeExecutor(
+        release_manager=FakeReleaseManager(releases, prepared=TAG),
+        compose=compose,
+        docker_cli=docker,
+        ems_cli=FakeEmsCli("ok"),
+        ems_tool=EmsToolRunner(docker=docker, compose=compose, run=fake_run),
+        install_context_provider=lambda: detect_install_context(base_dir=str(install)),
+    )
+    result = executor.execute(TAG, ALL_OPTIONS, confirm=True)
+
+    exec_calls = [c["argv"] for c in fake_run.calls if c["argv"][:2] == ["docker", "exec"]]
+    assert [argv[-3:] for argv in exec_calls] == [["--verify", "--purpose", "auto"], ["backup", "create", "--verify"]]
+    backup = next(s for s in result["steps"] if s["id"] == "backup")
+    assert (backup["status"], backup["archive"]) == ("ok", BACKUP_ARCHIVE_PATH)
+
+
+def test_an_update_backup_that_fails_for_another_reason_is_not_tried_again_without_the_purpose(tmp_path):
+    from admin.guided_upgrade import _refuses_the_purpose
+    from admin.ems_tool import EmsToolResult
+
+    assert _refuses_the_purpose(EmsToolResult("container", False, 2, "emsctl.py: error: unrecognized arguments: --purpose auto", None))
+    assert not _refuses_the_purpose(EmsToolResult("container", False, 1, "emsctl.py: error: unrecognized arguments: --purpose auto", None))
+    assert not _refuses_the_purpose(EmsToolResult("container", False, 2, "emsctl.py: error: unrecognized arguments: --other", None))
+    assert not _refuses_the_purpose(EmsToolResult("blocked", True, None, None, "no EMS"))
+
+
+def test_an_update_backup_that_fails_on_an_ems_that_knows_the_purpose_runs_once(tmp_path):
+    install = _install(tmp_path)
+    releases = _prepared_release(tmp_path)
+    docker = FakeDockerWithContainer(container=_running_ems())
+    fake_run = FakeRun(returncode=1, stderr="Backup verification failed: archive is truncated")
+    compose = FakeCompose()
+    executor = GuidedUpgradeExecutor(
+        release_manager=FakeReleaseManager(releases, prepared=TAG),
+        compose=compose,
+        docker_cli=docker,
+        ems_cli=FakeEmsCli("ok"),
+        ems_tool=EmsToolRunner(docker=docker, compose=compose, run=fake_run),
+        install_context_provider=lambda: detect_install_context(base_dir=str(install)),
+    )
+    result = executor.execute(TAG, ALL_OPTIONS, confirm=True)
+
+    exec_calls = [c["argv"] for c in fake_run.calls if c["argv"][:2] == ["docker", "exec"]]
+    assert [argv[-2:] for argv in exec_calls] == [["--purpose", "auto"]]
+    assert result["ok"] is False
+    assert next(s for s in result["steps"] if s["id"] == "backup")["status"] == "error"

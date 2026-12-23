@@ -1140,6 +1140,16 @@ Examples:
         help="create: PBKDF2-SHA256 iteration count (default: 300000).",
     )
     backup.add_argument(
+        "--purpose",
+        choices=("manual", "auto"),
+        default="manual",
+        help=(
+            "create: what the backup is for -- manual (default), or auto for one "
+            "a program makes, as an update does before it replaces the EMS; the "
+            "Admin console's Cleanup counts auto backups and keeps the newest."
+        ),
+    )
+    backup.add_argument(
         "--verify",
         dest="verify",
         action="store_true",
@@ -3439,7 +3449,7 @@ def handle_backup_create(args, config):
 
     path = backup_mod.create_config_backup(
         config,
-        backup_purpose="manual",
+        backup_purpose=getattr(args, "purpose", None) or "manual",
         backup_dir=getattr(args, "output_dir", None),
         password=password,
         encryption_options=options["encryption_options"],
@@ -3523,7 +3533,7 @@ def handle_backup_create_database(args, config):
         config,
         base_dir=BASE_DIR,
         backup_dir=getattr(args, "output_dir", None),
-        backup_purpose="manual",
+        backup_purpose=getattr(args, "purpose", None) or "manual",
         password=password,
         encryption_options=options["encryption_options"],
         compression_level=options["compression_level"],
@@ -3774,7 +3784,7 @@ def handle_backup_create_influxdb(args, config):
             config,
             base_dir=BASE_DIR,
             backup_dir=getattr(args, "output_dir", None),
-            backup_purpose="manual",
+            backup_purpose=getattr(args, "purpose", None) or "manual",
             password=password,
             encryption_options=options["encryption_options"],
             compression_level=options["compression_level"],
