@@ -557,6 +557,10 @@ When battery top-up is used, the final constraint pass keeps the normal device
 and capability limits but does not clamp the intentional top-up back to the
 PV-only limits.
 
+Unmet demand below a microwatt is what float rounding leaves of a split target,
+not demand: it starts no top-up, and the PV-only limits stay. Python 3.11 and
+3.12 round that split differently, and the EMS decides the same on both.
+
 ## Battery Care
 
 The SolarFlow 800 Pro 2 holds its battery at minSoc with a discharge floor

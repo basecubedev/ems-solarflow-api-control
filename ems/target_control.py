@@ -632,6 +632,22 @@ def pv_held_back(cap, pv):
     return cap is not None and cap < round(pv)
 
 
+ROUNDING_RESIDUE_W = 1e-6
+
+
+def beyond_rounding(missing_w):
+    """``missing_w`` when it is a shortfall, else 0: what float rounding leaves of a covered target is none.
+
+    A target split by weights rarely adds back to itself exactly: 5.7e-14 W
+    could stay missing, which asked a battery to top up, dropped the PV-only
+    final limits and explained a top-up nobody made. The residue also differs
+    between Python 3.11 and 3.12, whose ``sum()`` of floats is compensated, so
+    the same cycle decided one way on one and the other way on the other.
+    """
+
+    return missing_w if missing_w > ROUNDING_RESIDUE_W else 0
+
+
 def release_balanced_pv(
     targets,
     states,
@@ -654,7 +670,7 @@ def release_balanced_pv(
     battery, and a device the EMS cannot write to stays at what it delivers.
     """
 
-    missing = requested_total - sum(targets)
+    missing = beyond_rounding(requested_total - sum(targets))
     if missing <= 0:
         return targets
     headroom = []
@@ -819,7 +835,7 @@ def top_up_after_pv_first(
 
     targets = deliverable_targets
     pv_first_total = sum(targets)
-    missing = max(0, requested_total - pv_first_total)
+    missing = beyond_rounding(requested_total - pv_first_total)
     released = [0] * len(targets)
 
     if missing <= 0:
@@ -917,7 +933,7 @@ def top_up_after_pv_first(
         released = [after - before for after, before in zip(given, targets)]
         targets = given
 
-    unmet = max(0, requested_total - sum(targets))
+    unmet = beyond_rounding(requested_total - sum(targets))
 
     if unmet > 0:
         reason = "no_topup_candidates" if topup_total <= 0 else "topup_limited"
@@ -1344,7 +1360,7 @@ def calculate_targets(
                     pv_only_limits
                 )
 
-            pv_unmet = new_total - sum(targets)
+            pv_unmet = beyond_rounding(new_total - sum(targets))
             if explain:
                 add_limit(
                     "pv_only_target_limit",
@@ -1383,7 +1399,7 @@ def calculate_targets(
                 kept_pv=(pv_only_limits, base_pv_weights)
             )
             if explain:
-                still_unmet = max(0, new_total - delivered_pv_first - sum(released))
+                still_unmet = beyond_rounding(new_total - delivered_pv_first - sum(released))
                 for limit in explanation_limits:
                     if limit.name == "pv_only_target_limit":
                         limit.active = still_unmet > 0
