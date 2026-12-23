@@ -29,6 +29,7 @@ from ems import config as cfg
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS, OUTPUT_CONTROL_DEFAULTS
 from ems.mqtt_control.dispatch import published
 from tests.test_ac_charge_regulator import Harness, charging_device, following_device, surplus_state
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.power_control,
@@ -224,7 +225,7 @@ def test_a_reading_the_dead_time_holds_back_during_the_count_keeps_the_device_ch
         return published(value)
 
     slow_device = {**OUTPUT_CONTROL_DEFAULTS, "write_dead_time_seconds": 6.0}
-    with patch("ems.controller.dispatch_device_write", side_effect=dispatch), patch.object(
+    with patch_controller_name("dispatch_device_write", side_effect=dispatch), patch.object(
         cfg, "DRY_RUN", False
     ), patch.object(cfg, "SIMULATION_MODE", False), patch.object(
         cfg, "ALLOW_HARDWARE_WRITES", True

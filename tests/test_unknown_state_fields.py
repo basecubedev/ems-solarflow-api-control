@@ -51,6 +51,7 @@ from test_battery_full_charge_assist import device as assist_device
 from test_shutdown_ends_the_full_charge_assist import POWER, Assist, FullReport, charging_item
 from test_unknown_ac_mode import _Device
 from test_write_gates import RuntimeStateStub, ShellyStub, device
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -1272,8 +1273,7 @@ def test_the_reconciler_reports_an_ac_mode_write_it_sent_whatever_the_answer():
         failed = controller.reconcile_ac_mode_intent(controlled, current, intent)
         controlled.session.post.side_effect = TimeoutError("read timed out")
         unanswered = controller.reconcile_ac_mode_intent(controlled, current, intent)
-        with patch(
-            "ems.controller.write_device_properties",
+        with patch_controller_name("write_device_properties",
             return_value=dispatch.rejected(None, reason="transport_property_writes_unsupported"),
         ):
             unsent = controller.reconcile_ac_mode_intent(controlled, current, intent)

@@ -30,6 +30,7 @@ from ems.retired_defaults import CONFIG_REVISION_KEY, DEFAULTS_REVISION
 from tests.test_ac_charge_regulator import FollowingHardware, following_http_device
 from tests.test_off_means_off import Runtime
 from tests.test_write_gates import ShellyStub
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -88,7 +89,7 @@ def battery_only(ac_mode, input_limit):
 @contextmanager
 def winter_loop():
     with (
-        patch("ems.controller.datetime", WinterClock),
+        patch_controller_name("datetime", WinterClock),
         patch.object(cfg, "WINTER_CONFIG", {**cfg.WINTER_DEFAULTS, "enabled": True}),
         patch.object(cfg, "ZENDURE_CONFIG", [{"name": "WR1", "pv_kwp": 0}]),
         patch.object(cfg, "DRY_RUN", False),

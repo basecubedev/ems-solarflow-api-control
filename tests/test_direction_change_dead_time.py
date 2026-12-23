@@ -26,6 +26,7 @@ from ems.power_direction import drawing_a_charge
 from ems.write_dead_time import MAX_HELD_IN_A_ROW, WriteDeadTime
 from tests.test_ac_charge_regulator import IMMEDIATE_EXIT, charging_device
 from tests.test_write_gates import RuntimeStateStub, state
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -195,8 +196,7 @@ class ChargeLoop:
 
     def run(self, seconds):
         feature = {**AC_CHARGE_CONTROL_DEFAULTS, **({} if self.exit_count else IMMEDIATE_EXIT), "enabled": True}
-        with patch("time.monotonic", self.clock), patch(
-            "ems.controller.dispatch_device_write", side_effect=self.dispatch
+        with patch("time.monotonic", self.clock), patch_controller_name("dispatch_device_write", side_effect=self.dispatch
         ), patch("ems.controller.fetch_all_devices", side_effect=self.states), patch(
             "ems.controller.cfg.SYSTEM_ENABLED", True
         ), patch("ems.controller.cfg.MAX_TOTAL_POWER", 800), patch(

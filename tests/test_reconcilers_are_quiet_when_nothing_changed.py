@@ -23,6 +23,7 @@ from ems import config as cfg
 from ems.config import AC_CHARGE_CONTROL_DEFAULTS
 from ems.controller import EMSController
 from tests.test_write_gates import ShellyStub, device, state
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.power_control,
@@ -92,10 +93,9 @@ def run_cycles(item, *, cycles=1, load=0, clock=WinterMorning, drift=None):
         lambda dev, value, **_kwargs: outputs.append(int(value)) or True
     )
 
-    with patch("ems.controller.datetime", clock), patch(
+    with patch_controller_name("datetime", clock), patch(
         "ems.controller.fetch_all_devices", return_value=[item]
-    ), patch(
-        "ems.controller.write_device_properties",
+    ), patch_controller_name("write_device_properties",
         side_effect=lambda dev, props, **kw: properties.append(props) or True,
     ), patch(
         "ems.controller.cfg.ARGS", SimpleNamespace(replay=None, simulate=False)

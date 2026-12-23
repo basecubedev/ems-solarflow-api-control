@@ -37,6 +37,7 @@ from test_battery_full_charge_assist import state
 from test_full_charge_assist_behind_a_shut_gate import _state_writes
 from test_shutdown_ends_the_full_charge_assist import POWER, Assist
 from test_write_gates import ShellyStub
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -94,7 +95,7 @@ class Day(Assist):
 
         with (
             super().loop(ac_mode=ac_mode, **gate_options),
-            patch("ems.controller.datetime", Clock),
+            patch_controller_name("datetime", Clock),
             patch.object(cfg, "MIN_OUTPUT_LIMIT", self.min_output_limit),
             patch.object(
                 cfg,

@@ -22,6 +22,7 @@ import pytest
 from ems.clients import ZendureClient
 from ems.config_catalog import _SECTIONS
 from ems.zendure_mqtt.device_client import ZendureMqttDeviceClient
+from tests.helpers.controller import controller_sources
 
 pytestmark = [
     pytest.mark.contract,
@@ -424,7 +425,7 @@ def test_the_admin_editor_offers_exactly_the_settings_that_exist():
 
 # Where AC-charging events are raised, and where an operator is told they exist.
 EVENT_SOURCES = (
-    "ems/controller.py",
+    *controller_sources(),
     "ems/ac_charge_control.py",
     "ems/config.py",
     "ems/simulation.py",

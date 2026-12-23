@@ -73,6 +73,40 @@ class RuntimeStateStub:
         return self.devices.get(device_name, {}).get(key, default)
 
 
+def controller_modules():
+    """The controller's module and the module of each mixin it is built from (``ems.zendure``)."""
+
+    return tuple(dict.fromkeys(
+        cls.__module__ for cls in EMSController.__mro__ if cls.__module__ == "ems.controller" or cls.__module__.startswith("ems.")
+    ))
+
+
+def controller_sources():
+    """The source files of the controller and its mixins, relative to the checkout (``ems/controller.py`` first)."""
+
+    return tuple(f"{module.replace('.', '/')}.py" for module in controller_modules())
+
+
+@contextlib.contextmanager
+def patch_controller_name(name, new=None, **kwargs):
+    """Patch ``name`` in the controller and in every mixin module that uses it, all with the same object.
+
+    The controller's methods live in several modules (``ems.zendure``
+    mixins); a test that watches ``log_event`` or replaces a write helper
+    sees every call, wherever the method that makes it lives.
+    """
+
+    import sys
+    from unittest.mock import MagicMock
+
+    replacement = MagicMock(**kwargs) if new is None else new
+    with contextlib.ExitStack() as stack:
+        for module in controller_modules():
+            if hasattr(sys.modules[module], name):
+                stack.enter_context(patch(f"{module}.{name}", replacement))
+        yield replacement
+
+
 def make_state(**overrides) -> DeviceState:
     """A healthy, discharge-capable device state; override any field."""
 

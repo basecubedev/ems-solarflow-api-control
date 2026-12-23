@@ -15,6 +15,7 @@ from ems.zendure.runtime_intents import (
     ac_input_intent,
     ac_output_intent,
 )
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.power_control,
@@ -607,7 +608,7 @@ class WriteGateTest(unittest.TestCase):
             runtime_state=RuntimeStateStub()
         )
 
-        with patch("ems.controller.log_event") as log_event:
+        with patch_controller_name("log_event") as log_event:
             controller.reconcile_ac_mode_intent(
                 controlled,
                 state(ac_mode=2),
@@ -902,7 +903,7 @@ class WriteGateTest(unittest.TestCase):
         with patch(
             "ems.controller.cfg.state_reconciliation_writes_allowed",
             return_value=True
-        ), patch("ems.controller.log_event") as log_event:
+        ), patch_controller_name("log_event") as log_event:
             controller.reconcile_ac_mode_intent(
                 controlled,
                 state(ac_mode=0),
@@ -968,7 +969,7 @@ class WriteGateTest(unittest.TestCase):
         with patch(
             "ems.controller.cfg.state_reconciliation_writes_allowed",
             return_value=False
-        ), patch("ems.controller.log_event") as log_event:
+        ), patch_controller_name("log_event") as log_event:
             controller.reconcile_ac_mode_intent(
                 controlled,
                 state(ac_mode=2),
@@ -1071,7 +1072,7 @@ class WriteGateTest(unittest.TestCase):
         with patch(
             "ems.controller.cfg.state_reconciliation_writes_allowed",
             return_value=True
-        ), patch("ems.controller.log_event") as log_event:
+        ), patch_controller_name("log_event") as log_event:
             controller.reconcile_runtime_ac_charge_power(
                 controlled,
                 state(ac_mode=1, input_limit_w=200),
@@ -1230,7 +1231,7 @@ class WriteGateTest(unittest.TestCase):
         entered = {"runtime_role": "ac_input", "ac_charge_power_w": 300}
 
         def named():
-            with patch("ems.controller.log_event") as log_event, patch(
+            with patch_controller_name("log_event") as log_event, patch(
                 "ems.controller.cfg.state_reconciliation_writes_allowed",
                 return_value=True,
             ):
@@ -1282,7 +1283,7 @@ class WriteGateTest(unittest.TestCase):
         report = state(ac_mode=1, input_limit_w=600, charge_max_limit_w=1000)
 
         def named(gate_open):
-            with patch("ems.controller.log_event") as log_event, patch(
+            with patch_controller_name("log_event") as log_event, patch(
                 "ems.controller.cfg.state_reconciliation_writes_allowed",
                 return_value=gate_open,
             ):
@@ -1382,7 +1383,7 @@ class WriteGateTest(unittest.TestCase):
         with patch(
             "ems.controller.cfg.state_reconciliation_writes_allowed",
             return_value=False
-        ), patch("ems.controller.log_event") as log_event:
+        ), patch_controller_name("log_event") as log_event:
             controller.reconcile_runtime_ac_charge_power(
                 controlled,
                 state(ac_mode=1, input_limit_w=0),
@@ -1416,7 +1417,7 @@ class WriteGateTest(unittest.TestCase):
         with patch(
             "ems.controller.cfg.state_reconciliation_writes_allowed",
             return_value=True
-        ), patch("ems.controller.log_event") as log_event:
+        ), patch_controller_name("log_event") as log_event:
             controller.reconcile_runtime_ac_charge_power(
                 controlled,
                 state(ac_mode=1, input_limit_w=0),

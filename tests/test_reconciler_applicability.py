@@ -23,6 +23,7 @@ both directions, and nothing has yet observed hardware that reports none.
 import pytest
 
 from tests.test_write_gates import device, state as base_state
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.power_control,
@@ -61,11 +62,9 @@ def _state(pack_num, **overrides):
 
 
 def _writes(controller, call):
-    from unittest.mock import patch
 
     recorded = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, props, **kw: recorded.append(dict(props)) or True,
     ):
         call()

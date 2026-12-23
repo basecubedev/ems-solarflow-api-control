@@ -23,6 +23,7 @@ from ems.zendure.runtime_intents import REGULATOR_CHARGE_REASON
 from ems.zendure.capabilities import detect_capabilities
 from tests.test_write_gates import RuntimeStateStub, ShellyStub, device, state
 from tests.helpers.zensdk_profiles import register_zensdk_model_without_charge
+from tests.helpers.controller import patch_controller_name
 
 IMMEDIATE_EXIT = {"charge_hysteresis_w": 50, "exit_confirm_cycles": 1}
 
@@ -260,8 +261,7 @@ def test_simulation_dispatches_no_charge_to_hardware():
         harness.controller
     )
 
-    with patch("ems.controller.cfg.SIMULATION_MODE", True), patch(
-        "ems.controller.dispatch_device_write"
+    with patch("ems.controller.cfg.SIMULATION_MODE", True), patch_controller_name("dispatch_device_write"
     ) as dispatch:
         harness.run(cycles=20)
 
@@ -880,8 +880,7 @@ def test_the_state_reconciler_does_not_fight_the_regulator_over_ac_mode():
     harness.controller.set_output_limit = hardware
 
     written = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, properties, **kw: written.append(properties) or True,
     ):
         harness.run(cycles=25, states=[item])
@@ -984,7 +983,7 @@ def test_a_device_that_drifts_out_of_charge_mode_is_put_back():
         hardware(dev, value, **kwargs)
 
     harness.controller.set_output_limit = record
-    with patch("ems.controller.write_device_properties", return_value=True):
+    with patch_controller_name("write_device_properties", return_value=True):
         harness.run(cycles=20, states=[item])
         assert harness.controller.charge_direction.charging is True
         assert item.ac_mode == 1
@@ -1089,7 +1088,7 @@ def test_the_rate_limit_is_said_once_per_episode_not_once_per_cycle(lagging_load
 
     harness, item = collapsed_band_harness(0)
 
-    with patch("ems.controller.log_event") as log:
+    with patch_controller_name("log_event") as log:
         for _ in range(200):
             harness.run(cycles=1, states=[item])
 
@@ -2106,8 +2105,7 @@ def test_a_firmware_charge_settling_in_is_not_fought_by_the_reconciler():
     harness, hardware = floor_harness(item, load=300)
     harness.controller.device_state_writes_allowed = lambda dev: True
     reconciled = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, properties, **kw: reconciled.append(properties) or True,
     ):
         harness.run(cycles=2, states=[item])
@@ -2170,8 +2168,7 @@ def test_switching_control_back_on_does_not_end_a_running_charge(soc):
     controller.note_control_enabled(False)
     controller.note_control_enabled(True)
     reconciled = []
-    with patch(
-        "ems.controller.write_device_properties",
+    with patch_controller_name("write_device_properties",
         side_effect=lambda dev, properties, **kw: reconciled.append(properties) or True,
     ):
         harness.run(cycles=2, states=[item], load=0)

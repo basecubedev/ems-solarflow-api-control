@@ -17,6 +17,7 @@ import pytest
 
 from ems import config as cfg
 from ems.controller import EMSController
+from tests.helpers.controller import patch_controller_name
 
 pytestmark = [
     pytest.mark.unit,
@@ -44,7 +45,7 @@ def _captured_writes():
         writes.append(dict(payload))
         return True
 
-    with patch("ems.controller.write_device_properties", capture), patch.object(
+    with patch_controller_name("write_device_properties", capture), patch.object(
         cfg, "state_reconciliation_writes_allowed", lambda gate: True
     ):
         yield writes
