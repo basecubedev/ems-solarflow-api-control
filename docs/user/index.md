@@ -74,6 +74,7 @@ Two user paths, both converging on the same standard `config/config.json`.
 | Path | Audience | Start |
 | --- | --- | --- |
 | Admin Console | Most users | [admin-console.md](admin-console.md) |
+| Proxmox VE container | A Proxmox VE 9 server; one command prepares the Admin Console in a container | [proxmox.md](proxmox.md) |
 | Appliance image | A Raspberry Pi dedicated to EMS — Pi 3, 3B+, 4 or 5 | [appliance/index.md](appliance/index.md) |
 
 The appliance is a prepared image rather than an install onto an existing
