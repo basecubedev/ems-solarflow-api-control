@@ -10,7 +10,7 @@
   import Icon from "../../../shared/ui/Icon.svelte";
   import { t, fmt, codesText } from "../i18n/i18n.svelte.js";
   import { live } from "../state/live.svelte.js";
-  import { activeLimits, inactiveLimits, codeItems, has, LIMIT_REASONS, limitValueText, noteText } from "../lib/control.js";
+  import { activeLimits, inactiveLimits, codeItems, has, LIMIT_REASONS, limitValueText, noteText, summaryDeadband } from "../lib/control.js";
   import { gridTargetText } from "../lib/gridTarget.js";
 
   const f = $derived(fmt());
@@ -21,6 +21,8 @@
   const limits = $derived(activeLimits(explain));
   const inactive = $derived(inactiveLimits(explain).map((limit) => codesText(codeItems(limit.name)) || limit.name));
   const notes = $derived((Array.isArray(explain?.notes) ? explain.notes : []).filter(Boolean));
+  const deadband = $derived(summaryDeadband(explain));
+  const deadbandText = $derived(!deadband ? "—" : deadband.low === deadband.high ? f.power(deadband.low) : `${f.number(deadband.low, 0)}–${f.power(deadband.high)}`);
 </script>
 
 <Card icon="gauge" tone="c-inv" title={t("control.now")} span="span-12">
@@ -47,7 +49,7 @@
       <Fact label={t("control.effective")} icon="crosshair" tone="c-inv" value={f.power(explain.effective_target_total_w)} />
       <Fact label={t("control.commanded")} icon="send" tone="c-inv" value={f.power(explain.commanded_total_w)} />
       <Fact label={t("control.maxTotal")} icon="sliders-horizontal" tone="c-soc" value={f.power(explain.max_total_power_w)} />
-      <Fact label={t("control.deadband")} icon="move-horizontal" tone="c-soc" value={f.power(explain.deadband_w)} />
+      <Fact label={t("control.deadband")} icon="move-horizontal" tone="c-soc" value={deadbandText} missing={!deadband} />
       <Fact label={t("control.minOutput")} icon="sliders-horizontal" tone="c-soc" value={f.power(explain.min_output_limit_w)} missing={!has(explain.min_output_limit_w)} />
       <Fact label={t("control.undistributed")} icon="gauge" tone="c-soc" value={f.power(explain.undistributed_target_w)} missing={!has(explain.undistributed_target_w)} />
     </div>

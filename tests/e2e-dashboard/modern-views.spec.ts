@@ -479,6 +479,16 @@ test.describe("Modern dashboard views: control @smoke", () => {
     await expect(now).toContainText("Control is switched off.");
   });
 
+  test("a cycle that reports no deadband of its own names the one its devices report, as the EMS sends it", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      delete body.control_explain.deadband_w;
+      for (const device of Object.values(body.control_explain.devices) as Record<string, unknown>[]) device.deadband_w = 2;
+    });
+    await openModern(page, "#/control");
+    const now = page.getByRole("region", { name: "What the EMS is doing now" });
+    await expect(now.locator(".fact").filter({ hasText: "Deadband" }).locator(".fact-value")).toHaveText("2\u00a0W");
+  });
+
   test("the cycle is said in a sentence with its figures, its active limit and reason, the gates not active, and the EMS's notes", async ({ page }) => {
     await shapeLive(page, distinctCycle);
     await openModern(page, "#/control");
