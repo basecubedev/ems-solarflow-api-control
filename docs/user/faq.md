@@ -80,7 +80,9 @@ browser-guided setup with device discovery and maintenance. Use the **appliance
 image** if you want a Raspberry Pi that does nothing else and manages itself.
 Both use the same `config/config.json` layout. See the
 [Admin Console guide](admin-console.md) and the
-[appliance guides](appliance/index.md). **Docker Bootstrap**, the shell
+[appliance guides](appliance/index.md). On a **Proxmox VE 9** server, one
+command creates a container with Docker and the Admin Console:
+[Proxmox VE container](proxmox.md). **Docker Bootstrap**, the shell
 installer without the console, is discontinued since v0.11.0; see
 [Docker Bootstrap (discontinued)](docker-bootstrap.md).
 

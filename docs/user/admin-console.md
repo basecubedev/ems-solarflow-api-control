@@ -331,6 +331,9 @@ Full host requirements: [hardware-requirements.md](hardware-requirements.md#soft
 
 ### Install
 
+On a Proxmox VE 9 server, one command does all of this in a new container,
+Docker included: [Proxmox VE container](proxmox.md).
+
 Install and start the Admin Console in a local EMS folder:
 
 ```bash

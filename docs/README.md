@@ -34,6 +34,7 @@ source-checkout path for development and contributing, not a normal user setup.
 | Path | Audience | Start here |
 | --- | --- | --- |
 | Admin Console | Most users | [Admin Console](user/admin-console.md) |
+| Proxmox VE container | A Proxmox VE 9 server: one command creates a container with Docker and the Admin Console | [Proxmox VE container](user/proxmox.md) |
 | Appliance image | A Raspberry Pi dedicated to EMS — Pi 3, 3B+, 4 or 5 | [Appliance guides](user/appliance/index.md) |
 | Developer Setup | Developers and contributors only | [Developer Setup](developer/developer-setup.md) |
 | Docker Bootstrap (discontinued) | Installations made with it before v0.11.0 | [Move to the Admin Console](user/docker-bootstrap.md#move-to-the-admin-console) |
@@ -64,6 +65,7 @@ layout.
 | Model | Document | Use |
 |---|---|---|
 | Admin Console | [user/admin-console.md](user/admin-console.md) | Recommended browser-guided setup, discovery, maintenance, updates and backups. |
+| Proxmox VE container | [user/proxmox.md](user/proxmox.md) | One command on a Proxmox VE host: a container with Docker and the Admin Console. |
 | Docker Bootstrap (discontinued) | [user/docker-bootstrap.md](user/docker-bootstrap.md) | Discontinued since v0.11.0: how an existing installation moves to the Admin Console. |
 | Appliance image | [user/appliance/index.md](user/appliance/index.md) | A flashed Raspberry Pi that runs EMS and nothing else, and updates itself. |
 

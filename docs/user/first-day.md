@@ -19,7 +19,7 @@ dashboard is in it, not the Admin Console with the guided setup.
   reader on your electricity meter. Which fits in which country:
   [grid meters by country](supported-setups.md#grid-meters-by-country).
 - **A machine that is always on**: a 64-bit Linux machine you already run
-  with Docker, or a Raspberry Pi for the appliance image. 512 MB of RAM are
+  with Docker, a Proxmox VE server, or a Raspberry Pi for the appliance image. 512 MB of RAM are
   enough, 1 GB with the optional energy history. Which Raspberry Pi fits which
   way: [Hardware requirements](hardware-requirements.md#which-raspberry-pi).
 - **One home network** for all of them, and internet access once, to download
@@ -37,6 +37,7 @@ Pick the path that matches your machine.
 | --- | --- | --- |
 | A Raspberry Pi that does nothing else | Write the appliance image to a card, plug in Ethernet, power on, open `http://ems-solarflow.local:8088`, create the password and install EMS Admin | [Flashing the card](appliance/install.md), then [First start](appliance/first-start.md) |
 | A machine you already run with Docker | Run the install script, open `http://<host>:8090` and create the password | [Admin Console](admin-console.md), then [First start and sign-in](admin/first-start.md) |
+| A Proxmox VE 9 server | Run one command in the host's shell, open the address it names on port 8090 and create the password | [Proxmox VE container](proxmox.md), then [First start and sign-in](admin/first-start.md) |
 
 The appliance image is **partly confirmed on physical hardware**: one
 Raspberry Pi 3B+ has booted it and updated itself, but nothing is proven yet
