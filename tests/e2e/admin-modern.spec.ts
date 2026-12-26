@@ -29,6 +29,16 @@ async function openModern(page: Page, hash = "") {
   if (!hash) await expect(page).toHaveURL(/\/#\/assistant$/);
 }
 
+
+/** Adds a device the way the page offers it: **Add a device**, then its row. */
+async function addDevice(page, id) {
+  await page.getByTestId("add-device").click();
+  const dialog = page.getByTestId("add-device-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId(`add-${id}`).click();
+  await expect(dialog).toBeHidden();
+}
+
 test.describe("Modern Admin: signing in", { tag: ["@smoke"] }, () => {
   test("a wrong password is refused in words, the right one opens the console, signing out leads to the Overview", async ({ page }) => {
     await page.goto("/");
@@ -372,12 +382,12 @@ test.describe("Modern Admin: overview and status", { tag: ["@smoke"] }, () => {
   test("an inverter just added stays open when the next one is added", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const inverters = page.locator('section.device[data-device^="inverter-"]');
-    await page.getByTestId("add-inverter").click();
+    await addDevice(page, "local");
     const first = inverters.last();
     const firstId = await first.getAttribute("data-device");
     await expect(first.locator("button.summary")).toHaveAttribute("aria-expanded", "true");
 
-    await page.getByTestId("add-inverter").click();
+    await addDevice(page, "local");
     await expect(inverters.last()).not.toHaveAttribute("data-device", firstId as string);
     await expect(page.locator(`section.device[data-device="${firstId}"] button.summary`)).toHaveAttribute("aria-expanded", "true");
   });
@@ -1286,13 +1296,43 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("settings-safety")).toContainText("Allow hardware writes");
   });
 
+  test("Add a device offers every kind in three groups, closes without adding on Esc, and on a phone stands on the bottom edge", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    const cards = editor.locator("[data-device]");
+    await expect(editor.locator('[data-device="inverter-0"]')).toBeVisible();
+    const before = await cards.count();
+    await page.getByTestId("add-device").click();
+    const dialog = page.getByTestId("add-device-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("h3")).toHaveText(["Zendure", "Batteries of other makers", "PV inverters and systems, read only"]);
+    await expect(dialog.locator("button.entry .name")).toHaveText([
+      "Zendure over the local API", "Zendure over MQTT", "Marstek Venus", "Anker SOLIX", "SunSpec inverter",
+      "OpenDTU", "AhoyDTU", "APsystems EZ1", "Huawei SUN2000", "Sungrow SG or SH", "Victron GX", "E3/DC",
+    ]);
+    await expect(dialog.locator("button.entry").filter({ has: page.locator(".pill") }).locator(".name")).toHaveText(["Marstek Venus", "Anker SOLIX"]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(cards).toHaveCount(before);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId("add-device").click();
+    await expect(dialog).toBeVisible();
+    const box = await page.locator("dialog.modal.bottom").boundingBox();
+    expect(Math.round(box.y + box.height)).toBe(844);
+    expect(Math.round(box.width)).toBe(390);
+    await dialog.getByTestId("add-anker").click();
+    await expect(dialog).toBeHidden();
+    await expect(cards).toHaveCount(before + 1);
+  });
+
   test("a device is changed, another added, both checked and saved", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
     const first = editor.locator('[data-device="inverter-0"]');
     await first.locator(".summary").click();
     await first.locator('[data-path="devices[].max_power"] input').fill("700");
-    await page.getByTestId("add-e3dc").click();
+    await addDevice(page, "e3dc");
     const e3dc = editor.locator('[data-device="e3dc-3"]');
     await expect(e3dc).toContainText("E3DC");
     await e3dc.locator('[data-path="e3dcHost"] input').fill("192.168.50.30");
@@ -1314,7 +1354,7 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
   test("an inverter an OpenDTU reads is added read only, checked and saved into the config", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
-    await page.getByTestId("add-opendtu").click();
+    await addDevice(page, "opendtu");
     const card = editor.locator('[data-device="opendtu-3"]');
     await expect(card).toContainText("Inverter read by an OpenDTU");
     await expect(card).toContainText("OpenDTU, read only");
@@ -1341,16 +1381,16 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     await expect(editor.locator('[data-device="opendtu-3"]')).toContainText("Balcony · 192.168.50.70 · SN 116491234567 · read only");
   });
 
-  test("a Huawei, a Sungrow and a Victron GX are added read only from their own buttons and saved with their defaults left out", async ({ page, seedAdminScenario }) => {
+  test("a Huawei, a Sungrow and a Victron GX are added read only from Add a device and saved with their defaults left out", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
     const kinds = [
-      { add: "add-huawei", key: "huawei", model: "Huawei SUN2000 inverter", unit: "1 (default)", ip: "192.168.50.20" },
-      { add: "add-sungrow", key: "sungrow", model: "Sungrow inverter (SG or SH)", unit: "1 (default)", ip: "192.168.50.30" },
-      { add: "add-victron", key: "victron", model: "PV of a Victron system (GX)", unit: "100 (default)", ip: "192.168.50.40" },
+      { add: "huawei", key: "huawei", model: "Huawei SUN2000 inverter", unit: "1 (default)", ip: "192.168.50.20" },
+      { add: "sungrow", key: "sungrow", model: "Sungrow inverter (SG or SH)", unit: "1 (default)", ip: "192.168.50.30" },
+      { add: "victron", key: "victron", model: "PV of a Victron system (GX)", unit: "100 (default)", ip: "192.168.50.40" },
     ];
     for (const [offset, kind] of kinds.entries()) {
-      await page.getByTestId(kind.add).click();
+      await addDevice(page, kind.add);
       const card = editor.locator(`[data-device="${kind.key}-${3 + offset}"]`);
       await expect(card).toContainText(kind.model);
       await expect(card.locator(`[data-path="${kind.key}Port"] input`)).toHaveAttribute("placeholder", "502 (default)");
@@ -1373,10 +1413,10 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     ]);
   });
 
-  test("a Marstek Venus is added from its own button, read only until its control is switched on, and saved as a Marstek entry", async ({ page, seedAdminScenario }) => {
+  test("a Marstek Venus is added from Add a device, read only until its control is switched on, and saved as a Marstek entry", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
-    await page.getByTestId("add-marstek").click();
+    await addDevice(page, "marstek");
     const card = editor.locator('[data-device="marstek-3"]');
     await expect(card).toContainText("Marstek Venus battery");
     await expect(card).toContainText("read only");
@@ -1397,10 +1437,10 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     expect(written).toEqual([{ name: "Marstek", type: "marstek_venus", ip: "192.168.50.60", capabilities: { write_output_limit: true }, enabled: true }]);
   });
 
-  test("an Anker SOLIX battery is added from its own button, read only until its control is switched on, and saved as an Anker entry", async ({ page, seedAdminScenario }) => {
+  test("an Anker SOLIX battery is added from Add a device, read only until its control is switched on, and saved as an Anker entry", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
-    await page.getByTestId("add-anker").click();
+    await addDevice(page, "anker");
     const card = editor.locator('[data-device="anker-3"]');
     await expect(card).toContainText("Anker SOLIX battery");
     await expect(card).toContainText("read only");
@@ -1422,17 +1462,17 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     expect(written).toEqual([{ name: "Anker", type: "anker_solix", ip: "192.168.50.61", capabilities: { write_output_limit: true }, enabled: true }]);
   });
 
-  test("an AhoyDTU inverter and an APsystems EZ1 are added read only from their own buttons and saved into the config", async ({ page, seedAdminScenario }) => {
+  test("an AhoyDTU inverter and an APsystems EZ1 are added read only from Add a device and saved into the config", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
-    await page.getByTestId("add-ahoydtu").click();
+    await addDevice(page, "ahoydtu");
     const ahoy = editor.locator('[data-device="ahoydtu-3"]');
     await expect(ahoy).toContainText("Inverter read by an AhoyDTU");
     await expect(ahoy).toContainText("AhoyDTU, read only");
     await expect(ahoy.locator('[data-path="ahoydtuPort"] input')).toHaveAttribute("placeholder", "80 (default)");
     await ahoy.locator('[data-path="ahoydtuHost"] input').fill("192.168.50.80");
     await ahoy.locator('[data-path="ahoydtuSerial"] input').fill("114182937283");
-    await page.getByTestId("add-ez1").click();
+    await addDevice(page, "ez1");
     const ez1 = editor.locator('[data-device="ez1-4"]');
     await expect(ez1).toContainText("APsystems EZ1 microinverter");
     await expect(ez1.locator('[data-path="ez1Port"] input')).toHaveAttribute("placeholder", "8050 (default)");
@@ -1457,7 +1497,7 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
   test("a PV inverter read over SunSpec is added read only, checked, saved into the config and removed again", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");
-    await page.getByTestId("add-sunspec").click();
+    await addDevice(page, "sunspec");
     const card = editor.locator('[data-device="sunspec-3"]');
     await expect(card).toContainText("PV inverter read over SunSpec");
     await expect(card).toContainText("SunSpec, read only");
@@ -2039,7 +2079,7 @@ test.describe("Modern Admin: what the search may use", { tag: ["@smoke"] }, () =
 
   test("an inverter over MQTT is added by hand on a typed local broker, its password kept out of the draft", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
-    await page.getByTestId("add-mqtt-inverter").click();
+    await addDevice(page, "mqtt");
     const form = page.getByTestId("mqtt-form");
     await form.locator('[data-path="broker.name"] input').fill("garage");
     await form.locator('[data-path="host"] input').fill("192.168.50.60");

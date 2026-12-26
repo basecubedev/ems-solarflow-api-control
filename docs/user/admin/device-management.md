@@ -42,9 +42,13 @@ a device** tile and **Open the devices** lead straight here.
   EMS name, address, serial and power, its connection (**Local connection**,
   *Zendure via your own MQTT broker*, *Zendure via the Zendure cloud*), a
   **Remove** button and, at the right end, its switch: on, the device is
-  enabled; off, its name and icon grey out. Under them **Add an inverter**, **Add an
-  inverter over MQTT**, **Add an E3/DC (read only)** and **Add an OpenDTU
-  inverter (read only)**.
+  enabled; off, its name and icon grey out. Under them **Add a device** opens
+  the list of what can be added by hand, in three groups: **Zendure** (over the
+  local API or over MQTT), **Batteries of other makers** (Marstek Venus, Anker
+  SOLIX) and **PV inverters and systems, read only** (SunSpec, OpenDTU,
+  AhoyDTU, APsystems EZ1, Huawei SUN2000, Sungrow, Victron GX, E3/DC), each
+  with a line on what it is. Picking one adds its card and closes the list;
+  on a phone the list rises from the bottom edge.
 
 **What it changes:** nothing. This is the saved configuration.
 
@@ -122,7 +126,7 @@ switching it on again needs nothing else.
 
 A device added through the guided setup or here is **enabled** from the start.
 
-**An E3/DC shown read only.** **Add an E3/DC (read only)** creates a card for
+**An E3/DC shown read only.** **Add a device** → **E3/DC** creates a card for
 an E3/DC storage system: name, host or IP, Modbus port (502) and unit ID (1),
 and its switch in the card's head — no serial and no control values, because EMS only reads it
 and shows its PV, battery, inverter and grid on the dashboard. The guided setup
@@ -132,7 +136,7 @@ The search finds an E3/DC with the default unit ID 1 and offers it twice: as a
 grid meter (**Use as grid meter**) and as a read-only device (**Add as
 read-only device**); one set to another unit ID is added by hand.
 
-**An inverter read by an OpenDTU.** **Add an OpenDTU inverter (read only)**
+**An inverter read by an OpenDTU.** **Add a device** → **OpenDTU**
 creates a card for one inverter an OpenDTU reaches, read over the OpenDTU's
 web API without an MQTT broker: name, the OpenDTU's address, the inverter's
 serial number as the OpenDTU shows it (left empty when the OpenDTU reads only
@@ -144,7 +148,7 @@ fills in the address and the serial; an OpenDTU on another port than 80, or one
 that asks for a login, is added by hand. See
 [Inverter read by an OpenDTU](../../technical/configuration.md#inverter-read-by-an-opendtu-opendtu_http).
 
-**An inverter read by an AhoyDTU.** **Add an AhoyDTU inverter (read only)**
+**An inverter read by an AhoyDTU.** **Add a device** → **AhoyDTU**
 creates the same card for one inverter an AhoyDTU 0.8 reaches: name, the
 AhoyDTU's address, the inverter's serial number as the AhoyDTU lists it (left
 empty when it reads only this one inverter), port (80), maximum age (60
@@ -152,7 +156,7 @@ seconds) and its switch. The search finds an AhoyDTU 0.8 and offers each
 inverter it reads, like an OpenDTU's. AhoyDTU 0.9 is not read yet. See
 [Inverter read by an AhoyDTU](../../technical/configuration.md#inverter-read-by-an-ahoydtu-ahoydtu_http).
 
-**An APsystems EZ1.** **Add an APsystems EZ1 (read only)** creates a card for
+**An APsystems EZ1.** **Add a device** → **APsystems EZ1** creates a card for
 an EZ1 microinverter: name, address, port (8050) and its switch. Switch
 **Local Mode** on in the APsystems app first. The dashboard shows the power of
 its two inputs and their sum as its output; at night, when the EZ1 has no
@@ -160,7 +164,7 @@ power and does not answer, it shows 0 W. The search finds an EZ1 in daylight,
 with Local Mode on, and offers it as **Add as read-only device**. See
 [APsystems EZ1](../../technical/configuration.md#apsystems-ez1-apsystems_ez1).
 
-**A PV inverter read over SunSpec.** **Add a SunSpec inverter (read only)**
+**A PV inverter read over SunSpec.** **Add a device** → **SunSpec inverter**
 creates a card for a PV inverter that serves SunSpec models over Modbus TCP,
 such as a SolarEdge, Fronius, KOSTAL or SMA inverter: name, address, port
 (502; SolarEdge and KOSTAL often use 1502), unit ID (1; KOSTAL uses 71, SMA
@@ -178,23 +182,23 @@ the same way in both entries. While EMS reads a SolarEdge, the search's own
 connection may be refused and the search not find it. See
 [PV inverter read over SunSpec](../../technical/configuration.md#pv-inverter-read-over-sunspec-sunspec_modbus).
 
-**A PV inverter read over its maker's Modbus map.** **Add a Huawei SUN2000
-(read only)** creates a card for a Huawei inverter: name, the SDongle's
+**A PV inverter read over its maker's Modbus map.** **Add a device** →
+**Huawei SUN2000** creates a card for a Huawei inverter: name, the SDongle's
 address, port (502; 6607 at the inverter's own Wi-Fi) and unit ID (1; 0 at the
 inverter's own Wi-Fi) and its switch. Switch Modbus TCP on for the SDongle in
 the FusionSolar app first. The dashboard shows its output, its PV and its
 first four strings; EMS only reads it. When its meter is the grid meter, EMS
-reads both over one connection. **Add a Sungrow (read only)** does the same
+reads both over one connection. **Add a device** → **Sungrow SG or SH** does the same
 for a Sungrow SG or SH: the WiNet-S's address, port 502 and unit ID 1; the
 dashboard shows its output, its PV and MPPT 1 and 2, an SH's battery not.
-**Add a Victron GX (read only)** shows the PV of a Victron system: the GX's
+**Add a device** → **Victron GX** shows the PV of a Victron system: the GX's
 address, port 502 and unit ID 100, with Modbus TCP switched on under Settings
 → Integrations on the GX; its three inputs are the DC-coupled PV, the
 AC-coupled PV on the output and on the grid side. The search finds all three
 kinds on port 502 and offers them as **Add as read-only device**. See
 [PV inverter read over its maker's Modbus map](../../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map).
 
-**Add a Marstek Venus battery (experimental)** adds a Marstek Venus (E, A, D,
+**Add a device** → **Marstek Venus** adds a Marstek Venus (E, A, D,
 C) reached over its Local API: its address and the UDP port set in the Marstek
 app (30000 by default; switch the Local API on there first). It is read only
 until you set **Let the EMS control it**; the EMS then shares its target
@@ -204,7 +208,7 @@ default because control is not yet confirmed on a real battery. The search
 finds a Venus on its Local API port. See
 [Marstek Venus battery](../../technical/configuration.md#marstek-venus-battery-experimental).
 
-**Add an Anker SOLIX battery (experimental)** adds a Solarbank Max AC,
+**Add a device** → **Anker SOLIX** adds a Solarbank Max AC,
 Solarbank Max, XE AC, XE or Solarbank 4 E5000 Pro reached over Modbus TCP: its
 address, port 502 and unit ID 1 unless you changed them (switch Modbus TCP on
 in the Anker app first). It is read only until you set **Let the EMS control

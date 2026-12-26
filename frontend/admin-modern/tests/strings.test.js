@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
+import { ADD_DEVICE_GROUPS } from "../src/lib/addDevice.js";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -246,6 +247,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "feature.", "ems.", "assistant.state.", "assistant.lead.", "assistant.task.", "assistant.step.devices.done.", "history.question.",
     ...STEP_IDS.map((id) => `assistant.step.${id}.title`),
     ...["off", "stopped", "docker", "noAddress"].map((reason) => `assistant.step.dashboard.${reason}`),
+    ...ADD_DEVICE_GROUPS.flatMap((group) => [`devices.addDevice.group.${group.id}`, ...group.entries.map((entry) => `devices.addDevice.${entry.id}`)]),
   ];
   const orphans = Object.keys(STRINGS).filter((key) => !APP_KEYS.includes(key) && !text.includes(`"${key}"`) && !families.some((prefix) => key.startsWith(prefix)));
   assert.deepEqual(orphans, []);
