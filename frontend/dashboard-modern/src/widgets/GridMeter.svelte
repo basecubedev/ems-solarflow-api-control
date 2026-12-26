@@ -10,13 +10,14 @@
   import Status from "../../../shared/ui/Status.svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { live } from "../state/live.svelte.js";
-  import { channelKwh } from "../lib/energy.js";
+  import { channelKwh, currentYearStats } from "../lib/energy.js";
   import { gridTargetText } from "../lib/gridTarget.js";
 
   const f = $derived(fmt());
   const snapshot = $derived(live.snapshot);
   const valid = $derived(snapshot?.grid_power_valid !== false);
   const today = $derived(snapshot?.energy_stats?.today);
+  const year = $derived(currentYearStats(snapshot?.energy_stats, new Date(live.now)));
   const gridTarget = $derived(Number(snapshot?.controller?.grid_target_w) || 0);
 </script>
 
@@ -36,6 +37,10 @@
     {#if gridTarget}<Fact label={t("device.gridTarget")} icon="crosshair" tone="c-grid" value={gridTargetText(t, f, gridTarget)} wide />{/if}
     <Fact label={t("flow.importedToday")} value={f.energy(channelKwh(today, "grid_import").kwh)} />
     <Fact label={t("flow.exportedToday")} value={f.energy(channelKwh(today, "grid_export").kwh)} />
+    {#if year}
+      <Fact label={t("device.importedYear", { year: year.year })} value={f.energy(channelKwh(year.stats, "grid_import").kwh)} />
+      <Fact label={t("device.exportedYear", { year: year.year })} value={f.energy(channelKwh(year.stats, "grid_export").kwh)} />
+    {/if}
   </div>
   {#if !valid}<p class="note"><Icon name="info" />{t("device.meterOffline")}</p>{/if}
 </article>

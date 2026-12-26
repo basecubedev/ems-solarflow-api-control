@@ -186,7 +186,8 @@ gives you the accumulated one.
 | How much am I producing *right now*? | Overview → **Solar now** |
 | How much have I delivered *today*? | Energy → **Today** |
 | Am I importing or exporting right now? | Overview → the **Grid** box of the energy flow |
-| How much did I import or export *today*? | Overview → **Grid import today**, or Energy → **Expert** → **Grid import** / **Grid export** |
+| How much did I import or export *today*? | Overview → **Grid import today** and **Grid export today**, or Energy → **Expert** → **Grid import** / **Grid export** |
+| How much did I import or export *this year*? | Devices → **Grid meter** → **Grid import** / **Grid export** with the year, or Energy → **Expert** → **Years and lifetime** |
 | How much did the battery take and give back? | Energy → **Expert** → **Battery charged** / **Battery discharged** |
 | Is the battery charging or discharging? | Overview → **Batteries** |
 | How did any of these move over the last day? | Overview → **Power today** |

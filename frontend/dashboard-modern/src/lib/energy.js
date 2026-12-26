@@ -102,6 +102,13 @@ export function monthlyView(stats, now = new Date()) {
   });
 }
 
+/** This year's entry of the energy statistics, ``{year, stats}``, as the reader's calendar names the year; null before the year has one. */
+export function currentYearStats(stats, now = new Date()) {
+  const year = now.getFullYear();
+  const entry = (Array.isArray(stats?.yearly) ? stats.yearly : []).find((item) => item && Number(item.year) === year);
+  return entry ? { year, stats: entry } : null;
+}
+
 export function yearlyView(stats, now = new Date()) {
   const currentYear = now.getFullYear();
   return (Array.isArray(stats?.yearly) ? stats.yearly : [])

@@ -57,8 +57,9 @@ reports only its output — shows the other three tiles.
 A live diagram of where the power goes: **Solar** and **Battery** into the
 inverters, **Output** to **Home use**, and **Grid** meeting the home on its
 own, the way the meter sees the house. Each box carries its power and a figure
-for today; the battery says *charging*, *discharging* or *idle*, the grid
-*importing*, *exporting* or *balanced*.
+for today, the grid two: **Grid import today** and **Grid export today**; the
+battery says *charging*, *discharging* or *idle*, the grid *importing*,
+*exporting* or *balanced*.
 
 The lines are glowing pipes in the colour of their energy. A pipe grows
 thicker with the power on it, and the moving dashes show its direction. An

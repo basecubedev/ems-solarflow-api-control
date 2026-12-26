@@ -89,6 +89,26 @@ test.describe("Modern dashboard views: device cards @smoke", () => {
     await expect(block(deviceCard(page, "WR2"), "Device settings")).toHaveCount(0);
   });
 
+  test("the grid meter names this year's import and export beside today's, and leaves them out before the year has any", async ({ page }) => {
+    await pinTheDay(page, DOCS_SHOT_TIME);
+    let withYear = true;
+    await shapeLive(page, (body) => {
+      const year = body.energy_stats.yearly.find((entry) => entry.year === 2026);
+      year.channels.grid_import = { ...year.channels.grid_import, kwh: 1840, wh: 1840000 };
+      year.channels.grid_export = { ...year.channels.grid_export, kwh: 210, wh: 210000 };
+      if (!withYear) body.energy_stats.yearly = body.energy_stats.yearly.filter((entry) => entry.year !== 2026);
+    });
+    await openModern(page, "#/devices");
+    const meter = page.getByTestId("grid-meter");
+    await expect(meter.locator(".fact-label")).toHaveText(["Grid", "Home use", "Grid import today", "Grid export today", "Grid import 2026", "Grid export 2026"]);
+    await expect(meter.locator(".fact").filter({ hasText: "Grid import 2026" }).locator(".fact-value")).toHaveText(/^1,840\skWh$/);
+    await expect(meter.locator(".fact").filter({ hasText: "Grid export 2026" }).locator(".fact-value")).toHaveText(/^210\.0\skWh$/);
+    withYear = false;
+    await page.goto("about:blank");
+    await openModern(page, "#/devices");
+    await expect(meter.locator(".fact-label")).toHaveText(["Grid", "Home use", "Grid import today", "Grid export today"]);
+  });
+
   test("a card keeps its key figures in view and the rest under More values, which says how many it holds", async ({ page }) => {
     await openModern(page, "#/devices");
     const card = deviceCard(page, "WR2");
@@ -221,6 +241,19 @@ test.describe("Modern dashboard views: energy flow @smoke", () => {
     await expect(flow.locator('[data-node="bat1"] .soc-value')).toHaveText("not reported");
     await expect(flow.locator('[data-node="bat1"] .bar')).toHaveCount(0);
     await expect(flow).toHaveAttribute("aria-label", /; WR1 state of charge Offline; WR2 state of charge not reported$/);
+  });
+
+  test("the grid in the flow names today's export under today's import, in the flow for the system and per device", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.energy_stats.today.channels.grid_import = { ...body.energy_stats.today.channels.grid_import, kwh: 2.6, wh: 2600 };
+      body.energy_stats.today.channels.grid_export = { ...body.energy_stats.today.channels.grid_export, kwh: 0.1, wh: 100 };
+    });
+    for (const hash of ["#/overview", "#/devices"]) {
+      await openModern(page, hash);
+      const grid = page.getByTestId("energy-flow").locator('[data-node="grid"]');
+      await expect(grid.getByTestId("grid-imported-today")).toHaveText(/^Grid import today\s*2\.6\skWh$/);
+      await expect(grid.getByTestId("grid-exported-today")).toHaveText(/^Grid export today\s*100\sWh$/);
+    }
   });
 });
 

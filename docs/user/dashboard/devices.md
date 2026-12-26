@@ -151,9 +151,11 @@ visit. Switched off again, every browser forgets them at its next visit.
 
 ### 5 — The grid meter, flow and history
 
-The **Grid meter** card shows **Grid** (negative while exporting), **Home use**,
-and **Grid import today** and **Grid export today**. If the meter does not answer, its
-status reads **Offline** and the card says *The grid meter does not answer.*
+The **Grid meter** card shows **Grid** (negative while exporting), **Home
+use**, **Grid import today** and **Grid export today**, and this year's grid
+import and export from the energy statistics, named by the year (*Grid import
+2026*), once the year has a figure. If the meter does not answer, its status
+reads **Offline** and the card says *The grid meter does not answer.*
 
 Below the cards, the **Energy flow** shows each inverter's solar and battery
 running into it and its output joining the line into the home. The chart

@@ -320,6 +320,8 @@ export const STRINGS = {
   "device.socRange": s("SoC range", "SoC-Bereich", "SoC-bereik", "Plage de SoC"),
   "device.firmware": s("Firmware status", "Firmware-Status", "Firmwarestatus", "État du firmware"),
   "device.settings": s("Device settings", "Geräteeinstellungen", "Apparaatinstellingen", "Réglages de l’appareil"),
+  "device.importedYear": s("Grid import {year}", "Netzbezug {year}", "Netafname {year}", "Soutirage {year}"),
+  "device.exportedYear": s("Grid export {year}", "Einspeisung {year}", "Teruglevering {year}", "Injection {year}"),
   "device.moreValues": s("More values", "Weitere Werte", "Meer waarden", "Autres valeurs"),
   "device.fullCharge": s("Full-charge assist", "Vollladehilfe", "Hulp bij volledig laden", "Aide à la charge complète"),
   "device.excluded": s("Excluded from regulation until it reports again.", "Von der Regelung ausgenommen, bis es sich wieder meldet.", "Uitgesloten van de regeling tot het zich weer meldt.", "Exclu de la régulation jusqu’à son retour."),
