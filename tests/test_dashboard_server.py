@@ -225,7 +225,7 @@ def test_ui_config_reports_animation_mode():
         status, headers, payload = json_response(f"{base_url}/api/ui-config")
         assert status == 200
         assert "application/json" in headers["Content-Type"]
-        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "console_operator": False, "time_zone": None}
+        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "remember_open_sections": False, "console_operator": False, "time_zone": None}
     finally:
         server.shutdown()
         server.server_close()
@@ -236,10 +236,21 @@ def test_ui_config_defaults_to_normal_and_sanitizes_invalid():
     server, base_url = with_server(store, animation_mode="bogus")
     try:
         _, _, payload = json_response(f"{base_url}/api/ui-config")
-        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "console_operator": False, "time_zone": None}
+        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "remember_open_sections": False, "console_operator": False, "time_zone": None}
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_ui_config_says_whether_the_device_cards_keep_their_open_sections():
+    for given, expected in ((True, True), (False, False), ("yes", False), (1, False)):
+        server, base_url = with_server(StoreStub(), remember_open_sections=given)
+        try:
+            _, _, payload = json_response(f"{base_url}/api/ui-config")
+            assert payload["remember_open_sections"] is expected
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 def test_ui_config_says_which_zone_the_ems_keeps_its_hours_in_and_where_it_came_from():

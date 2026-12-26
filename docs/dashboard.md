@@ -527,6 +527,11 @@ The dashboard section in `config.json` controls startup:
 }
 ```
 
+`remember_open_sections` (`false` by default; **Remember open sections** in the
+Admin console's **Dashboard** feature) lets each browser keep the sections of
+the device cards it opened, such as **More values**, open on its next visit;
+see [Device cards](user/dashboard/devices.md#4--the-folded-sections).
+
 `database_path` is relative to the project directory unless an absolute path is
 used. The SQLite database stores short-term live dashboard snapshots and
 telemetry. Those short-term rows are cleaned according to

@@ -174,7 +174,8 @@ DASHBOARD_DEFAULTS = {
     # "reduced" trims glows/filters and slows pipe motion; "off" disables
     # continuous pipe animations and glow/blur filters. Browser-level
     # prefers-reduced-motion is always respected on top of this.
-    "animation_mode": "normal"
+    "animation_mode": "normal",
+    "remember_open_sections": False
 }
 
 DASHBOARD_ANIMATION_MODES = ("normal", "reduced", "off")
@@ -4764,6 +4765,10 @@ def normalize_dashboard_config(config):
         else DASHBOARD_DEFAULTS["animation_mode"]
     )
     merged["flow_links"] = dashboard_flow_links(merged.get("flow_links"))
+    merged["remember_open_sections"] = safe_bool(
+        merged.get("remember_open_sections"),
+        DASHBOARD_DEFAULTS["remember_open_sections"],
+    )
     return merged
 
 

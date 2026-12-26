@@ -116,6 +116,79 @@ test.describe("Modern dashboard views: device cards @smoke", () => {
     await expect(fold.getByTestId("assist-facts")).toBeHidden();
   });
 
+  test("with the dashboard remembering, a browser finds the sections it opened open on its next visit; without, every visit starts folded", async ({ page }) => {
+    let remember: boolean | null = true;
+    await page.route("**/api/ui-config", async (route) => {
+      if (remember === null) return route.abort();
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), remember_open_sections: remember } });
+    });
+    await shapeLive(page, (body) => {
+      body.devices.WR1.battery_full_charge_assist = { enabled: true, has_battery: true, status: "active", days_until_due: 0, next_due_at: "2026-10-30T08:00:00Z" };
+    });
+    const firmware = (name) => block(deviceCard(page, name), "Firmware status");
+    const more = (name) => deviceCard(page, name).getByTestId("device-more");
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("ems-modern.openSections") ?? "null"));
+    const nextVisit = async () => {
+      await page.goto("about:blank");
+      await openModern(page, "#/devices");
+      await expect(firmware("WR2")).toBeVisible();
+    };
+    await openModern(page, "#/devices");
+    await expect(deviceCard(page, "WR1").getByTestId("device-assist")).toHaveAttribute("open", "");
+    await moreValues(deviceCard(page, "WR1"));
+    await firmware("WR2").locator("summary").click();
+    await expect(firmware("WR2")).toHaveAttribute("open", "");
+    await expect.poll(kept).toEqual({ WR1: { values: true }, WR2: { firmware: true } });
+
+    await nextVisit();
+    await expect(more("WR1")).toHaveAttribute("open", "");
+    await expect(firmware("WR2")).toHaveAttribute("open", "");
+    await expect(firmware("WR1")).not.toHaveAttribute("open", "");
+    await expect(more("WR2")).not.toHaveAttribute("open", "");
+    await more("WR1").locator("summary").click();
+    await expect(more("WR1")).not.toHaveAttribute("open", "");
+    await expect.poll(kept).toEqual({ WR1: { values: false }, WR2: { firmware: true } });
+
+    await nextVisit();
+    await expect(firmware("WR2")).toHaveAttribute("open", "");
+    await expect(more("WR1")).not.toHaveAttribute("open", "");
+
+    remember = null;
+    await nextVisit();
+    await expect(firmware("WR2")).not.toHaveAttribute("open", "");
+    expect(await kept()).toEqual({ WR1: { values: false }, WR2: { firmware: true } });
+
+    remember = false;
+    await nextVisit();
+    await expect.poll(kept).toBeNull();
+    await expect(firmware("WR2")).not.toHaveAttribute("open", "");
+    await moreValues(deviceCard(page, "WR1"));
+
+    remember = true;
+    await nextVisit();
+    await expect(more("WR1")).not.toHaveAttribute("open", "");
+    await expect(firmware("WR2")).not.toHaveAttribute("open", "");
+    expect(await kept()).toBeNull();
+  });
+
+  test("a browser that blocks site data still shows the devices and opens their sections, remembering or not", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("The operation is insecure.", "SecurityError"); } });
+    });
+    let remember = false;
+    await page.route("**/api/ui-config", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), remember_open_sections: remember } });
+    });
+    for (const value of [false, true]) {
+      remember = value;
+      await page.goto("about:blank");
+      await openModern(page, "#/devices");
+      await expect(page.getByTestId("device-card")).toHaveCount(2);
+      await moreValues(deviceCard(page, "WR1"));
+    }
+  });
 });
 
 /** One control cycle whose figures all differ, so each place on the page can be told apart. */

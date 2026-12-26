@@ -16,6 +16,8 @@
   import { MINUS } from "../../../shared/lib/format.js";
   import { cellRange, cellText, chargeText, packChargeRange, packFlowTotal, packReadings, reportedCells, temperatureRange, temperatureText } from "../lib/cells.js";
   import { batteryDirection } from "../lib/flow.js";
+  import { keepOpen, keptOpen, readOpenSections } from "../lib/openSections.js";
+  import { live } from "../state/live.svelte.js";
 
   let { device } = $props();
 
@@ -75,17 +77,19 @@
     [d.inputLimitW !== null, d.limitApplicable, d.packs !== null, packCharge.count > 1, cells.length > 0, packFlow !== null, d.temperatureC !== null, packTempShown].filter(Boolean).length,
   );
   let chosen = $state({});
+  const kept = $derived(live.rememberSections ? readOpenSections() : {});
 
-  /** Whether a fold is open: as its reader left it on this page, else as it starts. */
+  /** Whether a fold is open: as its reader left it on this page, else as this browser kept it, else as it starts. */
   function isOpen(id, start = false) {
-    return chosen[id] ?? start;
+    return chosen[id] ?? keptOpen(kept, d.name, id) ?? start;
   }
 
-  /** Keeps a fold as its reader left it; the card opening or closing one itself is no choice. */
+  /** Keeps a fold as its reader left it, in the browser too while the dashboard remembers; the card opening or closing one itself is no choice. */
   function toggled(id, event, start = false) {
     const open = event.currentTarget.open;
     if (open === isOpen(id, start)) return;
     chosen[id] = open;
+    if (live.rememberSections) keepOpen(d.name, id, open);
   }
 
   /** Hours and minutes under two days, as a device's own estimate reads best; days beyond. */

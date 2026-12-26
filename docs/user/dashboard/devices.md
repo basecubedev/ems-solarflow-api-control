@@ -142,6 +142,13 @@ once the charge is over, unless you opened or closed it yourself. While the
 assist charges from the battery's own PV, it shows **PV charging** and **AC
 charge from**, the time it may start charging from the grid.
 
+Every visit starts with the sections folded, except a full-charge assist that
+is charging. With **Remember open sections** switched on in the Admin console
+(**Settings & devices → Features → Dashboard**,
+`dashboard.remember_open_sections`, off by default), each browser keeps the
+sections it opened and closed, device by device, and finds them so on its next
+visit. Switched off again, every browser forgets them at its next visit.
+
 ### 5 — The grid meter, flow and history
 
 The **Grid meter** card shows **Grid** (negative while exporting), **Home use**,

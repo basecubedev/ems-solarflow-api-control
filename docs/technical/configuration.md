@@ -758,6 +758,14 @@ The browser-level `prefers-reduced-motion` setting is always respected on top of
 this mode. The value is exposed read-only at `/api/ui-config` and applied as a
 root CSS class by the frontend.
 
+`dashboard.remember_open_sections` (default `false`) lets each browser keep the
+sections of the Devices page's cards it opened or closed (**More values**,
+**Diagnosis**, **Full-charge assist**, …), per device, in its own storage
+(`ems-modern.openSections`), and find them so on its next visit. Off, every
+visit starts with them folded, and a browser forgets what it kept at its next
+visit. It is purely visual, read at each start and exposed read-only at
+`/api/ui-config`.
+
 `dashboard.flow_links` puts a web page of your own behind the energy flow on the
 Overview: `solar`, `battery`, `grid` and `home`, each a web address, for
 example an OpenDTU behind solar and a Shelly behind grid. None is set by
