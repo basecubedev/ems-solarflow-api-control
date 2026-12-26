@@ -723,7 +723,7 @@ const LANE_POINTS = { heat_state: [0, 1], low_temp: [1, 1], ac_input: [0, 0], wi
  * Each requested cell series reads a voltage of its own: pack n's lowest cell 3.n0 V, its highest 3.n5 V, WR2's a volt above.
  * Pack n's temperature reads 2 + n °C, WR2's ten degrees above; its charge 20·n %, WR2's five points above.
  */
-async function cellSeries(page, path) {
+async function cellSeries(page, path, values = {}) {
   await page.route(`**${path}**`, (route) => {
     const params = new URL(route.request().url()).searchParams;
     const ids = (params.get("series") || "").split(",").filter(Boolean);
@@ -742,6 +742,7 @@ async function cellSeries(page, path) {
       if (spread) return 0.012 + offset * 0.01;
       if (id === "device_temp") return 9 + offset;
       if (id === "device_voltage") return 47.8;
+      if (id in values) return values[id];
       if (!match) return 50;
       return offset + 3 + Number(match[2]) / 10 + (match[1] === "max" ? 0.05 : 0);
     };
@@ -1034,6 +1035,21 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     ]);
     expect(new URL(basic.url()).searchParams.has("devices")).toBe(false);
     await expect(page.getByRole("group", { name: "Measure" }).getByRole("button")).toHaveText(["Power", "State of charge", "Temperature", "Cells", "Winter"]);
+  });
+
+  test("the limits leave out a charge accepted the device never reported above 0 W, and keep what it did report", async ({ page }) => {
+    await shapeLive(page, withCells);
+    await cellSeries(page, "/api/analytics/series", { charge_avail: 0 });
+    await openModern(page, "#/analytics");
+    await expect(page.locator(".chart .u-over")).toBeVisible();
+    await oneDevice(page);
+    await page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "Expert", exact: true }).click();
+    const [limits] = await Promise.all([
+      page.waitForRequest(batteryRead((params) => (params.get("series") || "").startsWith("charge_avail"))),
+      page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Limits", exact: true }).click(),
+    ]);
+    expect(new URL(limits.url()).searchParams.get("series")).toContain("charge_avail");
+    await expect(page.getByTestId("analytics-chart").locator(".legend-item")).toHaveText(["Discharge accepted50 W", "AC charge limit50 W"]);
   });
 
   test("the batteries view's winter measure draws what charged the battery and where its power went over the packs' temperatures, both charts at one moment and one zoom", async ({ page }) => {

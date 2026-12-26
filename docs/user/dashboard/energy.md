@@ -312,7 +312,9 @@ reports its packs, and **Power** goes back to all of them.
     **Charge accepted** and **Discharge accepted**, as its battery management
     reports them, and the **AC charge limit** the device is set to. The
     hardware seen so far reports both accepted powers as 0 W, also while the
-    battery charges, so they are not yet confirmed to mean what they say.
+    battery charges, so they are not yet confirmed to mean what they say; one
+    that never rises above 0 W in the range shown is left out, so the chart
+    draws no flat line for it.
 - **Basic** and **Expert** — Basic shows what a battery in the cold needs,
   how its packs share the work and what a winter morning does; Expert adds **Voltage**, **Current**,
   **Limits**, the winter overlays, the states the EMS keeps and the device's
