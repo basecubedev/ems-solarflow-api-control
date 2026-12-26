@@ -24,25 +24,21 @@ after a target), and a target is sent at most every ``MIN_WRITE_GAP_SECONDS``.
 While the EMS may not command the battery -- control or the device switched
 off, the write gate shut, the device kept from output by its role -- nothing is
 renewed and the battery is handed back to its own ``Auto`` mode, as it is on a
-clean stop. One worker thread
-per device does all of it: the control loop reads the last status and hands
-over targets, and never waits on the network (``queued``, then ``published``
-through the dispatch observer). Import-side-effect-free.
+clean stop. One worker thread per device does all of it
+(:class:`ems.paced_battery.PacedBattery`): the control loop reads the last
+status and hands over targets, and never waits on the network (``queued``,
+then ``published`` through the dispatch observer). Import-side-effect-free.
 """
 
 import itertools
 import json
-import logging
 import socket
 import threading
 import time
 from dataclasses import dataclass
 
-from ems.device_contract import DeviceChargeProfile
-from ems.health import CommHealth
-from ems.logging_utils import log_event
 from ems.models import DeviceCapabilities, DeviceState
-from ems.mqtt_control import dispatch
+from ems.paced_battery import PacedBattery, build_read_only_batteries
 
 MARSTEK_DEVICE_TYPE = "marstek_venus"
 FAMILY_MARSTEK = "marstek"
@@ -231,7 +227,7 @@ def passive_mode(power_w, countdown_s=COUNTDOWN_SECONDS):
     return {"id": 0, "config": {"mode": "Passive", "passive_cfg": {"power": power, "cd_time": int(countdown_s)}}}
 
 
-class MarstekVenus:
+class MarstekVenus(PacedBattery):
     """One Marstek battery as the control loop sees it (``ems.device_contract``), read and paced by a worker of its own.
 
     ``controlled`` is whether the EMS may hand it targets; a battery that is
@@ -240,73 +236,46 @@ class MarstekVenus:
 
     family = FAMILY_MARSTEK
     control_gate = CONTROL_GATE
-    supports_state_reconciliation = False
+    event_prefix = "marstek"
+    transport_error = MarstekError
+    refused_error = "set_result_false"
+    write_failed_reason = "marstek_set_mode_failed"
+    write_field = "passive"
+    handed_back_event = "marstek_returned_to_auto"
+    hand_back_failed_event = "marstek_return_to_auto_failed"
+    default_port = DEFAULT_PORT
+    default_rated_charge_power_w = 2500
+    default_battery_kwh = 5.12
+    default_poll_seconds = DEFAULT_POLL_SECONDS
+    min_poll_seconds = MIN_POLL_SECONDS
+    stale_polls = STALE_POLLS
+    keepalive_seconds = KEEPALIVE_SECONDS
+    min_write_gap_seconds = MIN_WRITE_GAP_SECONDS
+    settle_poll_seconds = SETTLE_POLL_SECONDS
+    maximum_retry_seconds = MAXIMUM_RETRY_SECONDS
+    close_join_seconds = REQUEST_TIMEOUT_SECONDS + REQUEST_GAP_SECONDS + 1.0
 
     def __init__(self, settings, *, udp=None, clock=time.monotonic, controlled=False):
-        self.name = settings["name"]
-        self.ip = settings["host"]
-        self.port = settings.get("port", DEFAULT_PORT)
-        self.controlled = bool(controlled)
-        self.max_power = float(settings.get("max_power") or 800)
-        self.max_charge_power_w = float(settings.get("max_charge_power_w") or 0)
-        self.rated_charge_power_w = int(settings.get("rated_charge_power_w") or 2500)
-        self.battery_kwh = float(settings.get("battery_kwh") or 5.12)
-        self.pv_kwp = float(settings.get("pv_kwp") or 1.0)
-        self.pv_priority_factor = float(settings.get("pv_priority_factor") or 1.0)
-        self.min_soc = float(settings.get("min_soc", 10))
-        self.max_soc = float(settings.get("max_soc", 100))
-        self.ac_charge_enabled = bool(settings.get("ac_charge_enabled", True))
-        self.ac_discharge_enabled = bool(settings.get("ac_discharge_enabled", True))
-        self.poll_seconds = max(MIN_POLL_SECONDS, float(settings.get("poll_seconds") or DEFAULT_POLL_SECONDS))
-        self.hardware_profile = None
-        self.observed_product = None
-        self.read_health = CommHealth(self.name, kind="read")
-        self.write_health = CommHealth(self.name, kind="write")
-        self.charge_exit_due = False
-        self.charge_exit_exhausted = False
-        self.found_exit_due = False
-        self.found_exit_exhausted = False
-        self.found_exit_attempts = 0
-        self.found_charge_left = None
+        super().__init__(settings, clock=clock, controlled=controlled)
         self.udp = udp or MarstekUdp(self.ip, self.port)
-        self._clock = clock
-        self._lock = threading.Condition()
-        self._reading = None
-        self._read_at = None
-        self._next_poll = 0.0
-        self._retry_seconds = self.poll_seconds
-        self._wanted = None
-        self._wanted_id = None
-        self._sent = None
-        self._sent_at = None
-        self._failed_at = None
-        self._said_write_failed = False
-        self._commandable = True
-        self._hand_back = False
-        self._sequence = itertools.count(1)
-        self._observer = None
-        self._thread = None
-        self._stopping = False
-        self._said_offline = False
 
-    @property
-    def charge_commanded(self):
-        with self._lock:
-            target = self._wanted if self._wanted is not None else self._sent
-        return target is not None and target < 0
+    def _read(self):
+        return read_status(self.udp)
 
-    def fetch(self):
-        """The last status as a :class:`ems.models.DeviceState`, or ``None`` once it is older than ``STALE_POLLS`` polls."""
+    def _apply(self, target):
+        return self.udp.call("ES.SetMode", passive_mode(target)).get("set_result") is True
 
-        with self._lock:
-            reading, read_at, sent = self._reading, self._read_at, self._sent
-        if reading is None or self._clock() - read_at > STALE_POLLS * self.poll_seconds:
-            return None
-        return device_state(reading, min_soc=self.min_soc, max_soc=self.max_soc, output_limit=sent or 0)
+    def _release(self):
+        return self.udp.call("ES.SetMode", AUTO_MODE).get("set_result") is True
+
+    def _close_transport(self):
+        self.udp.close()
+
+    def _device_state(self, reading, output_limit):
+        return device_state(reading, min_soc=self.min_soc, max_soc=self.max_soc, output_limit=output_limit)
 
     def capabilities(self, state):
-        with self._lock:
-            reading = self._reading
+        reading = self.last_reading
         charge_flag = True if reading is None or reading.can_charge is None else reading.can_charge
         discharge_flag = True if reading is None or reading.can_discharge is None else reading.can_discharge
         soc = state.soc
@@ -322,206 +291,6 @@ class MarstekVenus:
                 else "pack_standby"
             ),
         )
-
-    def charge_profile(self):
-        return DeviceChargeProfile(supports_charge=True, rated_charge_power_w=self.rated_charge_power_w)
-
-    def resolved_hardware_profile(self):
-        return None
-
-    def set_dispatch_observer(self, observer):
-        self._observer = observer if callable(observer) else None
-
-    def dispatch_output_limit(self, value, charge_exit=None):
-        """Hand the worker a target in signed watts; it goes out when the pacing allows (``queued``)."""
-
-        if not self.controlled:
-            return dispatch.rejected(int(value), reason="marstek_read_only")
-        target = int(round(value))
-        with self._lock:
-            if not self._commandable:
-                if self._sent is not None or self._wanted is not None:
-                    self._hand_back = True
-                self._wanted = None
-                self._wanted_id = None
-                self._lock.notify_all()
-                return dispatch.withheld(target, reason="marstek_handed_back")
-            self._wanted = target
-            self._wanted_id = f"marstek-{next(self._sequence)}"
-            correlation = self._wanted_id
-            self._lock.notify_all()
-        return dispatch.queued(target, correlation_id=correlation)
-
-    def write_output_limit(self, value):
-        return self.dispatch_output_limit(value)
-
-    def release_charge_record(self):
-        """Forget the charge the battery left; a charge target still waiting to go out stays."""
-
-        with self._lock:
-            if self._sent is not None and self._sent < 0:
-                self._sent = None
-
-    def note_commandable(self, commandable):
-        """Whether the EMS may command the battery this cycle; when it may not, nothing is renewed and the battery is handed back to ``Auto``."""
-
-        with self._lock:
-            was = self._commandable
-            self._commandable = bool(commandable)
-            if was and not self._commandable and self.controlled and (self._sent is not None or self._wanted is not None):
-                self._hand_back = True
-                self._wanted = None
-                self._wanted_id = None
-            if self._commandable:
-                self._hand_back = False
-            self._lock.notify_all()
-
-    def step(self):
-        """One turn of the worker: a due target, a due renewal or a due status; return the seconds until the next one is due."""
-
-        now = self._clock()
-        with self._lock:
-            wanted, wanted_id, sent, sent_at = self._wanted, self._wanted_id, self._sent, self._sent_at
-            last_try = max(at for at in (sent_at, self._failed_at, -1e18) if at is not None)
-            hand_back = self._hand_back
-        if hand_back:
-            if self._failed_at is not None and now - self._failed_at < MIN_WRITE_GAP_SECONDS:
-                return self._failed_at + MIN_WRITE_GAP_SECONDS - now
-            self._return_to_auto()
-            return 0.0
-        if self.controlled and wanted is not None and now - last_try >= MIN_WRITE_GAP_SECONDS:
-            self._send(wanted, wanted_id)
-            return 0.0
-        if self.controlled and sent is not None and sent_at is not None and now - sent_at >= KEEPALIVE_SECONDS:
-            self._send(sent, None)
-            return 0.0
-        if now >= self._next_poll:
-            self._poll()
-            return 0.0
-        due = [self._next_poll - now]
-        if self.controlled and wanted is not None:
-            due.append(last_try + MIN_WRITE_GAP_SECONDS - now)
-        if self.controlled and sent is not None and sent_at is not None:
-            due.append(sent_at + KEEPALIVE_SECONDS - now)
-        return max(0.0, min(due))
-
-    def _return_to_auto(self):
-        try:
-            ok = self.udp.call("ES.SetMode", AUTO_MODE).get("set_result") is True
-            error = None if ok else "set_result_false"
-        except MarstekError as exc:
-            ok, error = False, str(exc)
-        with self._lock:
-            if ok:
-                self._hand_back = False
-                self._sent = None
-                self._sent_at = None
-            else:
-                self._failed_at = self._clock()
-        log_event(logging.INFO if ok else logging.WARNING, "marstek_returned_to_auto" if ok else "marstek_return_to_auto_failed",
-                  device=self.name, **({} if ok else {"error": error}))
-        return ok
-
-    def _send(self, target, correlation):
-        start = self._clock()
-        try:
-            result = self.udp.call("ES.SetMode", passive_mode(target))
-            ok = result.get("set_result") is True
-            error = None if ok else "set_result_false"
-        except MarstekError as exc:
-            ok, error = False, str(exc)
-        latency = (self._clock() - start) * 1000.0
-        with self._lock:
-            if self._wanted_id == correlation and correlation is not None:
-                self._wanted = None
-                self._wanted_id = None
-            if ok:
-                self._sent = target
-                self._sent_at = self._clock()
-                self._failed_at = None
-                settle = self._sent_at + SETTLE_POLL_SECONDS
-                if self._read_at is not None:
-                    settle = max(settle, self._read_at + MIN_POLL_SECONDS)
-                self._next_poll = min(self._next_poll, settle)
-            else:
-                self._failed_at = self._clock()
-        if ok:
-            self.write_health.record_success(latency, field="passive")
-            if self._said_write_failed:
-                self._said_write_failed = False
-                log_event(logging.INFO, "marstek_setpoint_recovered", device=self.name, target_w=target)
-        else:
-            self.write_health.record_failure(error=error, latency_ms=latency, field="passive")
-            if not self._said_write_failed:
-                self._said_write_failed = True
-                log_event(logging.WARNING, "marstek_setpoint_failed", device=self.name, target_w=target, error=error)
-        if correlation is not None and self._observer is not None:
-            outcome = dispatch.published(target, correlation_id=correlation) if ok else dispatch.failed(target, reason="marstek_set_mode_failed", correlation_id=correlation)
-            try:
-                self._observer(outcome)
-            except Exception:
-                pass
-
-    def _poll(self):
-        start = self._clock()
-        try:
-            reading = read_status(self.udp)
-        except MarstekError as exc:
-            self.read_health.record_failure(error=exc, latency_ms=(self._clock() - start) * 1000.0)
-            self._retry_seconds = min(MAXIMUM_RETRY_SECONDS, self._retry_seconds * 2)
-            self._next_poll = self._clock() + self._retry_seconds
-            if not self._said_offline:
-                self._said_offline = True
-                log_event(logging.WARNING, "marstek_read_failed", device=self.name, error=exc, retry_s=round(self._retry_seconds))
-            return
-        self.read_health.record_success((self._clock() - start) * 1000.0)
-        if self._said_offline:
-            self._said_offline = False
-            log_event(logging.INFO, "marstek_read_recovered", device=self.name)
-        self._retry_seconds = self.poll_seconds
-        with self._lock:
-            self._reading = reading
-            self._read_at = self._clock()
-            self._next_poll = self._read_at + self.poll_seconds
-
-    def start(self):
-        if self._thread is None:
-            self._thread = threading.Thread(target=self._run, name=f"marstek-{self.name}", daemon=True)
-            self._thread.start()
-
-    def _run(self):
-        while True:
-            with self._lock:
-                if self._stopping:
-                    return
-            try:
-                wait = self.step()
-            except Exception as exc:
-                log_event(logging.WARNING, "marstek_worker_error", device=self.name, error=exc)
-                wait = self.poll_seconds
-            with self._lock:
-                if self._stopping:
-                    return
-                if wait > 0:
-                    self._lock.wait(wait)
-
-    def close(self, timeout=None):
-        """Stop the worker, send a target still waiting for its turn (the release of a charge on a stop), hand the battery back to ``Auto``, close the socket."""
-
-        with self._lock:
-            self._stopping = True
-            self._lock.notify_all()
-        if self._thread is not None:
-            self._thread.join(REQUEST_TIMEOUT_SECONDS + REQUEST_GAP_SECONDS + 1.0 if timeout is None else timeout)
-        with self._lock:
-            wanted, wanted_id = self._wanted, self._wanted_id
-            commanded = self._sent is not None or self._hand_back
-        if self.controlled and wanted is not None:
-            self._send(wanted, wanted_id)
-            commanded = True
-        if self.controlled and commanded:
-            self._return_to_auto()
-        self.udp.close()
 
 
 def identify(host, port=DEFAULT_PORT, *, timeout=1.0, socket_factory=socket.socket):
@@ -552,38 +321,6 @@ def identify(host, port=DEFAULT_PORT, *, timeout=1.0, socket_factory=socket.sock
     return model.strip(), mac.strip() if isinstance(mac, str) and mac.strip().isalnum() else None
 
 
-class MarstekReadOnlyRuntime:
-    """The Marstek batteries the EMS only reads, tiled for the dashboard and the history beside the controlled devices."""
-
-    def __init__(self, devices):
-        self._devices = list(devices)
-
-    @property
-    def names(self):
-        return [device.name for device in self._devices]
-
-    def refresh(self):
-        return None
-
-    def tiles(self):
-        tiles = []
-        for device in self._devices:
-            state = device.fetch()
-            tiles.append({
-                "name": device.name,
-                "source": "read_only",
-                "online": state is not None,
-                "state": state,
-                "has_reading": state is not None,
-                "fields": {"output_limit_applicable": False, "firmware_status_applicable": False},
-            })
-        return tiles
-
-    def close(self):
-        for device in self._devices:
-            device.close()
-
-
 def build_marstek_device_runtime(device_configs, *, control_open=False, start=True):
     """The read-only runtime for the enabled Marstek entries the EMS does not control, or ``None`` if there are none.
 
@@ -594,17 +331,11 @@ def build_marstek_device_runtime(device_configs, *, control_open=False, start=Tr
     """
 
     from ems.config import marstek_device_settings
-    from ems.zendure_mqtt.config_entries import config_entry_enabled
 
-    devices = []
-    for config in device_configs or []:
-        if not is_marstek_device_config(config) or (control_open and marstek_controlled(config)) or not config_entry_enabled(config):
-            continue
-        device = MarstekVenus(marstek_device_settings(config))
-        if start:
-            device.start()
-        devices.append(device)
-    return MarstekReadOnlyRuntime(devices) if devices else None
+    return build_read_only_batteries(
+        device_configs, is_config=is_marstek_device_config, controlled=marstek_controlled,
+        build=lambda config: MarstekVenus(marstek_device_settings(config)), control_open=control_open, start=start,
+    )
 
 
 def is_marstek_device_config(config):

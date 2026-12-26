@@ -11,7 +11,7 @@
  * is pure.
  */
 
-import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newModbusInverter, newMarstek, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, MARSTEK_DEFAULTS, MODBUS_INVERTER_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
+import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newModbusInverter, newMarstek, newAnker, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, MARSTEK_DEFAULTS, ANKER_DEFAULTS, MODBUS_INVERTER_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
 
 const OPAQUE = /^opaque:v1:[A-Za-z0-9_-]+$/;
 const CONNECTION = /^conn:v1:[A-Za-z0-9_-]+$/;
@@ -298,6 +298,7 @@ function modbusFinds(kind, note) {
 }
 
 const marstekPort = (value) => (value == null || text(value) === "" ? MARSTEK_DEFAULTS.port : Number(value));
+const ankerPort = (value) => (value == null || text(value) === "" ? ANKER_DEFAULTS.port : Number(value));
 
 const ez1Port = (value) => (value == null || text(value) === "" ? EZ1_DEFAULTS.port : Number(value));
 
@@ -342,6 +343,14 @@ const READ_ONLY_FINDS = Object.freeze({
     doubts: () => [],
     entry: (devices, found) => newMarstek(devices, { ip: found.ip, port: found.port }),
     note: "discovery.note.marstek",
+  },
+  anker_solix: {
+    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "anker_solix",
+    match: (configured, found) => (display(configured?.ip) === display(found?.ip) && ankerPort(configured?.port) === ankerPort(found?.port) ? { moved: false } : null),
+    unmatched: () => null,
+    doubts: () => [],
+    entry: (devices, found) => newAnker(devices, { ip: found.ip, port: found.port }),
+    note: "discovery.note.anker",
   },
   apsystems_ez1: {
     takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "apsystems_ez1",

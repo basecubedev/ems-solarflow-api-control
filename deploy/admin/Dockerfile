@@ -137,6 +137,8 @@ COPY ems/tibber_pulse.py ./ems/tibber_pulse.py
 COPY ems/models.py ./ems/models.py
 COPY ems/device_contract.py ./ems/device_contract.py
 COPY ems/marstek.py ./ems/marstek.py
+COPY ems/paced_battery.py ./ems/paced_battery.py
+COPY ems/anker.py ./ems/anker.py
 COPY ems/zendure/__init__.py ./ems/zendure/__init__.py
 COPY ems/zendure/capabilities.py ./ems/zendure/capabilities.py
 COPY ems/zendure/device_settings.py ./ems/zendure/device_settings.py

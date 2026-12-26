@@ -2551,6 +2551,60 @@ grid), which is not confirmed on a battery yet. None of the Zendure state
 care -- AC role, Max-SoC, `minSoc`, bypass, device settings -- reaches a
 Marstek battery.
 
+### Anker SOLIX battery (experimental)
+
+An Anker SOLIX Solarbank Max AC, Solarbank Max, XE AC, XE or Solarbank 4
+E5000 Pro is reached over Modbus TCP, switched on in the Anker app (the
+device's communication settings; port 502, unit 1). Anker publishes the
+register map these models share. Without more, the EMS only reads it -- state
+of charge, PV, battery power and what its grid-tie port feeds or draws -- and
+shows it beside the controlled devices. With
+`"capabilities": {"write_output_limit": true}` it becomes a device the EMS
+regulates like any other while `system.allow_anker_control_writes` is set
+(off by default); with the gate shut such an entry is only read.
+
+```json
+{
+  "type": "anker_solix",
+  "name": "Solarbank",
+  "ip": "192.168.1.61",
+  "max_power": 800,
+  "battery_kwh": 5.0,
+  "capabilities": {"write_output_limit": true}
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `ip` | required | The battery's address (give it a fixed one). |
+| `port`, `unit_id` | `502`, `1` | Modbus TCP port and unit. |
+| `poll_seconds` | `5` | How often the status is read; never below 5 s. |
+| `max_power` | `800` | The most it feeds the house, W. |
+| `rated_charge_power_w` | `1200` | The most it charges with, W. |
+| `battery_kwh` | `5.0` | Its capacity, for the allocation weights. |
+| `min_soc`, `max_soc` | `10`, `100` | The SoC range the EMS keeps it in; the device's own charge and discharge limits narrow it. |
+| `capabilities.write_output_limit` | `false` | Control it, behind the Anker gate. |
+
+Before its first target the EMS sets the operating mode (register 10064) to
+third-party control and notes the mode it found; a target is the signed power
+setpoint (10071: negative charges, positive discharges), sent at most every
+2 s and renewed every 30 s. The battery takes what it can of a setpoint, so
+the EMS sends it as the loop gives it, as Anker's own integration does. When
+the device still reports another mode 20 s after the EMS set it, the next
+target sets third-party control again. Anker keeps the setpoint in RAM,
+so writing it often wears nothing, but the battery has no timeout: when the
+controller goes, it keeps its last setpoint until a state-of-charge limit,
+as a Zendure device keeps its `outputLimit`. So whenever the EMS may no longer
+command it -- control or the device switched off, its role keeping it from
+output -- and on a clean stop, the EMS writes setpoint 0 and then the mode it
+found (self-consumption when it found third-party control), also when the
+mode switch went unconfirmed or the first setpoint failed; a refused hand-back
+is tried again every 10 s. A battery the EMS never tried to switch is not written to; one it tried to switch is handed back like one it switched. A battery left
+in third-party control while the EMS only reads it is named once in the log
+(`anker_in_third_party_control`). The EMS writes only these two registers.
+None of the Zendure state care reaches an Anker battery, and nothing of this
+is confirmed on a real battery yet.
+
 ### PV inverter read over its maker's Modbus map
 
 A PV inverter that does not serve SunSpec but publishes its own Modbus
@@ -3153,9 +3207,10 @@ MQTT control writes are gated separately from API writes by transport:
 | `allow_mqtt_local_control_writes` | `true` | devices on a `local_mqtt` broker |
 | `allow_mqtt_zendure_control_writes` | `true` | devices on a `zendure_cloud_mqtt` broker |
 | `allow_marstek_control_writes` | `false` | Marstek Venus batteries that opt in to control (experimental, see below) |
+| `allow_anker_control_writes` | `false` | Anker SOLIX batteries that opt in to control (experimental, see below) |
 
-The Marstek gate is the one gate that defaults off: the Marstek Local API is not
-yet confirmed on a real battery. The others default on in the template; switch a gate off for read-only
+The Marstek and Anker gates default off: neither is yet confirmed on a real
+battery. The others default on in the template; switch a gate off for read-only
 validation of its transport. Configs missing the `system` keys resolve to the
 same release defaults (all gates on) at load time, while the simulation/replay
 safe config and template placeholder safety force every gate off until real

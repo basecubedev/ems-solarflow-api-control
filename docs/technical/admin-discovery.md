@@ -368,6 +368,16 @@ placeholder for a later phase.
     `system.allow_marstek_control_writes`, lets the EMS control it. A saved
     entry is the find at its address and port. The Local API has to be
     switched on in the Marstek app.
+  - Anker SOLIX — right after Marstek and before the other Modbus probes, one
+    connection to port 502 at unit ID 1 reads the serial number (input
+    register 10100) with the read-only client: a product code the EMS knows
+    (Solarbank Max AC, Solarbank Max, XE AC, XE, Solarbank 4 E5000 Pro) → role
+    `read_only_device`, family `anker_solix`, named *Anker SOLIX <model>*, with
+    the serial number. *Add as read-only device* adds an `anker_solix` entry
+    that is read only; its card's control switch, together with
+    `system.allow_anker_control_writes`, lets the EMS control it. A saved
+    entry is the find at its address and port. Modbus TCP has to be switched
+    on in the Anker app.
   - HomeWizard P1 Meter — one TLS handshake on port 443, no HTTP request: a
     certificate HomeWizard's Appliance Access CA issued for
     `appliance/p1dongle/<serial>` → role `grid_meter`, family `homewizard_p1`,

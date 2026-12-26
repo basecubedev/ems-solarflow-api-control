@@ -35,7 +35,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from dashboard import auth as dashboard_auth
-from ems import marstek
+from ems import anker, marstek
 from ems import config as config_mod
 from ems import storage as storage_mod
 from ems import frost_recorder
@@ -2805,6 +2805,29 @@ def _diagnose_marstek_device(checks, device, name):
     return read_tracker
 
 
+def _diagnose_anker_device(checks, device, name):
+    """Read an Anker SOLIX battery's serial number once over Modbus TCP; only reads are sent."""
+
+    read_tracker = CommHealth(name, kind="read")
+    host = str(device.get("ip") or "").strip()
+    port = device.get("port") or anker.DEFAULT_PORT
+    unit_id = device.get("unit_id") or anker.DEFAULT_UNIT_ID
+    if not host:
+        diagnose_add(checks, "hardware", "warning", "anker_device_config_incomplete", f"Anker device {name} has no ip")
+        return read_tracker
+    start = time.monotonic()
+    found = anker.identify(host, port, unit_id, timeout=2.0)
+    latency_ms = (time.monotonic() - start) * 1000.0
+    if found is None:
+        read_tracker.record_failure(error="no_answer", latency_ms=latency_ms)
+        diagnose_add(checks, "hardware", "warning", "anker_device_unreachable",
+                     f"Anker device {name} does not answer as an Anker SOLIX battery on {host}:{port}; switch Modbus TCP on in the Anker app")
+        return read_tracker
+    read_tracker.record_success(latency_ms)
+    diagnose_add(checks, "hardware", "ok", "anker_device_reachable", f"Anker device {name} answers over Modbus TCP ({found[0]})")
+    return read_tracker
+
+
 def diagnose_hardware(checks, config_data, runtime_data=None):
     health = {"grid_meter": None, "devices": []}
     if not isinstance(config_data, dict):
@@ -2934,6 +2957,10 @@ def diagnose_hardware(checks, config_data, runtime_data=None):
             continue
         if marstek.is_marstek_device_config(device):
             read_tracker = _diagnose_marstek_device(checks, device, name)
+            health["devices"].append({"name": name, "read": read_tracker.snapshot(), "write": None})
+            continue
+        if anker.is_anker_device_config(device):
+            read_tracker = _diagnose_anker_device(checks, device, name)
             health["devices"].append({"name": name, "read": read_tracker.snapshot(), "write": None})
             continue
         read_tracker = CommHealth(name, kind="read")

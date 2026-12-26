@@ -167,7 +167,8 @@ client for another maker's battery implements its members and names its own
   `release_charge_record()`) tells the loop a charge it commanded is still on.
 - `note_commandable(bool)`, if the device has it, is told each cycle whether
   the EMS may command it at all; a device that renews a target by itself
-  stops renewing it and hands itself back when it may not (Marstek).
+  stops renewing it and hands itself back when it may not (Marstek, Anker;
+  both through `ems/paced_battery.py`).
 
 The loop shares the total target between it and every other device, and runs
 the Zendure state care -- AC role, full-charge assist, `minSoc`/`socSet`,

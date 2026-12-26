@@ -330,9 +330,10 @@ def test_device_kinds_are_the_ones_the_settings_view_draws():
     from ems.read_only_devices import READ_ONLY_DEVICE_TYPES
 
     source = Path(maintenance_config.__file__).read_text(encoding="utf-8")
+    from ems.anker import ANKER_DEVICE_TYPE
     from ems.marstek import MARSTEK_DEVICE_TYPE
 
-    kinds = {"local_api", "zendure_mqtt", *READ_ONLY_DEVICE_TYPES, EXTERNAL_MQTT_TYPE, MARSTEK_DEVICE_TYPE}
+    kinds = {"local_api", "zendure_mqtt", *READ_ONLY_DEVICE_TYPES, EXTERNAL_MQTT_TYPE, MARSTEK_DEVICE_TYPE, ANKER_DEVICE_TYPE}
     assert '"kind": "local_api"' in source
     assert set(js_list("lib/settings.js", "DEVICE_KINDS")) == kinds
 

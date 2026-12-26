@@ -385,6 +385,7 @@ other devices are tested against a real broker, not yet on an installation.
 | Device | Type | Status | Notes |
 | --- | --- | --- | --- |
 | Marstek Venus E, A, D, C | `marstek_venus` | Reverse-engineered | Over the Marstek Local API (UDP, switched on in the Marstek app). Read by default; controlled only with the entry's `write_output_limit` and `allow_marstek_control_writes`, which is **off by default**. The API document leaves the signs open; the EMS follows the community's reading. Status read every 60 s, as the battery is said to stop answering when asked more often; handed back to its own Auto mode whenever the EMS stops commanding it. Nobody has confirmed control on a real battery yet: a report helps. |
+| Anker SOLIX Solarbank Max AC, Solarbank Max, XE AC, XE, Solarbank 4 E5000 Pro | `anker_solix` | Reverse-engineered | Over Modbus TCP (switched on in the Anker app), with the register map Anker publishes. Read by default; controlled only with the entry's `write_output_limit` and `allow_anker_control_writes`, which is **off by default**. The EMS switches the battery to third-party control and hands it back to the mode it found whenever it stops commanding it. The battery has no timeout of its own: if the EMS stops without handing it back, it keeps its last power until a charge limit. Nobody has confirmed it on a real battery yet: a report helps. |
 
 ## Optional Integrations
 

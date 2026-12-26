@@ -41,10 +41,14 @@ API device (local HTTP)      -> allow_hardware_writes=true
 Local MQTT broker device     -> allow_mqtt_local_control_writes=true
 Zendure cloud MQTT device    -> allow_mqtt_zendure_control_writes=true
 Marstek Venus (Local API)    -> allow_marstek_control_writes=true
+Anker SOLIX (Modbus TCP)     -> allow_anker_control_writes=true
 ```
 
-The Marstek gate defaults to `false`: its Local API is experimental and not
-confirmed on a real battery (`docs/technical/configuration.md`).
+The Marstek and Anker gates default to `false`: both are experimental and not
+confirmed on a real battery (`docs/technical/configuration.md`). An Anker
+battery has no timeout of its own and keeps its last setpoint when the EMS
+goes without handing it back, as a Zendure device keeps its `outputLimit`; the
+EMS can write only its mode and setpoint registers.
 
 All three gates default to `true` in the template: whether a transport actually
 writes is decided by configuration presence (a per-device `write_output_limit`

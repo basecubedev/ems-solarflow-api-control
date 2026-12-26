@@ -25,6 +25,7 @@ import {
   newEz1,
   newModbusInverter,
   newMarstek,
+  newAnker,
   newSunSpec,
   nextInverterName,
   reasonKey,
@@ -301,4 +302,12 @@ test("a new Marstek battery is read only until its control is switched on, and k
   assert.equal(newMarstek([], { port: 30000 }).port, undefined);
   assert.equal(deviceKind({ type: "marstek_venus" }), "marstek_venus");
   assert.equal(connectionSource(device), "marstek_venus");
+});
+
+test("a new Anker battery is read only until its control is switched on, and keeps its kind", () => {
+  const device = newAnker([{ name: "Anker" }], { ip: "192.0.2.61", port: 1502 });
+  assert.deepEqual([device.kind, device.name, device.ip, device.port, device.control, device.enabled], ["anker_solix", "Anker2", "192.0.2.61", 1502, false, true]);
+  assert.equal(newAnker([], { port: 502 }).port, undefined);
+  assert.equal(deviceKind({ type: "anker_solix" }), "anker_solix");
+  assert.equal(connectionSource(device), "anker_solix");
 });

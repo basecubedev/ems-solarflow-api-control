@@ -26,6 +26,7 @@ import {
   unselectedProposals,
   draftRows,
   previewBody,
+  safetySummary,
 } from "../src/lib/setupDraft.js";
 
 const ID_A = "opaque:v1:aaaa";
@@ -251,4 +252,15 @@ test("a draft holds what a reload would lose only while it has the broker's pass
   assert.equal(heldInMemory({}, catalog, "broker-secret"), true);
   assert.equal(heldInMemory(null, null), false);
   assert.equal(heldInMemory(undefined, catalog, ""), false);
+});
+
+test("the safety line names an experimental write gate only while it is open, Marstek and Anker each by name", () => {
+  const gate = (path, value) => ({ path, type: "boolean", default: value });
+  const fields = [gate("system.allow_hardware_writes", true), gate("system.allow_marstek_control_writes", false), gate("system.allow_anker_control_writes", false)];
+  const keys = (features) => safetySummary(features, fields).map((part) => part.key);
+
+  assert.deepEqual(keys({}), ["writesOn"]);
+  assert.deepEqual(keys({ "system.allow_anker_control_writes": true }), ["writesOn", "experimentalAnkerWrites"]);
+  assert.deepEqual(keys({ "system.allow_marstek_control_writes": true, "system.allow_anker_control_writes": true }), ["writesOn", "experimentalWrites", "experimentalAnkerWrites"]);
+  assert.deepEqual(keys({ "system.allow_hardware_writes": false, "system.allow_anker_control_writes": true }), ["writesOff", "experimentalAnkerWrites"]);
 });

@@ -1013,6 +1013,46 @@ def probe_marstek(session, ip, timeout_s, port=None):
     )
 
 
+def probe_anker(session, ip, timeout_s, port=None):
+    """Offer an Anker SOLIX battery whose serial number at input register 10100 names a model the EMS knows as a battery to add.
+
+    ``session`` is unused. One connection to port 502 at unit ID 1 reads the
+    serial number with the read-only client; its product code names the
+    model, and any other device is no candidate. The battery is added to be
+    read, and is controlled only when its entry and the Anker write gate say so.
+    """
+
+    from ems import anker
+
+    port = anker.DEFAULT_PORT if port is None else port
+    client = _modbus_probe_client(ip, port, anker.DEFAULT_UNIT_ID, timeout_s)
+    if client is None:
+        return None
+    try:
+        found = anker.read_identity(client)
+    except (e3dc_modbus.ModbusError, OSError, ValueError):
+        return None
+    finally:
+        client.close()
+    if found is None:
+        return None
+    model, serial = found
+    return DiscoveredDevice(
+        ip=ip,
+        api_family=anker.ANKER_DEVICE_TYPE,
+        device_type=anker.ANKER_DEVICE_TYPE,
+        role_suggestion=ROLE_READ_ONLY_DEVICE,
+        port=port,
+        protocol="modbus_tcp",
+        display_name=f"Anker SOLIX {model}",
+        model=model,
+        serial_number=serial,
+        confidence=0.9,
+        config_ready=True,
+        missing_config_fields=[],
+    )
+
+
 def probe_sungrow_modbus(session, ip, timeout_s, port=None):
     """Offer a Sungrow that answers its device type code and serial at unit ID 1 as a read-only device.
 
@@ -1103,6 +1143,7 @@ PROBES = (
     probe_homewizard_p1,
     probe_tibber_bridge,
     probe_marstek,
+    probe_anker,
     probe_e3dc_modbus,
     probe_sunspec_modbus,
     probe_huawei_modbus,

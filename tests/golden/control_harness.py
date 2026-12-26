@@ -532,6 +532,67 @@ class MarstekApi:
         return None
 
 
+class AnkerLink:
+    """The Modbus TCP map of one simulated Anker battery, answered in process; every mode and setpoint write is recorded as a request."""
+
+    def __init__(self, firmware, recorder):
+        self.firmware = firmware
+        self.recorder = recorder
+        self.mode = 0
+        self.setpoint = 0
+
+    @staticmethod
+    def _words(value):
+        raw = int(round(value)) & 0xFFFFFFFF
+        return [raw >> 16, raw & 0xFFFF]
+
+    def _registers(self):
+        firmware = self.firmware
+        flows = firmware.flows
+        battery = flows["discharge"] - flows["charge"]
+        registers = {10000: 1, 10001: 1 if battery < 0 else 2 if battery > 0 else 0, 10014: int(round(firmware.soc_percent())), 10064: self.mode,
+                     60000: 100, 60001: 0}
+        for address, value in ((10002, flows["pv"]), (10004, 0), (10008, battery), (10010, 0), (10012, 0), (10036, firmware.spec.charge_w),
+                               (10038, firmware.spec.max_output_w), (10208, flows["out"] - flows["ac_in"]), (10250, firmware.spec.battery_wh / 100),
+                               (10071, self.setpoint)):
+            registers[address], registers[address + 1] = self._words(value)
+        return registers
+
+    def read(self, address, count, function_code):
+        from ems.e3dc_modbus import ModbusError
+
+        if self.firmware.offline:
+            raise ModbusError("timeout waiting for the Modbus response")
+        registers = self._registers()
+        return tuple(registers.get(at, 0) for at in range(address, address + count))
+
+    def write_mode(self, mode):
+        self.recorder.write(self.firmware.ip, "/anker/10064", {"mode": mode})
+        self.mode = mode
+        if mode != 3:
+            self.firmware.write({"acMode": 2, "outputLimit": 0, "inputLimit": 0})
+
+    def write_setpoint(self, watts):
+        from ems.e3dc_modbus import ModbusError
+
+        if self.firmware.offline:
+            raise ModbusError("timeout waiting for the Modbus response")
+        self.recorder.write(self.firmware.ip, "/anker/10071", {"power": int(watts)})
+        self.setpoint = int(watts)
+        if self.mode != 3:
+            return
+        if watts < 0:
+            self.firmware.write({"acMode": 1, "inputLimit": -int(watts), "outputLimit": 0})
+        else:
+            self.firmware.write({"acMode": 2, "outputLimit": int(watts), "inputLimit": 0})
+
+    def close(self):
+        return None
+
+    def shut(self):
+        return None
+
+
 class FakeResponse:
     def __init__(self, status_code, payload=None):
         self.status_code = status_code
@@ -945,6 +1006,28 @@ def vendor_scenarios():
     ]
 
 
+def anker_scenarios():
+    """Scenarios with an Anker SOLIX battery (:class:`AnkerLink`); the base revision has no Anker client to run them."""
+
+    battery = dict(transport="anker", pv_shape="none", max_output_w=1200, charge_w=1200, battery_wh=5000)
+    return [
+        scenario("anker_beside_zendure", start="2027-06-15T18:30:00", cycles=360,
+                 devices=[FirmwareSpec("SF1", soc=80), FirmwareSpec("A1", soc=70, **battery)],
+                 events=[(120, "offline", "A1", True), (200, "offline", "A1", False), (250, "system", {"enabled": False}), (300, "system", {"enabled": True})],
+                 load=dict(base_w=900, spikes=[(1120, 1126, 1500)])),
+        scenario("anker_charges_from_surplus", start="2027-06-15T11:30:00", cycles=300,
+                 devices=[FirmwareSpec("A1", soc=30, **battery), FirmwareSpec("SF1", soc=60, pv_peak_w=600)],
+                 sections={"ac_charge_control": {"enabled": True}}, load=dict(base_w=250, external_pv_w=1800)),
+        scenario("anker_switched_off_mid_charge", start="2027-06-15T11:30:00", cycles=240,
+                 devices=[FirmwareSpec("A1", soc=30, **battery), FirmwareSpec("SF1", soc=60, pv_peak_w=600)],
+                 sections={"ac_charge_control": {"enabled": True}}, load=dict(base_w=250, external_pv_w=1800),
+                 events=[(120, "device", "A1", {"enabled": False})]),
+        scenario("anker_gate_shut", start="2027-06-15T18:30:00", cycles=120, system={"allow_anker_control_writes": False, "max_total_power": 800},
+                 devices=[FirmwareSpec("SF1", soc=80), FirmwareSpec("A1", soc=70, **battery)],
+                 load=dict(base_w=900)),
+    ]
+
+
 def marstek_scenarios():
     """Scenarios with a Marstek Venus (:class:`MarstekApi`); the base revision has no Marstek client to run them."""
 
@@ -969,7 +1052,7 @@ def marstek_scenarios():
 
 
 def find_scenario(name):
-    for candidate in builtin_scenarios() + vendor_scenarios() + marstek_scenarios():
+    for candidate in builtin_scenarios() + vendor_scenarios() + marstek_scenarios() + anker_scenarios():
         if candidate["name"] == name:
             return candidate
     raise SystemExit(f"unknown scenario {name}")
@@ -980,6 +1063,8 @@ def find_scenario(name):
 def _identity(index, device):
     if device.transport == "marstek":
         return f"192.168.79.{10 + index}", f"MARSTEK{index:04d}"
+    if device.transport == "anker":
+        return f"192.168.80.{10 + index}", f"ANKER{index:04d}"
     if device.transport == "vendor":
         return f"192.168.78.{10 + index}", f"VENDOR{index:04d}"
     if device.transport == "mqtt":
@@ -1027,6 +1112,13 @@ def _config(spec, workdir, template_path):
             entry.update(device.config)
             devices.append(entry)
             continue
+        if device.transport == "anker":
+            entry = {"type": "anker_solix", "name": device.name, "ip": _identity(index, device)[0], "max_power": device.max_output_w,
+                     "battery_kwh": device.battery_wh / 1000.0, "min_soc": device.min_soc, "max_soc": device.max_soc,
+                     "rated_charge_power_w": device.charge_w, "capabilities": {"write_output_limit": True}}
+            entry.update(device.config)
+            devices.append(entry)
+            continue
         if device.transport == "mqtt":
             entry = dict(mqtt_entries[device.name])
             entry.update({"battery_kwh": device.battery_wh / 1000.0, "pv_kwp": max(device.pv_peak_w, 100) / 1000.0})
@@ -1067,6 +1159,8 @@ def _config(spec, workdir, template_path):
         config["system"][key] = value
     if any(device.transport == "marstek" for device in spec["devices"]) and "allow_marstek_control_writes" not in spec["system"]:
         config["system"]["allow_marstek_control_writes"] = True
+    if any(device.transport == "anker" for device in spec["devices"]) and "allow_anker_control_writes" not in spec["system"]:
+        config["system"]["allow_anker_control_writes"] = True
     return config
 
 
@@ -1192,18 +1286,25 @@ def run(spec, workdir, coverage_out=None):
         mqtt_runtime.start()
         devices.extend(control_runtime.devices)
     devices.extend(VendorClient(firmware, recorder) for firmware in firmwares if firmware.spec.transport == "vendor")
-    marstek_devices = []
+    paced_batteries = []
     marstek_firmwares = {firmware.spec.name: firmware for firmware in firmwares if firmware.spec.transport == "marstek"}
     if marstek_firmwares:
         from ems.marstek import MarstekVenus
 
         for entry in cfg.marstek_controller_configs():
-            marstek_devices.append(MarstekVenus(cfg.marstek_device_settings(entry), udp=MarstekApi(marstek_firmwares[entry["name"]], recorder),
+            paced_batteries.append(MarstekVenus(cfg.marstek_device_settings(entry), udp=MarstekApi(marstek_firmwares[entry["name"]], recorder),
                                                 clock=CLOCK.monotonic, controlled=True))
-        devices.extend(marstek_devices)
+    anker_firmwares = {firmware.spec.name: firmware for firmware in firmwares if firmware.spec.transport == "anker"}
+    if anker_firmwares:
+        from ems.anker import AnkerSolix
 
-    def run_marstek_workers():
-        for device in marstek_devices:
+        for entry in cfg.anker_controller_configs():
+            paced_batteries.append(AnkerSolix(cfg.anker_device_settings(entry), link=AnkerLink(anker_firmwares[entry["name"]], recorder),
+                                              clock=CLOCK.monotonic, controlled=True))
+    devices.extend(paced_batteries)
+
+    def run_paced_workers():
+        for device in paced_batteries:
             for _turn in range(8):
                 if device.step() > 0:
                     break
@@ -1327,10 +1428,10 @@ def run(spec, workdir, coverage_out=None):
             firmware.step(loop_seconds, local)
         if network is not None:
             publish_reports()
-        run_marstek_workers()
+        run_paced_workers()
         ok = controller.run_guarded()
         collect_mqtt_writes()
-        run_marstek_workers()
+        run_paced_workers()
         status = build_control_status(controller, now=CLOCK.time(), now_monotonic=CLOCK.monotonic())
         try:
             decisions = history_decisions(controller)
@@ -1356,7 +1457,7 @@ def run(spec, workdir, coverage_out=None):
     controller.release_charging_devices()
     controller.restore_grid_export()
     collect_mqtt_writes()
-    for device in marstek_devices:
+    for device in paced_batteries:
         device.close()
     writes, logs = recorder.take()
     frost_files = {}
