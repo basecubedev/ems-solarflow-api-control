@@ -42,6 +42,7 @@
 
   const f = $derived(fmt());
   let status = $state.raw(null);
+  const forecastOn = $derived(status?.enabled === true);
   let statusFailed = $state(false);
   let series = $state.raw(null);
   let seriesFor = $state("");
@@ -57,6 +58,8 @@
 
   const viewId = $derived(forecastView.view);
   const snapshot = $derived(status?.status?.snapshot || null);
+  const placed = $derived(status?.placed === true);
+  const issuedAt = $derived(snapshot?.issued_at ?? null);
   /** The weather models the forecast's steps came from, in time order: "AROME (2.5 km) until 13:00, then best match". */
   const weatherModels = $derived.by(() => {
     const runs = snapshot?.status?.weather_models || [];
@@ -100,7 +103,7 @@
   async function loadSeries() {
     const request = seriesRequest();
     controller?.abort();
-    if (!request || !status?.enabled) {
+    if (!request || !forecastOn) {
       series = null;
       seriesFor = "";
       return;
@@ -128,7 +131,7 @@
   });
 
   $effect(() => {
-    void [viewId, device, weatherRange, accuracyRange, plantDevice, plantInput, status?.enabled];
+    void [viewId, device, weatherRange, accuracyRange, plantDevice, plantInput, forecastOn, placed, issuedAt];
     loadSeries();
     const timer = viewId === "today" ? setInterval(() => !document.hidden && loadSeries(), 120000) : null;
     return () => {

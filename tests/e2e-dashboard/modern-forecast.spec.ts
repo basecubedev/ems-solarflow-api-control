@@ -139,6 +139,45 @@ test("the three weather charts zoom together, and Reset zoom in one returns all 
   for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
 });
 
+test("the status the page asks for every minute keeps a weather chart's zoom: the series are read again for what the reader changes and for a new forecast run", async ({ page }) => {
+  await page.clock.install();
+  let refreshed = false;
+  let newRun = false;
+  await page.route("**/api/forecast", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (refreshed) body.status = { ...body.status, publish: { error: "unreachable", broker: "Home" } };
+    if (newRun) body.status.snapshot = { ...body.status.snapshot, issued_at: body.status.snapshot.issued_at + 900 };
+    await route.fulfill({ response, json: body });
+  });
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Weather" }).click();
+  const card = page.getByTestId("forecast-irradiance");
+  await expect(card.locator(".chart .u-over")).toBeVisible();
+  await card.getByTestId("chart-zoom-in").click();
+  await expect(card.getByTestId("chart-zoom-reset")).toBeVisible();
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/forecast/series") reads.push(request.url());
+  });
+  refreshed = true;
+  await page.clock.fastForward(61_000);
+  await expect(page.getByTestId("forecast-publish-problem")).toBeVisible();
+  await expect(card.getByTestId("chart-zoom-reset")).toBeVisible();
+  await Promise.all([
+    page.waitForRequest((request) => new URL(request.url()).pathname === "/api/forecast/series"),
+    page.getByRole("group", { name: "Time range" }).getByRole("button", { name: "7 days" }).click(),
+  ]);
+  expect(reads).toHaveLength(1);
+
+  newRun = true;
+  await Promise.all([
+    page.waitForRequest((request) => new URL(request.url()).pathname === "/api/forecast/series"),
+    page.clock.fastForward(61_000),
+  ]);
+  expect(reads).toHaveLength(2);
+});
+
 test("the accuracy view lists the scored days and marks a left-out day", async ({ page }) => {
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
