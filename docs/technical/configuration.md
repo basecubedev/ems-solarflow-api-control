@@ -2503,6 +2503,54 @@ name, address, port, unit ID and **Enabled** switch. The network search asks
 port 502, and 1502 where 502 finds nothing, for SunSpec models and offers each
 inverter it finds as a read-only device ([Admin discovery](admin-discovery.md)).
 
+### Marstek Venus battery (experimental)
+
+A Marstek Venus (E, A, D, C) is reached over the Marstek Local API: JSON over
+UDP, switched on in the Marstek app (API feature and its UDP port, 30000 by
+default). Without more, the EMS only reads it -- state of charge, PV, battery
+and grid-side power -- and shows it beside the controlled devices. With
+`"capabilities": {"write_output_limit": true}` it becomes a device the EMS
+regulates like any other, sharing the target with the Zendure devices, while
+`system.allow_marstek_control_writes` is set (off by default); with the gate
+shut such an entry is only read, so it takes no share of the target.
+
+```json
+{
+  "type": "marstek_venus",
+  "name": "Venus",
+  "ip": "192.168.1.60",
+  "max_power": 800,
+  "battery_kwh": 5.12,
+  "capabilities": {"write_output_limit": true}
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `ip` | required | The battery's address (give it a fixed one). |
+| `port` | `30000` | The UDP port set in the Marstek app. |
+| `poll_seconds` | `60` | How often the status is read; never below 30 s, as the battery is said to stop answering when asked more often than once a minute. |
+| `max_power` | `800` | The most it feeds the house, W. |
+| `rated_charge_power_w` | `2500` | The most it charges with, W. |
+| `battery_kwh` | `5.12` | Its capacity, for the allocation weights. |
+| `min_soc`, `max_soc` | `10`, `100` | The SoC range the EMS keeps it in. |
+| `capabilities.write_output_limit` | `false` | Control it, behind the Marstek gate. |
+
+A target goes out as `ES.SetMode` in `Passive` mode: the power (negative
+charges) and a countdown of 60 s, renewed every 30 s while the EMS commands
+the battery. What a battery does when a countdown ends is not documented, so
+whenever the EMS may no longer command it -- control or the device switched
+off, its role keeping it from output -- and on a clean stop, the EMS hands it
+back to its own `Auto` mode, and sends it nothing more until it may command it
+again; the end of a charge the EMS sends while it may not is the hand-back. A new target is sent at most every 10 s, the
+status is read again 5 s after it but never sooner than 30 s after the last
+read, and every request waits 1 s after the previous one. The Local API document does not say which sign
+charges: the EMS follows the community's reading (negative charges, a
+positive `bat_power` is a charge, a positive `ongrid_power` a draw from the
+grid), which is not confirmed on a battery yet. None of the Zendure state
+care -- AC role, Max-SoC, `minSoc`, bypass, device settings -- reaches a
+Marstek battery.
+
 ### PV inverter read over its maker's Modbus map
 
 A PV inverter that does not serve SunSpec but publishes its own Modbus
@@ -3104,8 +3152,10 @@ MQTT control writes are gated separately from API writes by transport:
 | --- | --- | --- |
 | `allow_mqtt_local_control_writes` | `true` | devices on a `local_mqtt` broker |
 | `allow_mqtt_zendure_control_writes` | `true` | devices on a `zendure_cloud_mqtt` broker |
+| `allow_marstek_control_writes` | `false` | Marstek Venus batteries that opt in to control (experimental, see below) |
 
-All gates default on in the template; switch a gate off for read-only
+The Marstek gate is the one gate that defaults off: the Marstek Local API is not
+yet confirmed on a real battery. The others default on in the template; switch a gate off for read-only
 validation of its transport. Configs missing the `system` keys resolve to the
 same release defaults (all gates on) at load time, while the simulation/replay
 safe config and template placeholder safety force every gate off until real

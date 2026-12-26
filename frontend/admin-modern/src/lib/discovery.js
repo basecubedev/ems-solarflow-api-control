@@ -11,7 +11,7 @@
  * is pure.
  */
 
-import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newModbusInverter, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, MODBUS_INVERTER_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
+import { commonDefaults, connectionSource, deviceKind, fieldKey, nextInverterName, newE3dc, newOpenDtu, newAhoyDtu, newEz1, newModbusInverter, newMarstek, newSunSpec, mqttDefaultPort, mqttUsesTls, E3DC_DEFAULTS, IDENTITY_KEYS, OPENDTU_DEFAULTS, AHOYDTU_DEFAULTS, EZ1_DEFAULTS, MARSTEK_DEFAULTS, MODBUS_INVERTER_DEFAULTS, READ_ONLY_KINDS, SUNSPEC_DEFAULTS } from "./devices.js";
 
 const OPAQUE = /^opaque:v1:[A-Za-z0-9_-]+$/;
 const CONNECTION = /^conn:v1:[A-Za-z0-9_-]+$/;
@@ -297,6 +297,8 @@ function modbusFinds(kind, note) {
   };
 }
 
+const marstekPort = (value) => (value == null || text(value) === "" ? MARSTEK_DEFAULTS.port : Number(value));
+
 const ez1Port = (value) => (value == null || text(value) === "" ? EZ1_DEFAULTS.port : Number(value));
 
 /** The role a find the EMS only reads carries, as the server names it. */
@@ -333,6 +335,14 @@ const READ_ONLY_FINDS = Object.freeze({
   huawei_sun2000_modbus: modbusFinds("huawei_sun2000_modbus", "discovery.note.huawei"),
   sungrow_modbus: modbusFinds("sungrow_modbus", "discovery.note.sungrow"),
   victron_gx_modbus: modbusFinds("victron_gx_modbus", "discovery.note.victron"),
+  marstek_venus: {
+    takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "marstek_venus",
+    match: (configured, found) => (display(configured?.ip) === display(found?.ip) && marstekPort(configured?.port) === marstekPort(found?.port) ? { moved: false } : null),
+    unmatched: () => null,
+    doubts: () => [],
+    entry: (devices, found) => newMarstek(devices, { ip: found.ip, port: found.port }),
+    note: "discovery.note.marstek",
+  },
   apsystems_ez1: {
     takes: (device) => role(device) === READ_ONLY_ROLE && family(device) === "apsystems_ez1",
     match: (configured, found) => (display(configured?.ip) === display(found?.ip) && ez1Port(configured?.port) === ez1Port(found?.port) ? { moved: false } : null),

@@ -194,6 +194,16 @@ AC-coupled PV on the output and on the grid side. The search finds all three
 kinds on port 502 and offers them as **Add as read-only device**. See
 [PV inverter read over its maker's Modbus map](../../technical/configuration.md#pv-inverter-read-over-its-makers-modbus-map).
 
+**Add a Marstek Venus battery (experimental)** adds a Marstek Venus (E, A, D,
+C) reached over its Local API: its address and the UDP port set in the Marstek
+app (30000 by default; switch the Local API on there first). It is read only
+until you set **Let the EMS control it**; the EMS then shares its target
+with the other devices, but writes to the battery only while **Allow Marstek
+control writes (experimental)** is on, on the **Safety** tab under **What EMS may change**; it is off by
+default because control is not yet confirmed on a real battery. The search
+finds a Venus on its Local API port. See
+[Marstek Venus battery](../../technical/configuration.md#marstek-venus-battery-experimental).
+
 ### 5 — Change the grid meter, or an inverter's connection
 
 **The grid meter:** open its card and choose the **Meter type** (Shelly,

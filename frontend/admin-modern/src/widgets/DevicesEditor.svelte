@@ -47,6 +47,8 @@
     newAhoyDtu,
     newEz1,
     newModbusInverter,
+    newMarstek,
+    MARSTEK_DEFAULTS,
     manualBroker,
     mqttDefaultPort,
     mqttUsesTls,
@@ -209,6 +211,7 @@
     if (source === "huawei_sun2000_modbus") return t("settings.kind.huawei_sun2000_modbus");
     if (source === "sungrow_modbus") return t("settings.kind.sungrow_modbus");
     if (source === "victron_gx_modbus") return t("settings.kind.victron_gx_modbus");
+    if (source === "marstek_venus") return t("settings.kind.marstek_venus");
     if (source === "local_api") return t("settings.kind.local_api");
     return "";
   }
@@ -345,6 +348,24 @@
       <SettingField field={{ ...own(`${key}Port`), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={defaults.port} onchange={(value) => update(index, { ...device, port: value })} />
       <SettingField field={{ ...own(`${key}Unit`), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={defaults.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
       <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
+    </div>
+  </DeviceCard>
+{/snippet}
+
+{#snippet marstekCard(device, index)}
+  <DeviceCard id={`marstek-${index}`} icon="battery" tone="c-bat" title={t("devices.marstekDevice", { n: index + 1 })} model={t("devices.model.marstek")} meta={[device.name || t("settings.unnamed"), endpoint(device), device.control ? t("devices.marstekControlled") : t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
+    <div class="fields">
+      {@render enabledField(device, index, "marstek")}
+      <SettingField field={own("name")} lang={null} value={device.name || ""} onchange={(value) => update(index, { ...device, name: value })} />
+      <SettingField field={own("marstekHost")} lang={null} value={device.ip || ""} onchange={(value) => update(index, { ...device, ip: value })} />
+      <SettingField field={{ ...own("marstekPort"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={MARSTEK_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
+      <SettingField field={{ ...own("marstekPoll"), type: "number", min: 30, max: 600, step: 1 }} lang={null} value={device.poll_seconds ?? ""} defaultValue={MARSTEK_DEFAULTS.poll_seconds} onchange={(value) => update(index, { ...device, poll_seconds: value })} />
+      <SettingField field={{ ...own("marstekMaxPower"), type: "number", min: 0, max: 10000, step: 1 }} lang={null} value={device.max_power ?? ""} defaultValue={MARSTEK_DEFAULTS.max_power} onchange={(value) => update(index, { ...device, max_power: value })} />
+      <SettingField field={{ ...own("marstekChargePower"), type: "number", min: 0, max: 10000, step: 1 }} lang={null} value={device.rated_charge_power_w ?? ""} defaultValue={MARSTEK_DEFAULTS.rated_charge_power_w} onchange={(value) => update(index, { ...device, rated_charge_power_w: value })} />
+      <SettingField field={{ ...own("marstekBattery"), type: "number", min: 0.1, max: 100, step: 0.01 }} lang={null} value={device.battery_kwh ?? ""} defaultValue={MARSTEK_DEFAULTS.battery_kwh} onchange={(value) => update(index, { ...device, battery_kwh: value })} />
+      <SettingField field={{ ...own("marstekMinSoc"), type: "number", min: 0, max: 100, step: 1 }} lang={null} value={device.min_soc ?? ""} defaultValue={MARSTEK_DEFAULTS.min_soc} onchange={(value) => update(index, { ...device, min_soc: value })} />
+      <SettingField field={{ ...own("marstekMaxSoc"), type: "number", min: 0, max: 100, step: 1 }} lang={null} value={device.max_soc ?? ""} defaultValue={MARSTEK_DEFAULTS.max_soc} onchange={(value) => update(index, { ...device, max_soc: value })} />
+      <SettingField field={{ ...own("marstekControl"), type: "boolean" }} lang={null} value={device.control === true} onchange={(value) => update(index, { ...device, control: value === true })} />
     </div>
   </DeviceCard>
 {/snippet}
@@ -488,6 +509,8 @@
       {@render dtuCard(device, index, DTU_CARDS[kind])}
     {:else if kind === "huawei_sun2000_modbus" || kind === "sungrow_modbus" || kind === "victron_gx_modbus"}
       {@render modbusCard(device, index, MODBUS_CARDS[kind])}
+    {:else if kind === "marstek_venus"}
+      {@render marstekCard(device, index)}
     {:else if kind === "apsystems_ez1"}
       <DeviceCard id={`ez1-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.ez1")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
         {@render inputHints(device, index)}
@@ -537,6 +560,7 @@
     <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "huawei_sun2000_modbus"))} data-testid="add-huawei"><Icon name="eye" size="sm" />{t("devices.add.huawei")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "sungrow_modbus"))} data-testid="add-sungrow"><Icon name="eye" size="sm" />{t("devices.add.sungrow")}</button>
     <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "victron_gx_modbus"))} data-testid="add-victron"><Icon name="eye" size="sm" />{t("devices.add.victron")}</button>
+    <button class="btn secondary small" type="button" onclick={() => add(newMarstek(devices))} data-testid="add-marstek"><Icon name="battery" size="sm" />{t("devices.add.marstek")}</button>
   </div>
 </div>
 

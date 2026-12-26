@@ -18,6 +18,8 @@ export const MODBUS_INVERTER_DEFAULTS = Object.freeze({
   sungrow_modbus: Object.freeze({ port: 502, unit_id: 1, name: "Sungrow" }),
   victron_gx_modbus: Object.freeze({ port: 502, unit_id: 100, name: "Victron" }),
 });
+/** A Marstek Venus's Local API port and the values its entry takes when it names none (``ems/config.py`` marstek_device_settings). */
+export const MARSTEK_DEFAULTS = Object.freeze({ port: 30000, poll_seconds: 60, max_power: 800, rated_charge_power_w: 2500, battery_kwh: 5.12, min_soc: 10, max_soc: 100 });
 /** The device kinds the EMS only reads and never controls (``ems.read_only_devices``). */
 export const READ_ONLY_KINDS = Object.freeze(["e3dc_modbus", "opendtu_http", "sunspec_modbus", "ahoydtu_http", "apsystems_ez1", "huawei_sun2000_modbus", "sungrow_modbus", "victron_gx_modbus"]);
 
@@ -59,6 +61,7 @@ const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stri
 export function deviceKind(device) {
   if (device?.kind === "external_mqtt") return "external_mqtt";
   if (READ_ONLY_KINDS.includes(device?.kind)) return device.kind;
+  if (device?.kind === "marstek_venus" || device?.type === "marstek_venus") return "marstek_venus";
   if (device?.kind === "zendure_mqtt" || device?.type === "zendure_mqtt") return "zendure_mqtt";
   return "local_api";
 }
@@ -278,6 +281,14 @@ export function newModbusInverter(devices, kind, found = {}) {
   return { ...device, enabled: true, has_enabled_key: true };
 }
 
+/** A new Marstek Venus entry, read only until its control switch is set; ``found`` is a network-search find. */
+export function newMarstek(devices, found = {}) {
+  const device = { kind: "marstek_venus", original_name: null, name: freeName(devices, "Marstek"), ip: String(found.ip || ""), control: false };
+  const port = Number(found.port);
+  if (Number.isInteger(port) && port > 0 && port <= 65535 && port !== MARSTEK_DEFAULTS.port) device.port = port;
+  return { ...device, enabled: true, has_enabled_key: true };
+}
+
 function newHttpInverter(devices, found, kind, name, defaults) {
   const device = { kind, original_name: null, name: freeName(devices, name), ip: String(found.ip || "") };
   if (String(found.serial || "").trim()) device.serial = String(found.serial).trim();
@@ -421,6 +432,7 @@ export function connectionSource(device) {
   if (deviceKind(device) === "ahoydtu_http") return "ahoydtu_http";
   if (deviceKind(device) === "apsystems_ez1") return "apsystems_ez1";
   if (MODBUS_INVERTER_DEFAULTS[deviceKind(device)]) return deviceKind(device);
+  if (deviceKind(device) === "marstek_venus") return "marstek_venus";
   if (deviceKind(device) !== "zendure_mqtt") return deviceKind(device) === "local_api" ? "local_api" : "";
   const source = String(device?.mqtt?.source || device?.broker?.source || device?.mqtt?.effective_source || "").trim();
   if (!source) return "";

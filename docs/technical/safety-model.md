@@ -40,7 +40,11 @@ device's transport**:
 API device (local HTTP)      -> allow_hardware_writes=true
 Local MQTT broker device     -> allow_mqtt_local_control_writes=true
 Zendure cloud MQTT device    -> allow_mqtt_zendure_control_writes=true
+Marstek Venus (Local API)    -> allow_marstek_control_writes=true
 ```
+
+The Marstek gate defaults to `false`: its Local API is experimental and not
+confirmed on a real battery (`docs/technical/configuration.md`).
 
 All three gates default to `true` in the template: whether a transport actually
 writes is decided by configuration presence (a per-device `write_output_limit`

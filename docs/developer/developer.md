@@ -165,6 +165,9 @@ client for another maker's battery implements its members and names its own
   its transport.
 - The charge bookkeeping (`charge_commanded`, the exits,
   `release_charge_record()`) tells the loop a charge it commanded is still on.
+- `note_commandable(bool)`, if the device has it, is told each cycle whether
+  the EMS may command it at all; a device that renews a target by itself
+  stops renewing it and hands itself back when it may not (Marstek).
 
 The loop shares the total target between it and every other device, and runs
 the Zendure state care -- AC role, full-charge assist, `minSoc`/`socSet`,

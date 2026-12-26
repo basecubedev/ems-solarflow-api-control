@@ -185,7 +185,6 @@ NOT_IN_THE_IMAGE = frozenset({
     "ems.e3dc_runtime",
     "ems.energy_channels",
     "ems.history.influx_provider",
-    "ems.mqtt_control.dispatch",
     "ems.zendure.power_command",
     "ems.spelled_switches",
 })

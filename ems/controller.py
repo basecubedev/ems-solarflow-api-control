@@ -4194,6 +4194,14 @@ class EMSController(ZendureFullChargeAssist, ZendureAcRole, ZendureDeviceState, 
             self.reconcile_runtime_ac_charge_power(dev, state, intent)
 
         capabilities = self.intent_filtered_capabilities(capabilities)
+        for dev in self.devices:
+            note_commandable = getattr(dev, "note_commandable", None)
+            if callable(note_commandable):
+                note_commandable(
+                    not self.control_switched_off(dev)
+                    and self.device_commandable(dev)
+                    and cfg.resolve_device_write_gate(dev).allowed
+                )
         capabilities = self.winter_filtered_capabilities(states, capabilities)
         self._dashboard_capabilities = capabilities
         active_indexes = self.active_online_device_indexes()

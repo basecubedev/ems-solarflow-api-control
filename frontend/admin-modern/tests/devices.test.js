@@ -24,6 +24,7 @@ import {
   newAhoyDtu,
   newEz1,
   newModbusInverter,
+  newMarstek,
   newSunSpec,
   nextInverterName,
   reasonKey,
@@ -292,4 +293,12 @@ test("a new Modbus inverter takes its maker's name and keeps only a port and uni
   assert.deepEqual(first, { kind: "huawei_sun2000_modbus", original_name: null, name: "Huawei2", ip: "192.0.2.20", enabled: true, has_enabled_key: true });
   assert.deepEqual([newModbusInverter([], "huawei_sun2000_modbus", { port: 6607, unit_id: 0 }).port, newModbusInverter([], "huawei_sun2000_modbus", { port: 6607, unit_id: 0 }).unit_id], [6607, 0]);
   assert.equal(connectionSource(first), "huawei_sun2000_modbus");
+});
+
+test("a new Marstek battery is read only until its control is switched on, and keeps its kind", () => {
+  const device = newMarstek([{ name: "Marstek" }], { ip: "192.0.2.60", port: 30001 });
+  assert.deepEqual([device.kind, device.name, device.ip, device.port, device.control, device.enabled], ["marstek_venus", "Marstek2", "192.0.2.60", 30001, false, true]);
+  assert.equal(newMarstek([], { port: 30000 }).port, undefined);
+  assert.equal(deviceKind({ type: "marstek_venus" }), "marstek_venus");
+  assert.equal(connectionSource(device), "marstek_venus");
 });

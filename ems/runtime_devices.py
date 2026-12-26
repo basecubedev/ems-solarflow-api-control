@@ -95,13 +95,13 @@ def owned_runtime_device(devices, name, identity):
 
 
 def _controlled(entries):
-    from ems.config import http_control_device_configs, mqtt_control_device_configs
+    from ems.config import http_control_device_configs, marstek_control_device_configs, mqtt_control_device_configs
 
-    return http_control_device_configs(entries) + mqtt_control_device_configs(entries)
+    return http_control_device_configs(entries) + mqtt_control_device_configs(entries) + marstek_control_device_configs(entries)
 
 
 def is_built(entry):
-    """Whether the EMS builds ``entry`` to control: switched on, over HTTP or MQTT with output control."""
+    """Whether the EMS builds ``entry`` to control: switched on, over HTTP, or over MQTT or the Marstek Local API with output control."""
 
     return bool(_controlled([entry]))
 

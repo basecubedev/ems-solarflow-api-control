@@ -90,6 +90,7 @@ SYSTEM_DEFAULTS = {
     "allow_hardware_writes": True,
     "allow_mqtt_local_control_writes": True,
     "allow_mqtt_zendure_control_writes": True,
+    "allow_marstek_control_writes": False,
     "allow_state_reconciliation_writes": True,
     "reconcile_smart_mode": True,
     "max_total_power": 800,
@@ -131,6 +132,7 @@ SIMULATION_SYSTEM_OVERRIDES = {
     "allow_hardware_writes": False,
     "allow_mqtt_local_control_writes": False,
     "allow_mqtt_zendure_control_writes": False,
+    "allow_marstek_control_writes": False,
     "allow_state_reconciliation_writes": False,
 }
 SIMULATION_DIAGNOSTICS_OVERRIDES = {"log_level": "debug"}
@@ -1855,6 +1857,12 @@ def normalize_mqtt_grid_meter_settings(grid_meter, *, meter_type=None):
     return settings
 
 
+def _is_marstek_entry(device):
+    from ems.marstek import is_marstek_device_config
+
+    return is_marstek_device_config(device)
+
+
 def template_placeholder_paths(config):
     """Return required setup fields that still contain template-like values.
 
@@ -1887,7 +1895,7 @@ def template_placeholder_paths(config):
             if _missing_or_placeholder(device.get("ip"), address=True):
                 paths.append(f"devices[{index}].ip")
             # A read-only device is reached by address alone; it has no serial.
-            if not is_read_only_device_config(device) and _missing_or_placeholder(
+            if not is_read_only_device_config(device) and not _is_marstek_entry(device) and _missing_or_placeholder(
                 device.get("sn")
             ):
                 paths.append(f"devices[{index}].sn")
@@ -3104,11 +3112,13 @@ RELEASE_WRITE_GATE_DEFAULTS = {
     "allow_hardware_writes": True,
     "allow_mqtt_local_control_writes": True,
     "allow_mqtt_zendure_control_writes": True,
+    "allow_marstek_control_writes": False,
 }
 
 ALLOW_HARDWARE_WRITES = False
 ALLOW_MQTT_LOCAL_CONTROL_WRITES = False
 ALLOW_MQTT_ZENDURE_CONTROL_WRITES = False
+ALLOW_MARSTEK_CONTROL_WRITES = False
 ALLOW_STATE_RECONCILIATION_WRITES = False
 RECONCILE_SMART_MODE = True
 LOG_LEVEL = "info"
@@ -3473,6 +3483,7 @@ def initialize(args, base_dir):
     global GRID_TARGET_DISCHARGE_W, GRID_TARGET_CHARGE_W
     global DRY_RUN, SIMULATION_MODE, ALLOW_HARDWARE_WRITES
     global ALLOW_MQTT_LOCAL_CONTROL_WRITES, ALLOW_MQTT_ZENDURE_CONTROL_WRITES
+    global ALLOW_MARSTEK_CONTROL_WRITES
     global ALLOW_STATE_RECONCILIATION_WRITES
     global RECONCILE_SMART_MODE, LOG_LEVEL
     global WINTER_CONFIG, DASHBOARD_CONFIG, DIAGNOSTICS_CONFIG
@@ -3509,6 +3520,9 @@ def initialize(args, base_dir):
     ALLOW_HARDWARE_WRITES = runtime_control_flag(system_config, "allow_hardware_writes")
     ALLOW_MQTT_LOCAL_CONTROL_WRITES = runtime_control_flag(
         system_config, "allow_mqtt_local_control_writes"
+    )
+    ALLOW_MARSTEK_CONTROL_WRITES = runtime_control_flag(
+        system_config, "allow_marstek_control_writes"
     )
     ALLOW_MQTT_ZENDURE_CONTROL_WRITES = runtime_control_flag(
         system_config, "allow_mqtt_zendure_control_writes"
@@ -3649,6 +3663,67 @@ def device_client_settings(entry):
     }
 
 
+def marstek_control_device_configs(devices=None):
+    """Return enabled ``marstek_venus`` entries that opt in to control (``capabilities.write_output_limit=true``).
+
+    Writes to them pass ``allow_marstek_control_writes``, off unless set; an
+    entry that does not opt in is only read (:func:`ems.marstek.build_marstek_device_runtime`).
+    """
+
+    from ems.marstek import is_marstek_device_config, marstek_controlled
+    from ems.zendure_mqtt.config_entries import config_entry_enabled
+
+    if devices is None:
+        devices = ZENDURE_CONFIG
+    if not isinstance(devices, list):
+        return []
+    return [
+        item for item in devices
+        if is_marstek_device_config(item) and marstek_controlled(item) and config_entry_enabled(item)
+    ]
+
+
+def marstek_controller_configs(devices=None):
+    """The Marstek entries the control loop regulates: those that opt in, while ``allow_marstek_control_writes`` is set.
+
+    With the gate shut an entry that opts in is only read
+    (:func:`ems.marstek.build_marstek_device_runtime`): a battery whose writes
+    are held back would still take a share of the target the others then lack.
+    """
+
+    return marstek_control_device_configs(devices) if ALLOW_MARSTEK_CONTROL_WRITES else []
+
+
+def marstek_device_settings(device):
+    """The settings a Marstek Venus entry builds its client from; ``ValueError`` names what is missing."""
+
+    from ems.marstek import DEFAULT_PORT, DEFAULT_POLL_SECONDS, MIN_POLL_SECONDS
+
+    name = str(device.get("name") or "").strip()
+    host = str(device.get("ip") or device.get("host") or "").strip()
+    if not name:
+        raise ValueError("Marstek Venus device requires a name")
+    if not host:
+        raise ValueError(f"Marstek Venus device {name} requires an ip")
+    port = min(65535, safe_int(device.get("port", DEFAULT_PORT), DEFAULT_PORT, minimum=1))
+    return {
+        "name": name,
+        "host": host,
+        "port": port,
+        "max_power": safe_float(device.get("max_power", 800), 800, minimum=0),
+        "max_charge_power_w": safe_float(device.get("max_charge_power_w", 0), 0, minimum=0),
+        "rated_charge_power_w": safe_int(device.get("rated_charge_power_w", 2500), 2500, minimum=0),
+        "battery_kwh": safe_float(device.get("battery_kwh", 5.12), 5.12, minimum=0.1),
+        "pv_kwp": safe_float(device.get("pv_kwp", 1.0), 1.0, minimum=0.0),
+        "pv_priority_factor": safe_float(device.get("pv_priority_factor", 1.0), 1.0, minimum=0.0),
+        "min_soc": min(100.0, safe_float(device.get("min_soc", 10), 10, minimum=0)),
+        "max_soc": min(100.0, safe_float(device.get("max_soc", 100), 100, minimum=0)),
+        "ac_charge_enabled": safe_bool(device.get("ac_charge_enabled", True), True),
+        "ac_discharge_enabled": safe_bool(device.get("ac_discharge_enabled", True), True),
+        "poll_seconds": safe_float(device.get("poll_seconds", DEFAULT_POLL_SECONDS), DEFAULT_POLL_SECONDS, minimum=MIN_POLL_SECONDS),
+    }
+
+
 def http_control_device_configs(devices=None):
     """Return devices[] entries that build an HTTP-controllable ZendureClient.
 
@@ -3661,6 +3736,7 @@ def http_control_device_configs(devices=None):
     disables a device really removes it from the control loop.
     """
 
+    from ems.marstek import is_marstek_device_config
     from ems.zendure_mqtt.config_entries import (
         config_entry_enabled,
         is_mqtt_telemetry_device_config,
@@ -3676,6 +3752,7 @@ def http_control_device_configs(devices=None):
         if isinstance(item, dict)
         and not is_mqtt_telemetry_device_config(item)
         and not is_read_only_device_config(item)
+        and not is_marstek_device_config(item)
         and config_entry_enabled(item)
     ]
 
@@ -3783,6 +3860,7 @@ _CONTROL_GATE_TRANSPORT = {
     "api": ("http", "allow_hardware_writes"),
     "mqtt_local": ("mqtt_local", "allow_mqtt_local_control_writes"),
     "mqtt_zendure": ("mqtt_zendure", "allow_mqtt_zendure_control_writes"),
+    "marstek_local": ("marstek_local", "allow_marstek_control_writes"),
 }
 
 
@@ -3838,6 +3916,7 @@ def resolve_write_gate(control_gate) -> WriteGateDecision:
             "allow_hardware_writes": ALLOW_HARDWARE_WRITES,
             "allow_mqtt_local_control_writes": ALLOW_MQTT_LOCAL_CONTROL_WRITES,
             "allow_mqtt_zendure_control_writes": ALLOW_MQTT_ZENDURE_CONTROL_WRITES,
+            "allow_marstek_control_writes": ALLOW_MARSTEK_CONTROL_WRITES,
         },
     )
 
@@ -3849,6 +3928,7 @@ CONTROL_FLAG_BLOCKING_SIDE = {
     "allow_hardware_writes": False,
     "allow_mqtt_local_control_writes": False,
     "allow_mqtt_zendure_control_writes": False,
+    "allow_marstek_control_writes": False,
     "allow_state_reconciliation_writes": False,
     "reconcile_smart_mode": False,
 }
@@ -4075,6 +4155,7 @@ def config_control_devices_by_gate(config):
     grouped["api"] = list(http_control_device_configs(devices))
     for item in mqtt_control_device_configs(devices):
         grouped[control_gate_for_config_device(config, item)].append(item)
+    grouped["marstek_local"] = list(marstek_control_device_configs(devices))
     return grouped
 
 
