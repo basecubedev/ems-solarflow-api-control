@@ -19,7 +19,7 @@ not control it — why not.
 
 ## What you see
 
-![Devices page with the grid meter card first, then a card each for WR1 and WR2 showing battery, solar, output, target, limit and packs, and the energy flow per device below](../../assets/screenshots/dashboard/dashboard-devices.png)
+![Devices page with the grid meter card first, then a card each for WR1 and WR2 showing battery, solar, output and target with the other values folded under More values, and the energy flow per device below](../../assets/screenshots/dashboard/dashboard-devices.png)
 
 The **Devices** page — *Inverters, batteries and grid meters* — has the grid
 meter's card first, then one card per inverter, the energy flow drawn per
@@ -46,6 +46,8 @@ a battery — shows no battery, and the average state of charge leaves it out.
 
 ### 3 — The facts
 
+Under the battery, the figures you look at most:
+
 | Fact | Meaning |
 | --- | --- |
 | **Solar** | Solar input into this inverter |
@@ -54,12 +56,18 @@ a battery — shows no battery, and the average state of charge leaves it out.
 | **Grid** | The grid power the device measures itself, where it has a meter (an E3/DC, for example) |
 | **Target** | What the EMS wants this device to deliver |
 | **Charge** | Instead of **Target** while the EMS charges this device from AC |
+
+Everything else the device reports waits folded under **More values**, whose
+title says how many it holds, for example *More values · 7*:
+
+| Fact | Meaning |
+| --- | --- |
+| **AC input limit** | The AC charge limit, where the device reports one |
 | **Limit** | The output limit in force |
 | **Packs** | The number of battery packs |
 | **Pack state of charge** | The emptiest to the fullest pack's own state of charge, for example *30–70 %*, on a device with several packs that report it; the bar above shows the one level the device reports for all of them. The folded section lists each pack's |
 | **Cell voltage** | The lowest and the highest cell voltage over the device's packs, for example *3.17–3.18 V*, where the packs report them |
 | **Pack power** | What the packs report flowing in or out of themselves, for example *−4 W* while a device at its minimum SoC stands idle and **Battery** reads 0 W; positive while they charge, negative while they discharge, where the packs report it and name its direction. On a device with several packs the folded section lists each pack's |
-| **AC input limit** | The AC charge limit, where the device reports one |
 | **Inverter temperature** | The inverter's own temperature, where the device reports one |
 | **Pack temperature** | The coolest to the warmest battery pack, for example *13.0–25.0 °C*, where the packs report it; on a device with several packs the folded section lists each pack's |
 
@@ -75,10 +83,12 @@ ramp. A lasting gap means something limits the device — the
 
 ### 4 — The folded sections
 
-![WR1's card with the Diagnosis and Firmware status sections opened: no battery notices, battery voltage, Wi-Fi signal, then AC path, SoC guard and battery state](../../assets/screenshots/dashboard/dashboard-devices-details.png)
+![WR1's card with More values, Diagnosis and Firmware status opened: limit, packs and inverter temperature, then no battery notices, battery voltage, Wi-Fi signal, then AC path, SoC guard and battery state](../../assets/screenshots/dashboard/dashboard-devices-details.png)
 
 Under the facts, sections you open by clicking their name:
 
+- **More values · 7** — the facts of the second table above, those the device
+  reports.
 - **Solar · 4** — the power on each solar input the inverter reports, **PV 1**
   to **PV 4**, when it reports more than one; an input it does not report, or
   one marked as having no module in the Admin console, is left out, keeping the
@@ -122,12 +132,15 @@ Under the facts, sections you open by clicking their name:
   [Device settings](../../technical/runtime-state.md#device-settings).
 
 With [battery full-charge assist](../../battery-full-charge-assist.md) on, a
-battery-backed device also carries a **Full-charge assist** block: its state
-(*Assist scheduled*, *Assist window active*, *Assist active*, *Assist overdue*,
-*Restore pending*, …), a sentence on what the EMS does next, and **Last full
-charge**, **Next due** and the restore steps. While the assist charges the
-battery from its own PV, the block shows **PV charging** and **AC charge from**,
-the time it may start charging from the grid.
+battery-backed device also carries a folded **Full-charge assist** section
+whose title names its state, for example *Full-charge assist · Assist window
+active* (*Assist scheduled*, *Assist active*, *Assist overdue*, *Restore
+pending*, …). Open, it shows a sentence on what the EMS does next, and **Last
+full charge**, **Next due** and the restore steps. While the assist charges the
+battery (*Assist active*) the section stands open by itself, and folds again
+once the charge is over, unless you opened or closed it yourself. While the
+assist charges from the battery's own PV, it shows **PV charging** and **AC
+charge from**, the time it may start charging from the grid.
 
 ### 5 — The grid meter, flow and history
 

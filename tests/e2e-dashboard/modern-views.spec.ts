@@ -45,6 +45,13 @@ function withAcCharging(body) {
 }
 
 const deviceCard = (page, name) => page.locator(`[data-testid="device-card"][data-device="${name}"]`);
+/** A card's **More values**, opened as a reader opens it. */
+async function moreValues(card) {
+  const fold = card.getByTestId("device-more");
+  await fold.locator("summary").click();
+  await expect(fold).toHaveAttribute("open", "");
+  return fold;
+}
 const block = (card, title) => card.locator("details.more").filter({ has: card.page().getByText(title, { exact: true }) });
 const seriesRead = (path, check = () => true) => (sent) => new URL(sent.url()).pathname === path && check(new URL(sent.url()).searchParams);
 
@@ -81,6 +88,34 @@ test.describe("Modern dashboard views: device cards @smoke", () => {
     await expect(settings.locator(".fact-value")).toHaveText(["On → Off", "Auto", "Off → On"]);
     await expect(block(deviceCard(page, "WR2"), "Device settings")).toHaveCount(0);
   });
+
+  test("a card keeps its key figures in view and the rest under More values, which says how many it holds", async ({ page }) => {
+    await openModern(page, "#/devices");
+    const card = deviceCard(page, "WR2");
+    await expect(card.locator(".facts.main .fact-label")).toHaveText(["Solar", "Output", "Battery", "Target"]);
+    const fold = card.getByTestId("device-more");
+    await expect(fold.locator("summary")).toHaveText("More values · 3");
+    await expect(fold.locator(".fact").first()).toBeHidden();
+    await moreValues(card);
+    await expect(fold.locator(".fact-label")).toHaveText(["Limit", "Packs", "Inverter temperature"]);
+  });
+
+  test("a full-charge assist folds under its state, and stands open while it charges", async ({ page }) => {
+    let status = "active";
+    await shapeLive(page, (body) => {
+      body.devices.WR1.battery_full_charge_assist = { enabled: true, has_battery: true, status, days_until_due: 0, next_due_at: "2026-10-30T08:00:00Z" };
+    });
+    await openModern(page, "#/devices");
+    const fold = deviceCard(page, "WR1").getByTestId("device-assist");
+    await expect(fold.getByTestId("assist-state")).toHaveText(" · Assist active");
+    await expect(fold).toHaveAttribute("open", "");
+    await expect(fold.getByTestId("assist-facts")).toBeVisible();
+    status = "window";
+    await expect(fold.getByTestId("assist-state")).toHaveText(" · Assist window active", { timeout: 10_000 });
+    await expect(fold).not.toHaveAttribute("open", "");
+    await expect(fold.getByTestId("assist-facts")).toBeHidden();
+  });
+
 });
 
 /** One control cycle whose figures all differ, so each place on the page can be told apart. */
@@ -300,8 +335,10 @@ test.describe("Modern dashboard views: only the parts a system has @smoke", () =
     await shapeLive(page, withHardware((name) => (name === "WR1" ? PV_ONLY : BATTERY_ONLY)));
     await openModern(page, "#/devices");
     const facts = (name) => deviceCard(page, name).locator(".facts.main .fact-label");
-    await expect(facts("WR1")).toHaveText(["Solar", "Output", "Target", "Limit", "Inverter temperature"]);
-    await expect(facts("WR2")).toHaveText(["Output", "Battery", "Target", "Limit", "Packs", "Inverter temperature"]);
+    await expect(facts("WR1")).toHaveText(["Solar", "Output", "Target"]);
+    await expect(facts("WR2")).toHaveText(["Output", "Battery", "Target"]);
+    await expect((await moreValues(deviceCard(page, "WR1"))).locator(".fact-label")).toHaveText(["Limit", "Inverter temperature"]);
+    await expect((await moreValues(deviceCard(page, "WR2"))).locator(".fact-label")).toHaveText(["Limit", "Packs", "Inverter temperature"]);
     await expect(deviceCard(page, "WR1").locator(".soc")).toHaveCount(0);
     await expect(deviceCard(page, "WR2").locator(".soc")).toBeVisible();
     await expect(deviceCard(page, "WR2").locator("details.more summary", { hasText: "Solar" })).toHaveCount(0);
@@ -678,10 +715,10 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await shapeLive(page, withCells);
     await openModern(page, "#/devices");
     const one = deviceCard(page, "WR1");
-    await expect(one.locator(".facts.main .fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.17–3.18 V");
+    await expect((await moreValues(one)).locator(".fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.17–3.18 V");
     await expect(one.getByTestId("device-cells")).toHaveCount(0);
     const two = deviceCard(page, "WR2");
-    await expect(two.locator(".facts.main .fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.20–3.33 V");
+    await expect((await moreValues(two)).locator(".fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.20–3.33 V");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
     await expect(packs.locator(".fact-label")).toHaveText(["Pack 1", "Pack 2"]);
@@ -697,9 +734,11 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
       body.devices.WR2.battery_packs[1] = { ...body.devices.WR2.battery_packs[1], power_w: 10, state: 2 };
     });
     await openModern(page, "#/devices");
-    const fact = (card) => card.locator(".facts.main .fact").filter({ hasText: "Pack power" }).locator(".fact-value");
+    const fact = (card) => card.getByTestId("device-more").locator(".fact").filter({ hasText: "Pack power" }).locator(".fact-value");
+    await moreValues(deviceCard(page, "WR1"));
     await expect(fact(deviceCard(page, "WR1"))).toHaveText("−4 W");
     const two = deviceCard(page, "WR2");
+    await moreValues(two);
     await expect(fact(two)).toHaveText("+20 W");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
@@ -716,12 +755,14 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
       body.devices.WR2.battery_packs[1] = { ...body.devices.WR2.battery_packs[1], temp_c: 13.4 };
     });
     await openModern(page, "#/devices");
-    const fact = (card, label) => card.locator(".facts.main .fact").filter({ hasText: label }).locator(".fact-value");
+    const fact = (card, label) => card.getByTestId("device-more").locator(".fact").filter({ hasText: label }).locator(".fact-value");
     const one = deviceCard(page, "WR1");
+    await moreValues(one);
     await expect(fact(one, "Inverter temperature")).toHaveText("31.5 °C");
     await expect(fact(one, "Pack temperature")).toHaveText("13.0 °C");
     const two = deviceCard(page, "WR2");
     await expect(two.locator(".fact").filter({ hasText: "Inverter temperature" })).toHaveCount(0);
+    await moreValues(two);
     await expect(fact(two, "Pack temperature")).toHaveText("13.4–25.0 °C");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
@@ -739,7 +780,7 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     const one = deviceCard(page, "WR1");
     await expect(one.locator(".fact").filter({ hasText: "Pack state of charge" })).toHaveCount(0);
     const two = deviceCard(page, "WR2");
-    await expect(two.locator(".facts.main .fact").filter({ hasText: "Pack state of charge" }).locator(".fact-value")).toHaveText("30–70%");
+    await expect((await moreValues(two)).locator(".fact").filter({ hasText: "Pack state of charge" }).locator(".fact-value")).toHaveText("30–70%");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
     await expect(packs.locator(".fact-label")).toHaveText(["Pack 1 · 30%", "Pack 2 · 70%"]);

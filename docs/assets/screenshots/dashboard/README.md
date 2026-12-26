@@ -21,7 +21,7 @@ Admin Console screenshots live in [`../admin/`](../admin/).
 | `dashboard-overview-narrow.png` | Overview on a phone (390×844), with the bar at the bottom | `normal` |
 | `dashboard-phone-more.png` | The More sheet on a phone: other pages, Quick settings | `normal` |
 | `dashboard-devices.png` | Devices — the grid meter, then the two inverter cards, the flow per device | `normal` |
-| `dashboard-devices-details.png` | Devices — WR1 with Firmware status and Device settings opened | `normal` |
+| `dashboard-devices-details.png` | Devices — WR1 with More values, Diagnosis, Firmware status and Device settings opened | `normal` |
 | `dashboard-devices-offline.png` | Devices — WR2 offline, the grid meter importing | `offline-device` |
 | `dashboard-consumers.png` | Consumers — four metered consumers now, stacked over 24 h, energy and costs per consumer | `consumers` |
 | `dashboard-energy.png` | Energy — Basic: periods, context strip, months, years and lifetime | `normal` |
