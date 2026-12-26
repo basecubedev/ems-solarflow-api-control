@@ -4,6 +4,7 @@ import test from "node:test";
 import { createFormat } from "../../shared/lib/format.js";
 import assert from "node:assert/strict";
 import {
+  summaryDeadband,
   writeDecision, globalWrite, codeItems, decisionItem, finalTotal,
   rawTarget, deviceWeight, baseWeight, totalWeight, deviceShare, adjustedTarget, adjustmentDelta, outputDelta, limitValueText, noteText,
 } from "../src/lib/control.js";
@@ -12,6 +13,14 @@ test("the EMS's own write decision wins", () => {
   assert.equal(writeDecision({ write_decision: "send", write_reason: "output_limit_update" }, {}).tone, "send");
   assert.equal(writeDecision({ write_decision: "blocked_offline" }, {}).tone, "blocked");
   assert.equal(writeDecision({ write_decision: "skip_deadband" }, {}).tone, "skip");
+});
+
+test("the summary's deadband is the cycle's own, else what its devices report, one figure or their range", () => {
+  assert.deepEqual(summaryDeadband({ deadband_w: 15, devices: { A: { deadband_w: 2 } } }), { low: 15, high: 15 });
+  assert.deepEqual(summaryDeadband({ devices: { A: { deadband_w: 2 }, B: { deadband_w: 2 } } }), { low: 2, high: 2 });
+  assert.deepEqual(summaryDeadband({ devices: { A: { deadband_w: 2 }, B: { deadband_w: 5 }, C: {} } }), { low: 2, high: 5 });
+  assert.equal(summaryDeadband({ devices: { A: {} } }), null);
+  assert.equal(summaryDeadband(null), null);
 });
 
 test("without one, the deadband decides", () => {

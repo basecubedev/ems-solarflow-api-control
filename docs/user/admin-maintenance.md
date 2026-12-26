@@ -393,10 +393,9 @@ This page edits an existing installation.
   APsystems EZ1 or a PV inverter read over SunSpec, see
   [device management](admin/device-management.md)) and their match state
   against the current config (**In the settings**, **Not found**, **Address
-  changed**), and **Add an inverter**, **Add an inverter over MQTT**, **Add an
-  E3/DC (read only)**, **Add an OpenDTU inverter (read only)**, **Add an
-  AhoyDTU inverter (read only)**, **Add a SunSpec inverter (read only)** and
-  **Add an APsystems EZ1 (read only)** add one by hand. Adding a device — from discovery or by
+  changed**), and **Add a device** adds one by hand: it lists the Zendure
+  devices, the batteries of other makers and the PV inverters and systems read
+  only, each with a line on what it is. Adding a device — from discovery or by
   hand — opens its card, where all device configuration happens. Discovery here
   also surfaces Zendure MQTT config proposals you can add straight to the draft.
   An MQTT proposal recognized as a grid meter offers **Use as grid meter**

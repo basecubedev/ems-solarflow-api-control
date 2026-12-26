@@ -16,7 +16,7 @@
   import CellPicker from "../ui/CellPicker.svelte";
   import StateLanes from "../ui/StateLanes.svelte";
   import { ENERGY } from "../lib/palette.js";
-  import { batteryChartIds, batteryMeasures, batteryOverlays, besideChartIds, batteryKpi, batteryKpiText, batteryRequest, batteryStyle, cardSeriesIds, deviceSeriesId, everyDeviceChartIds, laneSummary, lanesCoarse, laneTotals, measureForEveryDevice, packSeriesIds, shownMeasure, shownPacks, stateLanes, sumSeries } from "../lib/battery.js";
+  import { reportedSeriesIds, batteryChartIds, batteryMeasures, batteryOverlays, besideChartIds, batteryKpi, batteryKpiText, batteryRequest, batteryStyle, cardSeriesIds, deviceSeriesId, everyDeviceChartIds, laneSummary, lanesCoarse, laneTotals, measureForEveryDevice, packSeriesIds, shownMeasure, shownPacks, stateLanes, sumSeries } from "../lib/battery.js";
   import { analyticsDetail, setAnalyticsDetail } from "../state/prefs.svelte.js";
   import { chartConsumers, chartTokens, consumerPalette, consumerSeriesId, restOfHouse, OTHER_TOKEN } from "../lib/consumers.js";
   import { devices } from "../state/derived.svelte.js";
@@ -106,7 +106,7 @@
           { id: "rest", label: t(rest ? "flow.otherConsumers" : "consumers.unmeasured"), token: OTHER_TOKEN },
         ]
       : view.cells
-        ? chartIds.map((id) => {
+        ? reportedSeriesIds(chartIds, data?.series).map((id) => {
             const { label, args, text, ...style } = cellStyle(id) || batteryStyle(id, measure.id, deviceNames) || { label: `series.${id}` };
             return { id, label: text ?? t(label, args), ...style };
           })

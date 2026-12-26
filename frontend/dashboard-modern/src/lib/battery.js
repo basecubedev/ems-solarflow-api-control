@@ -181,6 +181,19 @@ export function batteryChartIds(measure, packs, pack, overlays, expert) {
   return own.length ? [...own, ...overlays.filter((id) => allowed.has(id))] : [];
 }
 
+/** What the device says it accepts now: a device that never says, as several Zendure models, reports 0 W all along. */
+const ACCEPTED_SERIES = Object.freeze(["charge_avail", "discharge_avail"]);
+
+/**
+ * The chart's series without a charge or discharge accepted that never rose
+ * above 0 W in the range read, so a device that does not report them draws no
+ * flat line; every series stays while nothing is read yet.
+ */
+export function reportedSeriesIds(ids, values) {
+  if (!values) return ids;
+  return ids.filter((id) => !ACCEPTED_SERIES.includes(id) || (Array.isArray(values[id]) && values[id].some((value) => Number(value) > 0)));
+}
+
 /** The series of the second chart a measure draws under its own, the measure it names ``beside``; none without one. */
 export function besideChartIds(measure, packs) {
   const beside = measureEntry(measure)?.beside;

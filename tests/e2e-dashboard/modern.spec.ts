@@ -830,6 +830,10 @@ test.describe("Modern dashboard @smoke", () => {
       await route.fulfill({ response, json: body });
     });
     await openModern(page, "#/devices");
+    const fold = page.getByTestId("device-assist").first();
+    await expect(fold.getByTestId("assist-state")).toHaveText(" · Assist overdue");
+    await expect(fold).not.toHaveAttribute("open", "");
+    await fold.locator("summary").click();
     const facts = page.getByTestId("assist-facts").first();
     await expect(facts).toContainText("Overdue by");
     await expect(facts).toContainText("3 d");

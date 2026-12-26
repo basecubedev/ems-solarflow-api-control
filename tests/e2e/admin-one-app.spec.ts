@@ -50,6 +50,20 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(page.getByTestId("energy-flow")).toBeVisible();
   });
 
+  test("a sign-in opened on a dashboard page closes with one click on View the dashboard after the reader went on to a console page", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    await page.goto("/");
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
+    await page.locator("header").getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await page.goto("/#/status");
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await page.getByTestId("sign-in-continue").click();
+    await expect(page).toHaveURL(/#\/overview$/);
+    await expect(page.getByTestId("sign-in-screen")).toHaveCount(0);
+    await expect(page.getByTestId("energy-flow")).toBeVisible();
+  });
+
   test("one sign-in opens the console's pages and the dashboard's operator pages", async ({ page, baseURL }) => {
     await installConfig(baseURL);
     await page.goto("/#/status");

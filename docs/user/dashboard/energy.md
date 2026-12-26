@@ -186,7 +186,8 @@ gives you the accumulated one.
 | How much am I producing *right now*? | Overview → **Solar now** |
 | How much have I delivered *today*? | Energy → **Today** |
 | Am I importing or exporting right now? | Overview → the **Grid** box of the energy flow |
-| How much did I import or export *today*? | Overview → **Grid import today**, or Energy → **Expert** → **Grid import** / **Grid export** |
+| How much did I import or export *today*? | Overview → **Grid import today** and **Grid export today**, or Energy → **Expert** → **Grid import** / **Grid export** |
+| How much did I import or export *this year*? | Devices → **Grid meter** → **Grid import** / **Grid export** with the year, or Energy → **Expert** → **Years and lifetime** |
 | How much did the battery take and give back? | Energy → **Expert** → **Battery charged** / **Battery discharged** |
 | Is the battery charging or discharging? | Overview → **Batteries** |
 | How did any of these move over the last day? | Overview → **Power today** |
@@ -312,7 +313,9 @@ reports its packs, and **Power** goes back to all of them.
     **Charge accepted** and **Discharge accepted**, as its battery management
     reports them, and the **AC charge limit** the device is set to. The
     hardware seen so far reports both accepted powers as 0 W, also while the
-    battery charges, so they are not yet confirmed to mean what they say.
+    battery charges, so they are not yet confirmed to mean what they say; one
+    that never rises above 0 W in the range shown is left out, so the chart
+    draws no flat line for it.
 - **Basic** and **Expert** — Basic shows what a battery in the cold needs,
   how its packs share the work and what a winter morning does; Expert adds **Voltage**, **Current**,
   **Limits**, the winter overlays, the states the EMS keeps and the device's

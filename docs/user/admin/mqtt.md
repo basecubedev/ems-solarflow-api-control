@@ -65,7 +65,7 @@ inverter**, a Zendure D0 meter **Use as grid meter**, and an inverter you
 already have over another connection **Use this connection**. See
 [Device management](device-management.md#2--find-a-new-device).
 
-**By hand:** **Add an inverter over MQTT** asks for the broker — its **Broker
+**By hand:** **Add a device** → **Zendure over MQTT** asks for the broker — its **Broker
 name** (saved as `local_mqtt_<name>`), host, port, security, username and
 password — and adds the inverter. *For a Zendure cloud device, leave the host
 empty.* Its username and password are saved as such a credential, so no

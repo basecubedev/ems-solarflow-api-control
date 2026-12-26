@@ -37,6 +37,7 @@ import {
   shownMeasure,
   stateLanes,
   shownPacks,
+  reportedSeriesIds,
 } from "../src/lib/battery.js";
 import { ampRange, ampText, celsiusRange, celsiusTick, currentReading } from "../src/lib/batteryAxes.js";
 
@@ -337,4 +338,11 @@ test("the temperature draws a pack that reports no cell voltage, and every pack 
 test("the battery of every device drawn is the sum of their lines, a point without any value none", () => {
   assert.deepEqual(sumSeries([[1, null, 3, null], [10, 20, null], undefined]), [11, 20, 3, null]);
   assert.deepEqual(sumSeries([]), []);
+});
+
+test("a charge or discharge accepted that never rose above 0 W is left out, every other series stays", () => {
+  const ids = ["charge_avail", "discharge_avail", "input_limit", "soc"];
+  assert.deepEqual(reportedSeriesIds(ids, { charge_avail: [0, null, 0], discharge_avail: [0, 1200], input_limit: [0, 0], soc: [0, 0] }), ["discharge_avail", "input_limit", "soc"]);
+  assert.deepEqual(reportedSeriesIds(ids, { input_limit: [800] }), ["input_limit", "soc"]);
+  assert.deepEqual(reportedSeriesIds(ids, null), ids);
 });

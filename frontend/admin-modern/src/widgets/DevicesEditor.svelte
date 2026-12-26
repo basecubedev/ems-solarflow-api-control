@@ -80,6 +80,7 @@
   import { CONSUMER_FAMILY } from "../lib/mqtt.js";
   import { unreadableInput } from "../../../shared/lib/forms.js";
   import { CONNECTION_RULES } from "../../../shared/lib/valueRules.js";
+  import AddDeviceDialog from "./AddDeviceDialog.svelte";
 
   /** focus: a device's index and a field path to open its card at, as the Customized tab's Show asks. */
   let { config, focus = null } = $props();
@@ -167,6 +168,28 @@
   function add(device) {
     added = devices.length;
     setHardwareValues({ devices: [...devices, device] });
+  }
+
+  let choosing = $state(false);
+  const ADDERS = {
+    local: () => add(newLocalInverter(devices, catalog)),
+    mqtt: () => openMqttForm(),
+    marstek: () => add(newMarstek(devices)),
+    anker: () => add(newAnker(devices)),
+    sunspec: () => add(newSunSpec(devices)),
+    opendtu: () => add(newOpenDtu(devices)),
+    ahoydtu: () => add(newAhoyDtu(devices)),
+    ez1: () => add(newEz1(devices)),
+    huawei: () => add(newModbusInverter(devices, "huawei_sun2000_modbus")),
+    sungrow: () => add(newModbusInverter(devices, "sungrow_modbus")),
+    victron: () => add(newModbusInverter(devices, "victron_gx_modbus")),
+    e3dc: () => add(newE3dc(devices)),
+  };
+
+  /** Adds what **Add a device** was asked for and closes it. */
+  function pick(id) {
+    choosing = false;
+    ADDERS[id]?.();
   }
 
   function remove(index) {
@@ -574,20 +597,11 @@
   {/each}
 
   <div class="row-wrap add">
-    <button class="btn secondary small" type="button" onclick={() => add(newLocalInverter(devices, catalog))} data-testid="add-inverter"><Icon name="package-plus" size="sm" />{t("devices.add.local")}</button>
-    <button class="btn secondary small" type="button" onclick={openMqttForm} disabled={Boolean(mqttForm)} data-testid="add-mqtt-inverter"><Icon name="radio-tower" size="sm" />{t("devices.add.mqtt")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newE3dc(devices))} data-testid="add-e3dc"><Icon name="eye" size="sm" />{t("devices.add.e3dc")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newOpenDtu(devices))} data-testid="add-opendtu"><Icon name="eye" size="sm" />{t("devices.add.opendtu")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newAhoyDtu(devices))} data-testid="add-ahoydtu"><Icon name="eye" size="sm" />{t("devices.add.ahoydtu")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newSunSpec(devices))} data-testid="add-sunspec"><Icon name="eye" size="sm" />{t("devices.add.sunspec")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newEz1(devices))} data-testid="add-ez1"><Icon name="eye" size="sm" />{t("devices.add.ez1")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "huawei_sun2000_modbus"))} data-testid="add-huawei"><Icon name="eye" size="sm" />{t("devices.add.huawei")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "sungrow_modbus"))} data-testid="add-sungrow"><Icon name="eye" size="sm" />{t("devices.add.sungrow")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newModbusInverter(devices, "victron_gx_modbus"))} data-testid="add-victron"><Icon name="eye" size="sm" />{t("devices.add.victron")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newMarstek(devices))} data-testid="add-marstek"><Icon name="battery" size="sm" />{t("devices.add.marstek")}</button>
-    <button class="btn secondary small" type="button" onclick={() => add(newAnker(devices))} data-testid="add-anker"><Icon name="battery" size="sm" />{t("devices.add.anker")}</button>
+    <button class="btn secondary small" type="button" onclick={() => (choosing = true)} data-testid="add-device"><Icon name="package-plus" size="sm" />{t("devices.addDevice.title")}</button>
   </div>
 </div>
+
+<AddDeviceDialog open={choosing} onclose={() => (choosing = false)} onpick={pick} disabled={mqttForm ? ["mqtt"] : []} />
 
 {#if mqttForm}
   <form class="inner mqtt-form" onsubmit={addMqtt} data-testid="mqtt-form">

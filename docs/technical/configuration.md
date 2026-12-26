@@ -758,6 +758,14 @@ The browser-level `prefers-reduced-motion` setting is always respected on top of
 this mode. The value is exposed read-only at `/api/ui-config` and applied as a
 root CSS class by the frontend.
 
+`dashboard.remember_open_sections` (default `false`) lets each browser keep the
+sections of the Devices page's cards it opened or closed (**More values**,
+**Diagnosis**, **Full-charge assist**, …), per device, in its own storage
+(`ems-modern.openSections`), and find them so on its next visit. Off, every
+visit starts with them folded, and a browser forgets what it kept at its next
+visit. It is purely visual, read at each start and exposed read-only at
+`/api/ui-config`.
+
 `dashboard.flow_links` puts a web page of your own behind the energy flow on the
 Overview: `solar`, `battery`, `grid` and `home`, each a web address, for
 example an OpenDTU behind solar and a Shelly behind grid. None is set by
@@ -2270,8 +2278,8 @@ block.
 
 In the Admin console, the guided setup adds this device automatically when the
 E3/DC is chosen as grid meter, and says so in the preview; **Settings &
-devices** → **Devices** has an **Add an E3/DC (read only)** button under the
-devices, and an E3/DC device card with its name, host or IP, port, Modbus unit
+devices** → **Devices** has **E3/DC** under **Add a device**, and an E3/DC
+device card with its name, host or IP, port, Modbus unit
 ID and **Enabled** switch.
 
 ### Inverter read by an OpenDTU (`opendtu_http`)
@@ -2376,7 +2384,7 @@ paths, which it never sends.
 | `max_age_seconds` | `60` | How old the AhoyDTU's last answer from the inverter may be, `5`–`3600`. |
 | `enabled` | `true` | `false` hides the device and stops reading it. |
 
-In the Admin console, **Add an AhoyDTU inverter (read only)** under
+In the Admin console, **Add a device** → **AhoyDTU** under
 **Settings & devices** → **Devices** adds its card, with the same fields as an
 OpenDTU's.
 
@@ -2411,7 +2419,7 @@ never sends them.
 | `port` | `8050` | The EZ1's local API port. |
 | `enabled` | `true` | `false` hides the device and stops reading it. |
 
-In the Admin console, **Add an APsystems EZ1 (read only)** under
+In the Admin console, **Add a device** → **APsystems EZ1** under
 **Settings & devices** → **Devices** adds its card: name, address, port and
 **Enabled** switch.
 

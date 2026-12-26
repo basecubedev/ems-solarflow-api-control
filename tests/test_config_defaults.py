@@ -225,6 +225,14 @@ def test_dashboard_flow_links_default_to_none_and_keep_web_addresses_only():
     assert cfg.dashboard_flow_links({"grid": "http://[::1"})["grid"] == ""
 
 
+def test_dashboard_remember_open_sections_defaults_off_and_reads_a_switch_as_the_ems_does():
+    assert DASHBOARD_DEFAULTS["remember_open_sections"] is False
+    assert cfg.normalize_dashboard_config({})["remember_open_sections"] is False
+    assert cfg.normalize_dashboard_config({"remember_open_sections": True})["remember_open_sections"] is True
+    assert cfg.normalize_dashboard_config({"remember_open_sections": "on"})["remember_open_sections"] is True
+    assert cfg.normalize_dashboard_config({"remember_open_sections": "maybe"})["remember_open_sections"] is False
+
+
 def test_dashboard_animation_mode_default_and_normalization():
     assert DASHBOARD_DEFAULTS["animation_mode"] == "normal"
     # Valid values pass through (case/space-insensitive); invalid -> normal.

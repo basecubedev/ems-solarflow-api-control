@@ -340,7 +340,8 @@
       "'off' disables continuous pipe animations and glow filters.",
       "This does not affect control behavior or authentication."
     ],
-    "animation_mode": "normal"
+    "animation_mode": "normal",
+    "remember_open_sections": false
   },
 
   "diagnostics": {

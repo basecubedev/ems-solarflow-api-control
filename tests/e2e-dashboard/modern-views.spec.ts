@@ -45,6 +45,13 @@ function withAcCharging(body) {
 }
 
 const deviceCard = (page, name) => page.locator(`[data-testid="device-card"][data-device="${name}"]`);
+/** A card's **More values**, opened as a reader opens it. */
+async function moreValues(card) {
+  const fold = card.getByTestId("device-more");
+  await fold.locator("summary").click();
+  await expect(fold).toHaveAttribute("open", "");
+  return fold;
+}
 const block = (card, title) => card.locator("details.more").filter({ has: card.page().getByText(title, { exact: true }) });
 const seriesRead = (path, check = () => true) => (sent) => new URL(sent.url()).pathname === path && check(new URL(sent.url()).searchParams);
 
@@ -81,6 +88,127 @@ test.describe("Modern dashboard views: device cards @smoke", () => {
     await expect(settings.locator(".fact-value")).toHaveText(["On → Off", "Auto", "Off → On"]);
     await expect(block(deviceCard(page, "WR2"), "Device settings")).toHaveCount(0);
   });
+
+  test("the grid meter names this year's import and export beside today's, and leaves them out before the year has any", async ({ page }) => {
+    await pinTheDay(page, DOCS_SHOT_TIME);
+    let withYear = true;
+    await shapeLive(page, (body) => {
+      const year = body.energy_stats.yearly.find((entry) => entry.year === 2026);
+      year.channels.grid_import = { ...year.channels.grid_import, kwh: 1840, wh: 1840000 };
+      year.channels.grid_export = { ...year.channels.grid_export, kwh: 210, wh: 210000 };
+      if (!withYear) body.energy_stats.yearly = body.energy_stats.yearly.filter((entry) => entry.year !== 2026);
+    });
+    await openModern(page, "#/devices");
+    const meter = page.getByTestId("grid-meter");
+    await expect(meter.locator(".fact-label")).toHaveText(["Grid", "Home use", "Grid import today", "Grid export today", "Grid import 2026", "Grid export 2026"]);
+    await expect(meter.locator(".fact").filter({ hasText: "Grid import 2026" }).locator(".fact-value")).toHaveText(/^1,840\skWh$/);
+    await expect(meter.locator(".fact").filter({ hasText: "Grid export 2026" }).locator(".fact-value")).toHaveText(/^210\.0\skWh$/);
+    withYear = false;
+    await page.goto("about:blank");
+    await openModern(page, "#/devices");
+    await expect(meter.locator(".fact-label")).toHaveText(["Grid", "Home use", "Grid import today", "Grid export today"]);
+  });
+
+  test("a card keeps its key figures in view and the rest under More values, which says how many it holds", async ({ page }) => {
+    await openModern(page, "#/devices");
+    const card = deviceCard(page, "WR2");
+    await expect(card.locator(".facts.main .fact-label")).toHaveText(["Solar", "Output", "Battery", "Target"]);
+    const fold = card.getByTestId("device-more");
+    await expect(fold.locator("summary")).toHaveText("More values · 3");
+    await expect(fold.locator(".fact").first()).toBeHidden();
+    await moreValues(card);
+    await expect(fold.locator(".fact-label")).toHaveText(["Limit", "Packs", "Inverter temperature"]);
+  });
+
+  test("a full-charge assist folds under its state, and stands open while it charges", async ({ page }) => {
+    let status = "active";
+    await shapeLive(page, (body) => {
+      body.devices.WR1.battery_full_charge_assist = { enabled: true, has_battery: true, status, days_until_due: 0, next_due_at: "2026-10-30T08:00:00Z" };
+    });
+    await openModern(page, "#/devices");
+    const fold = deviceCard(page, "WR1").getByTestId("device-assist");
+    await expect(fold.getByTestId("assist-state")).toHaveText(" · Assist active");
+    await expect(fold).toHaveAttribute("open", "");
+    await expect(fold.getByTestId("assist-facts")).toBeVisible();
+    status = "window";
+    await expect(fold.getByTestId("assist-state")).toHaveText(" · Assist window active", { timeout: 10_000 });
+    await expect(fold).not.toHaveAttribute("open", "");
+    await expect(fold.getByTestId("assist-facts")).toBeHidden();
+  });
+
+  test("with the dashboard remembering, a browser finds the sections it opened open on its next visit; without, every visit starts folded", async ({ page }) => {
+    let remember: boolean | null = true;
+    await page.route("**/api/ui-config", async (route) => {
+      if (remember === null) return route.abort();
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), remember_open_sections: remember } });
+    });
+    await shapeLive(page, (body) => {
+      body.devices.WR1.battery_full_charge_assist = { enabled: true, has_battery: true, status: "active", days_until_due: 0, next_due_at: "2026-10-30T08:00:00Z" };
+    });
+    const firmware = (name) => block(deviceCard(page, name), "Firmware status");
+    const more = (name) => deviceCard(page, name).getByTestId("device-more");
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("ems-modern.openSections") ?? "null"));
+    const nextVisit = async () => {
+      await page.goto("about:blank");
+      await openModern(page, "#/devices");
+      await expect(firmware("WR2")).toBeVisible();
+    };
+    await openModern(page, "#/devices");
+    await expect(deviceCard(page, "WR1").getByTestId("device-assist")).toHaveAttribute("open", "");
+    await moreValues(deviceCard(page, "WR1"));
+    await firmware("WR2").locator("summary").click();
+    await expect(firmware("WR2")).toHaveAttribute("open", "");
+    await expect.poll(kept).toEqual({ WR1: { values: true }, WR2: { firmware: true } });
+
+    await nextVisit();
+    await expect(more("WR1")).toHaveAttribute("open", "");
+    await expect(firmware("WR2")).toHaveAttribute("open", "");
+    await expect(firmware("WR1")).not.toHaveAttribute("open", "");
+    await expect(more("WR2")).not.toHaveAttribute("open", "");
+    await more("WR1").locator("summary").click();
+    await expect(more("WR1")).not.toHaveAttribute("open", "");
+    await expect.poll(kept).toEqual({ WR1: { values: false }, WR2: { firmware: true } });
+
+    await nextVisit();
+    await expect(firmware("WR2")).toHaveAttribute("open", "");
+    await expect(more("WR1")).not.toHaveAttribute("open", "");
+
+    remember = null;
+    await nextVisit();
+    await expect(firmware("WR2")).not.toHaveAttribute("open", "");
+    expect(await kept()).toEqual({ WR1: { values: false }, WR2: { firmware: true } });
+
+    remember = false;
+    await nextVisit();
+    await expect.poll(kept).toBeNull();
+    await expect(firmware("WR2")).not.toHaveAttribute("open", "");
+    await moreValues(deviceCard(page, "WR1"));
+
+    remember = true;
+    await nextVisit();
+    await expect(more("WR1")).not.toHaveAttribute("open", "");
+    await expect(firmware("WR2")).not.toHaveAttribute("open", "");
+    expect(await kept()).toBeNull();
+  });
+
+  test("a browser that blocks site data still shows the devices and opens their sections, remembering or not", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { configurable: true, get() { throw new DOMException("The operation is insecure.", "SecurityError"); } });
+    });
+    let remember = false;
+    await page.route("**/api/ui-config", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), remember_open_sections: remember } });
+    });
+    for (const value of [false, true]) {
+      remember = value;
+      await page.goto("about:blank");
+      await openModern(page, "#/devices");
+      await expect(page.getByTestId("device-card")).toHaveCount(2);
+      await moreValues(deviceCard(page, "WR1"));
+    }
+  });
 });
 
 /** One control cycle whose figures all differ, so each place on the page can be told apart. */
@@ -113,6 +241,19 @@ test.describe("Modern dashboard views: energy flow @smoke", () => {
     await expect(flow.locator('[data-node="bat1"] .soc-value')).toHaveText("not reported");
     await expect(flow.locator('[data-node="bat1"] .bar')).toHaveCount(0);
     await expect(flow).toHaveAttribute("aria-label", /; WR1 state of charge Offline; WR2 state of charge not reported$/);
+  });
+
+  test("the grid in the flow names today's export under today's import, in the flow for the system and per device", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      body.energy_stats.today.channels.grid_import = { ...body.energy_stats.today.channels.grid_import, kwh: 2.6, wh: 2600 };
+      body.energy_stats.today.channels.grid_export = { ...body.energy_stats.today.channels.grid_export, kwh: 0.1, wh: 100 };
+    });
+    for (const hash of ["#/overview", "#/devices"]) {
+      await openModern(page, hash);
+      const grid = page.getByTestId("energy-flow").locator('[data-node="grid"]');
+      await expect(grid.getByTestId("grid-imported-today")).toHaveText(/^Grid import today\s*2\.6\skWh$/);
+      await expect(grid.getByTestId("grid-exported-today")).toHaveText(/^Grid export today\s*100\sWh$/);
+    }
   });
 });
 
@@ -300,8 +441,10 @@ test.describe("Modern dashboard views: only the parts a system has @smoke", () =
     await shapeLive(page, withHardware((name) => (name === "WR1" ? PV_ONLY : BATTERY_ONLY)));
     await openModern(page, "#/devices");
     const facts = (name) => deviceCard(page, name).locator(".facts.main .fact-label");
-    await expect(facts("WR1")).toHaveText(["Solar", "Output", "Target", "Limit", "Inverter temperature"]);
-    await expect(facts("WR2")).toHaveText(["Output", "Battery", "Target", "Limit", "Packs", "Inverter temperature"]);
+    await expect(facts("WR1")).toHaveText(["Solar", "Output", "Target"]);
+    await expect(facts("WR2")).toHaveText(["Output", "Battery", "Target"]);
+    await expect((await moreValues(deviceCard(page, "WR1"))).locator(".fact-label")).toHaveText(["Limit", "Inverter temperature"]);
+    await expect((await moreValues(deviceCard(page, "WR2"))).locator(".fact-label")).toHaveText(["Limit", "Packs", "Inverter temperature"]);
     await expect(deviceCard(page, "WR1").locator(".soc")).toHaveCount(0);
     await expect(deviceCard(page, "WR2").locator(".soc")).toBeVisible();
     await expect(deviceCard(page, "WR2").locator("details.more summary", { hasText: "Solar" })).toHaveCount(0);
@@ -367,6 +510,16 @@ test.describe("Modern dashboard views: control @smoke", () => {
     const now = page.getByRole("region", { name: "What the EMS is doing now" });
     await expect(now.getByTestId("control-started-off")).toHaveCount(0);
     await expect(now).toContainText("Control is switched off.");
+  });
+
+  test("a cycle that reports no deadband of its own names the one its devices report, as the EMS sends it", async ({ page }) => {
+    await shapeLive(page, (body) => {
+      delete body.control_explain.deadband_w;
+      for (const device of Object.values(body.control_explain.devices) as Record<string, unknown>[]) device.deadband_w = 2;
+    });
+    await openModern(page, "#/control");
+    const now = page.getByRole("region", { name: "What the EMS is doing now" });
+    await expect(now.locator(".fact").filter({ hasText: "Deadband" }).locator(".fact-value")).toHaveText("2\u00a0W");
   });
 
   test("the cycle is said in a sentence with its figures, its active limit and reason, the gates not active, and the EMS's notes", async ({ page }) => {
@@ -603,7 +756,7 @@ const LANE_POINTS = { heat_state: [0, 1], low_temp: [1, 1], ac_input: [0, 0], wi
  * Each requested cell series reads a voltage of its own: pack n's lowest cell 3.n0 V, its highest 3.n5 V, WR2's a volt above.
  * Pack n's temperature reads 2 + n °C, WR2's ten degrees above; its charge 20·n %, WR2's five points above.
  */
-async function cellSeries(page, path) {
+async function cellSeries(page, path, values = {}) {
   await page.route(`**${path}**`, (route) => {
     const params = new URL(route.request().url()).searchParams;
     const ids = (params.get("series") || "").split(",").filter(Boolean);
@@ -622,6 +775,7 @@ async function cellSeries(page, path) {
       if (spread) return 0.012 + offset * 0.01;
       if (id === "device_temp") return 9 + offset;
       if (id === "device_voltage") return 47.8;
+      if (id in values) return values[id];
       if (!match) return 50;
       return offset + 3 + Number(match[2]) / 10 + (match[1] === "max" ? 0.05 : 0);
     };
@@ -678,10 +832,10 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     await shapeLive(page, withCells);
     await openModern(page, "#/devices");
     const one = deviceCard(page, "WR1");
-    await expect(one.locator(".facts.main .fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.17–3.18 V");
+    await expect((await moreValues(one)).locator(".fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.17–3.18 V");
     await expect(one.getByTestId("device-cells")).toHaveCount(0);
     const two = deviceCard(page, "WR2");
-    await expect(two.locator(".facts.main .fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.20–3.33 V");
+    await expect((await moreValues(two)).locator(".fact").filter({ hasText: "Cell voltage" }).locator(".fact-value")).toHaveText("3.20–3.33 V");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
     await expect(packs.locator(".fact-label")).toHaveText(["Pack 1", "Pack 2"]);
@@ -697,9 +851,11 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
       body.devices.WR2.battery_packs[1] = { ...body.devices.WR2.battery_packs[1], power_w: 10, state: 2 };
     });
     await openModern(page, "#/devices");
-    const fact = (card) => card.locator(".facts.main .fact").filter({ hasText: "Pack power" }).locator(".fact-value");
+    const fact = (card) => card.getByTestId("device-more").locator(".fact").filter({ hasText: "Pack power" }).locator(".fact-value");
+    await moreValues(deviceCard(page, "WR1"));
     await expect(fact(deviceCard(page, "WR1"))).toHaveText("−4 W");
     const two = deviceCard(page, "WR2");
+    await moreValues(two);
     await expect(fact(two)).toHaveText("+20 W");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
@@ -716,12 +872,14 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
       body.devices.WR2.battery_packs[1] = { ...body.devices.WR2.battery_packs[1], temp_c: 13.4 };
     });
     await openModern(page, "#/devices");
-    const fact = (card, label) => card.locator(".facts.main .fact").filter({ hasText: label }).locator(".fact-value");
+    const fact = (card, label) => card.getByTestId("device-more").locator(".fact").filter({ hasText: label }).locator(".fact-value");
     const one = deviceCard(page, "WR1");
+    await moreValues(one);
     await expect(fact(one, "Inverter temperature")).toHaveText("31.5 °C");
     await expect(fact(one, "Pack temperature")).toHaveText("13.0 °C");
     const two = deviceCard(page, "WR2");
     await expect(two.locator(".fact").filter({ hasText: "Inverter temperature" })).toHaveCount(0);
+    await moreValues(two);
     await expect(fact(two, "Pack temperature")).toHaveText("13.4–25.0 °C");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
@@ -739,7 +897,7 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     const one = deviceCard(page, "WR1");
     await expect(one.locator(".fact").filter({ hasText: "Pack state of charge" })).toHaveCount(0);
     const two = deviceCard(page, "WR2");
-    await expect(two.locator(".facts.main .fact").filter({ hasText: "Pack state of charge" }).locator(".fact-value")).toHaveText("30–70%");
+    await expect((await moreValues(two)).locator(".fact").filter({ hasText: "Pack state of charge" }).locator(".fact-value")).toHaveText("30–70%");
     const packs = two.getByTestId("device-cells");
     await packs.locator("summary").click();
     await expect(packs.locator(".fact-label")).toHaveText(["Pack 1 · 30%", "Pack 2 · 70%"]);
@@ -910,6 +1068,21 @@ test.describe("Modern dashboard views: cell voltage @smoke", () => {
     ]);
     expect(new URL(basic.url()).searchParams.has("devices")).toBe(false);
     await expect(page.getByRole("group", { name: "Measure" }).getByRole("button")).toHaveText(["Power", "State of charge", "Temperature", "Cells", "Winter"]);
+  });
+
+  test("the limits leave out a charge accepted the device never reported above 0 W, and keep what it did report", async ({ page }) => {
+    await shapeLive(page, withCells);
+    await cellSeries(page, "/api/analytics/series", { charge_avail: 0 });
+    await openModern(page, "#/analytics");
+    await expect(page.locator(".chart .u-over")).toBeVisible();
+    await oneDevice(page);
+    await page.getByRole("group", { name: "Detail" }).getByRole("button", { name: "Expert", exact: true }).click();
+    const [limits] = await Promise.all([
+      page.waitForRequest(batteryRead((params) => (params.get("series") || "").startsWith("charge_avail"))),
+      page.getByRole("group", { name: "Measure" }).getByRole("button", { name: "Limits", exact: true }).click(),
+    ]);
+    expect(new URL(limits.url()).searchParams.get("series")).toContain("charge_avail");
+    await expect(page.getByTestId("analytics-chart").locator(".legend-item")).toHaveText(["Discharge accepted50 W", "AC charge limit50 W"]);
   });
 
   test("the batteries view's winter measure draws what charged the battery and where its power went over the packs' temperatures, both charts at one moment and one zoom", async ({ page }) => {

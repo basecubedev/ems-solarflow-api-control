@@ -179,8 +179,9 @@ forgotten at the next such report; until then its cells are not numbered. Unknow
 value for debugging, for example `Unknown (value 9)`.
 
 When [battery full-charge assist](battery-full-charge-assist.md) is enabled
-and a battery-backed device has known assist state, the device card also shows
-a **Full-charge assist** block with the current status (active, waiting for
+and a battery-backed device has known assist state, the device card also has a
+folded **Full-charge assist** section, open by itself while the assist charges,
+with the current status in its title (active, waiting for
 state writes or a device report that carries what it writes, unavailable over
 MQTT control, assist window active, restore pending, overdue, or scheduled),
 last full-charge and next due timestamps, and pending restore steps. Where the
@@ -189,7 +190,7 @@ first time, and for a device it starts tracking), the last full charge shown is
 the time of that set-up: the assist then assumes the battery was recently full.
 Devices
 without a detected battery, and devices when the feature is globally disabled,
-do not show this block.
+do not show this section.
 
 Below the cards, the page draws the energy flow per device and a power chart
 from the local history with a device choice, and, when a device reports its
@@ -525,6 +526,11 @@ The dashboard section in `config.json` controls startup:
   }
 }
 ```
+
+`remember_open_sections` (`false` by default; **Remember open sections** in the
+Admin console's **Dashboard** feature) lets each browser keep the sections of
+the device cards it opened, such as **More values**, open on its next visit;
+see [Device cards](user/dashboard/devices.md#4--the-folded-sections).
 
 `database_path` is relative to the project directory unless an absolute path is
 used. The SQLite database stores short-term live dashboard snapshots and

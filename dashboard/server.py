@@ -621,6 +621,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         log_redaction=False,
         animation_mode="normal",
         flow_links=None,
+        remember_open_sections=False,
         sse_max_connections=MAX_SSE_CONNECTIONS,
         sse_max_connections_per_ip=MAX_SSE_CONNECTIONS_PER_IP,
         sse_max_connection_seconds=SSE_MAX_CONNECTION_SECONDS,
@@ -646,6 +647,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         from ems.config import dashboard_flow_links
 
         self.flow_links = dashboard_flow_links(flow_links)
+        self.remember_open_sections = remember_open_sections is True
         self.auth_file = auth_file or resolve_auth_path(BASE_DIR)
         self.https_active = bool(https_active)
         self.config_dir = os.path.dirname(os.fspath(config_path)) if config_path else os.path.dirname(os.fspath(self.auth_file))
@@ -1985,11 +1987,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         return None
 
     def _ui_config_payload(self):
-        """The page's start-up hints: the animation choice, the energy flow's links, and whether the Admin console's word counts here."""
+        """The page's start-up hints: the animation choice, the energy flow's links, whether the device cards keep their open sections, and whether the Admin console's word counts here."""
 
         return {
             "animation_mode": self.server.animation_mode,
             "flow_links": self.server.flow_links,
+            "remember_open_sections": getattr(self.server, "remember_open_sections", False),
             "console_operator": self._console_may_vouch(),
             "time_zone": self._time_zone(),
         }
@@ -2226,6 +2229,7 @@ def start_dashboard_server(
     log_redaction=False,
     animation_mode="normal",
     flow_links=None,
+    remember_open_sections=False,
     sse_max_connections=MAX_SSE_CONNECTIONS,
     sse_max_connections_per_ip=MAX_SSE_CONNECTIONS_PER_IP,
     sse_max_connection_seconds=SSE_MAX_CONNECTION_SECONDS,
@@ -2251,6 +2255,7 @@ def start_dashboard_server(
         log_redaction=log_redaction,
         animation_mode=animation_mode,
         flow_links=flow_links,
+        remember_open_sections=remember_open_sections,
         sse_max_connections=sse_max_connections,
         sse_max_connections_per_ip=sse_max_connections_per_ip,
         sse_max_connection_seconds=sse_max_connection_seconds,

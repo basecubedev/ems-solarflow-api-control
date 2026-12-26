@@ -16,6 +16,8 @@
   import { MINUS } from "../../../shared/lib/format.js";
   import { cellRange, cellText, chargeText, packChargeRange, packFlowTotal, packReadings, reportedCells, temperatureRange, temperatureText } from "../lib/cells.js";
   import { batteryDirection } from "../lib/flow.js";
+  import { keepOpen, keptOpen, readOpenSections } from "../lib/openSections.js";
+  import { live } from "../state/live.svelte.js";
 
   let { device } = $props();
 
@@ -69,6 +71,26 @@
     wifi: "device.wifi",
   };
   const statesId = $props.id();
+  const assistCharging = $derived(assisted?.status === "active");
+  const packTempShown = $derived(d.hasBattery && d.packTemps.length > 0);
+  const moreCount = $derived(
+    [d.inputLimitW !== null, d.limitApplicable, d.packs !== null, packCharge.count > 1, cells.length > 0, packFlow !== null, d.temperatureC !== null, packTempShown].filter(Boolean).length,
+  );
+  let chosen = $state({});
+  const kept = $derived(live.rememberSections ? readOpenSections() : {});
+
+  /** Whether a fold is open: as its reader left it on this page, else as this browser kept it, else as it starts. */
+  function isOpen(id, start = false) {
+    return chosen[id] ?? keptOpen(kept, d.name, id) ?? start;
+  }
+
+  /** Keeps a fold as its reader left it, in the browser too while the dashboard remembers; the card opening or closing one itself is no choice. */
+  function toggled(id, event, start = false) {
+    const open = event.currentTarget.open;
+    if (open === isOpen(id, start)) return;
+    chosen[id] = open;
+    if (live.rememberSections) keepOpen(d.name, id, open);
+  }
 
   /** Hours and minutes under two days, as a device's own estimate reads best; days beyond. */
   function remainingText(minutes) {
@@ -134,18 +156,26 @@
         <Fact label={t("device.target")} icon="gauge" value={f.power(d.targetW)} missing={d.targetW === null} />
       {/if}
     {/if}
-    {#if d.inputLimitW !== null}<Fact label={t("device.inputLimit")} icon="plug-zap" value={f.power(d.inputLimitW)} wide />{/if}
-    {#if d.limitApplicable}<Fact label={t("device.limit")} icon="sliders-horizontal" value={f.power(d.limitW)} missing={d.limitW === null} />{/if}
-    {#if d.packs !== null}<Fact label={t("device.packs")} icon="battery" value={String(d.packs)} />{/if}
-    {#if packCharge.count > 1}<Fact label={t("device.packCharge")} icon="battery-medium" tone="c-bat" value={show(chargeText(f, packCharge.low, packCharge.high))} missing={!d.online} wide />{/if}
-    {#if cells.length}<Fact label={t("device.cells")} icon="battery-medium" tone="c-bat" value={cellText(f, cellsAll.low, cellsAll.high)} wide />{/if}
-    {#if packFlow !== null}<Fact label={t("device.packPower")} icon="battery-charging" tone="c-bat" value={f.power(packFlow, { signed: true })} wide />{/if}
-    {#if d.temperatureC !== null}<Fact label={t("device.inverterTemp")} icon="thermometer" value={show(f.temperature(d.temperatureC))} missing={!d.online} wide />{/if}
-    {#if d.hasBattery && d.packTemps.length}<Fact label={t("device.packTemp")} icon="thermometer" tone="c-bat" value={show(temperatureText(f, packTemps.low, packTemps.high))} missing={!d.online} wide />{/if}
   </div>
 
+  {#if moreCount}
+    <details class="more" data-testid="device-more" open={isOpen("values")} ontoggle={(event) => toggled("values", event)}>
+      <summary><Icon name="chevron-right" />{t("device.moreValues")} · {moreCount}</summary>
+      <div class="facts two body">
+        {#if d.inputLimitW !== null}<Fact label={t("device.inputLimit")} icon="plug-zap" value={f.power(d.inputLimitW)} />{/if}
+        {#if d.limitApplicable}<Fact label={t("device.limit")} icon="sliders-horizontal" value={f.power(d.limitW)} missing={d.limitW === null} />{/if}
+        {#if d.packs !== null}<Fact label={t("device.packs")} icon="battery" value={String(d.packs)} />{/if}
+        {#if packCharge.count > 1}<Fact label={t("device.packCharge")} icon="battery-medium" tone="c-bat" value={show(chargeText(f, packCharge.low, packCharge.high))} missing={!d.online} />{/if}
+        {#if cells.length}<Fact label={t("device.cells")} icon="battery-medium" tone="c-bat" value={cellText(f, cellsAll.low, cellsAll.high)} />{/if}
+        {#if packFlow !== null}<Fact label={t("device.packPower")} icon="battery-charging" tone="c-bat" value={f.power(packFlow, { signed: true })} />{/if}
+        {#if d.temperatureC !== null}<Fact label={t("device.inverterTemp")} icon="thermometer" value={show(f.temperature(d.temperatureC))} missing={!d.online} />{/if}
+        {#if packTempShown}<Fact label={t("device.packTemp")} icon="thermometer" tone="c-bat" value={show(temperatureText(f, packTemps.low, packTemps.high))} missing={!d.online} />{/if}
+      </div>
+    </details>
+  {/if}
+
   {#if packRows.length > 1}
-    <details class="more" data-testid="device-cells">
+    <details class="more" data-testid="device-cells" open={isOpen("packs")} ontoggle={(event) => toggled("packs", event)}>
       <summary><Icon name="chevron-right" />{t("device.packs")} · {packRows.length}</summary>
       <div class="facts body packs">
         {#each packRows as row (row.pack)}
@@ -156,7 +186,7 @@
   {/if}
 
   {#if diag.rows.length}
-    <details class="more" data-testid="device-diagnosis">
+    <details class="more" data-testid="device-diagnosis" open={isOpen("diagnosis")} ontoggle={(event) => toggled("diagnosis", event)}>
       <summary><Icon name="chevron-right" />{t("device.diagnosis")}{#if diag.on.length}<span class="warn">{` · ${diag.on.length === 1 ? t(`series.${diag.on[0]}`) : t("device.statesOn", { n: diag.on.length })}`}</span>{/if}</summary>
       {#if stateRow}
         <div class="states" role="group" aria-labelledby={statesId}>
@@ -175,7 +205,7 @@
   {/if}
 
   {#if d.hasPv && pvInputs.length > 1}
-    <details class="more">
+    <details class="more" data-testid="device-solar" open={isOpen("solar")} ontoggle={(event) => toggled("solar", event)}>
       <summary><Icon name="chevron-right" />{t("device.solar")} · {pvInputs.length}</summary>
       <div class="facts body">
         {#each d.pvInputsW as value, index (index)}
@@ -186,7 +216,7 @@
   {/if}
 
   {#if d.firmwareApplicable}
-    <details class="more">
+    <details class="more" data-testid="device-firmware" open={isOpen("firmware")} ontoggle={(event) => toggled("firmware", event)}>
       <summary><Icon name="chevron-right" />{t("device.firmware")}</summary>
       <div class="facts two body">
         {#each firmwareFacts(d.raw) as fact (fact.label)}
@@ -197,7 +227,7 @@
   {/if}
 
   {#if settings.length}
-    <details class="more">
+    <details class="more" data-testid="device-settings" open={isOpen("settings")} ontoggle={(event) => toggled("settings", event)}>
       <summary><Icon name="chevron-right" />{t("device.settings")}</summary>
       <div class="facts two body">
         {#each settings as entry (entry.key)}
@@ -208,23 +238,22 @@
   {/if}
 
   {#if assist}
-    <div class="assist inner">
-      <div class="assist-head">
-        <span class="label"><Icon name="battery-full" size="sm" />{t("device.fullCharge")}</span>
-        <Status tone={ASSIST[assisted.status] || "c-idle"} text={t(`assist.${assisted.status}`)} />
+    <details class="more" data-testid="device-assist" open={isOpen("assist", assistCharging)} ontoggle={(event) => toggled("assist", event, assistCharging)}>
+      <summary><Icon name="chevron-right" />{t("device.fullCharge")}<span class="assist-state {ASSIST[assisted.status] || 'c-idle'}" data-testid="assist-state">{` · ${t(`assist.${assisted.status}`)}`}</span></summary>
+      <div class="assist inner body">
+        {#if assist.message}<p class="note" lang="en">{assist.message}</p>{/if}
+        {#each assisted.description as key (key)}<p class="note">{t(key)}</p>{/each}
+        <div class="facts two" data-testid="assist-facts">
+          {#each assisted.facts as fact (fact.label)}
+            <Fact
+              label={t(fact.label)}
+              wrap={Boolean(fact.firmware)}
+              value={fact.firmware ? t("assist.firmwareValue", { soc: tv(fact.firmware.socGuard), ac: tv(fact.firmware.acPath) }) : fact.key ? t(fact.key) : "days" in fact ? (fact.days === null ? "—" : t("assist.days", { n: fact.days })) : fact.time ? f.dateTime(fact.time) : "—"}
+            />
+          {/each}
+        </div>
       </div>
-      {#if assist.message}<p class="note" lang="en">{assist.message}</p>{/if}
-      {#each assisted.description as key (key)}<p class="note">{t(key)}</p>{/each}
-      <div class="facts two" data-testid="assist-facts">
-        {#each assisted.facts as fact (fact.label)}
-          <Fact
-            label={t(fact.label)}
-            wrap={Boolean(fact.firmware)}
-            value={fact.firmware ? t("assist.firmwareValue", { soc: tv(fact.firmware.socGuard), ac: tv(fact.firmware.acPath) }) : fact.key ? t(fact.key) : "days" in fact ? (fact.days === null ? "—" : t("assist.days", { n: fact.days })) : fact.time ? f.dateTime(fact.time) : "—"}
-          />
-        {/each}
-      </div>
-    </div>
+    </details>
   {/if}
 
   {#if state === "offline"}
@@ -258,7 +287,8 @@
   .states .pill { height: 24px; padding: 0 10px; }
   .states .pill.on { color: var(--m-warn); border-color: var(--m-warn); }
   .assist { display: flex; flex-direction: column; gap: var(--s3); }
-  .assist-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .assist .note { margin-top: 0; }
+  summary .assist-state { color: var(--c); }
+  summary .assist-state.c-idle { color: var(--m-muted); }
   .note { margin-top: 0; }
 </style>

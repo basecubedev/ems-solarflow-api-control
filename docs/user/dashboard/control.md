@@ -51,7 +51,7 @@ limit.*
 | **Effective target** | The system target after limits |
 | **Commanded** | The value being commanded |
 | **Max total power** | The configured ceiling for the whole installation |
-| **Deadband** | Changes smaller than this are not written |
+| **Deadband** | Changes smaller than this are not written to a device (`system.deadband`, as the devices report it; two figures when they differ) |
 | **Min output** | The floor below which output is not commanded |
 | **Undistributed** | Target no device could take within its limits |
 

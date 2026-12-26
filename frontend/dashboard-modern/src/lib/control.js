@@ -40,6 +40,18 @@ function numeric(value) {
   return has(value) && Number.isFinite(number) ? number : null;
 }
 
+/**
+ * The deadband the cycle's summary names, ``{low, high}`` in watts: the cycle's
+ * own where it reports one, else what its devices report (the EMS gives each
+ * device its write deadband, ``system.deadband``); null where nothing does.
+ */
+export function summaryDeadband(explain) {
+  const own = numeric(explain?.deadband_w);
+  if (own !== null) return { low: own, high: own };
+  const values = Object.values(explain?.devices || {}).map((device) => numeric(device?.deadband_w)).filter((value) => value !== null);
+  return values.length ? { low: Math.min(...values), high: Math.max(...values) } : null;
+}
+
 /** One label item per comma-separated code: a known code by key, an unknown one by its words. */
 export function codeItems(value) {
   if (!has(value)) return [];

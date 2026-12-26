@@ -521,6 +521,10 @@ def main():
                     time_zone.read_config(cfg.config_path()), paths.resolve_data_dir(base_dir=cfg.BASE_DIR)
                 ),
                 flow_links=cfg.DASHBOARD_CONFIG.get("flow_links"),
+                remember_open_sections=cfg.safe_bool(
+                    cfg.DASHBOARD_CONFIG.get("remember_open_sections", False),
+                    False
+                ),
                 session_timeout_seconds=cfg.safe_session_timeout(
                     cfg.DASHBOARD_CONFIG.get(
                         "session_idle_timeout_seconds", 1800

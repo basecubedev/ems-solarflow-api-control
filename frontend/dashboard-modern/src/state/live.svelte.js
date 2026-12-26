@@ -8,6 +8,7 @@ import { auth } from "./auth.svelte.js";
 import { normalizedDevices } from "../lib/devices.js";
 import { packsSeen } from "../lib/cells.js";
 import { flowLinks } from "../lib/flow.js";
+import { forgetOpenSections } from "../lib/openSections.js";
 
 /**
  * The live snapshot. It is replaced wholesale on every frame and therefore
@@ -28,6 +29,8 @@ class Live {
   flowLinks = $state.raw({});
   /** The zone the EMS keeps its hours in and where it came from, from /api/ui-config (ems.time_zone.running_zone). */
   timeZone = $state.raw(null);
+  /** Whether the device cards keep the sections this browser opened (dashboard.remember_open_sections), from /api/ui-config. */
+  rememberSections = $state(false);
 }
 
 export const live = new Live();
@@ -90,6 +93,8 @@ export async function loadRuntime() {
 function applyUiConfig(config) {
   live.flowLinks = flowLinks(config?.flow_links);
   live.timeZone = config?.time_zone && typeof config.time_zone === "object" ? config.time_zone : null;
+  live.rememberSections = config?.remember_open_sections === true;
+  if (config && !live.rememberSections) forgetOpenSections();
   if (config && typeof config.animation_mode === "string") {
     prefs.serverAnimation = config.animation_mode;
     applyDocumentPrefs();

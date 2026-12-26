@@ -290,6 +290,7 @@
   const pvToday = $derived(channelKwh(today, "pv_yield").kwh);
   const homeToday = $derived(channelKwh(today, "home_consumption").kwh);
   const importToday = $derived(channelKwh(today, "grid_import").kwh);
+  const exportToday = $derived(channelKwh(today, "grid_export").kwh);
 </script>
 
 {#snippet actions()}
@@ -393,7 +394,8 @@
           <div class="icon-tile"><Icon name="utility-pole" /></div>
           <div class="node-label"><span class="node-name">{t("flow.grid")}</span><span class="node-state"><span class="sep">{" · "}</span>{gridWord(system.gridW, system.gridValid)}</span></div>
           <div class="node-value num">{system.gridValid ? f.power(system.gridW, { signed: true }) : "—"}</div>
-          <div class="node-foot"><span>{t("flow.importedToday")}</span><b class="num">{f.energy(importToday)}</b></div>
+          <div class="node-foot" data-testid="grid-imported-today"><span>{t("flow.importedToday")}</span><b class="num">{f.energy(importToday)}</b></div>
+          <div class="node-foot next" data-testid="grid-exported-today"><span>{t("flow.exportedToday")}</span><b class="num">{f.energy(exportToday)}</b></div>
         </svelte:element>
         {#if consumerCount}
           <a class="node c-out n-cons" href={href("consumers")} data-node="cons" data-testid="flow-consumers">
@@ -443,7 +445,8 @@
           <div class="icon-tile sm"><Icon name="utility-pole" /></div>
           <div class="node-label ellipsis" title={`${t("flow.grid")} · ${gridWord(system.gridW, system.gridValid)}`}><span class="node-name">{t("flow.grid")}</span><span class="node-state"><span class="sep">{" · "}</span>{gridWord(system.gridW, system.gridValid)}</span></div>
           <div class="node-value num">{system.gridValid ? f.power(system.gridW, { signed: true }) : "—"}</div>
-          <div class="node-foot"><span>{t("flow.importedToday")}</span><b class="num">{f.energy(importToday)}</b></div>
+          <div class="node-foot" data-testid="grid-imported-today"><span>{t("flow.importedToday")}</span><b class="num">{f.energy(importToday)}</b></div>
+          <div class="node-foot next" data-testid="grid-exported-today"><span>{t("flow.exportedToday")}</span><b class="num">{f.energy(exportToday)}</b></div>
         </svelte:element>
         {#if consumerCount}
           <div class="consumer-column" data-testid="flow-consumers" style:grid-row={narrow ? `${deviceList.length * 2 + 2}` : `1 / span ${deviceList.length * 2}`}>
@@ -495,6 +498,7 @@
   .node-value { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; white-space: nowrap; }
   .node-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--m-muted); border-top: 1px solid var(--m-line); margin-top: 8px; padding-top: 8px; }
   .node-foot b { color: var(--m-text); font-weight: 600; white-space: nowrap; }
+  .node-foot.next { border-top: 0; margin-top: 2px; padding-top: 0; }
   .n-pv { left: 0; top: 8px; }
   .n-bat { left: 0; bottom: 8px; }
   .flow-stage.system:not(.narrow):not(:has(.n-bat)) .n-pv,

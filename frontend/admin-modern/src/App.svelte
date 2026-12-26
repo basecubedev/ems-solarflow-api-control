@@ -227,7 +227,7 @@
 
 {#if !auth.reachable && auth.authenticated}<Reconnecting />{/if}
 {#if signInShown || (!auth.loaded && needsConsole(page))}
-  <SignIn onContinue={needsConsole(page) ? null : () => (signingIn = false)} />
+  <SignIn onContinue={() => (signingIn = false)} />
 {:else}
   <a
     class="skip-link"
