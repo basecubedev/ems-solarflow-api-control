@@ -342,12 +342,21 @@ test.describe("Modern Admin: guided setup, devices to start", { tag: ["@setup"] 
     await page.getByTestId("setup-start-ems").click();
     const conflict = page.getByTestId("setup-container-conflict");
     await expect(conflict).toContainText("An EMS container already exists");
+    await expect(page.getByTestId("notice").filter({ hasText: "The EMS did not start" })).toHaveAttribute("data-tone", "fault");
     await expect(page.getByTestId("setup-start-ems")).toBeDisabled();
     await conflict.getByTestId("setup-conflict-resolve").click();
     await expect(page.getByTestId("setup-start-success")).toBeVisible();
     expect(resolved).toMatchObject({ container_name: "ems-solarflow", action: "remove_stopped_and_continue" });
     const href = await page.getByTestId("setup-start-success").getByRole("link").getAttribute("href");
     expect(href).toBe("#/overview");
+    const running = page.getByTestId("notice").filter({ hasText: "EMS is installed and running" });
+    await expect(running).toHaveAttribute("data-important", "true");
+    await expect(running).toHaveAttribute("data-tone", "ok");
+    const nav = await page.locator("[data-sticky-actions]").first().boundingBox();
+    const box = await running.boundingBox();
+    expect(nav).not.toBeNull();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height <= nav!.y || box!.y >= nav!.y + nav!.height).toBe(true);
   });
 });
 

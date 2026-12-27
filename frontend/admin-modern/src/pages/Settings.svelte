@@ -379,7 +379,7 @@
   {/if}
 
   {#if settings.changes || preview || settings.previewError}
-    <section class="changes span-12" aria-label={t("settings.edit.changesTitle")} data-testid="settings-changes">
+    <section class="changes span-12" aria-label={t("settings.edit.changesTitle")} data-testid="settings-changes" data-sticky-actions>
       <div class="change-bar">
         <span class="count" data-testid="change-count">{settings.changes ? tn("settings.edit.unsaved", settings.changes) : t("settings.edit.noUnsaved")}</span>
         <button class="btn secondary small" type="button" onclick={discard} disabled={!settings.changes || settings.applying || settings.previewing} data-testid="discard"><Icon name="rotate-ccw" size="sm" />{t("settings.edit.discard")}</button>

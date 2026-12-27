@@ -273,7 +273,7 @@
     <SetupStart />
   {/if}
 
-  <div class="row-wrap step-nav span-12">
+  <div class="row-wrap step-nav span-12" data-sticky-actions>
     {#if stepIndex > 0}<button class="btn secondary small" type="button" onclick={() => openStep(SETUP_STEPS[stepIndex - 1])}>{t("setup.back")}</button>{/if}
     {#if setup.step !== "release" && next}
       <button class="btn small" type="button" onclick={advance} disabled={!canAdvance} data-testid="setup-next">{setup.step === "config" ? (setupDraft.busy === "write" ? t("setup.saving") : t("setup.continueDeployment")) : t("setup.next")}</button>

@@ -18,6 +18,8 @@
   } from "../lib/schedule.js";
   import { gridTargetMeaning, gridTargetParts, gridTargetValue } from "../lib/gridTarget.js";
   import { holdReload } from "../../../shared/state/build.svelte.js";
+  import { notifyDone } from "../../../shared/state/notices.svelte.js";
+  import { notifyNotDone } from "../state/feedback.svelte.js";
 
   const TONES = { waiting: "c-ok", paused: "c-idle", orphaned: "c-warn", refused: "c-warn", finished: "c-idle", broken: "c-fault" };
   const KNOWN_ACTIONS = ["total_output_limit", "device_output_limit", "device_discharge", "pv_priority", "offgrid_socket", "charge_from_grid", "surplus_charging", "device_surplus_charging", "winter_mode", "ems_control", "device_control", "light", "fan", "buzzer", "auto_heat", "minimum_output_limit", "grid_target_discharge", "grid_target_charge"];
@@ -166,10 +168,12 @@
         ? await authorizedSend(`/api/schedule/rules/${encodeURIComponent(draft.id)}`, { method: "PUT", body: { revision: draft.revision, rule: payload } })
         : await authorizedSend("/api/schedule/rules", { body: { rule: payload } });
       message = t("schedule.saved", { name: answer?.name || draft.name });
+      notifyDone(message);
       draft = null;
       await load();
     } catch (error) {
       message = `${errorText(error, t)}${error?.status === 409 ? ` ${t("schedule.conflict")}` : ""}`;
+      notifyNotDone(error, message);
     } finally {
       saving = false;
     }
@@ -181,21 +185,26 @@
       let answer = null;
       if (kind === "toggle") {
         answer = await authorizedSend(path, { method: "PUT", body: { revision: rule.revision, rule: { name: rule.name, enabled: !rule.enabled, target: rule.target, action: rule.action, when: rule.when } } });
+        notifyDone(t(rule.enabled ? "notice.ruleOff" : "notice.ruleOn", { name: rule.name }));
       } else if (kind === "skip") {
         answer = await authorizedSend(`${path}/skip`, { body: { revision: rule.revision } });
+        notifyDone(t("notice.ruleSkipped", { name: rule.name }));
       } else if (kind === "apply") {
         answer = await authorizedSend(`${path}/apply-now`, { body: {} });
         message = t("schedule.appliedNow", { text: answer?.text || "" });
+        notifyDone(message, rule.name);
       } else if (kind === "up" || kind === "down") {
         answer = await authorizedSend(`${path}/move`, { body: { direction: kind } });
       } else if (kind === "delete") {
         const revision = rule.revision ? `?revision=${encodeURIComponent(rule.revision)}` : "";
         answer = await authorizedSend(`${path}${revision}`, { method: "DELETE", body: {} });
+        notifyDone(t("notice.ruleDeleted", { name: rule.name }));
       }
       if (kind !== "apply") message = "";
       return answer;
     } catch (error) {
       message = errorText(error, t);
+      notifyNotDone(error, message, rule.name);
     } finally {
       await load();
     }
@@ -205,8 +214,10 @@
     try {
       overview = await authorizedSend("/api/schedule", { method: "PATCH", body: { enabled } });
       message = "";
+      notifyDone(t(enabled ? "schedule.on" : "schedule.paused"));
     } catch (error) {
       message = errorText(error, t);
+      notifyNotDone(error, message);
     }
   }
 </script>

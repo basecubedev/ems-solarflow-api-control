@@ -10,6 +10,8 @@
   import { barFor, stepFor } from "../../../shared/lib/controls.js";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { authorizedSend } from "../state/auth.svelte.js";
+  import { notifyDone } from "../../../shared/state/notices.svelte.js";
+  import { notifyNotDone } from "../state/feedback.svelte.js";
   import { loadRuntime, live } from "../state/live.svelte.js";
   import { changedPayload, changeWarning, normalizeValue, reseed, boundExceeded } from "../lib/runtime.js";
   import { gridTargetMeaning, gridTargetParts, gridTargetValue } from "../lib/gridTarget.js";
@@ -81,8 +83,10 @@
       await loadRuntime();
       seeded = "";
       feedback = { text: t("common.saved"), error: false };
+      notifyDone(t("common.saved"), title);
     } catch (error) {
       feedback = { text: labelled(errorText(error, t)), error: true };
+      notifyNotDone(error, feedback.text, title);
     } finally {
       busy = false;
     }

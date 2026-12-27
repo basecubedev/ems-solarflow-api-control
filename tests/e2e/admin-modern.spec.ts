@@ -2667,3 +2667,119 @@ test.describe("Modern Admin: the running build where the menu ends", { tag: ["@s
     await expect(page.getByTestId("nav-version")).toHaveCount(0);
   });
 });
+
+test.describe("Modern Admin: notices", { tag: ["@smoke"] }, () => {
+  async function saveWinterChange(page: Page) {
+    await page.locator('[data-section="winter"]').getByRole("switch", { name: "Winter mode on or off" }).click();
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+  }
+
+  async function chooseInAppearance(page: Page, row: string, option: string) {
+    await page.getByTestId("appearance-button").click();
+    const menu = page.getByTestId("appearance");
+    await menu.getByRole("group", { name: row, exact: true }).getByRole("button", { name: option, exact: true }).click();
+    await page.keyboard.press("Escape");
+  }
+
+  test("a saved change is confirmed by a notice that leaves by itself, and pointing at it holds it", async ({ page, seedAdminScenario }) => {
+    await page.clock.install();
+    await seededAt(page, seedAdminScenario, "#/settings");
+    const region = page.getByTestId("notices");
+    await expect(region).toHaveAttribute("aria-live", "polite");
+    await expect(region.getByTestId("notice")).toHaveCount(0);
+
+    await saveWinterChange(page);
+    const notice = region.getByTestId("notice");
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toContainText("Settings saved");
+    await expect(notice).toHaveAttribute("data-tone", "ok");
+    await expect(notice).toHaveAttribute("data-important", "false");
+
+    await notice.hover();
+    await page.clock.fastForward(10_000);
+    await expect(notice).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await page.clock.fastForward(3_500);
+    await expect(region.getByTestId("notice")).toHaveCount(0);
+  });
+
+  test("closing a notice from the keyboard lets the next one leave by itself", async ({ page, seedAdminScenario }) => {
+    await page.clock.install();
+    await seededAt(page, seedAdminScenario, "#/settings");
+    await saveWinterChange(page);
+    const close = page.getByTestId("notice").getByRole("button", { name: "Close notice" });
+    await close.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+    await saveWinterChange(page);
+    await expect(page.getByTestId("notice")).toHaveCount(1);
+    await page.clock.fastForward(4_000);
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+  });
+
+  test("a backup is confirmed only when it was made: a refused one fails, one without an answer is not called failed", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/backups");
+    const create = page.getByTestId("create-backup");
+    const outcome = page.getByTestId("create-outcome");
+    const notices = page.getByTestId("notices").getByTestId("notice");
+    await page.locator('[data-scope="config"]').click();
+
+    await page.route("**/api/admin/maintenance/backups/create", (route: Route) => route.abort("failed"));
+    await expect(create).toBeEnabled();
+    await create.click();
+    await expect(outcome).toHaveClass(/unknown/);
+    await expect(notices).toHaveCount(0);
+
+    await page.unroute("**/api/admin/maintenance/backups/create");
+    await page.route("**/api/admin/maintenance/backups/create", (route: Route) => route.fulfill({ json: { job_id: "job-refused", steps: [] } }));
+    await page.route("**/api/admin/maintenance/backups/jobs/job-refused", (route: Route) => route.fulfill({ json: { job_id: "job-refused", status: "failed", steps: [], result: { ok: false, message: "No space left on the device." } } }));
+    await expect(create).toBeEnabled();
+    await create.click();
+    await expect(outcome).toHaveClass(/fault/);
+    await expect(notices).toHaveCount(1);
+    await expect(notices).toHaveAttribute("data-tone", "fault");
+    await expect(notices).toContainText("The backup did not finish");
+
+    await page.unroute("**/api/admin/maintenance/backups/create");
+    await expect(create).toBeEnabled();
+    await create.click();
+    await expect(outcome).toHaveClass(/ok/);
+    await expect(notices.filter({ hasText: "Backup created" })).toHaveAttribute("data-tone", "ok");
+  });
+
+  test("the close button takes a notice away at once", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings");
+    await saveWinterChange(page);
+    const notice = page.getByTestId("notice");
+    await expect(notice).toHaveCount(1);
+    await notice.getByRole("button", { name: "Close notice" }).click();
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+  });
+
+  test("the reader sets how long a confirmation stays, and can switch confirmations or all notices off", async ({ page, seedAdminScenario }) => {
+    await page.clock.install();
+    await seededAt(page, seedAdminScenario, "#/settings");
+    await chooseInAppearance(page, "Confirmations", "8 s");
+    await saveWinterChange(page);
+    await expect(page.getByTestId("notice")).toHaveCount(1);
+    await page.clock.fastForward(6_000);
+    await expect(page.getByTestId("notice")).toHaveCount(1);
+    await page.clock.fastForward(2_500);
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+
+    await chooseInAppearance(page, "Notices", "Important");
+    await expect(page.getByTestId("appearance").getByRole("group", { name: "Confirmations", exact: true })).toHaveCount(0);
+    await saveWinterChange(page);
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+
+    await chooseInAppearance(page, "Notices", "Off");
+    await expect(page.getByTestId("appearance").getByRole("group", { name: "Important", exact: true })).toHaveCount(0);
+    await page.reload();
+    await page.getByTestId("appearance-button").click();
+    await expect(page.getByTestId("appearance").getByRole("group", { name: "Notices", exact: true }).getByRole("button", { name: "Off", exact: true })).toHaveAttribute("aria-pressed", "true");
+  });
+});

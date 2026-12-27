@@ -3,7 +3,7 @@
 import { tick } from "svelte";
 import { getJson } from "../../../shared/lib/api.js";
 import { applianceGet, applianceSend, loadSession, rememberNotice, session } from "./session.svelte.js";
-import { host, refresh, stopPolling, watchOperations } from "./host.svelte.js";
+import { adoptOperation, host, refresh, stopPolling, watchOperations } from "./host.svelte.js";
 import { forget } from "./forms.svelte.js";
 import { MANAGER_OPERATIONS, POWER_OPERATIONS, findOperation, managerReconnectState, planRequestId } from "../lib/operations.js";
 import { errorWords } from "../lib/errors.js";
@@ -165,7 +165,7 @@ export async function confirmPlan() {
     const payload = await applianceSend("/api/operations/confirm", {
       body: { operation_id: pending.payload.operation.operation_id, confirmation_token: pending.payload.confirmation_token },
     });
-    host.operation = payload.operation || host.operation;
+    adoptOperation(payload.operation || host.operation, host.operation || pending.payload.operation);
     if (pending.options.forget) forget(...pending.options.forget);
     actions.pending = null;
     restoreFocus(true);
@@ -181,7 +181,7 @@ export async function confirmPlan() {
         () => null,
       );
       if (record && record.state !== "awaiting_confirmation") {
-        host.operation = record;
+        adoptOperation(record, host.operation || pending.payload.operation);
         if (pending.options.forget) forget(...pending.options.forget);
         actions.pending = null;
         restoreFocus(true);

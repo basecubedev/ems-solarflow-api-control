@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NOT_IN_DEMO, NOT_SHIPPED, REFUSED, answer, besidePage, heldDate, indexed, isApi, requestKey } from "../answers.js";
+import { QUIET_REFUSALS } from "../../dashboard-modern/src/lib/errors.js";
 
 const NOW = Date.parse("2026-10-21T10:30:00Z");
 const ORIGIN = "https://example.github.io";
@@ -165,4 +166,8 @@ test("the demo's Date starts at its instant and runs on, while a given time stay
   assert.ok(new Date(0) instanceof DemoDate);
   assert.equal(typeof DemoDate(), "string");
   assert.equal(DemoDate.UTC(2020, 0, 1), Date.UTC(2020, 0, 1));
+});
+
+test("every refusal the demo gives by design is one the dashboard says as information, and no other", () => {
+  assert.deepEqual([...QUIET_REFUSALS].sort(), [NOT_IN_DEMO, REFUSED].sort());
 });

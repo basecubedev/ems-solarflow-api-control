@@ -39,7 +39,10 @@ test.describe("Dashboard demo on the documentation website", () => {
   test("a change is refused in words and the reader stays signed in", async ({ page }) => {
     await page.locator(".sidebar").getByRole("link", { name: "Schedule" }).click();
     await page.getByRole("button", { name: "Pause all" }).click();
-    await expect(page.getByText("This is a demo: nothing is saved.")).toBeVisible();
+    await expect(page.locator("main").getByText("This is a demo: nothing is saved.")).toBeVisible();
+    const notice = page.getByTestId("notices").getByTestId("notice");
+    await expect(notice).toContainText("This is a demo: nothing is saved.");
+    await expect(notice).toHaveAttribute("data-tone", "info");
     await expect(page.getByRole("button", { name: "Pause all" })).toBeVisible();
     await expect(page.getByTestId("sign-out")).toBeVisible();
   });

@@ -18,6 +18,7 @@
   import { backupJobs, contactLost, createBackup, dismissRestore, followAgain, reloadIfGone, startUnanswered, uploadBackup } from "../state/backupJobs.svelte.js";
   import { CREATE_SCOPES, INFLUX_REASONS, ROW_KINDS, allKeys, archiveView, batches, keysOfKind, listWarningView, newestFirst, rowKey, rowKind, selectionSummary, setView, scopeAvailable, stepView } from "../lib/backups.js";
   import { errorKey, errorView } from "../lib/errors.js";
+  import { notify, noticeTone } from "../../../shared/state/notices.svelte.js";
 
   ensure("backups");
 
@@ -54,6 +55,11 @@
     return { tone: "fault", ...errorView(current.error, t, t("backups.uploadFailed")) };
   });
   let notice = $state.raw(null);
+
+  function show(next) {
+    notice = next;
+    if (next?.text) notify({ tone: noticeTone(next.tone), title: next.text });
+  }
   let restoreTarget = $state.raw(backupJobs.restoreTarget);
   let detailsFor = $state.raw(null);
   let deleting = $state.raw(null);
@@ -126,12 +132,12 @@
       for (const part of batches(ids)) outcomes.push(await adminSend("/api/admin/maintenance/backups/delete-many", { body: { ids: part, confirm: true } }));
       const failed = outcomes.flatMap((result) => (Array.isArray(result?.failed) ? result.failed : [])).map((item) => picked.find((row) => row.id === item?.id)?.name || String(item?.id || ""));
       const deleted = deletedSoFar();
-      notice = failed.length ? { tone: "partial", text: t("backups.deletedSome", { n: deleted, names: failed.join(", ") }) } : { tone: "ok", text: t("backups.deletedMany", { n: deleted }) };
+      show(failed.length ? { tone: "partial", text: t("backups.deletedSome", { n: deleted, names: failed.join(", ") }) } : { tone: "ok", text: t("backups.deletedMany", { n: deleted }) });
       if (restoreTarget && ids.includes(restoreTarget.id)) closeRestore();
       chosen = [];
     } catch (error) {
       const reason = errorView(error, t, t("backups.deleteFailed"));
-      notice = deletedSoFar() ? { tone: "partial", text: t("backups.deletedThenStopped", { n: deletedSoFar(), reason: reason.text }) } : { tone: "fault", ...reason };
+      show(deletedSoFar() ? { tone: "partial", text: t("backups.deletedThenStopped", { n: deletedSoFar(), reason: reason.text }) } : { tone: "fault", ...reason });
     } finally {
       reload("backups", "overview");
     }
@@ -141,9 +147,9 @@
     notice = { tone: "busy", text: t("backups.preparing", { name: archive.name }) };
     try {
       saveBlob(await adminDownload("/api/admin/maintenance/backups/export", { id: archive.id }), archive.name || "ems-backup.tar.gz");
-      notice = { tone: "ok", text: t("backups.downloaded", { name: archive.name }) };
+      show({ tone: "ok", text: t("backups.downloaded", { name: archive.name }) });
     } catch (error) {
-      notice = { tone: "fault", ...errorView(error, t, t("backups.downloadFailed")) };
+      show({ tone: "fault", ...errorView(error, t, t("backups.downloadFailed")) });
       reloadIfGone(error);
     }
   }
@@ -173,10 +179,10 @@
     if (target.kind === "set") body.mode = setDeleteMode;
     try {
       await adminSend("/api/admin/maintenance/backups/delete", { body });
-      notice = { tone: "ok", text: t("backups.deleted", { name: target.name }) };
+      show({ tone: "ok", text: t("backups.deleted", { name: target.name }) });
       if (restoreTarget?.id === target.id) closeRestore();
     } catch (error) {
-      notice = { tone: "fault", ...errorView(error, t, t("backups.deleteFailed")) };
+      show({ tone: "fault", ...errorView(error, t, t("backups.deleteFailed")) });
     } finally {
       reload("backups", "overview");
     }

@@ -20,3 +20,11 @@ export function errorText(error, t) {
   if (message) return message;
   return t("error.generic", { code: code || "unknown" });
 }
+
+/** Refusals that are no failure: the documentation demo saves nothing, by design (frontend/dashboard-demo/answers.js). */
+export const QUIET_REFUSALS = Object.freeze(["demo_read_only", "demo_not_available"]);
+
+/** The notice tone for a write that did not happen: information for a refusal by design, a fault for any other. */
+export function refusalTone(error) {
+  return QUIET_REFUSALS.includes(error?.code || error?.payload?.error || "") ? "info" : "fault";
+}

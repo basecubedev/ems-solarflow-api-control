@@ -5,6 +5,8 @@ import { adminGet, adminSend, adminUpload, expectSessionEnd, replacingPage, sess
 import { reload } from "./system.svelte.js";
 import { followJob, isTransient } from "../lib/jobs.js";
 import { errorKey, noAnswer } from "../lib/errors.js";
+import { t } from "../i18n/i18n.svelte.js";
+import { notify, notifyDone, notifyFailed, notifyImportant } from "../../../shared/state/notices.svelte.js";
 
 /**
  * One server-side job as this browser follows it: its id once the server
@@ -96,6 +98,10 @@ async function follow(job, start) {
 export async function createBackup(scope) {
   if (backupJobs.busy) return;
   await follow(backupJobs.create, () => adminSend("/api/admin/maintenance/backups/create", { body: { scope } }));
+  const job = backupJobs.create;
+  if (job.result?.ok && job.result.backup_set?.status === "partial") notify({ tone: "warn", title: t("notice.backupPartial"), detail: t("notice.seePage") });
+  else if (job.result?.ok) notifyDone(t("notice.backupCreated"));
+  else if (job.result || failedForSure(job)) notifyFailed(t("notice.backupFailed"), t("notice.seePage"));
 }
 
 const sessionError = (error) => error instanceof ApiError && (error.status === 401 || error.status === 403);
@@ -123,7 +129,11 @@ export async function runRestore(target, plan) {
   backupJobs.restorePlan = plan;
   expectSessionEnd("restore.sessionEnded");
   await follow(backupJobs.restore, () => adminSend("/api/admin/maintenance/backups/restore/execute", { body: { plan_id: plan.plan_id, confirm: true } }));
-  if (!restoreEndedSession(backupJobs.restore)) expectSessionEnd("");
+  const job = backupJobs.restore;
+  if (!restoreEndedSession(job)) expectSessionEnd("");
+  if (job.result?.ok) notifyImportant(t("notice.restored"));
+  else if (job.result) notify({ tone: job.result.status === "rollback_failed" ? "fault" : "warn", title: t("notice.restoreFailed"), detail: t("notice.seePage") });
+  else if (failedForSure(job) && !restoreEndedSession(job)) notifyFailed(t("notice.restoreFailed"), t("notice.seePage"));
 }
 
 /**
@@ -132,6 +142,11 @@ export async function runRestore(target, plan) {
  */
 export function startUnanswered(job) {
   return !job.jobId && job.result === null && noAnswer(job.error);
+}
+
+/** A job that failed as far as this page can tell: not one whose answer was lost, nor one the ended session refused. */
+function failedForSure(job) {
+  return Boolean(job.error) && !contactLost(job) && !startUnanswered(job) && !sessionLost(job.error);
 }
 
 /** Follow a job again whose following broke off; the server kept running it. */

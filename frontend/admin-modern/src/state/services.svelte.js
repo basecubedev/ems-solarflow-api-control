@@ -3,7 +3,8 @@
 import { adminSend, sessionLost } from "./auth.svelte.js";
 import { system, ensure, keepWithOverview, reloadAfter } from "./system.svelte.js";
 import { t } from "../i18n/i18n.svelte.js";
-import { canSync, restartAfter } from "../lib/services.js";
+import { canSync, restartAfter, serviceOutcome } from "../lib/services.js";
+import { notify, noticeTone } from "../../../shared/state/notices.svelte.js";
 
 const PATHS = {
   sync: "/api/admin/maintenance/containers/sync",
@@ -39,6 +40,8 @@ export async function runServiceAction(kind) {
     serviceAction.outcome = { kind, result: error?.payload || null, error, at: Date.now(), startedAt };
   } finally {
     serviceAction.busy = "";
+    const view = sessionLost(serviceAction.outcome?.error) ? null : serviceOutcome(serviceAction.outcome, t);
+    if (view?.message) notify({ tone: noticeTone(view.tone), title: view.message });
     reloadAfter(serviceAction.outcome?.at ?? 0, "overview", "plan", "lifecycle");
   }
 }

@@ -22,12 +22,12 @@ you want it, and on a phone.
 
 ### 1 — Open the Appearance menu
 
-![The Overview with the Appearance menu open at the top right: colour scheme, language, density, side menu and motion](../../assets/screenshots/appliance/appliance-appearance-menu.png)
+![The Overview with the Appearance menu open at the top right: colour scheme, language, density, side menu, motion and notices](../../assets/screenshots/appliance/appliance-appearance-menu.png)
 
 **What you select:** the **Appearance** button, the sliders icon at the right
 end of the top bar.
 
-**What you see:** **Appearance** with five choices:
+**What you see:** **Appearance** with six choices:
 
 | Choice | Values |
 | --- | --- |
@@ -36,6 +36,7 @@ end of the top bar.
 | **Density** | **Normal** or **Compact** |
 | **Side menu** | **Auto** (text beside the icons on a desktop, icons only below 1024 px), **With text** or **Icons** |
 | **Motion** | The console's small movements, such as the sheet sliding in on a phone, **On** or **Off** |
+| **Notices** | Short notices that confirm what you did, **All**, **Important** or **Off**; below it, how long they stay |
 
 **Hide menu text** at the foot of the side menu switches the text beside the
 icons as well, and is kept like the choice in the menu.
@@ -67,6 +68,30 @@ Some sentences come from the appliance itself: why it refused a plan, what a
 step of an operation is called, what a repair check found, a message it raised
 that this console has no words for. They stay in English when the console has
 no translation; the action they describe is the same.
+
+### 5 — Choose how notices show
+
+After a save or another action, a short notice rises in at the bottom right,
+above the bar on a phone: a frosted card with a coloured edge, the result in a
+line or two, and a thin line that runs down its time. It leaves by itself;
+nothing waits for a click. Pointing at the notices or moving the focus onto one
+holds them, and **×** takes one away at once. The page still shows its result
+in its own place; a notice only repeats it where you look.
+
+| Notice | Examples | Stays |
+| --- | --- | --- |
+| Important | An operation you watched has settled: an update, a restart, a backup or a repair, with how it ended | **Important**: 5, **8** (the default), 15 or 30 s |
+
+**Notices** sets which appear: **All**, **Important** (no confirmations) or
+**Off** (none). Below it, **Confirmations** sets how long a confirmation stays
+and **Important** how long an important notice stays; each row shows only while
+its notices are on. Without motion a notice comes and goes without moving, and
+the line that runs down its time is left out.
+
+The Appliance Manager has no confirmations of its own yet: every notice it
+shows is an important one, so **Confirmations** changes nothing here. A
+page opened on an operation that had already ended shows no notice; its result
+is in the banner at the top.
 
 ## On a phone
 
@@ -108,6 +133,7 @@ every time, in this browser.
 | Symptom | Meaning | What to do |
 | --- | --- | --- |
 | Another browser shows the default again | The choices belong to the browser they were made in | Choose them there too |
+| No notice when an operation ends | **Notices** is **Off**, or the page was opened after it ended | Check **Appearance → Notices**; the banner at the top has the result |
 | A message is in English | It comes from the appliance and has no translation | It is still accurate; report it if it matters to you |
 | The address says the browser is too old | The console needs a newer browser | See [Browsers](index.md#browsers-and-the-removed-classic-console) |
 

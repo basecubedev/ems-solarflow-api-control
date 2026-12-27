@@ -6,6 +6,7 @@
   import Topbar from "../../shared/shell/Topbar.svelte";
   import BottomNav from "../../shared/shell/BottomNav.svelte";
   import Appearance from "../../shared/shell/Appearance.svelte";
+  import Notices from "../../shared/ui/Notices.svelte";
   import { provideShell } from "../../shared/shell/context.js";
   import SignIn from "./app/SignIn.svelte";
   import Reconnect from "./app/Reconnect.svelte";
@@ -209,5 +210,6 @@
     <BottomNav version={versionLine} />
   </div>
   <Appearance />
+  <Notices />
   <PlanDialog />
 {/if}

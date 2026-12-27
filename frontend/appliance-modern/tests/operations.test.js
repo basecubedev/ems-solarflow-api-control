@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keptArchives, nextStep, acknowledgeable, findOperation, archiveHref, cancellable, currentOperation, operationDetails, operationStage, operationTitleKey, planRequestId, managerReconnectState, recentProgress, settledSince, stateOf } from "../src/lib/operations.js";
+import { keptArchives, nextStep, acknowledgeable, findOperation, archiveHref, cancellable, currentOperation, operationDetails, operationStage, operationTitleKey, planRequestId, managerReconnectState, recentProgress, settledNotice, settledSince, stateOf } from "../src/lib/operations.js";
 
 const ID = "0123456789abcdef0123456789abcdef";
 
@@ -153,4 +153,22 @@ test("a restart or shutdown plan carries the note that says what stops", async (
   const { powerPlan } = await import("../src/lib/plans.js");
   assert.equal(powerPlan("reboot").note, "plan.note.reboot");
   assert.equal(powerPlan("shutdown").note, "plan.note.shutdown");
+});
+
+test("an operation that has just settled earns one notice in its tone; a page opened on a settled one earns none", () => {
+  const running = { operation_id: "op-1", type: "updates.apply", state: "running", settled: false };
+  const done = { ...running, state: "succeeded", settled: true };
+  const notice = settledNotice(running, done);
+  assert.equal(notice.tone, "ok");
+  assert.equal(notice.titleKey, operationTitleKey(done));
+  assert.equal(notice.state.key, "opstate.succeeded");
+  assert.equal(settledNotice(running, { ...running, state: "failed_terminal", settled: true }).tone, "fault");
+  assert.equal(settledNotice(running, { ...running, state: "rolled_back", settled: true }).tone, "warn");
+  assert.equal(settledNotice(running, { ...running, state: "cancelled", settled: true }).tone, "info");
+  assert.equal(settledNotice(null, done), null);
+  assert.equal(settledNotice(done, done), null);
+  assert.equal(settledNotice(running, running), null);
+  assert.equal(settledNotice(running, { ...done, operation_id: "op-2" }), null);
+  assert.equal(settledNotice({ ...running, operation_id: "" }, { ...done, operation_id: "" }), null);
+  assert.equal(settledNotice(running, null), null);
 });

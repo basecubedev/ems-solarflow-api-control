@@ -9,6 +9,8 @@
   import { query } from "../../../shared/lib/api.js";
   import { auth, authorizedSend, operatorGet } from "../state/auth.svelte.js";
   import { errorText } from "../lib/errors.js";
+  import { notifyDone } from "../../../shared/state/notices.svelte.js";
+  import { notifyNotDone } from "../state/feedback.svelte.js";
 
   const MAX_ROWS = 1000;
   const LEVELS = ["", "DEBUG", "INFO", "WARNING", "ERROR"];
@@ -65,8 +67,10 @@
       const payload = await authorizedSend("/api/logs/level", { body: { level: next } });
       serviceLevel = payload?.service_level || next;
       status = t("logs.levelSet", { level: serviceLevel });
+      notifyDone(status);
     } catch (error) {
       status = errorText(error, t);
+      notifyNotDone(error, status);
     }
     select.value = serviceLevel;
   }

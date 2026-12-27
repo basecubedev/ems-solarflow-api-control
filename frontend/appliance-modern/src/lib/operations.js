@@ -268,3 +268,17 @@ export function planRequestId(random = globalThis.crypto) {
   random.getRandomValues(bytes);
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
+
+const NOTICE_TONES = Object.freeze({ "c-ok": "ok", "c-warn": "warn", "c-fault": "fault", "c-idle": "info", "c-acc": "info" });
+
+/**
+ * The notice an operation earns when it has just settled: the same operation
+ * seen unsettled the read before and settled now. Null for any other read, so
+ * a page opened on a settled operation shows none.
+ */
+export function settledNotice(before, now) {
+  if (!before || !now || before.settled || !now.settled) return null;
+  if (!before.operation_id || before.operation_id !== now.operation_id) return null;
+  const state = stateOf(now);
+  return { tone: NOTICE_TONES[state.tone] || "info", titleKey: operationTitleKey(now), state };
+}
