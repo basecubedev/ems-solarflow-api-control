@@ -11,7 +11,7 @@ carries that product as its first word. Three prefixes, and the set is closed:
 | Prefix | Ships | Workflows |
 |---|---|---|
 | `Appliance ` | the Raspberry Pi product — Manager `.deb`, OS image, fleet index | `appliance-image.yml`, `appliance-manager-release.yml` |
-| `EMS ` | the paired EMS controller and Admin console | `docker-publish.yml`, `release-catalogue.yml`, `docker-feature-publish.yml`, `docker-feature-cleanup.yml`, `admin-replacement-canary.yml`, `generated-config-template.yml` |
+| `EMS ` | the paired EMS controller and Admin console | `docker-publish.yml`, `release-catalogue.yml`, `stable-tag.yml`, `docker-feature-publish.yml`, `docker-feature-cleanup.yml`, `admin-replacement-canary.yml`, `generated-config-template.yml` |
 | `Repo ` | ships no product, gates both; publishes the documentation website | `simulated-regression-tests.yml`, `playwright-e2e.yml`, `docs-site.yml`, `docs-site-publish.yml`, `dependency-refresh.yml` |
 
 There is deliberately no `Admin ` prefix: the two container images ship as one
@@ -44,7 +44,7 @@ EMS build it can install.
 
 | Tag | Product | Runs | Produces |
 |---|---|---|---|
-| `v<x.y.z>` | EMS + Admin | `docker-publish.yml` | the two GHCR images, then a run on `main` it starts itself for `latest` |
+| `v<x.y.z>` | EMS + Admin | `docker-publish.yml` | the two GHCR images, `stable` when it is the newest release, then a run on `main` it starts itself for `latest` |
 | `appliance-manager-v<x.y.z>` | Appliance Manager | `appliance-manager-release.yml` | a signed `.deb` and the index the fleet reads |
 | `appliance-image-v<x.y.z>` | Appliance OS image | `appliance-image.yml` | one prerelease carrying an image per board |
 
@@ -295,6 +295,47 @@ and re-run; until then no run moves a tag. The development build does the same u
 pruning keeps or deletes the images and the source of one build together, and
 the branch cleanup deletes them with the images; a package's last tagged
 version, which GHCR refuses to delete, is kept.
+
+### The stable tag
+
+`stable` names the newest release on all three images, the way `latest` names
+`main`. The Admin installer (`deploy/admin/install-admin-console.sh`) and the
+runtime compose files in `deploy/admin/` install it unless `--tag` or
+`EMS_ADMIN_TAG` names another tag. Workflow `stable-tag.yml`, named **EMS stable
+tag** (job **EMS stable tag move**), moves it with `scripts/stable_tag.py`:
+
+- after every `v*` tag, once the release run has tagged the images
+  (`docker-publish.yml`, job `move-stable`);
+- by hand (Actions → **EMS stable tag** → **Run workflow**), once after this
+  workflow first reached `main`, because no release run had named `stable`
+  before, and after a failed move.
+
+Each run names the newest release whose three images are all published under
+its tag: a tag `vX.Y.Z` with no suffix, the newest such tag on `origin` when the
+run starts. A release whose images are not all tagged yet is passed over, and
+its own run names it once they are. So a release candidate or a patch of an
+older line leaves `stable` on the newest release, and a run that GitHub
+cancels while it waits in the group (a concurrency group keeps one run
+waiting and cancels the one it replaces) loses nothing, because the run that
+replaced it names the same release; its release run shows that job as
+cancelled all the same. A tag counts as not published only when GHCR answers
+404 each time it is asked over about twenty seconds, since a tag pushed a
+moment ago can still be answered 404 once. Any other failure to read the
+registry fails the run, so `stable` never moves back to an older release
+because GHCR could not be read. The source image is tagged
+first and the Admin image last, each keeping its digest and checked against it
+without credentials, like the release run's own tags. While a move runs, or
+after one that failed partway, `stable` can name the new source beside the old
+binaries; each binary's source stays under its own release tag, and the next
+run puts all three on one release.
+
+`stable` is a channel, not a version. The Admin reads the release from an
+image's labels, and a compose file that says `:stable` names no installed
+release (`admin.installed_release.CHANNEL_TAGS`). When the assistant installs
+the EMS, it brings the Admin Console to the release it installs, so the
+compose file names that release's image from then on.
+`tests/test_stable_tag.py` and `tests/test_docker_publish_workflow.py` pin the
+rule and the wiring.
 
 ## Release catalogue
 

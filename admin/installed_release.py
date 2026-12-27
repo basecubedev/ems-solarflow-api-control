@@ -38,6 +38,8 @@ PROBE_RUNNING_IDENTIFIED = "running_identified"
 PROBE_RUNNING_UNIDENTIFIED = "running_unidentified"
 PROBE_UNAVAILABLE = "unavailable"
 
+CHANNEL_TAGS = ("latest", "stable")
+
 
 @dataclass(frozen=True)
 class InstalledReleaseIdentity:
@@ -84,7 +86,7 @@ def _concrete_tag(tag):
     from admin.releases import TAG_PATTERN
 
     text = str(tag or "").strip()
-    if not text or text.lower() == "latest":
+    if not text or text.lower() in CHANNEL_TAGS:
         return None
     return text if TAG_PATTERN.fullmatch(text) else None
 

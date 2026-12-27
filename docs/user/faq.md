@@ -276,8 +276,8 @@ What these do:
 - `docker compose up -d --force-recreate` recreates the container so it actually
   uses the newly pulled image.
 
-If you use `:latest`, the tag name stays the same while the image digest may
-change. Pulling alone is not enough — the container must be recreated.
+If you use `:latest` or `:stable`, the tag name stays the same while the image
+digest may change. Pulling alone is not enough — the container must be recreated.
 
 ### Why do I see "Found orphan containers ([ems-solarflow-admin])"?
 

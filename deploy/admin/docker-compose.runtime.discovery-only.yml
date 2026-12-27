@@ -16,7 +16,7 @@
 # local networks, never to the internet.
 services:
   ems-solarflow-admin:
-    image: ghcr.io/basecubedev/ems-solarflow-admin:${EMS_ADMIN_TAG:-latest}
+    image: ghcr.io/basecubedev/ems-solarflow-admin:${EMS_ADMIN_TAG:-stable}
     user: "${PUID:-1000}:${PGID:-1000}"
     # Host networking: the UI binds 8090 on every host address and discovery
     # sees the real LAN. No Docker port mapping applies.

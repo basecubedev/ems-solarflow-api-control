@@ -343,6 +343,13 @@ curl -fsSLO https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-cont
 sh install-admin-console.sh
 ```
 
+It installs the newest release, the image tag `stable`, which moves on to
+each new release, so the same command always installs the newest one.
+`--tag latest` installs the rolling build of `main` instead, and
+`--tag v0.11.12` one particular release. When the assistant installs the EMS,
+it brings the Admin Console to the same release; from then on
+[Updates](admin/guided-upgrade.md) moves both together.
+
 ### Check that it worked
 
 Open:
