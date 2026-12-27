@@ -172,10 +172,14 @@ class Registry:
             raise ImageError(f"{self.registry}/{self.repository}: the registry issued no token for anonymous pulls")
         return self
 
-    def manifest_bytes(self, reference):
-        """A manifest or index as served, asked for again while a just-pushed one is not yet; checked against a digest."""
+    def manifest_bytes(self, reference, missing_is_final=False):
+        """A manifest or index as served, asked for again while a just-pushed one is not yet; checked against a digest.
 
-        data = self._open(f"https://{self.registry}/v2/{self.repository}/manifests/{reference}", ACCEPT, missing_is_final=False)
+        With ``missing_is_final`` a missing one is not waited for: the
+        :class:`ImageError` comes at once, raised from the registry's 404.
+        """
+
+        data = self._open(f"https://{self.registry}/v2/{self.repository}/manifests/{reference}", ACCEPT, missing_is_final=missing_is_final)
         if reference.startswith("sha256:") and "sha256:" + hashlib.sha256(data).hexdigest() != reference:
             raise ImageError(f"{self.repository}: manifest {reference} does not hash to its digest")
         return data

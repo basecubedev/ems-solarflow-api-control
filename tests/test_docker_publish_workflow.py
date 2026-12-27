@@ -304,3 +304,41 @@ def test_only_a_run_on_main_tags_latest():
 
     assert len(enables) == 3
     assert set(enables) == {"type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}"}
+
+
+STABLE_WORKFLOW = ROOT / ".github" / "workflows" / "stable-tag.yml"
+
+
+def _stable_workflow():
+    return yaml.safe_load(STABLE_WORKFLOW.read_text(encoding="utf-8"))
+
+
+def test_every_release_tag_asks_for_stable_once_its_images_are_tagged():
+    move = _publish_workflow()["jobs"]["move-stable"]
+
+    assert move["needs"] == ["publish-ghcr"]
+    assert move["if"] == "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')"
+    assert move["uses"] == "./.github/workflows/stable-tag.yml"
+    assert "with" not in move
+    assert move["permissions"] == {"contents": "read", "packages": "write"}
+
+
+def test_only_the_stable_tag_workflow_moves_stable():
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        if path != STABLE_WORKFLOW:
+            assert "value=stable" not in path.read_text(encoding="utf-8"), path.name
+
+
+def test_stable_is_moved_by_a_release_run_or_by_hand_one_run_at_a_time():
+    workflow = _stable_workflow()
+    job = workflow["jobs"]["move-stable"]
+
+    assert workflow[True] == {"workflow_call": None, "workflow_dispatch": None}
+    assert workflow["permissions"] == {"contents": "read", "packages": "write"}
+    assert job["name"].startswith("EMS ")
+    assert job["concurrency"] == {"group": "ems-stable-tag", "cancel-in-progress": False}
+    assert job["steps"][0]["with"] == {"ref": "${{ github.event.repository.default_branch }}"}
+    assert job["steps"][-1]["run"] == (
+        "set -euo pipefail\n"
+        'python3 scripts/stable_tag.py | tee -a "${GITHUB_STEP_SUMMARY}"\n'
+    )

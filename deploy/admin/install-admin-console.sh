@@ -4,8 +4,9 @@
 #
 # EMS SolarFlow Admin Console installer (no Git checkout required).
 #
-# Installs and starts the Admin Console from the published GHCR image. Run it
-# from the directory that should hold your EMS install:
+# Installs and starts the Admin Console from the published GHCR image, by
+# default the newest release (tag stable). Run it from the directory that
+# should hold your EMS install:
 #
 #   sh install-admin-console.sh                 # host networking, deployment-capable
 #   sh install-admin-console.sh --bridge        # Docker bridge networking instead
@@ -28,7 +29,7 @@
 set -eu
 
 IMAGE="ghcr.io/basecubedev/ems-solarflow-admin"
-TAG="latest"
+TAG="stable"
 CONTAINER_NAME="ems-solarflow-admin" # stable name so Admin can update itself
 COMPOSE_SERVICE="ems-solarflow-admin" # compose service name for `docker compose up`
 MODE="deployment" # deployment | discovery
@@ -66,7 +67,8 @@ normal local-appliance behaviour. Use --bridge only when you need Docker bridge
 networking instead.
 
 Options:
-  --tag <tag>          Admin image tag to use (default: latest).
+  --tag <tag>          Admin image tag to use (default: stable, the newest
+                       release; latest is the rolling build of main).
   --bridge             Use Docker bridge networking instead of host networking.
   --bind <host>        Bridge-mode publish address (default: 127.0.0.1).
   --port <port>        UI port (default: 8090). Publish port in bridge mode.

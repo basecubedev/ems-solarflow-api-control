@@ -209,7 +209,8 @@ def test_admin_installer_generates_admin_update_metadata(tmp_path):
     text = read(work / "docker-compose.admin.yml")
     assert "container_name: ems-solarflow-admin" in text
     assert 'EMS_ADMIN_IMAGE: "' + ADMIN_IMAGE + '"' in text
-    assert 'EMS_ADMIN_TAG: "latest"' in text
+    assert f"image: {ADMIN_IMAGE}:stable" in text
+    assert 'EMS_ADMIN_TAG: "stable"' in text
     assert "EMS_ADMIN_COMPOSE_FILE:" in text
     assert "docker-compose.admin.yml" in text
     assert 'EMS_ADMIN_COMPOSE_SERVICE: "ems-solarflow-admin"' in text
@@ -850,13 +851,33 @@ def test_admin_runtime_compose_files_declare_optional_https_env():
         assert "EMS_ADMIN_HTTPS_AUTO_GENERATE" in text
 
 
+def test_admin_installer_still_installs_the_rolling_build_when_asked(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    result = subprocess.run(
+        ["sh", str(INSTALLER), "--no-start", "--install-dir", str(work), "--tag", "latest"],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = read(work / "docker-compose.admin.yml")
+    assert f"image: {ADMIN_IMAGE}:latest" in text
+    assert 'EMS_ADMIN_TAG: "latest"' in text
+    assert "EMS_ADMIN_TAG=latest\n" in read(work / ".env.admin")
+
+
+def test_admin_runtime_discovery_only_compose_defaults_to_the_newest_release():
+    assert f"image: {ADMIN_IMAGE}:${{EMS_ADMIN_TAG:-stable}}" in read(RUNTIME_DISCOVERY)
+
+
 def test_admin_runtime_compose_files_declare_admin_update_metadata():
     for compose in (RUNTIME_COMPOSE, RUNTIME_BRIDGE):
         text = read(compose)
         # Stable container name + non-secret identity for the self-update flow.
         assert "container_name: ${EMS_ADMIN_CONTAINER_NAME:-ems-solarflow-admin}" in text
         assert "EMS_ADMIN_IMAGE:" in text
-        assert 'EMS_ADMIN_TAG: "${EMS_ADMIN_TAG:-latest}"' in text
+        assert f"image: {ADMIN_IMAGE}:${{EMS_ADMIN_TAG:-stable}}" in text
+        assert 'EMS_ADMIN_TAG: "${EMS_ADMIN_TAG:-stable}"' in text
         assert "EMS_ADMIN_COMPOSE_FILE:" in text
         assert "EMS_ADMIN_COMPOSE_SERVICE:" in text
         assert "EMS_ADMIN_CONTAINER_NAME:" in text

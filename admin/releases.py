@@ -744,7 +744,7 @@ class ReleaseManager:
         order (running container OCI labels → digest-pinned Compose image labels →
         digest-matched known-good → legacy concrete Compose tag). A digest-pinned
         Compose ref no longer loses the installed tag, and a prepared release is
-        never treated as installed. ``latest`` stays non-concrete.
+        never treated as installed. ``latest`` and ``stable`` stay non-concrete.
         """
 
         from admin.installed_release import resolve_installed_release

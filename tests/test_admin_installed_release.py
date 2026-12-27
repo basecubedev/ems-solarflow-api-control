@@ -175,6 +175,16 @@ def test_docker_unavailable_allows_legacy_compose_tag():
     assert identity.source == SOURCE_LEGACY_COMPOSE
 
 
+@pytest.mark.parametrize("channel", ["latest", "stable", "Stable"])
+def test_a_channel_tag_in_the_compose_never_names_an_installed_release(channel):
+    """`latest` and `stable` move from one build to the next, so neither says which one is installed."""
+
+    identity = resolve_installed_release(docker=None, compose_ref=f"{_EMS}:{channel}")
+
+    assert identity.tag is None
+    assert identity.source != SOURCE_LEGACY_COMPOSE
+
+
 # --- immutable image id wins over a moved mutable tag ----------------------
 
 

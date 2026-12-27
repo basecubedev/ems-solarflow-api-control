@@ -1700,7 +1700,7 @@ All keep same-path mounting for `EMS_INSTALL_DIR` and `EMS_ADMIN_DATA_DIR`. Host
 networking is the default so discovery sees the real LAN; the bridge file is the
 opt-in for Docker bridge networking with a published port, matching
 `install-admin-console.sh --bridge`. Set `EMS_ADMIN_TAG` to pin an image tag
-(default `latest`).
+(default `stable`, the newest release; `latest` is the rolling build of `main`).
 
 ### Restricted discovery-only mode
 

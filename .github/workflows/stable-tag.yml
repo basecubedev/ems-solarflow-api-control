@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 basecubedev
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: EMS stable tag
+
+# `stable` names the newest published release on the GHCR images, and the Admin
+# installer installs it by default (docs/developer/ci-release.md, "The stable
+# tag"). docker-publish.yml calls this once a release tag's images are tagged;
+# a manual run puts it right after a failed move.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  move-stable:
+    name: EMS stable tag move
+    runs-on: ubuntu-latest
+    # Two runs never move the three tags at the same time.
+    concurrency:
+      group: ems-stable-tag
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the newest published release stable
+        run: |
+          set -euo pipefail
+          python3 scripts/stable_tag.py | tee -a "${GITHUB_STEP_SUMMARY}"

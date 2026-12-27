@@ -66,9 +66,9 @@ It changes nothing on the host but the new container and the template.
 After **y** it creates and starts the container, installs Docker Engine with
 Compose from Docker's own Debian repository (the steps
 [Install Docker](../install-docker.md#debian) gives by hand), creates the user
-`ems` in the `docker` group and installs the Admin Console as that user in
-`/opt/ems-solarflow-api-control`: the console runs as a normal user, never as
-root. That takes a few minutes, most of it downloads.
+`ems` in the `docker` group and installs the Admin Console of the newest
+release as that user in `/opt/ems-solarflow-api-control`: the console runs as
+a normal user, never as root. That takes a few minutes, most of it downloads.
 
 ### 3 — Open the Admin Console
 

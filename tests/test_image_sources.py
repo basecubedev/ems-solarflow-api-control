@@ -466,6 +466,21 @@ def test_a_manifest_not_yet_served_after_a_push_is_asked_for_again_and_a_missing
     assert len(answers) == 3
 
 
+def test_a_manifest_asked_for_as_final_is_reported_missing_at_once_with_the_404(monkeypatch):
+    answers = []
+
+    def urlopen(request, timeout):
+        answers.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 404, "manifest unknown", {}, None)
+
+    monkeypatch.setattr(images.urllib.request, "urlopen", urlopen)
+    registry = images.Registry("ghcr.io", "o/ems", attempts=3, pause=0)
+    with pytest.raises(images.ImageError) as missing:
+        registry.manifest_bytes("stable", missing_is_final=True)
+    assert len(answers) == 1
+    assert missing.value.__cause__.code == 404
+
+
 def test_the_manifest_names_where_each_python_and_go_file_came_from(tmp_path, debian_collect):
     files, go = upstream()
     manifest, _ = run(tmp_path, described(go=go), files)
