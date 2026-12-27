@@ -108,6 +108,16 @@ Full guide, with screenshots and demo videos of a fresh install and a guided
 update:
 [docs/user/admin-console.md](docs/user/admin-console.md#what-the-admin-console-looks-like)
 
+### On a Proxmox VE server
+
+On an up-to-date Proxmox VE 9 or newer, one command in the host's shell creates a
+container with Docker and the Admin Console and names the address to open; the
+assistant then installs the EMS. **Not yet tried on a real Proxmox VE host.** [Proxmox VE container guide](docs/user/proxmox.md)
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/basecubedev/ems-solarflow-api-control/main/deploy/proxmox/ems-solarflow-lxc.sh)"
+```
+
 ### Other ways to install
 
 [Developer Setup](docs/developer/developer-setup.md) is for developing or building from source.
