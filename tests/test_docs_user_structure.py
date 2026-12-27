@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # One ceiling for the root README, asserted from three directions below. Three
 # separate literals had already drifted apart (110, 110, 130), which means the
 # loosest one was the only rule actually in force.
-README_MAX_LINES = 164
+README_MAX_LINES = 174
 
 
 def read(path):
@@ -75,7 +75,9 @@ def test_readme_is_router_sized():
     # summary: which hardware fits at all is the reader's first routing question.
     # It became 164 when the README said who stands behind the software: that
     # Zendure does not, and that help comes from this project's issues, routes a
-    # reader before they install anything.
+    # reader before they install anything. It became 174 when Get started gained
+    # the Proxmox VE server as a third way in, with its one command: a reader
+    # who runs Proxmox VE is routed there before the Docker install.
     lines = read(ROOT / "README.md").splitlines()
     assert len(lines) <= README_MAX_LINES, len(lines)
 
@@ -96,6 +98,17 @@ def test_readme_has_copy_paste_admin_console_start():
     text = read(ROOT / "README.md")
     assert "install-admin-console.sh" in text
     assert "http://127.0.0.1:8090" in text
+
+
+def test_readme_proxmox_command_is_the_one_its_guide_gives():
+    text = read(ROOT / "README.md")
+    section = text.split("### On a Proxmox VE server", 1)[1].split("\n### ", 1)[0]
+    guide = read(ROOT / "docs" / "user" / "proxmox.md")
+    commands = [line for line in section.splitlines() if "ems-solarflow-lxc.sh" in line]
+    assert len(commands) == 1
+    assert commands[0] in guide.splitlines()
+    assert "](docs/user/proxmox.md)" in section
+    assert (ROOT / "deploy" / "proxmox" / "ems-solarflow-lxc.sh").is_file()
 
 
 def test_readme_admin_console_start_requires_no_git_checkout():
