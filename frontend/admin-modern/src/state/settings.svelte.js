@@ -5,6 +5,7 @@ import { system, reload } from "./system.svelte.js";
 import { applyAndRead, changeCount, fieldIndex, installedDevices, liveEdits, withFreshOperating, operatingValue, sameAsSaved, sentDraft, storable, writeAtOnce } from "../lib/settings.js";
 import { editableDraft } from "../lib/devices.js";
 import { t, fmt } from "../i18n/i18n.svelte.js";
+import { notify, notifyDone } from "../../../shared/state/notices.svelte.js";
 
 const EDITS_KEY = "ems-admin.settings-edits";
 const HARDWARE_KEY = "ems-admin.settings-hardware";
@@ -215,6 +216,11 @@ export async function previewDraft() {
   }
 }
 
+function confirmApplied(applied) {
+  if (applied?.result?.changed === false) notify({ tone: "info", title: t("settings.edit.appliedNothing") });
+  else notifyDone(t("settings.edit.applied"));
+}
+
 /**
  * Writes the reviewed draft to the config, with a backup first unless the
  * reader turned it off. A draft changed after its preview is refused here:
@@ -242,6 +248,7 @@ export async function applyDraft({ backup = true } = {}) {
       return;
     }
     settings.applied = { ...applied, diff: changes };
+    confirmApplied(applied);
     setEdits({});
     setHardware({ values: {}, base: "" });
     settings.preview = null;
@@ -270,7 +277,10 @@ export async function applyNow(build, { decide = null } = {}) {
     };
     const send = (path, body) => adminSend(path, { body });
     const outcome = await writeAtOnce(build, { read, send, paths: PATHS, decide });
-    if (outcome.applied) settings.applied = outcome.applied;
+    if (outcome.applied) {
+      settings.applied = outcome.applied;
+      confirmApplied(outcome.applied);
+    }
     return outcome;
   } finally {
     await reload("config", "overview", "plan").catch(() => null);

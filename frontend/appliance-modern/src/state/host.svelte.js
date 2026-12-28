@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { adoptSecurityFacts, applianceGet } from "./session.svelte.js";
-import { currentOperation, keptArchives, settledSince } from "../lib/operations.js";
+import { currentOperation, keptArchives, settledNotice, settledSince } from "../lib/operations.js";
+import { t } from "../i18n/i18n.svelte.js";
+import { notify } from "../../../shared/state/notices.svelte.js";
 import { logPath } from "../lib/logs.js";
 import { ADMIN_CHOICES, MANAGER_CHOICES, forget } from "./forms.svelte.js";
 
@@ -242,7 +244,7 @@ export async function pollOperations() {
   }
   if (mine !== sessionEpoch) return null;
   host.operationUnknown = false;
-  host.operation = currentOperation(payload);
+  adoptOperation(currentOperation(payload));
   host.archives = keptArchives(payload);
   const next = settledSince(payload, seen);
   seen = { count: next.count, finishedAt: next.finishedAt };
@@ -361,4 +363,21 @@ export async function loadLog(source) {
   } finally {
     if (mine === logRequest) host.logLoading = "";
   }
+}
+
+/**
+ * The operation the page follows from now on. One that settled since
+ * `before`, the operation the page knew until now, is announced by a notice.
+ */
+export function adoptOperation(next, before = host.operation) {
+  host.operation = next;
+  announceSettled(before, next);
+}
+
+function announceSettled(before, now) {
+  const notice = settledNotice(before, now);
+  if (!notice) return;
+  const title = notice.titleKey ? t(notice.titleKey) : String(now.type || "");
+  const detail = notice.state.key ? t(notice.state.key) : notice.state.text;
+  notify({ tone: notice.tone, title, detail, important: true });
 }

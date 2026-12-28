@@ -1380,4 +1380,8 @@ export const STRINGS = {
   "forecast.compass.s": s("S", "S", "Z", "S"),
   "forecast.compass.w": s("W", "W", "W", "O"),
   "forecast.tile.open": s("Open the forecast", "Prognose öffnen", "Prognose openen", "Ouvrir la prévision"),
+  "notice.ruleOn": s("“{name}” switched on", "„{name}“ eingeschaltet", "“{name}” ingeschakeld", "« {name} » activée"),
+  "notice.ruleOff": s("“{name}” switched off", "„{name}“ ausgeschaltet", "“{name}” uitgeschakeld", "« {name} » désactivée"),
+  "notice.ruleSkipped": s("“{name}”: the next switch point is skipped", "„{name}“: Der nächste Schaltpunkt wird übersprungen", "“{name}”: het volgende schakelpunt wordt overgeslagen", "« {name} » : le prochain point de bascule est ignoré"),
+  "notice.ruleDeleted": s("“{name}” deleted", "„{name}“ gelöscht", "“{name}” verwijderd", "« {name} » supprimée"),
 };

@@ -72,12 +72,12 @@ app adds only what is its own:
 | Shared (`frontend/shared/`) | Per app |
 | --- | --- |
 | `styles/tokens.css`, `styles/base.css`: every colour, distance and the base classes | its pages and widgets |
-| `ui/`: Card, Segmented, Fact, Status, Bar, ConfirmDialog, Dialog, Sheet, Empty, SearchField, Icon, BrandMark | its own `src/icons.json` beside `shared/icons.json` |
+| `ui/`: Card, Segmented, Fact, Status, Bar, ConfirmDialog, Dialog, Sheet, Empty, SearchField, Icon, BrandMark, Notices | its own `src/icons.json` beside `shared/icons.json` |
 | `shell/`: side menu, top bar (with **Help** and **Appearance**), phone bar, Appearance, the router and the page set | `app/pages.js` (the pages and the four of the phone bar) |
 | `widgets/DiagnosisReport.svelte`: one EMS diagnosis, drawn once; `widgets/About.svelte`: the About & licenses page every app registers as its hidden `about` page; `widgets/Help.svelte`: *Need help?*, the community chat with its QR code (only the link on a phone), the open page's chapter of the user guide, the Discussions, a new issue, the documentation, the glossary and the app's support-bundle page, in the top bar's **Help**; `widgets/SignInHelp.svelte`: the same ways without the page's chapter, headed *Questions or ideas?*, cut into the foot of the Admin's and the Manager's sign-in card on `--m-well` | its own `src/i18n/strings.js` |
 | `i18n/`: `t`, `tn` (plural forms), `fmt` and the shell's own strings | the auth model of its server |
 | `lib/`: `format.js`, `api.js`, `download.js`, `about.js` (the source links and notice list of the About page, the community links: `COMMUNITY_CHAT` and `DISCUSSIONS` for About and Help, `ISSUES` for About, `NEW_ISSUE` for Help, and `versionText`, the line that names the running build where the side menu and the phone's **More** end: a release by its version, a `latest` build by its build number and short commit, a feature build as `dev` and its short commit; `format.js`'s `list` joins names as the reader's language does) | |
-| `state/`: `prefs.svelte.js` (appearance and language, per browser), `build.svelte.js` (the image's `build.json`, read once and shared by that line and the About page; an app that names its version itself, the Appliance Manager, passes it to the side menu and the phone bar instead) | |
+| `state/`: `prefs.svelte.js` (appearance and language, per browser), `notices.svelte.js` (the notices on screen, see [Notices](#notices)), `build.svelte.js` (the image's `build.json`, read once and shared by that line and the About page; an app that names its version itself, the Appliance Manager, passes it to the side menu and the phone bar instead) | |
 | `vite/page.js`: the tab icon, the icon sprite, the licence notices and the build settings | |
 
 - **The shell** gets what it needs from the app through one context
@@ -302,6 +302,52 @@ twice on their way to the inverter. Motion stops when the operator turns it
 off, when the server's `animation_mode` is `off`, and when the system asks for
 reduced motion. The phone's sheet slides the same way, with `element.animate()`
 on a transform, and stays still under the same three conditions.
+
+## Notices
+
+A short notice confirms what the reader just did, in every Modern front end.
+`notify({ tone, title, detail, important })` in `shared/state/notices.svelte.js`
+adds one; `notifyDone`, `notifyImportant` and `notifyFailed` name the usual
+three. Call it where the result is known, beside the page's own result, never
+instead of it: a page still says what happened in its place, and the notice only
+repeats it where the reader looks. `noticeTone()` turns a page's result tone
+(`ok`, `partial`, `unknown`, `fault`) into a notice tone.
+
+- **Which, and how long** (`shared/lib/notices.js`). A confirmation (`ok`,
+  `info`) stays the short time, an important notice and every `warn` or
+  `fault` the long time. The reader chooses in the Appearance menu, per
+  browser: **Notices** `all`, `important` or `off` (`ems-modern.notices`),
+  **Confirmations** 2, 3, 5 or 8 s (`ems-modern.notice-short`, default 3)
+  and **Important** 5, 8, 15 or 30 s (`ems-modern.notice-long`,
+  default 8). Nothing waits for a click; **×** closes one at once.
+- **What is important.** The EMS installed and running, an update finished, a
+  backup restored, a configuration upgraded, an appliance operation the page saw
+  settle (`settledNotice` in the Manager's `lib/operations.js`), and every
+  failure. A repeat of a shown notice takes its place; at most three are shown.
+- **Held.** A pointer over the notices or the focus inside them holds every
+  countdown and every time line (`Countdown`). A notice taken away under the
+  focus lets them go again, as does the last one leaving: a browser that drops
+  the focus with the element sends no `focusout`.
+- **Out of the way.** The notices rise above a bar of actions held to the
+  bottom of the screen; such a bar carries `data-sticky-actions` (the setup's
+  step buttons, the settings' unsaved changes), and `liftOver()` measures it
+  when a notice comes or goes and while the page scrolls or resizes. A bar
+  that appears under a notice already shown is cleared by the next notice.
+- **Not every refusal is a failure.** A write the dashboard's demo refuses by
+  design is said as information (`refusalTone`, `QUIET_REFUSALS` beside the
+  demo's codes); a start that got no answer, or one the ended session refused,
+  gets no failure notice, because the page cannot tell it failed.
+- **Drawn** (`shared/ui/Notices.svelte`, mounted once beside Appearance in each
+  `App.svelte`). A frosted card at the bottom right, above the phone's bar:
+  the surface at 84 % with `backdrop-filter: blur(22px) saturate(160%)`, a
+  gradient of the tone from the left, a 3 px edge in the tone, and a 2 px line
+  that runs down its time. Without `backdrop-filter` the surface is nearly
+  opaque. The region is a polite live region; a failure is a `role="alert"`.
+- **Motion** is `element.animate()` on opacity and transform, like the sheet:
+  the server's `style-src 'self'` would refuse the `<style>` Svelte's own
+  transitions insert, and the dashboard's stylesheet carries no `@keyframes`.
+  It stays off under the same three conditions as every other motion, and the
+  time line is then left out.
 
 ## Text and numbers
 

@@ -417,6 +417,21 @@ test.describe("plan, confirm, follow, acknowledge @authority", () => {
     await expect(page.getByTestId("operation-banner")).toHaveCount(0);
   });
 
+  test("an operation that settles while the page watches is announced by a notice; a reload announces nothing", async ({ page }) => {
+    await createPassword(page);
+    await page.getByTestId("quick-restart-admin").click();
+    await confirmPlan(page);
+    await settled(page);
+    const notice = page.getByTestId("notices").getByTestId("notice");
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toContainText("Completed");
+    await expect(notice).toHaveAttribute("data-tone", "ok");
+    await expect(notice).toHaveAttribute("data-important", "true");
+    await page.reload();
+    await expect(page.getByTestId("operation-banner")).toHaveAttribute("data-state", "succeeded");
+    await expect(page.getByTestId("notices").getByTestId("notice")).toHaveCount(0);
+  });
+
   test("closing a plan cancels it and leaves nothing behind", async ({ page }) => {
     await createPassword(page);
     await page.getByTestId("quick-repair-admin").click();

@@ -4,6 +4,8 @@ import { adminGet, adminSend, auth, expectSessionEnd, loadAuth, replacingPage, s
 import { reload, system } from "./system.svelte.js";
 import { followJob, isTransient } from "../lib/jobs.js";
 import { noAnswer } from "../lib/errors.js";
+import { t } from "../i18n/i18n.svelte.js";
+import { notifyFailed, notifyImportant } from "../../../shared/state/notices.svelte.js";
 import { REFUSED_BEFORE_WORK, WORKING_STAGES, activeUpgrade, defaultChoices, executeBody, migrationView, replacesAdmin, validateBody, verificationAccepted, verificationRefusal } from "../lib/upgrade.js";
 
 export const POLL_MS = 1500;
@@ -118,7 +120,10 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const codeOf = (error) => error?.payload?.error || error?.payload?.reason || error?.error || error?.reason || null;
 
 function settle(stage) {
+  const was = upgrade.stage;
   upgrade.stage = stage;
+  if (stage === "succeeded" && was !== "succeeded") notifyImportant(t("notice.updated", { tag: upgrade.release?.tag || "" }));
+  else if (stage === "failed" && was !== "failed") notifyFailed(t("notice.updateFailed"), t("notice.seePage"));
   upgrade.finishedAt = upgrade.finishedAt || Date.now();
   upgrade.lost = false;
   upgrade.detached = false;

@@ -585,10 +585,12 @@ test.describe("Modern dashboard operator: schedule @smoke", () => {
       page.getByRole("button", { name: "Pause all" }).click(),
     ]);
     expect(pause.postDataJSON()).toEqual({ enabled: false });
-    await expect(page.getByText("Schedules paused")).toBeVisible();
+    await expect(page.locator("main").getByText("Schedules paused")).toBeVisible();
+    await expect(page.getByTestId("notices").getByTestId("notice")).toHaveText(/Schedules paused/);
     expect((await (await request.get("/api/schedule")).json()).enabled).toBe(false);
     await page.getByRole("button", { name: "Resume" }).click();
-    await expect(page.getByText("Schedules on")).toBeVisible();
+    await expect(page.locator("main").getByText("Schedules on")).toBeVisible();
+    await expect(page.getByTestId("notices").getByTestId("notice").last()).toHaveText(/Schedules on/);
     expect((await (await request.get("/api/schedule")).json()).enabled).toBe(true);
   });
 

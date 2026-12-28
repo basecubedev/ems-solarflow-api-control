@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { NOTICE_LEVELS, SHORT_SECONDS, LONG_SECONDS } from "../lib/notices.js";
+
 /**
  * Per-browser appearance of the Modern front ends. Every key carries the
  * "ems-modern." prefix. The dashboard and the
@@ -21,6 +23,9 @@ const SPEC = {
   density: { key: "ems-modern.density", allowed: DENSITIES, fallback: "normal" },
   motion: { key: "ems-modern.motion", allowed: MOTIONS, fallback: "on" },
   nav: { key: "ems-modern.nav", allowed: NAV_MODES, fallback: "auto" },
+  notices: { key: "ems-modern.notices", allowed: NOTICE_LEVELS, fallback: "all" },
+  noticeShort: { key: "ems-modern.notice-short", allowed: SHORT_SECONDS, fallback: "3" },
+  noticeLong: { key: "ems-modern.notice-long", allowed: LONG_SECONDS, fallback: "8" },
 };
 
 /** A stored choice, or the fallback when it is missing, unknown or storage is blocked. */
@@ -58,6 +63,9 @@ class Prefs {
   density = $state(read("density"));
   motion = $state(read("motion"));
   nav = $state(read("nav"));
+  notices = $state(read("notices"));
+  noticeShort = $state(read("noticeShort"));
+  noticeLong = $state(read("noticeLong"));
   narrowScreen = $state(false);
   serverAnimation = $state("normal");
   systemReducedMotion = $state(false);

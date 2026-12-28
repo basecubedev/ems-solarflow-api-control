@@ -5,6 +5,7 @@
   import Topbar from "../../shared/shell/Topbar.svelte";
   import BottomNav from "../../shared/shell/BottomNav.svelte";
   import Appearance from "../../shared/shell/Appearance.svelte";
+  import Notices from "../../shared/ui/Notices.svelte";
   import { provideShell } from "../../shared/shell/context.js";
   import TopbarStatus from "./app/TopbarStatus.svelte";
   import LoginDialog from "./app/LoginDialog.svelte";
@@ -105,4 +106,5 @@
   <BottomNav />
 </div>
 <Appearance />
+<Notices />
 <LoginDialog />

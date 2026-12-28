@@ -21,11 +21,11 @@ want it.
 
 ### 1 — Open the Appearance menu
 
-![Overview with the Appearance menu open at the top right: colour scheme, language, density, side menu and motion](../../assets/screenshots/dashboard/dashboard-appearance-menu.png)
+![Overview with the Appearance menu open at the top right: colour scheme, language, density, side menu, motion and notices](../../assets/screenshots/dashboard/dashboard-appearance-menu.png)
 
 **What you select:** the settings button at the right end of the top bar.
 
-**What you see:** **Appearance** with five choices. On a phone, the language
+**What you see:** **Appearance** with six choices. On a phone, the language
 and the colour scheme are also under **More → Quick settings**.
 
 | Choice | Values |
@@ -35,6 +35,7 @@ and the colour scheme are also under **More → Quick settings**.
 | **Density** | **Normal** or **Compact** |
 | **Side menu** | **Auto** (text beside the icons on a desktop, icons only below 1024 px), **With text** or **Icons** |
 | **Motion** | The moving dashes in the energy flow, and on a phone the sheet sliding in, **On** or **Off** |
+| **Notices** | Short notices that confirm what you did, **All**, **Important** or **Off**; below it, how long they stay |
 
 **Hide menu text** at the foot of the side menu switches the text beside the
 icons as well, and the choice is kept like the one in the menu.
@@ -64,6 +65,26 @@ Select **DE**, **NL** or **FR**. Every page, menu and message changes at once,
 and so do numbers and dates (`1,85 kW` in German). Values the EMS writes itself,
 such as log lines and the diagnosis texts, stay in English.
 
+### 5 — Choose how notices show
+
+After a save or another action, a short notice rises in at the bottom right,
+above the bar on a phone: a frosted card with a coloured edge, the result in a
+line or two, and a thin line that runs down its time. It leaves by itself;
+nothing waits for a click. Pointing at the notices or moving the focus onto one
+holds them, and **×** takes one away at once. The page still shows its result
+in its own place; a notice only repeats it where you look.
+
+| Notice | Examples | Stays |
+| --- | --- | --- |
+| Confirmation | A runtime setting saved, a schedule saved, switched on or off, skipped or deleted, a backup created, the log level changed | **Confirmations**: 2, **3** (the default), 5 or 8 s |
+| Important | A backup restored, the configuration upgraded, and every warning or failure | **Important**: 5, **8** (the default), 15 or 30 s |
+
+**Notices** sets which appear: **All**, **Important** (no confirmations) or
+**Off** (none). Below it, **Confirmations** sets how long a confirmation stays
+and **Important** how long an important notice stays; each row shows only while
+its notices are on. Without motion a notice comes and goes without moving, and
+the line that runs down its time is left out.
+
 ## What happens in the background
 
 - Each choice is stored by the browser you made it in, under the dashboard's
@@ -85,6 +106,7 @@ every time, in this browser.
 | Symptom | Meaning | What to do |
 | --- | --- | --- |
 | Another browser shows the default again | The choices belong to the browser they were made in | Choose them there too |
+| No notice after a save | **Notices** is **Important** or **Off** | Check **Appearance → Notices** |
 | The dashes in the flow do not move | **Motion** is off, the installation has animation switched off, or the system asks for reduced motion | Check **Appearance → Motion** |
 | A page says the browser is too old | The dashboard needs Chrome or Edge 114, Firefox 125 or Safari 17 or newer | See [Browsers and old addresses](index.md#browsers-and-old-addresses) |
 

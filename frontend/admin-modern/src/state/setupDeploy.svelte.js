@@ -3,6 +3,8 @@
 import { adminGet, adminSend } from "./auth.svelte.js";
 import { setup } from "./setup.svelte.js";
 import { reload } from "./system.svelte.js";
+import { t } from "../i18n/i18n.svelte.js";
+import { notifyFailed, notifyImportant } from "../../../shared/state/notices.svelte.js";
 
 const GENERATED_PATH = "/data/generated/config.json";
 const PREPARE_FIRST_MS = 400;
@@ -234,6 +236,9 @@ export async function startEms() {
 }
 
 function applyStartJob(job) {
+  const was = setupDeploy.start.status;
+  if (job.status === "succeeded" && was !== "succeeded") notifyImportant(t("notice.emsRunning"), t("notice.emsRunningDetail"));
+  else if (job.status === "failed" && was !== "failed") notifyFailed(t("notice.emsNotStarted"), t("notice.seePage"));
   const change = { status: job.status || setupDeploy.start.status, phase: job.phase || setupDeploy.start.phase, steps: Array.isArray(job.steps) ? job.steps : [] };
   if (Array.isArray(job.services)) change.services = job.services;
   if (job.dashboard_url) change.dashboardUrl = job.dashboard_url;

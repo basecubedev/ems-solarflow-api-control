@@ -12,6 +12,8 @@
   import { auth, authorizedSend, operatorGet } from "../state/auth.svelte.js";
   import { errorText } from "../lib/errors.js";
   import { holdReload } from "../../../shared/state/build.svelte.js";
+  import { notify, notifyDone, notifyFailed, notifyImportant } from "../../../shared/state/notices.svelte.js";
+  import { notifyNotDone } from "../state/feedback.svelte.js";
 
   const BACKUP_TYPES = ["config", "databases", "influxdb"];
   const FILE_KINDS = [
@@ -81,12 +83,15 @@
       const payload = await authorizedSend("/api/maintenance/backups/create", { body: { type } });
       if (payload?.created) {
         message = t("maint.created", { name: payload.backup?.name || typeLabel(type) });
+        notifyDone(message);
         await loadAll();
       } else {
         message = payload?.message || t("maint.notCreated");
+        notifyFailed(message);
       }
     } catch (error) {
       message = errorText(error, t);
+      notifyNotDone(error, message);
     } finally {
       running = false;
     }
@@ -131,12 +136,15 @@
       if (payload?.restored) {
         const hints = [payload.requires_restart ? t("maint.restart") : "", payload.requires_relogin ? t("maint.relogin") : ""].filter(Boolean).join(" ");
         message = `${payload.message || t("maint.restored")} ${hints}`.trim();
+        notifyImportant(payload.message || t("maint.restored"), hints);
         await loadAll();
       } else {
         message = payload?.message || t("maint.notRestored");
+        notifyFailed(message);
       }
     } catch (error) {
       message = errorText(error, t);
+      notifyNotDone(error, message);
     } finally {
       restorePassword = "";
       plan = null;
@@ -157,12 +165,15 @@
         const backup = payload.backup_name ? ` ${t("maint.backupName", { name: payload.backup_name })}` : "";
         const restart = payload.requires_restart ? ` ${t("maint.restart")}` : "";
         message = `${payload.message || t("maint.upgraded")}${backup}${restart}`.trim();
+        notifyImportant(payload.message || t("maint.upgraded"), `${backup}${restart}`.trim());
         await loadAll();
       } else {
         message = payload?.message || t("maint.upToDate");
+        notify({ tone: "info", title: message });
       }
     } catch (error) {
       message = errorText(error, t);
+      notifyNotDone(error, message);
     } finally {
       running = false;
     }
