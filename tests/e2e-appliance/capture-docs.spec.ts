@@ -242,8 +242,20 @@ test.describe("documentation captures @docs", () => {
     await expect(page.getByTestId("update-manager-latest")).toBeVisible();
     await expect(page.getByTestId("update-admin-latest")).toBeVisible();
     await expect(page.getByTestId("update-os-security")).toBeVisible();
+    await expect(page.getByTestId("update-details-toggle")).toBeVisible();
+    await expect(page.getByTestId("manager-version")).toHaveCount(0);
+    await shoot(page, "appliance-updates");
+  });
+
+  test("appliance-updates-details", async ({ page, request }) => {
+    await resetAppliance(request, { manager_index: true, manager_package_kept: true });
+    await prepare(page);
+    await signIn(page, "#/updates");
+    await page.getByTestId("update-details-toggle").click();
     await expect(page.getByTestId("manager-version")).toBeVisible();
-    await shoot(page, "appliance-updates", { whole: true });
+    await expect(page.getByTestId("os-section")).toBeVisible();
+    await painted(page);
+    await shoot(page, "appliance-updates-details", { whole: true });
   });
 
   test("appliance-update-plan", async ({ page, request }) => {

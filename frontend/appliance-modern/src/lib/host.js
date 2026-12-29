@@ -125,6 +125,22 @@ export function updatesInDoubt(updates) {
   return value.error === "update_check_failed" || (value.package_manager || {}).healthy === false;
 }
 
+/**
+ * Whether Basic shows the Updates page's detail sections unfolded: what the
+ * owner has to see without asking for it. A Manager install still being
+ * judged, judged other than confirmed or one whose verdict cannot be read; a
+ * package dpkg still holds; EMS Admin missing, being replaced or without
+ * Docker; a failed check, a package manager needing recovery, or updates
+ * held back for a manual install.
+ */
+export function updateDetailsNeeded({ rights = {}, verdict = {}, recovery = null, gate = "", updates = {} } = {}) {
+  if (rights.inFlight || rights.unreadable || rights.expiredUnjudged) return true;
+  if (verdict.settled && verdict.verdict !== "confirmed") return true;
+  if (recovery) return true;
+  if (["missing", "live", "docker"].includes(gate)) return true;
+  return updatesInDoubt(updates) || ((updates || {}).manual_updates || []).length > 0;
+}
+
 export function securityUpdatesOffered(updates) {
   return Number((updates || {}).security_count) > 0 && !updatesInDoubt(updates);
 }

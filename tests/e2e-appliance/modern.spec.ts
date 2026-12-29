@@ -28,6 +28,13 @@ async function open(page: Page, id: string) {
   await expect(page.locator(`.sidebar a[data-page="${id}"]`)).toHaveAttribute("aria-current", "page");
 }
 
+/** Updates with its detail sections, which Basic folds away until they are asked for. */
+async function openUpdates(page: Page) {
+  await open(page, "updates");
+  const toggle = page.getByTestId("update-details-toggle");
+  if (await toggle.isVisible()) await toggle.click();
+}
+
 async function confirmPlan(page: Page) {
   await Promise.all([
     page.waitForResponse((response) => response.url().includes("/api/operations/confirm") && response.ok()),
@@ -260,7 +267,7 @@ test.describe("the overview", () => {
 
   test("another Manager answering reloads the page from the address it decides on", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.route("**/api/status", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
@@ -270,7 +277,7 @@ test.describe("the overview", () => {
     await page.getByTestId("refresh").click();
     await reload;
     await expect(page).toHaveURL(/\/#\/updates$/);
-    await expect(page.getByTestId("manager-section")).toBeVisible();
+    await expect(page.getByTestId("update-summary-manager")).toBeVisible();
   });
 
   test("a page that waited at the sign-in reloads when another Manager answers the sign-in", async ({ page }) => {
@@ -306,7 +313,7 @@ test.describe("the overview", () => {
     const state = page.getByTestId("overview-updates-state");
     await expect(state).toHaveText("The package counts are not an answer");
     await expect(page.locator(".card", { has: page.getByTestId("card-updates") })).not.toContainText("Up to date");
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("updates-security")).toContainText("Not certain");
     await expect(page.getByTestId("updates-security").locator(".tile-value")).toHaveText("—");
     await expect(page.getByTestId("updates-install-security")).toBeDisabled();
@@ -336,7 +343,7 @@ test.describe("the overview", () => {
     await settings;
     await expect(source).toBeFocused();
 
-    await open(page, "updates");
+    await openUpdates(page);
     const version = page.getByTestId("manager-version");
     await version.focus();
     const sources = page.waitForResponse((response) => response.url().includes("/api/manager/sources"));
@@ -348,7 +355,7 @@ test.describe("the overview", () => {
   test("what a plan keeps is the appliance's English, marked as such", async ({ page, context }) => {
     await context.addInitScript(() => window.localStorage.setItem("ems-modern.lang", "de"));
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.getByTestId("update-admin-latest").click();
     const kept = page.getByTestId("plan-dialog").locator(".note", { hasText: "Bleibt erhalten:" });
     await expect(kept.locator('[lang="en"]')).toContainText("EMS");
@@ -356,7 +363,7 @@ test.describe("the overview", () => {
 
   test("after an install settles on Updates, the releases wait for the new status and are read once", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     const reads: string[] = [];
     page.on("request", (request) => {
       if (request.url().includes("/api/admin/releases")) reads.push(request.url());
@@ -396,7 +403,7 @@ test.describe("the overview", () => {
 
   test("a settle the owner's Refresh sees still holds the releases until the new status", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     const reads: string[] = [];
     page.on("request", (request) => {
       if (request.url().includes("/api/admin/releases")) reads.push(request.url());
@@ -497,7 +504,7 @@ test.describe("plan, confirm, follow, acknowledge @authority", () => {
 
   test("a plan whose answer never arrived opens once the appliance has made it", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.route("**/api/updates/plan", async (route) => {
       await route.fetch();
       await route.abort("timedout");
@@ -514,7 +521,7 @@ test.describe("plan, confirm, follow, acknowledge @authority", () => {
 
   test("a plan started with another request id is left to the banner, which can cancel it", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.route("**/api/updates/plan", async (route) => {
       const body = route.request().postDataJSON();
       await route.fetch({ postData: JSON.stringify({ ...body, plan_request: "fedcba9876543210fedcba9876543210" }) });
@@ -570,10 +577,51 @@ test.describe("plan, confirm, follow, acknowledge @authority", () => {
 });
 
 test.describe("updates @smoke", () => {
+  test("Basic shows the three cards and folds the rest, a card's details link unfolds it there, and Expert shows it all", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "updates");
+    await expect(page.getByTestId("update-summary-manager")).toBeVisible();
+    await expect(page.getByTestId("update-summary-admin")).toBeVisible();
+    await expect(page.getByTestId("update-summary-os")).toBeVisible();
+    await expect(page.getByTestId("update-details-toggle")).toHaveText("Details and every version");
+    await expect(page.getByTestId("update-details-toggle")).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#update-sections")).toHaveAttribute("hidden", "");
+    for (const testid of ["manager-section", "admin-versions", "os-section"]) await expect(page.getByTestId(testid)).toHaveCount(0);
+    await page.getByTestId("update-summary-admin-details").click();
+    await expect(page.getByTestId("admin-versions")).toBeFocused();
+    await expect(page.locator("#update-sections")).not.toHaveAttribute("hidden");
+    await expect(page.getByTestId("update-details-toggle")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("manager-section")).toBeVisible();
+    await page.getByTestId("update-details-toggle").click();
+    await expect(page.getByTestId("admin-versions")).toHaveCount(0);
+    await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
+    await expect(page.getByTestId("update-details-toggle")).toHaveCount(0);
+    for (const testid of ["manager-section", "admin-versions", "os-section"]) await expect(page.getByTestId(testid)).toBeVisible();
+  });
+
+  test("details that stop folding while they are open stay where they are, not drawn again", async ({ page }) => {
+    await createPassword(page);
+    await open(page, "updates");
+    await page.getByTestId("update-details-toggle").click();
+    await expect(page.getByTestId("update-details-toggle")).toHaveAttribute("aria-expanded", "true");
+    await page.getByTestId("manager-section").evaluate((element) => (element.dataset.drawn = "once"));
+    await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
+    await expect(page.getByTestId("update-details-toggle")).toHaveCount(0);
+    await expect(page.getByTestId("manager-section")).toHaveAttribute("data-drawn", "once");
+  });
+
+  test("a Manager install still being judged keeps the details unfolded in Basic", async ({ page, request }) => {
+    await resetAppliance(request, { manager_deadline_armed: true });
+    await createPassword(page);
+    await open(page, "updates");
+    await expect(page.getByTestId("manager-deadline")).toBeVisible();
+    await expect(page.getByTestId("update-details-toggle")).toHaveCount(0);
+  });
+
   test("the latest stable versions are one click from their plans", async ({ page, request }) => {
     await resetAppliance(request, { manager_index: true, manager_package_kept: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("update-summary-admin-state")).toHaveText("Update available");
     await page.getByTestId("update-admin-latest").click();
     await expect(page.getByRole("dialog")).toContainText("Install EMS Admin v1.1.0");
@@ -599,7 +647,7 @@ test.describe("updates @smoke", () => {
   test("only the button that asked for a Manager plan says it is planning", async ({ page, request }) => {
     await resetAppliance(request, { manager_index: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     await page.route("**/api/manager/plan-update", async (route) => {
@@ -617,7 +665,7 @@ test.describe("updates @smoke", () => {
   test("Expert can type an exact tag, also on a fresh card, and ask for a reinstall", async ({ page, request }) => {
     await createPassword(page);
     await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
-    await open(page, "updates");
+    await openUpdates(page);
     await page.getByTestId("install-channel").selectOption("exact");
     await page.getByTestId("install-tag").fill("v1.1.0");
     await page.getByTestId("install-reinstall").check();
@@ -638,7 +686,7 @@ test.describe("updates @smoke", () => {
 
   test("a version picked from the list is planned as that exact tag", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.getByTestId("install-channel").selectOption("tag:v1.2.0-rc1");
     const plan = page.waitForRequest((request) => request.url().includes("/api/admin/plan-install"));
     await page.getByTestId("install-plan").click();
@@ -647,7 +695,7 @@ test.describe("updates @smoke", () => {
 
   test("the version list names the latest stable tag and which way each version goes", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     const select = page.getByTestId("install-channel");
     await expect(select.locator('option[value="latest_stable"]')).toHaveText("Latest stable (v1.1.0)");
     await expect(select.locator('option[value="tag:v1.1.0"]')).toHaveText("v1.1.0 · newer");
@@ -656,7 +704,7 @@ test.describe("updates @smoke", () => {
 
   test("a release candidate is installed only after it is confirmed for this install", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("install-channel").locator("optgroup")).toHaveCount(3);
     await page.getByTestId("install-channel").selectOption("tag:v1.2.0-rc1");
     await page.getByTestId("install-plan").click();
@@ -670,7 +718,7 @@ test.describe("updates @smoke", () => {
   test("the kept Manager package is offered as the way back", async ({ page, request }) => {
     await resetAppliance(request, { manager_package_kept: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("manager-kept")).toContainText("0.0.9");
     await page.getByTestId("manager-plan-revert").click();
     await expect(page.getByRole("dialog")).toContainText("Go back to Appliance Manager 0.0.9");
@@ -685,7 +733,7 @@ test.describe("updates @smoke", () => {
   test("going back to the kept Manager package waits for its restart and asks to sign in again", async ({ page, request }) => {
     await resetAppliance(request, { manager_package_kept: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.getByTestId("manager-plan-revert").click();
     await confirmPlan(page);
     await expect(page.getByTestId("reconnect-detail")).toContainText("Appliance Manager is being installed");
@@ -701,7 +749,7 @@ test.describe("updates @smoke", () => {
   test("a plan field this build has no name for is labelled in the appliance's English", async ({ page }) => {
     await createPassword(page);
     await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
-    await open(page, "updates");
+    await openUpdates(page);
     await page.route("**/api/updates/plan", async (route) => {
       const response = await route.fetch();
       const body = await response.json();
@@ -716,7 +764,7 @@ test.describe("updates @smoke", () => {
   test("a repair of the package manager is planned in Expert", async ({ page }) => {
     await createPassword(page);
     await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("updates-repair-refresh_index")).toHaveCount(0);
     await expect(page.getByTestId("updates-refresh-index")).toHaveCount(1);
     await page.getByTestId("updates-repair-fix_broken").click();
@@ -727,7 +775,7 @@ test.describe("updates @smoke", () => {
   test("an old package index is refreshed from Updates without Expert", async ({ page, request }) => {
     await resetAppliance(request, { index_days_old: 17 });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("updates-index-age")).toContainText("17 days old");
     await page.getByTestId("updates-refresh-index").click();
     await expect(page.getByRole("dialog")).toContainText("Refresh package indexes");
@@ -741,7 +789,7 @@ test.describe("updates @smoke", () => {
   test("a deadline in flight blocks installing and going back", async ({ page, request }) => {
     await resetAppliance(request, { manager_index: true, manager_package_kept: true, manager_deadline_armed: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("manager-deadline")).toBeVisible();
     await expect(page.getByTestId("manager-plan-update")).toBeDisabled();
     await expect(page.getByTestId("manager-plan-revert")).toBeDisabled();
@@ -750,7 +798,7 @@ test.describe("updates @smoke", () => {
   test("kernel and runtime updates are named as important and can be planned without Expert", async ({ page, request }) => {
     await resetAppliance(request, { manual_updates: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("updates-security-scope")).toContainText("Debian security archive only");
     await expect(page.getByTestId("updates-manual")).toContainText("linux-image-rpi-v8, containerd.io");
     await page.getByTestId("updates-install-all").click();
@@ -759,7 +807,7 @@ test.describe("updates @smoke", () => {
 
   test("Expert adds every update and the package-manager repairs, and is remembered", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("updates-install-all")).toHaveCount(0);
     await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
     await expect(page.getByTestId("updates-install-all")).toBeVisible();
@@ -1274,7 +1322,7 @@ test.describe("what an outcome says", () => {
     await resetAppliance(request, { docker_missing: true });
     await createPassword(page);
     await expect(page.getByTestId("card-docker")).toContainText("Docker is not installed, so containers cannot be managed here.");
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("admin-versions-docker")).toContainText("Docker is not installed");
     await expect(page.getByTestId("install-plan")).toHaveCount(0);
   });
@@ -1282,7 +1330,7 @@ test.describe("what an outcome says", () => {
   test("a Manager install that was not confirmed says what dpkg holds and what to run", async ({ page, request }) => {
     await resetAppliance(request, { manager_package_kept: true, manager_verdict: "revert_failed", manager_dpkg: ["half-configured", "0.4.0"] });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("manager-dpkg")).toContainText("0.4.0");
     await expect(page.getByTestId("manager-dpkg")).toContainText("half-configured");
     await expect(page.getByTestId("manager-dpkg").locator("code")).toHaveText("sudo dpkg --configure -a");
@@ -1291,11 +1339,11 @@ test.describe("what an outcome says", () => {
   test("a reverted Manager install and an expired deadline are said, not left silent", async ({ page, request }) => {
     await resetAppliance(request, { manager_package_kept: true, manager_verdict: "reverted" });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("manager-verdict")).toContainText("previous package was put back");
     await resetAppliance(request, { manager_package_kept: true, manager_deadline_expired: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("manager-deadline-expired")).toBeVisible();
     await expect(page.getByTestId("manager-plan-revert")).toBeEnabled();
   });
@@ -1368,7 +1416,7 @@ test.describe("what the removed Classic console's suite proved", () => {
 
   async function exactTag(page: Page, tag: string) {
     await expert(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await page.getByTestId("install-channel").selectOption("exact");
     await page.getByTestId("install-tag").fill(tag);
   }
@@ -1458,7 +1506,7 @@ test.describe("what the removed Classic console's suite proved", () => {
     await open(page, "admin");
     await expect(page.getByTestId("admin-version")).toBeVisible();
     await expect(page.getByTestId("admin-image")).toHaveCount(0);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("install-channel").locator('option[value="exact"]')).toHaveCount(0);
     await expert(page);
     await open(page, "admin");
@@ -1512,7 +1560,7 @@ test.describe("what the removed Classic console's suite proved", () => {
   test("a host that refuses candidates still lists them, refused with the reason", async ({ page, request }) => {
     await resetAppliance(request, { refuse_prereleases: true });
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     const candidate = page.getByTestId("install-channel").locator('option[value="tag:v1.2.0-rc1"]');
     await expect(candidate).toBeDisabled();
     await expect(candidate).toContainText("pre-releases are not enabled on this appliance");
@@ -1561,7 +1609,7 @@ test.describe("what the removed Classic console's suite proved", () => {
 
   test("Updates explains the major OS upgrade and what recovery is", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.locator("main")).toContainText("flash the new supported appliance image");
     await expect(page.getByTestId("updates-recovery")).toContainText("patched in place");
   });
@@ -1632,7 +1680,7 @@ test.describe("what the removed Classic console's suite proved", () => {
 
   test("a quiet appliance keeps no Manager package to go back to and says it has no package index", async ({ page }) => {
     await createPassword(page);
-    await open(page, "updates");
+    await openUpdates(page);
     await expect(page.getByTestId("manager-plan-revert")).toBeDisabled();
     await expect(page.getByTestId("manager-sources-unconfigured")).toContainText("manager_index_url");
   });

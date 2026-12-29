@@ -1,6 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 basecubedev -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script>
+  import { tick } from "svelte";
   import Card from "../../../shared/ui/Card.svelte";
   import Empty from "../../../shared/ui/Empty.svelte";
   import Icon from "../../../shared/ui/Icon.svelte";
@@ -20,7 +21,7 @@
   import { forms } from "../state/forms.svelte.js";
   import { detail } from "../state/prefs.svelte.js";
   import { rankedFindings, findingWords } from "../lib/findings.js";
-  import { adminGate, adminTransitionUntil, adminVersion, daemonState, dockerCondition, groupByTrack, indexAgeWords, latestVerdict, osTiles, securityUpdatesOffered, systemVerdict, updatesInDoubt } from "../lib/host.js";
+  import { adminGate, adminTransitionUntil, adminVersion, daemonState, dockerCondition, groupByTrack, indexAgeWords, latestVerdict, osTiles, securityUpdatesOffered, systemVerdict, updateDetailsNeeded, updatesInDoubt } from "../lib/host.js";
   import { MANAGER_OUTCOMES, MANAGER_VERDICTS, applianceNow, managerRecovery, latestStableVersion, managerActions, managerOptions, riskyDirection } from "../lib/manager.js";
   import { RECOVERY_ACTIONS, adminInstallPlan, allUpdatesPlan, managerInstallPlan, managerRevertPlan, refreshIndexPlan, repairPlan, securityUpdatesPlan } from "../lib/plans.js";
 
@@ -128,7 +129,19 @@
   }
 
   /** The summary is where each part starts; its detail card is one press away, also on a phone. */
-  function toDetail(id) {
+  /**
+   * Basic folds the detail sections away until they are asked for or hold
+   * something the owner has to see; Expert always shows them. They have one
+   * place in the page whichever it is, so a section that unfolds by itself
+   * while it is open is not drawn again.
+   */
+  let detailsOpen = $state(false);
+  const detailsNeeded = $derived(updateDetailsNeeded({ rights, verdict, recovery, gate, updates }));
+  const detailsShown = $derived(detail.expert || detailsNeeded);
+
+  async function toDetail(id) {
+    detailsOpen = true;
+    await tick();
     const target = document.getElementById(id);
     if (!target) return;
     target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -181,6 +194,7 @@
   </Card>
 </section>
 
+{#snippet sections()}
 <Card icon="package" tone="c-out" title={t("manager.title")} subtitle={t("manager.sub")} span="span-12">
   <div data-testid="manager-section" id="updates-manager" class="anchor" tabindex="-1">
     {#if manager === undefined || manager === null}
@@ -365,8 +379,24 @@
     <p class="note"><Icon name="info" />{t("os.major")}</p>
   </div>
 </Card>
+{/snippet}
+
+<div class="span-12 update-details" data-testid="update-details">
+  {#if !detailsShown}
+    <button class="details-toggle" type="button" aria-expanded={detailsOpen ? "true" : "false"} aria-controls="update-sections" onclick={() => (detailsOpen = !detailsOpen)} data-testid="update-details-toggle"><Icon name="chevron-right" />{t("updates.details")}</button>
+  {/if}
+  <div class="stack" class:folded={!detailsShown} id="update-sections" hidden={!(detailsShown || detailsOpen)}>{#if detailsShown || detailsOpen}{@render sections()}{/if}</div>
+</div>
 
 <style>
+  .update-details .stack { display: grid; gap: var(--s5); }
+  .update-details .stack.folded { margin-top: var(--s4); }
+  .update-details .stack[hidden] { display: none; }
+  .details-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--m-muted); font: inherit; font-size: 13px; cursor: pointer; }
+  .details-toggle:hover { color: var(--m-text); }
+  .details-toggle :global(svg.i) { width: 14px; height: 14px; transition: transform 0.15s; }
+  .details-toggle[aria-expanded="true"] :global(svg.i) { transform: rotate(90deg); }
+  :global(:root[data-motion="off"]) .details-toggle :global(svg.i) { transition: none; }
   .anchor { scroll-margin-top: 72px; }
   .anchor:focus { outline: none; }
   .link-btn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; justify-self: start; }

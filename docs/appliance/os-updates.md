@@ -104,7 +104,8 @@ Expert. A plan that contains `docker-ce`, `containerd.io` or another runtime
 package says that the Docker engine restarts and the EMS Admin console loses
 its Docker connection for a moment.
 
-**Plan security updates** on the **Operating system** card, or **Install
+**Plan security updates** on the **Operating system** card (in Basic, under
+**Details and every version**), or **Install
 security updates** on the **Raspberry Pi OS** card above it and in the
 Overview's quick actions, plans them. Only the packages the appliance itself
 parsed out of a simulated apt run are upgraded — the browser never sends a

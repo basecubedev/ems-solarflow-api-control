@@ -121,7 +121,8 @@ updates itself from there, so an `allowed-images.conf` that lists a mirror
 first is refused at the plan with `admin_repository_unsupported` rather than
 leaving an Admin that cannot update itself.
 
-1. Open **Updates → Choose an EMS Admin version**. To go straight to the
+1. Open **Updates → Choose an EMS Admin version** (in Basic, under **Details
+   and every version**). To go straight to the
    newest stable release, the **Update to …** button on the EMS Admin card at
    the top of the page plans exactly that tag and skips steps 2 to 4.
 2. Choose the **Version**:
