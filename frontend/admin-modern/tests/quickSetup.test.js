@@ -63,6 +63,11 @@ test("a row names the model only where its name does not, and never a type id", 
   const review = quickReview({ draft: { items, selections: [{ device_id: "mqtt-1", display_name: "Balcony", device_type: "solarflow_800_pro_2" }] }, meters: [shelly], available: seen, preview: { ready: true } });
   assert.deepEqual([review.meter.name, review.meter.model], ["Shelly Pro / Gen2 meter", ""]);
   assert.deepEqual(review.batteries.map((battery) => [battery.name, battery.model]), [["Zendure SolarFlow 800 Pro 2 #2", ""], ["INV 1", "SolarFlow 800 Pro"], ["Balcony", ""]]);
+  const catalog = { zendure_mqtt_hardware_models: [{ id: "solarflow_800_pro_2", energy_class: "pv_battery" }, { id: "solarflow_2400_ac", energy_class: "battery_only" }] };
+  const mqtt = (id, profile) => ({ id, display_name: id, config_fragment: { hardware_profile: profile } });
+  const labelled = quickReview({ draft: { items: [], selections: [mqtt("A", "solarflow_800_pro_2"), mqtt("B", "solarflow_2400_ac"), mqtt("C", "unknown_model"), mqtt("D", "")] }, catalog }).batteries;
+  assert.deepEqual(labelled.map((battery) => battery.label), ["mqtt.wizard.kind.hybrid", "mqtt.wizard.kind.ac_battery", "setup.devices.inverter", "setup.devices.inverter"]);
+  assert.equal(quickReview({ draft: { items: [], selections: [mqtt("A", "solarflow_800_pro_2")] } }).batteries[0].label, "setup.devices.inverter");
   const choices = quickReview({ draft: { items: [inverterItem], selections: [] }, meters: [meter, { ...otherMeter, display_name: "Kitchen meter" }], available, preview: null }).choices;
   assert.deepEqual(choices.map((choice) => [choice.name, choice.model]), [["Shelly Pro 3EM", ""], ["Kitchen meter", "EcoTracker"]]);
   const short = quickReview({ draft: { items: [{ ...inverterItem, display_name: "Zendure SolarFlow 800 Pro 2" }], selections: [] }, meters: [], available: new Map([[inverter.observation_id, { ...inverter, model: "2" }]]), preview: null });

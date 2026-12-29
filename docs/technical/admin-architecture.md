@@ -112,8 +112,14 @@ forwards it (`admin/ems_forwarding.py`):
   a Docker bridge network alike: v0.11.0 cannot go back to an EMS older than
   the socket, so the console reaches no EMS at a port. An EMS that is not set
   up, whose dashboard is off, or whose socket does not answer is refused with `ems_not_configured`, `ems_dashboard_disabled` or
-  `ems_unreachable`, and the app shows that in place of the page. A socket
-  address holds 107 bytes: an install directory so deep that
+  `ems_unreachable`, and the app shows that in place of the page. The app
+  checks every 15 seconds whether the EMS answers, and asks the console first
+  (`GET /api/admin/ems/upstream`, no sign-in, always `200`): `{"state":
+  "configured"}`, or the code and message of the refusal a forwarded request
+  would get. Only with an EMS set up does it then ask the EMS's
+  `/api/ui-config`, so a host with no EMS yet logs no refused request at each
+  check. A console that cannot answer that question asks the EMS as before. A
+  socket address holds 107 bytes: an install directory so deep that
   `data/run/dashboard.sock` beneath it is longer cannot be reached, which the
   Admin installer warns of and the console names as `ems_socket_path_too_long`:
   on the EMS pages, in the Setup's dashboard check and as the failed health

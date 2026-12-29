@@ -162,6 +162,7 @@ def build_setup_catalog():
                     "supported_operations",
                     "power_write_profile",
                     "validation_maturity",
+                    "energy_class",
                 }
             }
             for option in hardware_profile_selector_options()

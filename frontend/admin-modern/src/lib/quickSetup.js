@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { STEP_ICONS, STEP_STATES } from "./backups.js";
+import { hardwareModel } from "./devices.js";
 import { observationKey } from "./discovery.js";
 
 export { QUICK_KEY, markWorking, quickMark, storedQuick } from "./quickMark.js";
@@ -81,9 +82,11 @@ function row(item, device, kind) {
  * What the one-click setup found, as the reader checks it before saving: the
  * grid meter, or the meters to choose from when the search found several and
  * none is chosen; the batteries the draft takes; whether it can be saved,
- * and what stands in the way when it cannot.
+ * and what stands in the way when it cannot. A battery found over MQTT is
+ * named by the class the catalogue gives its model, as one found on the local
+ * network is by the class the search read.
  */
-export function quickReview({ draft, meters = [], available = new Map(), preview = null, previewing = false }) {
+export function quickReview({ draft, meters = [], available = new Map(), preview = null, previewing = false, catalog = null }) {
   const items = Array.isArray(draft?.items) ? draft.items : [];
   const meterItem = items.find((item) => item.role === "grid_meter") || null;
   const meter = meterItem ? row(meterItem, available.get(meterItem.source_id), "grid_meter") : null;
@@ -93,7 +96,7 @@ export function quickReview({ draft, meters = [], available = new Map(), preview
   });
   const batteries = [
     ...items.filter((item) => item.role === "inverter" && item.enabled !== false).map((item) => row(item, available.get(item.source_id), "battery")),
-    ...(Array.isArray(draft?.selections) ? draft.selections : []).filter((entry) => entry.enabled !== false).map((entry) => row(entry, null, "battery")),
+    ...(Array.isArray(draft?.selections) ? draft.selections : []).filter((entry) => entry.enabled !== false).map((entry) => row(entry, { energy_class: hardwareModel(catalog, entry.config_fragment?.hardware_profile)?.energy_class }, "battery")),
   ];
   let blocker = "";
   if (!batteries.length) blocker = "noBattery";

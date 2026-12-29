@@ -1752,6 +1752,9 @@ class AdminHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/auth/status":
             self._send_json(self._auth_status_payload())
             return
+        if path == "/api/admin/ems/upstream":
+            self._send_json(self._ems_upstream_payload())
+            return
         if not path.startswith("/api/"):
             self._send_static(path, query)
             return
@@ -2270,6 +2273,20 @@ class AdminHandler(BaseHTTPRequestHandler):
         except ForwardingRefusal as refusal:
             self.close_connection = True
             self._send_json({"error": refusal.code, "message": refusal.message}, status=refusal.status)
+
+    def _ems_upstream_payload(self):
+        """Whether this console has an EMS to pass requests to, as an answer rather than a refusal.
+
+        The console asks it before the EMS's own ``/api/ui-config``, so a host
+        with no EMS set up answers each of its checks without an error. It says
+        no more than a forwarded request's refusal, which needs no sign-in either.
+        """
+
+        try:
+            self.server.ems_upstream()
+        except ForwardingRefusal as refusal:
+            return {"state": refusal.code, "message": refusal.message}
+        return {"state": "configured"}
 
     def _vouching_session(self):
         """This browser's console session while the password file is sound, else ``None``."""
