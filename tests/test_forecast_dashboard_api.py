@@ -204,6 +204,46 @@ def test_accuracy_lists_each_day_with_both_forecasts_and_leaves_excluded_days_ou
     assert data["summary"]["pv_intraday"]["days"] == 1
 
 
+def test_accuracy_lists_the_live_forecast_beside_the_kept_ones_by_the_same_rules(tmp_path):
+    rows = (
+        ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded,hourly_deviation_kwh,hourly_actual_kwh\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,dayahead,clear,10,11,10,false,3,11\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,latest,clear,10.8,11,1.9,false,1,11\n"
+        ",_result,0,2026-06-12T22:00:00Z,2026-06-13,pv,latest,clear,3,1,-66.7,true,1,1\n"
+        ",_result,0,2026-06-11T22:00:00Z,2026-06-12,pv,latest,mixed,6.5,6,-7.7,false,1,6\n"
+        ",_result,0,2026-06-11T22:00:00Z,2026-06-12,load,latest,mixed,9,10,11.1,false,2,10\n"
+    )
+    data = forecast_api.series_payload(Provider(Client([("forecast_accuracy", rows)])), _config(tmp_path), _status(tmp_path), {"view": ["accuracy"], "range": ["7d"]}, now=NOW)
+
+    day = next(row for row in data["days"] if row["date"] == "2026-06-14")
+    assert (day["pv_latest_kwh"], day["pv_latest_error_percent"], day["pv_latest_hourly_deviation_kwh"]) == (10.8, 1.9, 1.0)
+    assert data["summary"]["pv_latest"] == {
+        "days": 2,
+        "deviation_kwh": 0.7,
+        "actual_kwh": 17.0,
+        "mean_absolute_percent": 4.1,
+        "bias_percent": -1.8,
+        "hourly_days": 2,
+        "hourly_percent": 11.8,
+    }
+    assert data["summary"]["load_latest"]["days"] == 1
+    assert data["summary"]["pv_dayahead"]["days"] == 1
+
+
+def test_a_day_the_live_forecast_could_not_score_shows_no_live_figure_and_counts_in_no_range(tmp_path):
+    rows = (
+        ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded,hourly_deviation_kwh,hourly_actual_kwh,unscored\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,dayahead,clear,10,11,10,false,3,11,\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,latest,unknown,,,,,0,0,true\n"
+    )
+    data = forecast_api.series_payload(Provider(Client([("forecast_accuracy", rows)])), _config(tmp_path), _status(tmp_path), {"view": ["accuracy"], "range": ["7d"]}, now=NOW)
+
+    day = data["days"][0]
+    assert (day["sky"], day["pv_actual_kwh"], day.get("pv_latest_kwh")) == ("clear", 11.0, None)
+    assert "pv_latest" not in data["summary"]
+    assert data["summary"]["pv_dayahead"]["days"] == 1
+
+
 def test_a_range_weighs_each_day_by_its_energy_so_a_dark_day_moves_it_little(tmp_path):
     rows = (
         ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded\n"

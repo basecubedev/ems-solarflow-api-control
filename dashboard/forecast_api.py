@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ems.forecast import calculator, efficiency, pv_model, sun, unused
-from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ForecastStore, epoch_of, flux_time, number_or_none
+from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST, ForecastStore, epoch_of, flux_time, number_or_none
 from ems.forecast.weather import on_grid, place_tag
 from ems.forecast.worker import HISTORY_DAYS, devices_from_config, half_hour_irradiance
 from ems.paths import BASE_DIR, configured_forecast_status_path
@@ -38,6 +38,7 @@ _STEPS_CACHE = {}
 _CURVE_CACHE = {}
 WEATHER_RANGES = {"24h": (12 * 3600, 12 * 3600, 900), "48h": (24 * 3600, 24 * 3600, 900), "7d": (24 * 3600, 6 * 86400, 3600)}
 ACCURACY_RANGES = {"7d": 7, "30d": 30, "90d": 90, "365d": 365}
+SCORED_FORECASTS = (ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST)
 STEP_SECONDS = 900
 STRING_CHECK_DAYS = 14
 UNDERPERFORMING_SHARE = 0.8
@@ -266,7 +267,10 @@ def weather_series(store, settings, range_name, now):
 
 
 def accuracy_series(store, range_name, now):
-    """Per past day: what was forecast the evening before and that morning, and what came; with the energy-weighted errors.
+    """Per past day: what was forecast the evening before, that morning and live, and what came; with the energy-weighted errors.
+
+    The live forecast is each quarter hour as the forecast last had it before
+    it ended, scored by the same rules as the two kept ones.
 
     A range's deviation is the sum of the days' distances between forecast
     and readings divided by the energy that came, so a day counts by its
@@ -285,7 +289,7 @@ def accuracy_series(store, range_name, now):
         date = row.get("date")
         kind = row.get("kind")
         issued = row.get("issued")
-        if not date or kind not in ("pv", "load") or issued not in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
+        if not date or kind not in ("pv", "load") or issued not in SCORED_FORECASTS or row.get("unscored") == "true":
             continue
         entry = by_date.setdefault(date, {"date": date, "sky": row.get("sky"), "excluded": False})
         entry[f"{kind}_actual_kwh"] = number_or_none(row.get("actual_kwh"))
@@ -298,7 +302,7 @@ def accuracy_series(store, range_name, now):
     rows = sorted(by_date.values(), key=lambda item: item["date"])[-days:]
     summary = {}
     for kind in ("pv", "load"):
-        for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
+        for issued in SCORED_FORECASTS:
             entry = weighted_errors([row for row in rows if not row["excluded"]], kind, issued)
             if entry is not None:
                 summary[f"{kind}_{issued}"] = entry

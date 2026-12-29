@@ -164,6 +164,22 @@ def test_a_morning_forecast_kept_late_is_left_out_of_what_the_ranges_learn(influ
     assert store.accuracy(30 * 86400, "p", issued="intraday") == [("clear", 4.0, 5.0), ("mixed", 3.0, 2.0)]
 
 
+def test_the_days_scored_without_a_live_score_are_named_with_their_left_out_mark(influx):
+    influx.ensure_bucket("live_forecast")
+    store = ForecastStore(influx, {"bucket_prefix": "live"})
+    day = (int(time.time()) // 86400 - 3) * 86400
+    store.write_accuracy("2020-01-01", day, "dayahead", "clear", 4.0, 5.0)
+    store.write_accuracy("2020-01-02", day + 86400, "dayahead", "clear", 4.0, 5.0)
+    store.write_accuracy("2020-01-02", day + 86400, "latest", "clear", 4.5, 5.0)
+    store.write_accuracy("2020-01-03", day + 2 * 86400, "dayahead", "clear", 4.0, 0.2, excluded=True)
+    store.write_accuracy("2020-01-03", day + 2 * 86400, "dayahead", "clear", 8.0, 7.0, kind="load")
+    store.write_accuracy("2020-01-04", day + 3 * 86400, "dayahead", "clear", 4.0, 5.0, hourly=(1.0, 5.0))
+    store.write_unscored("2020-01-04", day + 3 * 86400, "latest", kind="pv")
+
+    assert store.accuracy_days_without_issued(7 * 86400, "latest") == {"2020-01-01": False, "2020-01-03": True}
+    assert "2020-01-04" not in store.accuracy_days_without_hours(7 * 86400)
+
+
 def test_the_days_scored_before_their_hours_are_named(influx):
     influx.ensure_bucket("ems_forecast")
     store = ForecastStore(influx, {"bucket_prefix": "ems"})

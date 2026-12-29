@@ -183,19 +183,28 @@ test("the accuracy view lists the scored days and marks a left-out day", async (
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
 
   const tiles = page.getByTestId("forecast-accuracy-kpis").locator("[data-tile]");
-  await expect(tiles).toHaveCount(4);
-  await expect(tiles.locator(".kpi-label")).toHaveText(["PV, forecast for tomorrow", "PV, forecast for today", "Consumption, forecast for tomorrow", "Consumption, forecast for today"]);
+  await expect(tiles).toHaveCount(6);
+  await expect(tiles.locator(".kpi-label")).toHaveText(["PV, forecast for tomorrow", "PV, forecast for today", "PV, live forecast", "Consumption, forecast for tomorrow", "Consumption, forecast for today", "Consumption, live forecast"]);
   const tomorrow = tiles.first();
   await expect(tomorrow).toContainText("made the evening before");
+  const top = async (key: string) => (await page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="${key}"]`).boundingBox())!.y;
+  expect(await top("pv_dayahead")).toBe(await top("pv_latest"));
+  expect(await top("load_dayahead")).toBe(await top("load_latest"));
+  expect(await top("pv_latest")).toBeLessThan(await top("load_dayahead"));
+  const live = page.getByTestId("forecast-accuracy-kpis").locator('[data-tile="pv_latest"]');
+  await expect(live).toContainText("each quarter hour, new every 15 minutes");
+  await expect(live.locator(".kpi-value")).toHaveText(/^± \d+(\.\d+)?\s?%$/);
+  await expect(live.getByTestId("accuracy-energy")).toHaveText(/^[\d.]+\s?kWh of [\d.]+\s?kWh off · 29 days$/);
   await expect(tomorrow.locator(".kpi-value")).toHaveText(/^± \d+(\.\d+)?\s?%$/);
   await expect(tomorrow.getByTestId("accuracy-energy")).toHaveText(/^[\d.]+\s?kWh of [\d.]+\s?kWh off · 29 days$/);
   await expect(tomorrow.getByTestId("accuracy-hourly")).toHaveText(/^hour by hour ± \d+\s?% · bias [+−]?\d+\s?%$/);
   await expect(page.getByTestId("forecast-accuracy-note")).toContainText("a sunny day counts more than a dull one");
 
   const table = page.getByTestId("forecast-accuracy");
-  await expect(table.locator("thead th")).toHaveText(["Day", "Sky", "Measured", "Evening before", "Morning"]);
+  await expect(table.locator("thead th")).toHaveText(["Day", "Sky", "Measured", "Evening before", "Morning", "Live"], { useInnerText: true });
+  await expect(table.locator("tbody tr").first().locator('[data-issued="latest"] .cell-note')).toHaveText(/^[+−]?[\d.]+\s?k?Wh · [+−]?\d+\s?%$/, { useInnerText: true });
   await expect(table.locator("tbody tr")).toHaveCount(30);
-  await expect(table.locator("tbody tr").first().locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?[\d.]+\s?k?Wh · [+−]?\d+\s?%$/);
+  await expect(table.locator("tbody tr").first().locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?[\d.]+\s?k?Wh · [+−]?\d+\s?%$/, { useInnerText: true });
   await expect(table).toContainText("left out");
   await expect(table.locator("tr.excluded .cell-note")).toHaveText(["left out"]);
 });
@@ -421,5 +430,26 @@ test.describe("on a phone", () => {
     const first = table.locator("tbody tr").first();
     await expect(first.locator(".sky-word")).toBeHidden();
     await expect(first.locator(".sr-only")).toHaveText(/\w/);
+    await expect(first.locator("td")).toHaveCount(6);
+    await expect(table.locator("thead th .unit")).toHaveText(["kWh", "kWh", "kWh", "kWh"]);
+    await expect(first.locator('[data-issued="latest"]')).not.toContainText("Wh", { useInnerText: true });
+    await expect(first.locator('[data-issued="latest"] .cell-note')).toHaveText(/^[+−]?\d+[.,]\d\s+[+−]?\d+\s?%$/, { useInnerText: true });
+  });
+
+  test("the accuracy tiles pair PV with consumption, a row for each forecast", async ({ page }) => {
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+    const kpis = page.getByTestId("forecast-accuracy-kpis");
+    await expect(kpis.locator("[data-tile]")).toHaveCount(6);
+    const top = async (key: string) => (await kpis.locator(`[data-tile="${key}"]`).boundingBox())!.y;
+    const left = async (key: string) => (await kpis.locator(`[data-tile="${key}"]`).boundingBox())!.x;
+    const rows = [];
+    for (const issued of ["dayahead", "intraday", "latest"]) {
+      expect(await top(`pv_${issued}`)).toBe(await top(`load_${issued}`));
+      expect(await left(`pv_${issued}`)).toBeLessThan(await left(`load_${issued}`));
+      rows.push(await top(`pv_${issued}`));
+    }
+    expect(rows[0]).toBeLessThan(rows[1]);
+    expect(rows[1]).toBeLessThan(rows[2]);
   });
 });
