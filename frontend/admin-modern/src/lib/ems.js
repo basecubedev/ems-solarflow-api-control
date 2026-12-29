@@ -13,9 +13,13 @@ const READ_AS = Object.freeze({
   ems_timeout: "ems_unreachable",
 });
 
-/** The state a failed read of the EMS says it is in. */
-export function emsRefusal(error) {
-  const code = error instanceof ApiError ? error.code : null;
+/** The state an answer's code says the EMS is in. */
+export function emsState(code) {
   if (EMS_REFUSALS.includes(code)) return code;
   return READ_AS[code] || "ems_unreachable";
+}
+
+/** The state a failed read of the EMS says it is in. */
+export function emsRefusal(error) {
+  return emsState(error instanceof ApiError ? error.code : null);
 }

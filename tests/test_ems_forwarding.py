@@ -305,6 +305,17 @@ def test_an_installation_without_an_ems_is_said_as_such(console):
     assert json.loads(answer)["error"] == "ems_not_configured"
 
 
+def test_the_console_says_whether_it_has_an_ems_without_a_refusal_and_without_a_sign_in(console, fake_ems):
+    server, base = console
+    status, _, answer = _call(f"{base}/api/admin/ems/upstream")
+    assert (status, json.loads(answer)) == (200, {"state": "configured"})
+    assert fake_ems.seen == []
+    server.ems_upstream = installed_ems
+    status, _, answer = _call(f"{base}/api/admin/ems/upstream")
+    assert status == 200
+    assert json.loads(answer) == {"state": "ems_not_configured", "message": "The EMS is not set up yet."}
+
+
 def _context(tmp_path, dashboard):
     config = tmp_path / "config" / "config.json"
     config.parent.mkdir(parents=True, exist_ok=True)

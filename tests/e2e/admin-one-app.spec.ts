@@ -302,6 +302,20 @@ test.describe("One app for the dashboard and the console", { tag: ["@authority"]
     await expect(pill).toHaveAttribute("href", "#/status");
   });
 
+  test("a console that cannot say whether it has an EMS asks the EMS as before", async ({ page, baseURL }) => {
+    await installConfig(baseURL);
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname === "/api/ui-config") asked.push(request.url());
+    });
+    await page.route("**/api/admin/ems/upstream", (route) => route.fulfill({ status: 500, json: { error: "internal_error" } }));
+    await page.goto("/#/energy");
+    await expect.poll(() => asked.length).toBeGreaterThan(0);
+    await expect(page.locator('aside.sidebar a[data-page="energy"]')).toBeVisible();
+    await expect(page.getByTestId("ems-unavailable")).toHaveCount(0);
+    await expect(page.getByTestId("ems-interrupted")).toHaveCount(0);
+  });
+
   test("an EMS that does not take the console's sign-in says why: older, or reached without its socket", async ({ page, baseURL }) => {
     await installConfig(baseURL);
     await page.route("**/api/ui-config", async (route) => {

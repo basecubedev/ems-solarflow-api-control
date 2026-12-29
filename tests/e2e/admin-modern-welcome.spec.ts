@@ -99,6 +99,26 @@ test.describe("Modern Admin: the welcome screen", { tag: ["@smoke", "@setup"] },
     await expect(page.getByTestId("setup-begin")).toBeEnabled();
     await expect(page.locator(".sidebar")).toBeVisible();
   });
+
+  test("with nothing installed the console checks for an EMS without asking one, so no check is refused", async ({ page }) => {
+    const checks = ["/api/ui-config", "/api/admin/ems/upstream"];
+    const refused: string[] = [];
+    const asked: string[] = [];
+    page.on("response", (response) => {
+      const path = new URL(response.url()).pathname;
+      if (checks.includes(path) && response.status() >= 400) refused.push(`${response.status()} ${path}`);
+    });
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (checks.includes(path)) asked.push(path);
+    });
+    await page.clock.install();
+    await signedIn(page);
+    await page.clock.runFor(31_000);
+    await expect.poll(() => asked.filter((path) => path === "/api/admin/ems/upstream").length).toBeGreaterThanOrEqual(3);
+    expect(asked).not.toContain("/api/ui-config");
+    expect(refused).toEqual([]);
+  });
 });
 
 test.describe("Modern Admin: the welcome screen of a host already set up", { tag: ["@setup"] }, () => {
