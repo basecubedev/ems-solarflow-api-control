@@ -18,7 +18,7 @@ import { EXPORT_ACCESS_STATUSES, EXPORT_STATES, RESCUE_SSH_STATES, SFTP_EXAMPLES
 import { KNOWN_LOG_SOURCES } from "../src/lib/logs.js";
 import { CONNECTIVITY, CONTAINER_STATES, DAEMON_STATES, DEVICE_STATES, HEALTH_STATES, LOCK_STATES, UNIT_STATES } from "../src/lib/words.js";
 import { INSTALL_CHANNELS, LIFECYCLE_ACTIONS, REPAIR_ACTIONS } from "../src/lib/plans.js";
-import { APPLIANCE_KINDS, STEP_IDS, TASKS } from "../src/lib/assistant.js";
+import { SETUP_KINDS, STEP_IDS } from "../src/lib/assistant.js";
 
 const LANGS = ["en", "de", "nl", "fr"];
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
@@ -106,15 +106,14 @@ const GENERATED = [
   ...REPAIR_ACTIONS.map((action) => `repair.${action}`),
   ...INSTALL_CHANNELS.map((channel) => `install.channel.${channel}`),
   ...["basic", "expert"].map((level) => `detail.${level}`),
-  ...["loading", "unread", "degraded", "attention", "healthy", "unknown"].map((verdict) => `verdict.${verdict}.short`),
+  ...["loading", "unread", "degraded", "attention", "healthy", "ready", "unknown"].map((verdict) => `verdict.${verdict}.short`),
   ...["healthy", "attention", "degraded"].map((level) => `level.${level}`),
   ...["reboot", "shutdown"].flatMap((action) => [`plan.title.${action}`, `plan.note.${action}`]),
   ...["day", "hour", "minute", "second", "dayOld", "hourOld"].flatMap((unit) => plural(`unit.${unit}`)),
-  ...APPLIANCE_KINDS.map((kind) => `assistant.lead.${kind}`),
+  ...SETUP_KINDS.map((kind) => `assistant.lead.${kind}`),
   ...STEP_IDS.map((id) => `assistant.step.${id}.title`),
   ...["bootstrap", "missing", "unhealthy", "stopped", "starting", "docker", "live"].map((kind) => `assistant.step.admin.${kind}`),
   ...["setup", "stopped"].map((kind) => `assistant.step.ems.${kind}`),
-  ...TASKS.flatMap((task) => [`assistant.task.${task.id}.title`, `assistant.task.${task.id}.text`]),
 ];
 
 test("every generated key family is complete", () => {

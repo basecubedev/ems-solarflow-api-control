@@ -23,8 +23,7 @@ updates never do.
 
 ## When to use this workflow
 
-- The assistant's **Install security updates** row, or the Overview, says
-  security updates are waiting.
+- The Overview says security updates are waiting.
 - A newer Appliance Manager or EMS Admin is published.
 - You want to go back to an earlier version.
 
@@ -37,7 +36,7 @@ updates never do.
 
 ## Step-by-step instructions
 
-![The Updates page: the Appliance Manager, EMS Admin and Raspberry Pi OS cards with Update to 0.2.0, Update to v1.1.0 and Install security updates, then the Appliance Manager package with the version list and the kept package, EMS Admin versions, and the operating system's counts with Plan security updates](../../assets/screenshots/appliance/appliance-updates.png)
+![The Updates page in Basic: the Appliance Manager, EMS Admin and Raspberry Pi OS cards with Update to 0.2.0, Update to v1.1.0 and Install security updates, and Details and every version folded below them](../../assets/screenshots/appliance/appliance-updates.png)
 
 ### 1 — Read what is out of date
 
@@ -64,6 +63,17 @@ Some answers are deliberately not "up to date":
 - **No package index configured**, **Package index unreadable**, **Release
   list unavailable** — the list the card compares against could not be read.
 
+**Basic and Expert.** In Basic the page is the three cards and, below them,
+**Details and every version**, folded: the Appliance Manager package, the EMS
+Admin versions and the operating system open only when you ask for them —
+with that line, or with a card's own **Details and every version**, which
+opens them and goes to its section. They are unfolded by themselves while
+they hold something you have to see: a Manager install still being judged,
+judged other than confirmed, or whose verdict cannot be read; a package dpkg
+still holds; EMS Admin missing, being replaced or without Docker; a failed
+check, a package manager that needs recovery, or updates held back for a
+manual install. Expert always shows them.
+
 **What it changes:** nothing.
 
 ### 2 — Update with one button
@@ -77,7 +87,9 @@ confirm; see [Changing something](overview.md#changing-something).
 
 ### 3 — Or choose a version
 
-Below the cards, the Appliance Manager and EMS Admin each have a version list,
+![The Updates page with the details unfolded: below the three cards the Appliance Manager package with the version list and the kept package, the EMS Admin versions, and the operating system's counts with Plan security updates](../../assets/screenshots/appliance/appliance-updates-details.png)
+
+Below the cards, in the details, the Appliance Manager and EMS Admin each have a version list,
 **Choose a Manager version** and **Choose an EMS Admin version**. Both use the
 group names and explanations of the EMS Admin console's version list, and
 **What do Stable, Rolling, Release candidate and Development mean?** opens
@@ -183,7 +195,8 @@ removed.
 The counts are only as new as the package index they were read from; the
 **Operating system** card shows its age under **Package index**. The appliance
 refreshes it once a day by itself, and **Refresh package indexes** on the same
-card, in Basic and Expert, refreshes it now: a plan you confirm with
+card, in Basic (under **Details and every version**) and Expert, refreshes it
+now: a plan you confirm with
 **Refresh**. It installs nothing.
 
 ### Automatic security updates
@@ -230,7 +243,7 @@ running one is replaced* — holds the rest:
 
 On a fresh card the card says **Not installed** and **Install EMS Admin** opens
 the EMS Admin page, where the first installation starts; see
-[First start](first-start.md#4--install-ems-admin). While Docker does not run,
+[First start](first-start.md#4--set-up-ems-with-one-click). While Docker does not run,
 or while the EMS Admin console is replacing itself, no version can be
 installed, and the card says why.
 
@@ -271,7 +284,8 @@ as installed**, or **cannot be compared**.
 
 1. Open **Updates**. To go to the newest stable version, press **Update to …**
    on the Appliance Manager card and skip to step 3.
-2. Otherwise, under **Choose a Manager version** — *Fetched over HTTPS, then
+2. Otherwise, in Basic open **Details and every version** first; then, under
+   **Choose a Manager version** — *Fetched over HTTPS, then
    verified against the appliance keyring* — pick a version and press
    **Install selected version**.
 3. Read the plan. It names the version, says whether it moves forward or back,
@@ -306,7 +320,8 @@ one, and the plan tells you which direction it is going.
 
 Reinstalling the previous manager **is** the recovery — refusing to go
 backwards would take it away. **Go back to the kept package** — *The package
-this appliance ran before the last install* — does exactly that with one
+this appliance ran before the last install*, in the details, which Basic
+unfolds by itself after an install that was not confirmed — does exactly that with one
 button, **Reinstall** and the kept version, and **Reinstall** again in its plan.
 What is refused instead is a version that could not read the state already on
 the disk, or the state the running Manager writes, which is the question "is

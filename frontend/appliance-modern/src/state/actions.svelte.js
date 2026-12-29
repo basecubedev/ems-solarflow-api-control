@@ -29,6 +29,7 @@ class Actions {
   settling = $state("");
   notice = $state.raw(null);
   reconnect = $state("");
+  handoff = $state("");
 }
 
 export const actions = new Actions();
@@ -86,6 +87,7 @@ watchOperations(followPending);
 /** A session that ended takes its plan and its notices with it; the next sign-in may be hours later. */
 export function forgetPlan() {
   lostPlan = null;
+  actions.handoff = "";
   actions.pending = null;
   actions.dialogError = null;
   actions.notice = null;
@@ -126,7 +128,8 @@ watchOperations(resumeLostPlan);
 /**
  * Asks the agent for a plan. options: key (the control that asked), endpoint,
  * body, title (words), confirm (a label key), danger, forget (form fields to
- * clear once the plan is confirmed).
+ * clear once the plan is confirmed), handoff (EMS Admin opens in this tab once
+ * the confirmed install has succeeded).
  */
 export async function planOperation(options) {
   if (actions.planning || actions.pending) return;
@@ -166,6 +169,7 @@ export async function confirmPlan() {
       body: { operation_id: pending.payload.operation.operation_id, confirmation_token: pending.payload.confirmation_token },
     });
     adoptOperation(payload.operation || host.operation, host.operation || pending.payload.operation);
+    if (pending.options.handoff) actions.handoff = pending.payload.operation.operation_id;
     if (pending.options.forget) forget(...pending.options.forget);
     actions.pending = null;
     restoreFocus(true);
@@ -182,6 +186,7 @@ export async function confirmPlan() {
       );
       if (record && record.state !== "awaiting_confirmation") {
         adoptOperation(record, host.operation || pending.payload.operation);
+        if (pending.options.handoff) actions.handoff = id;
         if (pending.options.forget) forget(...pending.options.forget);
         actions.pending = null;
         restoreFocus(true);
@@ -229,6 +234,17 @@ async function settle(kind, path) {
 
 export function acknowledgeOperation() {
   return settle("acknowledge", "/api/operations/acknowledge");
+}
+
+/**
+ * The one-click first start ends where it was meant to: its install is
+ * acknowledged, and this tab goes on to EMS Admin, which sets up the EMS.
+ */
+export async function finishFirstStart(href) {
+  if (!actions.handoff || !href) return;
+  actions.handoff = "";
+  await acknowledgeOperation();
+  globalThis.location.assign(href);
 }
 
 export function cancelOperation() {

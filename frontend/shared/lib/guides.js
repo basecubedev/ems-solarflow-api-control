@@ -36,7 +36,6 @@ export const GUIDES = Object.freeze({
   "admin.welcome": "user/admin/automatic-setup.md",
   "admin.about": "user/admin/index.md#the-pages",
   "appliance.overview": "user/appliance/overview.md",
-  "appliance.assistant": "user/appliance/assistant.md",
   "appliance.updates": "user/appliance/updates.md",
   "appliance.admin": "user/appliance/recovery.md#ems-admin-or-the-ems-is-not-running",
   "appliance.network": "user/appliance/network.md",

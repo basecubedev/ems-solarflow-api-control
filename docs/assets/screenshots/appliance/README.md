@@ -26,13 +26,13 @@ ahead of a clean-tree check -- can never overwrite them.
 | --- | --- | --- |
 | `appliance-first-start-password` | First start — Create the appliance password, both fields | [first-start.md](../../../user/appliance/first-start.md) |
 | `appliance-login` | Sign in on an appliance that has a password, one field | [first-start.md](../../../user/appliance/first-start.md) |
-| `appliance-assistant-fresh` | Assistant on a freshly flashed card — Install EMS Admin to do, Set up the EMS later | [assistant.md](../../../user/appliance/assistant.md) |
-| `appliance-assistant` | Assistant on an installed appliance — Set up the EMS next with Open EMS Admin, the seven tasks | [assistant.md](../../../user/appliance/assistant.md) |
-| `appliance-overview` | Overview — the verdict with what needs attention, the six tiles, the quick actions | [overview.md](../../../user/appliance/overview.md) |
+| `appliance-overview-fresh` | Overview on a freshly flashed card — the welcome with Set up EMS, the next steps with Install EMS Admin to do and Set up the EMS later | [overview.md](../../../user/appliance/overview.md) |
+| `appliance-overview` | Overview with the EMS running — the verdict with what needs attention, the tiles, the quick actions | [overview.md](../../../user/appliance/overview.md) |
 | `appliance-overview-phone` | Overview on a phone (390×844), with the bar at the bottom | [appearance.md](../../../user/appliance/appearance.md) |
 | `appliance-phone-more` | The More sheet on a phone: other pages, Quick settings, Open EMS Admin, About & licenses, the bar's pages | [appearance.md](../../../user/appliance/appearance.md) |
 | `appliance-admin-install` | EMS Admin on a fresh card — Install EMS Admin, the version choice | [first-start.md](../../../user/appliance/first-start.md) |
-| `appliance-updates` | Updates — the three cards, the Manager package, EMS Admin versions, the operating system | [updates.md](../../../user/appliance/updates.md) |
+| `appliance-updates` | Updates in Basic — the three cards, the details folded below them | [updates.md](../../../user/appliance/updates.md) |
+| `appliance-updates-details` | Updates with the details unfolded — the Manager package, EMS Admin versions, the operating system | [updates.md](../../../user/appliance/updates.md) |
 | `appliance-update-plan` | Updates — the plan for the security updates, waiting for Install | [updates.md](../../../user/appliance/updates.md) |
 | `appliance-update-running` | Updates — an OS update running, the banner with its stage and steps | [updates.md](../../../user/appliance/updates.md) |
 | `appliance-recovery` | EMS Admin — installed version, known-good versions, Start/Stop/Restart, Preview repair, Roll back | [recovery.md](../../../user/appliance/recovery.md) |

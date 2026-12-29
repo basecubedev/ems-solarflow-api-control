@@ -3,7 +3,7 @@
 ## Purpose
 
 Find the appliance on your network, create its password, and take the first
-steps the [assistant](assistant.md) lists: installing EMS Admin, which then
+steps the [Overview](overview.md) lists: installing EMS Admin, which then
 sets up the EMS. About ten minutes, most of it waiting for downloads.
 
 ## When to use this workflow
@@ -77,14 +77,15 @@ and the password alike — so keep a backup somewhere else.
 **What it changes:** the password is stored on the appliance, and you are
 signed in.
 
-### 3 — Read the assistant
+### 3 — Read the next steps
 
-**What you see:** the console opens on the [assistant](assistant.md). On a
+**What you see:** the console opens on the [Overview](overview.md). On a
 fresh card it says *This appliance is ready for the EMS. Install EMS Admin
 first; it then sets up the EMS.*, and **Next steps** lists **Connect to your
 network** (done, while the cable is in), **Install EMS Admin** as the
 highlighted next step, **Set up the EMS** for later, **Install security
-updates** and the optional **Set up backup access**.
+updates** and the optional **Set up backup access**. The welcome carries the
+button **Set up EMS**.
 
 Two things are worth doing before the next step:
 
@@ -97,12 +98,27 @@ Two things are worth doing before the next step:
    [Network](network.md). Do it with the cable still in, before you move the
    box.
 
-### 4 — Install EMS Admin
+### 4 — Set up EMS with one click
+
+**What you select:** **Set up EMS** in the Overview's welcome, read the plan —
+*This creates the EMS Admin deployment; nothing exists to replace.*, with the
+compose and environment files it writes — and press **Install**.
+
+**What it changes:** the appliance downloads the latest stable EMS Admin image,
+checks it, writes the deployment and starts the container. The banner at the
+top of the page follows the steps, and the welcome says *EMS Admin is being
+installed. It opens here by itself once it is ready.* On a slow card the
+download takes several minutes.
+
+**Expected result:** once the install has succeeded, this tab opens EMS Admin
+by itself, and the install's banner is acknowledged. An install that does not
+succeed stays on the Overview: the banner says what happened, **Acknowledge**
+clears it, and **Set up EMS** is offered again.
+
+**Another version.** **Choose a version** on the **Install EMS Admin** step
+opens the **EMS Admin** page:
 
 ![The EMS Admin page on a fresh card: Install EMS Admin, Not installed, what installing creates, the Version choice set to Latest stable and the Install EMS Admin button](../../assets/screenshots/appliance/appliance-admin-install.png)
-
-**What you select:** **Install EMS Admin** in the assistant, or on the
-Overview's quick actions. Both open the **EMS Admin** page.
 
 **What you see:** the card **Install EMS Admin** — *Choose a version, then
 review the plan before anything is written* — and what installing does: it
@@ -112,27 +128,23 @@ grouped as **Stable**, **Rolling**, **Release candidate** and **Development**; a
 appliance will not install is listed greyed out, with the reason. In Expert,
 **Exact release tag** takes a tag you type.
 
-**What you select:** keep **Latest stable**, press **Install EMS Admin**, read
-the plan — *This creates the EMS Admin deployment; nothing exists to replace.*,
-with the compose and environment files it writes — and press **Install**.
-
-**What it changes:** the appliance downloads the EMS Admin image, checks it,
-writes the deployment and starts the container. The banner at the top of the
-page follows the steps; **Acknowledge** clears it once it says **Completed**.
-On a slow card the download takes several minutes.
-
-**Expected result:** the assistant shows **Install EMS Admin** as **Done**,
-and **Open EMS Admin** appears at the foot of the side menu.
+**What you select:** pick the version, press **Install EMS Admin**, read the
+plan and press **Install**. Installed this way, EMS Admin does not open by
+itself: **Acknowledge** clears the banner once it says **Completed**, the
+Overview shows **Install EMS Admin** as **Done**, and **Open EMS Admin**
+appears at the foot of the side menu.
 
 ### 5 — Set up the EMS in EMS Admin
 
-**What you select:** **Open EMS Admin** — on the assistant's **Set up the EMS**
-row or at the foot of the side menu; both open it in a new tab, so the
-Appliance Manager stays open in this one. The EMS Admin console answers on
-port 8090 and asks for the same password.
+**What you see:** after **Set up EMS**, EMS Admin in this tab. Otherwise
+**Open EMS Admin** — on the Overview's **Set up the EMS** step or at the foot
+of the side menu — opens it in a new tab, so the Appliance Manager stays open
+in this one. The EMS Admin console answers on port 8090 and asks for the same
+password.
 
-From there, its own [assistant](../admin/assistant.md) and
-[guided setup](../admin/guided-setup.md) choose the EMS version, find your
+From there, its welcome screen sets the EMS up with one click — see
+[Automatic setup](../admin/automatic-setup.md) — or its
+[guided setup](../admin/guided-setup.md) does it step by step: they find your
 inverters and grid meter, and start the EMS. The Appliance Manager does not set
 up the EMS itself.
 
@@ -209,7 +221,6 @@ console has taken over setting up the EMS.
 
 ## Recovery or next steps
 
-- What the steps on the start page mean → [The assistant](assistant.md)
-- What each part of the overview means → [Overview page](overview.md)
+- What the steps and each part of the start page mean → [Overview page](overview.md)
 - Move the appliance onto WLAN, set the time zone → [Network](network.md)
 - Set up the EMS → [EMS Admin guided setup](../admin/guided-setup.md)

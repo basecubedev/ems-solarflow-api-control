@@ -3,25 +3,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { adminInstallPlan, firstStartPlan } from "../src/lib/plans.js";
 import {
   ASSISTANT_STATES,
   APPLIANCE_KINDS,
   STATE_LOOKS,
   STEP_IDS,
   STEP_LOOKS,
-  TASKS,
   URGENT_STEPS,
-  WELCOME_KEY,
+  SETUP_KINDS,
+  STEP_FINDINGS,
+  uncoveredFindings,
+  firstStartStep,
   applianceKind,
   assistantMark,
   assistantSteps,
   markedSteps,
-  assistantTasks,
-  installationRead,
-  opensOnAssistant,
   readStatus,
 } from "../src/lib/assistant.js";
-import { PAGE_IDS } from "../src/app/pages.js";
 import { CONNECTIVITY } from "../src/lib/words.js";
 
 const server = (name) => readFileSync(new URL(`../../../appliance/${name}`, import.meta.url), "utf8");
@@ -156,26 +155,57 @@ test("a step whose answer has not come, or failed, is unknown and never done", (
   assert.equal(states(assistantSteps({ status: status(), backup: null })).backup, "unknown");
 });
 
-test("every state and step has its look, every task opens a page of this console or EMS Admin", () => {
+test("every state and step has its look", () => {
   assert.deepEqual(Object.keys(STATE_LOOKS).sort(), [...ASSISTANT_STATES].sort());
   assert.deepEqual(Object.keys(STEP_LOOKS).sort(), [...STEP_IDS].sort());
-  for (const look of [...Object.values(STEP_LOOKS), ...TASKS]) assert.match(look.tone, /^c-[a-z]+$/);
-  for (const task of TASKS) assert.ok(task.external || PAGE_IDS.includes(task.page), task.id);
-  assert.deepEqual(assistantTasks("").map((task) => task.id), TASKS.filter((task) => !task.external).map((task) => task.id));
-  assert.equal(assistantTasks("http://pi:8090/").length, TASKS.length);
+  for (const look of Object.values(STEP_LOOKS)) assert.match(look.tone, /^c-[a-z]+$/);
 });
 
-test("the console opens on the assistant always while nothing is installed, otherwise until the reader turns it off", () => {
-  const fresh = status({ admin: { installed: false, bootstrap_required: true } });
-  assert.equal(opensOnAssistant(fresh, "off"), true);
-  assert.equal(opensOnAssistant(status({ admin: { installed: false, bootstrap_required: true }, docker: { daemon: { state: "inactive" }, ems_container: "ems", containers: [] } }), "off"), true);
-  assert.equal(opensOnAssistant(status(), "on"), true);
-  assert.equal(opensOnAssistant(status(), "off"), false);
-  assert.equal(opensOnAssistant(undefined, "off"), false);
-  assert.equal(installationRead(status()), true);
-  assert.equal(installationRead(status({ admin: { installed: false, bootstrap_required: true } })), true);
-  for (const unread of [undefined, null, { error: "unreachable" }, status({ admin: { status: "unavailable", error: "CommandError" } })]) assert.equal(installationRead(unread), false);
-  assert.ok(WELCOME_KEY.startsWith("ems-modern."));
+test("the overview greets with the next steps until the EMS runs, then shows the verdict", () => {
+  assert.deepEqual([...SETUP_KINDS].sort(), APPLIANCE_KINDS.filter((kind) => kind !== "running").sort());
+  assert.ok(SETUP_KINDS.includes(applianceKind(status({ admin: { installed: false, bootstrap_required: true } }))));
+  assert.ok(SETUP_KINDS.includes(applianceKind(status({ docker: noEms }))));
+  assert.ok(!SETUP_KINDS.includes(applianceKind(status())));
+  assert.ok(!SETUP_KINDS.includes(applianceKind(undefined)));
+});
+
+test("the welcome leaves a finding to the open step that says it, and shows it once that step reads done", () => {
+  const found = (...codes) => codes.map((code) => ({ code, severity: "warning" }));
+  const fresh = assistantSteps({ status: status({ admin: { installed: false, bootstrap_required: true }, docker: noEms, updates: { security_count: 2 } }), backup: null });
+  assert.deepEqual(uncoveredFindings(found("admin_not_installed", "security_updates_pending", "disk_low"), fresh).map((item) => item.code), ["disk_low"]);
+  const done = assistantSteps({ status: status(), backup: null });
+  assert.deepEqual(uncoveredFindings(found("admin_unhealthy", "ems_not_running", "security_updates_pending"), done).map((item) => item.code), ["admin_unhealthy", "ems_not_running", "security_updates_pending"]);
+  assert.deepEqual(uncoveredFindings(undefined, fresh), []);
+  for (const id of Object.keys(STEP_FINDINGS)) assert.ok(STEP_IDS.includes(id), id);
+});
+
+test("every finding a step stands for is one the agent raises", () => {
+  const text = server("status.py");
+  for (const code of Object.values(STEP_FINDINGS).flat()) assert.ok(text.includes(`"${code}"`), code);
+});
+
+test("the one-click first start plans the latest stable EMS Admin, nothing else, and asks to open it afterwards", () => {
+  const plan = firstStartPlan();
+  assert.deepEqual(plan.body, { channel: "latest_stable", reinstall: false });
+  assert.equal(plan.endpoint, adminInstallPlan("latest_stable", "", false).endpoint);
+  assert.equal(plan.key, "first-start");
+  assert.equal(plan.handoff, true);
+  assert.equal(adminInstallPlan("latest_stable", "", false).handoff, undefined);
+});
+
+test("the first start opens EMS Admin only after its own install succeeded and EMS Admin has an address", () => {
+  const op = (patch) => ({ operation_id: "op-1", type: "admin.install", state: "running", settled: false, ...patch });
+  const href = "http://pi:8090/";
+  assert.equal(firstStartStep("", op({ state: "succeeded", settled: true }), href), "");
+  assert.equal(firstStartStep("op-1", op(), href), "wait");
+  assert.equal(firstStartStep("op-1", op({ state: "verifying" }), href), "wait");
+  assert.equal(firstStartStep("op-1", op({ state: "succeeded", settled: true }), ""), "wait");
+  assert.equal(firstStartStep("op-1", op({ state: "succeeded", settled: true }), href), "open");
+  for (const state of ["failed_recoverable", "failed_terminal", "rolled_back", "manual_action_required", "cancelled"]) {
+    assert.equal(firstStartStep("op-1", op({ state, settled: true }), href), "drop", state);
+  }
+  assert.equal(firstStartStep("op-1", null, href), "drop");
+  assert.equal(firstStartStep("op-1", op({ operation_id: "op-2", state: "succeeded", settled: true }), href), "drop");
 });
 
 test("the status fields the steps read are the ones the agent sends", () => {

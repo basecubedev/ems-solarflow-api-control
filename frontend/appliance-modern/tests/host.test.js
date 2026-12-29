@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wifiRadio, adminContainer, adminGate, adminHealth, adminTransitionUntil, adminVersion, dockerCondition, exactDuration, gigabytes, groupByTrack, memoryAmount, swapAreas, indexAge, indexAgeWords, latestVerdict, osTiles, securityUpdatesOffered, systemVerdict } from "../src/lib/host.js";
+import { wifiRadio, adminContainer, adminGate, adminHealth, adminTransitionUntil, adminVersion, dockerCondition, exactDuration, gigabytes, groupByTrack, memoryAmount, swapAreas, indexAge, indexAgeWords, latestVerdict, osTiles, securityUpdatesOffered, systemVerdict, updateDetailsNeeded } from "../src/lib/host.js";
 import { planBlocked, planFields, vocabularyWords } from "../src/lib/plan.js";
 import { logSources, logSummary } from "../src/lib/logs.js";
 import { errorWords } from "../src/lib/errors.js";
@@ -242,4 +242,19 @@ test("a rate-limited sign-in says how long, and the IPv4 way out for a whole IPv
   assert.deepEqual(limited({ retry_after: 120, scope: "address" }), { key: "error.loginRateLimitedWait", vars: { seconds: 120 } });
   assert.deepEqual(limited({ retry_after: 30, scope: "network" }), { key: "error.loginRateLimitedNetwork", vars: { seconds: 30 } });
   assert.deepEqual(limited({}), { key: "error.login_rate_limited" });
+});
+
+test("Basic unfolds the Updates details only for what the owner has to see", () => {
+  const calm = { rights: {}, verdict: {}, recovery: null, gate: "ready", updates: { security_count: 2, package_manager: { healthy: true } } };
+  assert.equal(updateDetailsNeeded(calm), false);
+  assert.equal(updateDetailsNeeded({ ...calm, verdict: { settled: true, verdict: "confirmed" } }), false);
+  assert.equal(updateDetailsNeeded({ ...calm, gate: "bootstrap" }), false);
+  assert.equal(updateDetailsNeeded(), false);
+  for (const rights of [{ inFlight: true }, { unreadable: true }, { expiredUnjudged: true }]) assert.equal(updateDetailsNeeded({ ...calm, rights }), true, JSON.stringify(rights));
+  assert.equal(updateDetailsNeeded({ ...calm, verdict: { settled: true, verdict: "reverted" } }), true);
+  assert.equal(updateDetailsNeeded({ ...calm, recovery: { version: "0.2.0", status: "half-configured" } }), true);
+  for (const gate of ["missing", "live", "docker"]) assert.equal(updateDetailsNeeded({ ...calm, gate }), true, gate);
+  assert.equal(updateDetailsNeeded({ ...calm, updates: { error: "update_check_failed" } }), true);
+  assert.equal(updateDetailsNeeded({ ...calm, updates: { package_manager: { healthy: false } } }), true);
+  assert.equal(updateDetailsNeeded({ ...calm, updates: { manual_updates: ["linux-image-arm64"] } }), true);
 });

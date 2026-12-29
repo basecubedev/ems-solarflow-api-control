@@ -262,7 +262,9 @@ export function rankedFindings(status, extra = []) {
 
 /**
  * The verdict line. The browser's own findings can raise it, never lower it,
- * and info moves nothing -- the mapping status.health_level() applies.
+ * and info moves nothing -- the mapping status.health_level() applies. A
+ * freshly flashed card with nothing else to report is ready to be set up,
+ * not merely healthy: nothing on it runs an EMS yet.
  */
 export function overviewVerdict(status, extra = []) {
   if (status === undefined || status === null) return { key: "verdict.loading", tone: "idle" };
@@ -271,7 +273,7 @@ export function overviewVerdict(status, extra = []) {
   const worst = (extra || []).reduce((carried, item) => (rankSeverity(item?.severity) < rankSeverity(carried) ? item.severity : carried), "");
   if (level === "degraded" || worst === "error") return { key: "verdict.degraded", tone: "fault" };
   if (level === "attention" || worst === "warning") return { key: "verdict.attention", tone: "warn" };
-  if (level === "healthy") return { key: "verdict.healthy", tone: "ok" };
+  if (level === "healthy") return ((status.admin || {}).bootstrap_required ? { key: "verdict.ready", tone: "ok" } : { key: "verdict.healthy", tone: "ok" });
   return { key: "verdict.unknown", tone: "warn" };
 }
 

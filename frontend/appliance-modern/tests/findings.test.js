@@ -27,6 +27,14 @@ test("the browser's own findings raise the verdict and never lower it; info move
   assert.equal(overviewVerdict(status("mystery")).key, "verdict.unknown");
 });
 
+test("a freshly flashed card with nothing to report is ready to set up, and a finding still outranks that", () => {
+  const fresh = (level, findings = []) => ({ ...status(level, findings), admin: { installed: false, bootstrap_required: true } });
+  assert.deepEqual(overviewVerdict(fresh("healthy", [finding("admin_not_installed", "info", "admin")])), { key: "verdict.ready", tone: "ok" });
+  assert.equal(overviewVerdict(fresh("attention", [finding("security_updates_pending", "warning", "updates")])).key, "verdict.attention");
+  assert.equal(overviewVerdict(fresh("healthy"), [finding("x", "error")]).key, "verdict.degraded");
+  assert.equal(overviewVerdict({ ...status("healthy"), admin: { installed: true, healthy: true, bootstrap_required: false } }).key, "verdict.healthy");
+});
+
 test("only an explicit no is a password finding, and a degraded audit is one", () => {
   assert.deepEqual(sessionFindings(null, null), []);
   assert.deepEqual(sessionFindings(null, true), []);

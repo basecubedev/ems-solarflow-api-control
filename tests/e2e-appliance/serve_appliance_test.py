@@ -12,6 +12,7 @@ Started by ``tests/e2e-appliance/run-appliance.sh``; never part of the package.
 import dataclasses
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -19,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from appliance.admin_bootstrap import INSTALLER_NAME  # noqa: E402
 from appliance.agent import AgentHandlers  # noqa: E402
 from appliance.agent_client import InProcessAgentClient  # noqa: E402
 from appliance.auth import AuthStore, ConfirmedPassword, hash_password  # noqa: E402
@@ -27,6 +29,7 @@ from appliance.config import AllowedImages  # noqa: E402
 from appliance.hostprobe import APT_DAILY_UPDATE_STAMP  # noqa: E402
 from tests.helpers.appliance import (  # noqa: E402
     ADMIN_CONTAINER,
+    EMS_CONTAINER,
     INSTALLED_VERSION,
     APT_SIMULATION,
     ADMIN_REPOSITORY,
@@ -38,6 +41,8 @@ from tests.helpers.appliance import (  # noqa: E402
     StaticCatalogue,
     seed_backup_account,
 )
+
+EMS_IMAGE = "ghcr.io/basecubedev/ems-solarflow-api-control:v1.0.0"
 
 OS_RELEASE = """NAME="Raspberry Pi OS"
 VERSION="12 (bookworm)"
@@ -272,6 +277,12 @@ def main():
     hostname = host.hostname
     unconfigured_fetcher = services.manager.fetcher
 
+    def stand_in_installer(command, **kwargs):
+        if "--tag" not in command[:-1]:
+            return subprocess.CompletedProcess(command, 2, "", "the stand-in installer needs --tag")
+        host.write_deployment(tag=command[command.index("--tag") + 1])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
     def seed_appliance_state(options=None):
         """Restore the scripted host so browser tests do not depend on order."""
 
@@ -294,8 +305,11 @@ def main():
         )
         host.write_deployment(tag="v1.0.0")
         host.run_container(ADMIN_CONTAINER, f"{ADMIN_REPOSITORY}:v1.0.0")
+        host.containers.pop(EMS_CONTAINER, None)
         host.hostname, host.mdns_published = hostname, None
         host.apt_simulation = APT_SIMULATION
+        if options.get("up_to_date"):
+            host.apt_simulation = "Reading package lists...\nBuilding dependency tree...\n"
         if options.get("manual_updates"):
             host.apt_simulation = APT_SIMULATION + (
                 "Inst linux-image-rpi-v8 [1:6.12.1-1+rpt1] "
@@ -367,6 +381,20 @@ def main():
 
         if options.get("break_compose"):
             (services.paths.install_root / "docker-compose.admin.yml").unlink()
+        if options.get("ems_running"):
+            host.run_container(EMS_CONTAINER, EMS_IMAGE)
+        # The packaged installer runs only on an appliance. A card that may be
+        # installed gets a stand-in that writes the deployment the installer
+        # would, so the browser can follow an install to its end.
+        installer_dir = root / "libexec"
+        if options.get("bootstrap_installs"):
+            installer_dir.mkdir(exist_ok=True)
+            (installer_dir / INSTALLER_NAME).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            os.environ["EMS_APPLIANCE_LIBDIR"] = str(installer_dir)
+            services.admin.bootstrap._run = stand_in_installer
+        else:
+            os.environ.pop("EMS_APPLIANCE_LIBDIR", None)
+            services.admin.bootstrap._run = subprocess.run
         if options.get("never_installed"):
             # A freshly flashed appliance: an empty deployment root and no
             # container that any compose file would describe.

@@ -49,6 +49,7 @@ HEALTH_DEGRADED = "degraded"
 
 FINDING_ERROR = "error"
 FINDING_WARNING = "warning"
+FINDING_INFO = "info"
 
 # Where a finding is acted on, in the manager's own view ids. An unreadable
 # section routes to Diagnostics rather than to its own page: the probe that
@@ -97,6 +98,17 @@ def _missing_admin_next_step(admin):
     if admin.get("bootstrap_required"):
         return "Open Admin and install it; that is where an EMS is set up."
     return "Open Admin and repair it; choosing a version on Updates also recreates it."
+
+
+def _fresh_card(admin):
+    """A card no Admin was ever proven on: an empty deployment root and no
+    known-good history. A deployment the agent cannot read looks empty, but
+    the history kept in the agent state remembers that an Admin ran here."""
+
+    known_good = admin.get("known_good") or {}
+    return bool(admin.get("bootstrap_required")) and not any(
+        known_good.get(key) for key in ("current", "previous", "problem")
+    )
 
 
 def _container_unknown(name, view):
@@ -539,7 +551,7 @@ class StatusService:
                 findings.append(
                     finding(
                         "admin_not_installed",
-                        FINDING_ERROR,
+                        FINDING_INFO if _fresh_card(admin) else FINDING_ERROR,
                         VIEW_ADMIN,
                         "No EMS Admin is installed",
                         "No Admin container exists here, so nothing on this appliance runs the EMS.",

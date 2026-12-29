@@ -242,7 +242,7 @@ web interface afterwards — see [Network](network.md).
 
 Continue with [First start](first-start.md): open
 `http://ems-solarflow.local:8088`, create the password, and the
-[assistant](assistant.md) takes it from there.
+[Overview](overview.md)'s next steps take it from there.
 
 ## Warnings and common problems
 

@@ -57,7 +57,6 @@ nav = [
       "user/appliance/index.md",
       { "Flashing the card" = "user/appliance/install.md" },
       { "First start" = "user/appliance/first-start.md" },
-      { "The assistant" = "user/appliance/assistant.md" },
       { "Overview page" = "user/appliance/overview.md" },
       { "Updates" = "user/appliance/updates.md" },
       { "Network" = "user/appliance/network.md" },

@@ -167,8 +167,14 @@ judge a code by its spelling:
 | `next_step` | What to do about it, naming the page that does it |
 
 `health.level` follows from the severities: any `error` is `degraded`, any
-`warning` is `attention`, nothing is `healthy`. Adding a finding therefore
-cannot raise the level and forget to say so, or say so and forget to raise it.
+`warning` is `attention`, only `info` or nothing is `healthy`. Adding a finding
+therefore cannot raise the level and forget to say so, or say so and forget to
+raise it. A freshly flashed card's missing EMS Admin (`admin_not_installed`
+while `bootstrap_required` and the known-good history is empty) is `info`:
+every new card starts that way, so it is the next step rather than a fault. An
+Admin that had a deployment and lost its container is still an `error`, and so
+is one the known-good history remembers when its deployment reads as empty,
+as an unreadable compose file does.
 
 The field is still called `warnings` in the payload, because it is a published
 shape the host CLI also reads.
