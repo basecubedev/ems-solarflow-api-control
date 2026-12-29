@@ -90,7 +90,9 @@ device is: *Grid meter*, *Inverter with battery* for a model with solar inputs
 (such as the SolarFlow 800 Pro 2 or the Hyper 2000), *AC-coupled battery* for
 one without (such as the SolarFlow 2400 AC), or *Inverter* when the hardware
 catalogue does not say which kind the model is (such as the SolarFlow 4000 Mix
-AC+, or a device found over MQTT). Below the list stand the release and the
+AC+). A device found over MQTT is named the same way, by the model the search
+settled on, and *Inverter* while its model is still open.
+Below the list stand the release and the
 power limits EMS will keep to: *max 800 W · per device 800 W* with the
 recommended values.
 

@@ -731,7 +731,8 @@ def hardware_profile_selector_options() -> list[dict]:
     An explicit telemetry-only unknown option comes first, followed by every
     concrete model in registry order. Compatibility aliases are retained for old
     Admin clients, while the normalized browser/API contract uses ``id``,
-    ``generation``, ``control_supported`` and ``validation_maturity``.
+    ``generation``, ``control_supported`` and ``validation_maturity``, and
+    ``energy_class`` says what the model is (``pv_battery``, ``battery_only``).
     """
 
     options = [
@@ -747,6 +748,7 @@ def hardware_profile_selector_options() -> list[dict]:
             "power_write_profile": None,
             "validation_maturity": VALIDATION_TELEMETRY_ONLY,
             "validation_status": None,
+            "energy_class": None,
         }
     ]
     for prof in _HARDWARE_PROFILES:
@@ -772,6 +774,7 @@ def hardware_profile_selector_options() -> list[dict]:
                 "power_write_profile": prof.power_write_profile,
                 "validation_maturity": prof.validation_status,
                 "validation_status": prof.validation_status,
+                "energy_class": prof.energy_class,
             }
         )
     return options

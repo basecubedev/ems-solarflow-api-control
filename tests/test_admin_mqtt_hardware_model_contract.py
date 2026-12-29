@@ -7,6 +7,7 @@ import copy
 import pytest
 
 from admin.setup_config import build_setup_catalog
+from ems.mqtt_control.zendure_profiles import profile_energy_class
 from admin.zendure_mqtt_config_draft import (
     apply_zendure_mqtt_draft_fields,
     normalize_zendure_mqtt_draft,
@@ -78,6 +79,19 @@ def test_setup_and_maintenance_catalogs_export_registry_models(tmp_path):
     }.items() <= exact.items()
     assert by_id[""]["control_supported"] is False
     assert "telemetry only" in by_id[""]["label"].lower()
+
+
+def test_the_setup_catalog_says_what_each_model_is_as_its_profile_does():
+    """The one-click setup's found list names an MQTT device by this class,
+    as it names a local-API device by the class discovery read."""
+
+    by_id = {entry["id"]: entry for entry in build_setup_catalog()["zendure_mqtt_hardware_models"]}
+    assert by_id[""]["energy_class"] is None
+    for model_id, entry in by_id.items():
+        if model_id:
+            assert entry["energy_class"] == profile_energy_class(model_id), model_id
+    assert by_id["solarflow_800_pro_2"]["energy_class"] == "pv_battery"
+    assert {entry["energy_class"] for entry in by_id.values()} == {None, "pv_battery", "battery_only"}
 
 
 def test_config_emits_normalized_maintenance_draft_and_roundtrips():

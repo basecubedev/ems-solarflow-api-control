@@ -39,7 +39,7 @@ class QuickSetup {
   resumed = $state(Boolean(readMark()));
   generation = $state(0);
 
-  review = $derived(quickReview({ draft: setupDraft.draft, meters: setupDraft.meters, available: setupDraft.available, preview: setupDraft.preview, previewing: setupDraft.previewing }));
+  review = $derived(quickReview({ draft: setupDraft.draft, meters: setupDraft.meters, available: setupDraft.available, preview: setupDraft.preview, previewing: setupDraft.previewing, catalog: setupDraft.catalog }));
   busy = $derived(this.phase === "finding" || this.phase === "saving");
 }
 
