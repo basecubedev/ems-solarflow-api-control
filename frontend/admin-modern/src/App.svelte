@@ -29,6 +29,7 @@
   import { forgetSessionRefusal } from "./state/services.svelte.js";
   import { resumeUpgrade } from "./state/upgrade.svelte.js";
   import { setupTransitionActive } from "./lib/setup.js";
+  import { markWorking, quickMark } from "./lib/quickMark.js";
   import { updateMark } from "./lib/updates.js";
   import { URGENT_STEPS, assistantMark, assistantSteps, bareAddress, installKind, installed } from "./lib/assistant.js";
 
@@ -55,6 +56,7 @@
     diagnostics: () => import("./pages/Diagnostics.svelte"),
     system: () => import("./pages/System.svelte"),
     setup: () => import("./pages/Setup.svelte"),
+    welcome: () => import("./pages/Welcome.svelte"),
     about: () => import("../../shared/widgets/About.svelte"),
   };
   const loaded = $state({ overview: Overview });
@@ -166,14 +168,15 @@
   async function resumeSetup() {
     try {
       const status = await system.alignment.load();
-      if (setupTransitionActive(status?.transition) && LANDING_PAGES.includes(router.page)) {
-        globalThis.location.replace(nav.href("setup"));
+      const quick = markWorking(quickMark());
+      if ((quick || setupTransitionActive(status?.transition)) && LANDING_PAGES.includes(router.page)) {
+        globalThis.location.replace(nav.href(quick ? "welcome" : "setup"));
         return;
       }
       if (welcomed || !openedBare) return;
       welcomed = true;
       const overview = await system.overview.ensure();
-      if (bareAddress(globalThis.location.hash) && installKind(overview) === "none") globalThis.location.replace(nav.href("assistant"));
+      if (bareAddress(globalThis.location.hash) && installKind(overview) === "none") globalThis.location.replace(nav.href("welcome"));
     } finally {
       landed = true;
     }
@@ -237,8 +240,8 @@
       event.preventDefault();
       document.getElementById("content")?.focus();
     }}>{t("app.skip")}</a>
-  <div class="app" class:rail={prefs.navIconsOnly} data-landed={landed || (auth.loaded && !auth.authenticated) || undefined}>
-    <Sidebar />
+  <div class="app" class:rail={prefs.navIconsOnly} class:installer={page?.installer} data-landed={landed || (auth.loaded && !auth.authenticated) || undefined}>
+    {#if !page?.installer}<Sidebar />{/if}
     <div class="main">
       <Topbar>
         {#snippet status()}<TopbarStatus />{/snippet}
@@ -253,7 +256,7 @@
         {/key}
       </main>
     </div>
-    <BottomNav />
+    {#if !page?.installer}<BottomNav />{/if}
   </div>
   <Appearance />
   <Notices />

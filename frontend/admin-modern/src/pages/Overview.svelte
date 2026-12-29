@@ -89,7 +89,7 @@
   </div>
   {#if verdict.level === "none"}
     <div class="row-wrap start">
-      <a class="btn" href={href("setup")} data-testid="start-setup"><Icon name="play" size="sm" />{t("overview.startSetup")}</a>
+      <a class="btn" href={href("welcome")} data-testid="start-setup"><Icon name="play" size="sm" />{t("overview.startSetup")}</a>
       <a class="btn secondary" href={href("backups")}>{t("overview.restoreBackup")}</a>
     </div>
   {:else if verdict.level === "unreadable"}

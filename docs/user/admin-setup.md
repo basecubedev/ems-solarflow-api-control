@@ -83,14 +83,18 @@ metadata and logs. It is not a live EMS runtime layout.
 ## Where the setup starts
 
 The Admin Console never starts a setup on its own. Opened at its address, it
-starts on its [assistant](admin/assistant.md), which reads the current install
-state:
+reads the current install state:
 
-- **Nothing installed** — the assistant's first step, **Install EMS**, offers
-  **Set up a new system** (and **Restore a backup**); the Status page offers the
-  same. While nothing is installed, the console always opens on the assistant,
-  and its menu leaves out the dashboard's pages, which would have nothing to
-  show until EMS has settings.
+- **Nothing installed** — the console opens on its welcome screen, without the
+  side menu, like an installer. It sets two equal ways side by side, each with
+  its advantages and drawbacks: **Set up automatically** (the
+  [Automatic setup](admin/automatic-setup.md), this setup run through by
+  itself) and **Set up step by step**, with **Restore a backup** and the
+  ways to ask for help below them;
+  the [assistant](admin/assistant.md)'s first step, **Install EMS**,
+  and the Status page lead there too. While nothing is installed the menu
+  leaves out the dashboard's pages, which would have nothing to show until EMS
+  has settings.
 - **An existing, partial or Admin-prepared install** — the assistant names what
   is missing, and **Set up again** (its tile) or **Open the guided setup** on
   the **System** page reaches the setup deliberately. Updates, backups,
@@ -253,6 +257,36 @@ After setup, **Open the dashboard** opens the dashboard's pages in the app at
 
 If a legacy root `config.json` is present, the Admin Console can use it as source
 data, but the applied target is always `config/config.json`.
+
+## The automatic setup
+
+**Set up automatically** on the welcome screen is these steps run through by
+the browser, with the same requests, the same server checks and the same
+setup workflow; the server has no route of its own for it. In order:
+
+1. The start path opens the workflow (or resumes the one the server holds);
+   the release the catalogue suggests first, its `default_release` — the newest
+   stable one — is verified and confirmed. When it needs a newer Admin Console,
+   the console is updated first and the setup goes on from the new one.
+2. The search runs on every network the host is in, as step 02 runs it.
+3. The draft is planned and checked as in step 03: the one grid meter found is
+   chosen on its own, the verified inverters join, every setting keeps its
+   default.
+4. The browser shows the grid meter and the batteries of the draft, the
+   release and the power limits. It asks only which grid meter, when the
+   search found more than one.
+5. **Save and start** writes the checked settings (step 03's **Continue to
+   deployment**), prepares the deployment without replacing anything (step 04)
+   and starts EMS (step 05).
+
+Wherever the Guided setup would wait for an answer — an installation to set up
+over, another workflow holding the console, a refused build, an installation
+or workspace in the way, a container conflict — the automatic setup stops,
+says why, and **Continue step by step** opens the Guided setup at that step.
+While it runs the browser keeps `ems-admin-quick-setup` in its storage, so a
+reload, a sign-in or an Admin Console update carries on from the server's
+state; the workflow banner of the other pages leads back to the welcome
+screen.
 
 ## How your answers are read
 

@@ -292,7 +292,11 @@ placeholder for a later phase.
   [Discovery preparation and unified results](#discovery-preparation-and-unified-results)).
 - Scans a manually entered private CIDR range (e.g. `192.168.178.0/24`).
 - Probes known local HTTP device APIs and classifies responses:
-  - Zendure local HTTP device — `GET /properties/report` → role `inverter`
+  - Zendure local HTTP device — `GET /properties/report` → role `inverter`;
+    a product the hardware catalogue (`ems/mqtt_control/zendure_profiles.py`)
+    knows is named *Zendure <model name>* and carries the catalogue's
+    `energy_class` (`pv_battery` or `battery_only`); any other product keeps
+    *Zendure <product>* and no class
   - Shelly Pro / Gen2 meter — `GET /rpc/Shelly.GetStatus` → role `grid_meter`
   - Shelly 3EM Gen1 meter — `GET /status` → role `grid_meter`
   - everHome EcoTracker — `GET /v1/json` → role `grid_meter`

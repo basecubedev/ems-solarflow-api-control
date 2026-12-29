@@ -27,6 +27,7 @@ nav = [
       "user/admin/index.md",
       { "Assistant" = "user/admin/assistant.md" },
       { "First start" = "user/admin/first-start.md" },
+      { "Automatic setup" = "user/admin/automatic-setup.md" },
       { "Guided Setup" = "user/admin/guided-setup.md" },
       { "Guided Upgrade" = "user/admin/guided-upgrade.md" },
       { "Maintenance" = "user/admin/maintenance.md" },

@@ -31,7 +31,9 @@ class DiscoveredDevice:
     ``config_ready`` stays ``False`` until every field the final EMS config
     needs is present (for Zendure that includes a stable serial number). The id
     falls back to ``api_family:ip`` when no serial is known, so the same host is
-    stable across scans without inventing a serial.
+    stable across scans without inventing a serial. ``energy_class`` is the
+    hardware catalogue's class of a recognised model (``ems.winter_policies``),
+    ``None`` when the search cannot tell.
     """
 
     ip: str
@@ -54,6 +56,7 @@ class DiscoveredDevice:
     credentials_ref: str | None = None
     node_id: int | None = None
     unit_id: int | None = None
+    energy_class: str | None = None
 
     @property
     def id(self):

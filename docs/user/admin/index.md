@@ -13,8 +13,10 @@ overview, install command, sign-in, networking and HTTPS.
 
 ## Not sure where to start?
 
-Open the [assistant](assistant.md) from the menu; on a host with nothing
-installed the console starts there. It says what is still to do on this
+On a host with nothing installed the console starts on its welcome screen,
+which sets EMS up with one click — see [Automatic setup](automatic-setup.md) —
+or leads to the step-by-step [Guided setup](guided-setup.md). Afterwards, open
+the [assistant](assistant.md) from the menu. It says what is still to do on this
 installation — install EMS, add your devices, make a first backup — highlights
 the next step with its button, and links to the page for anything else you
 came to do.
@@ -25,7 +27,8 @@ came to do.
 | --- | --- |
 | Know where to start, or what is still open | [The assistant](assistant.md) |
 | Open the console for the very first time, or sign in | [First start and sign-in](first-start.md) |
-| Install EMS for the first time | [Guided setup](guided-setup.md) |
+| Install EMS for the first time, with one click | [Automatic setup](automatic-setup.md) |
+| Install EMS for the first time, step by step | [Guided setup](guided-setup.md) |
 | Update an installed EMS to a newer version | [Guided Upgrade](guided-upgrade.md) |
 | Read the state of an installation, change a setting, restart EMS | [Maintenance](maintenance.md) |
 | Add, edit, disable or remove a device | [Device management](device-management.md) |

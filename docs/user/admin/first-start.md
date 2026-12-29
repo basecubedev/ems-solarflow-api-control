@@ -105,17 +105,18 @@ of the code.
 ### 4 — Where the console opens
 
 **What you see:** opened at its bare address, the console starts on the
-dashboard's **Overview**. While nothing is installed it starts on the
-[assistant](assistant.md) instead, which says what is still to do and whose
-first step offers **Set up a new system**. A bookmark of a page opens that
-page.
+dashboard's **Overview**. While nothing is installed it starts on the welcome
+screen instead, **Get started**: without the side menu, like an installer, it
+sets **Set up automatically** and **Set up step by step** side by side, each
+with its advantages and drawbacks, and **Restore a backup** below them. A
+bookmark of a page opens that page.
 
 **What it changes:** nothing. The console never starts a workflow on its own.
 
 **Expected result:**
 
-- Nothing installed → [Guided setup](guided-setup.md), from the assistant's
-  first step.
+- Nothing installed → the welcome screen: [Automatic setup](automatic-setup.md)
+  with one click, or the [Guided setup](guided-setup.md) step by step.
 - An installation exists → the dashboard's Overview; the
   [assistant](assistant.md) is in the menu.
 - A guided setup is unfinished on the server → the console opens it in place

@@ -25,7 +25,7 @@ export const ownerKey = (owner) => `workflow.owner.${WORKFLOW_OWNERS.includes(ow
 export const stateKey = (state) => (WORKFLOW_STATES.includes(state) ? `workflow.state.${state}` : "workflow.state.unknown");
 
 const NATIVE = Object.freeze({
-  guided_setup: { page: "setup", label: "workflow.showSetup" },
+  guided_setup: { page: "setup", label: "workflow.showSetup", also: ["welcome"] },
   guided_upgrade: { page: "updates", label: "workflow.showUpgrade" },
   align_existing_install: { page: "updates", label: "workflow.showAlignment" },
   conflict: { page: "system", label: "workflow.openRecovery" },
@@ -36,7 +36,9 @@ const NATIVE = Object.freeze({
  * A guided workflow that holds the console, with the page that continues it:
  * the Setup page for a Guided Setup, the Updates page for a Guided Upgrade or
  * a system alignment, and the System page's recovery for records no owner
- * can finish. Null when none holds it.
+ * can finish. ``pages`` are those that run it, where no banner points
+ * elsewhere: a Guided Setup also runs on the welcome screen's one-click setup.
+ * Null when none holds it.
  */
 export function activeWorkflow(lifecycle) {
   if (!lifecycle || lifecycle.ok !== true) return null;
@@ -44,7 +46,7 @@ export function activeWorkflow(lifecycle) {
   if (owner === "none" || lifecycle.state === "idle") return null;
   const known = WORKFLOW_OWNERS.includes(owner) ? owner : "unknown";
   const native = NATIVE[known] || NATIVE.unknown;
-  return { owner, state: String(lifecycle.state || ""), native: native.page, label: native.label, recoverable: Boolean(lifecycle.recoverable) };
+  return { owner, state: String(lifecycle.state || ""), native: native.page, pages: [native.page, ...(native.also || [])], label: native.label, recoverable: Boolean(lifecycle.recoverable) };
 }
 
 /** The stages of a system alignment this console names; another stage is "other". */

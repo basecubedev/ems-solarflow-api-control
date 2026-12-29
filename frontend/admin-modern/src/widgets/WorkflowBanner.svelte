@@ -5,18 +5,21 @@
   import { t } from "../i18n/i18n.svelte.js";
   import { system, ensure } from "../state/system.svelte.js";
   import { activeWorkflow, ownerKey, stateKey } from "../lib/workflow.js";
+  import { quickMark } from "../lib/quickMark.js";
   import { href, router } from "../app/router.svelte.js";
 
   /**
    * A workflow holds the console. It is said on every page, with the page of
    * this console that continues it from the server's durable record. The page
-   * that already shows the workflow needs no banner for it.
+   * that already shows the workflow needs no banner for it. A Guided Setup
+   * this browser runs as the one-click setup continues on the welcome screen.
    */
   ensure("lifecycle");
   const workflow = $derived(activeWorkflow(system.lifecycle.data));
+  const target = $derived(workflow?.native === "setup" && router.page && quickMark() ? "welcome" : workflow?.native);
 </script>
 
-{#if workflow && router.page !== workflow.native}
+{#if workflow && !workflow.pages.includes(router.page)}
   <div class="banner span-12" role="status" data-testid="workflow-banner">
     <span class="icon-tile sm c-warn"><Icon name="route" /></span>
     <div class="text">
@@ -25,7 +28,7 @@
     </div>
     <div class="actions">
       {#if workflow.recoverable && workflow.native !== "system"}<a class="btn secondary small" href="#/system">{t("workflow.openRecovery")}</a>{/if}
-      <a class="btn small" href={href(workflow.native)} data-testid="workflow-continue"><Icon name={workflow.native === "updates" ? "circle-arrow-up" : "arrow-right"} size="sm" />{t(workflow.label)}</a>
+      <a class="btn small" href={href(target)} data-testid="workflow-continue"><Icon name={workflow.native === "updates" ? "circle-arrow-up" : "arrow-right"} size="sm" />{t(workflow.label)}</a>
     </div>
   </div>
 {/if}

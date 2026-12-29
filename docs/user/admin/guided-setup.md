@@ -34,9 +34,11 @@ everything first.
 
 ![Guided setup start card with the five steps System Build, Devices, Settings, Prepare and Start EMS and the Start guided setup button](../../assets/screenshots/admin/admin-guided-setup-begin.png)
 
-**Where:** on a host with nothing installed the console opens on the
-[assistant](assistant.md), whose first step, **Install EMS**, offers **Set up
-a new system**; the Status page of an empty host offers the same button. On an
+**Where:** on a host with nothing installed the console opens on the welcome
+screen, whose **Set up step by step** leads here; its **Set up automatically**
+runs these steps by itself, see [Automatic setup](automatic-setup.md). The
+assistant's **Set up a new system** and the Status page of an empty host lead to
+the welcome screen as well. On an
 installed system, the assistant's **Set up again** tile and **Open the guided
 setup** on the **System** page lead here.
 

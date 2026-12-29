@@ -24,8 +24,10 @@ deletes anything by itself.
 
 ## When to use this workflow
 
-- The console opens on it while nothing is installed, see
-  [When the assistant opens](#when-the-assistant-opens).
+- You want to see what is still to do, see
+  [When the assistant opens](#when-the-assistant-opens). While nothing is
+  installed the console opens on the welcome screen instead, see
+  [Automatic setup](automatic-setup.md).
 - You want to check that an installation is complete.
 - You know what you want to do (update, change a setting, add a device) but not
   which page does it.
@@ -43,21 +45,22 @@ deletes anything by itself.
 | You open | The console shows |
 | --- | --- |
 | The console's bare address, `http://<host>:8090/` | The dashboard's **Overview** |
-| The bare address on a host with nothing installed | The assistant |
+| The bare address on a host with nothing installed | The welcome screen, see [Automatic setup](automatic-setup.md) |
 | The bare address while a guided setup is unfinished | The unfinished **Guided setup**, in place of the assistant and the overview |
 | An address that names a page, such as `…/#/updates` | That page. A deep link or bookmark is not redirected, except that an unfinished guided setup also takes the place of the Overview's and the assistant's own addresses |
 
 Some details worth knowing:
 
-- **Nothing installed opens it.** While the host has no EMS installation at
-  all, the bare address opens the assistant. A half-finished installation does
-  not count as "nothing installed".
+- **Nothing installed opens the welcome screen.** While the host has no EMS
+  installation at all, the bare address opens the welcome screen, not the
+  assistant. A half-finished installation does not count as "nothing
+  installed".
 - **An unfinished setup wins.** When the server still holds a guided setup that
   has not finished — after a sign-in, a reload or an Admin Console restart —
   the console opens that setup instead, so it can continue. See
   [Guided setup](guided-setup.md).
 - **It happens once per load, without a history entry.** The console replaces
-  its bare address with the assistant's, so the browser's Back button leaves
+  its bare address with the page's, so the browser's Back button leaves
   the console rather than bouncing you back to it. Moving between pages
   afterwards never sends you to the assistant again.
 - **You can always open it from the menu.** **Assistant** is the second entry
@@ -151,7 +154,7 @@ what is missing:
 
 | What the console found | The row says | The buttons |
 | --- | --- | --- |
-| Nothing | *The guided setup chooses the version, finds your devices and starts EMS.* | **Set up a new system** opens the [Guided setup](guided-setup.md); **Restore a backup** opens Backups with **Bring a backup back** ready to press |
+| Nothing | *The guided setup chooses the version, finds your devices and starts EMS.* | **Set up a new system** opens the welcome screen, with the [Automatic setup](automatic-setup.md) and the [Guided setup](guided-setup.md); **Restore a backup** opens Backups with **Bring a backup back** ready to press |
 | Part of an installation | *Finish it with the guided setup, or see on the Status page what is missing.* | **Set up a new system** and **See what is missing**; the one the console recommends for this host comes first |
 | Settings, no EMS container | *The settings are in place, but the EMS container does not exist. Install EMS from Updates.* | **Open updates**, where the [Guided Upgrade](guided-upgrade.md) installs EMS |
 | Settings in the old place | *The System page moves them to config/config.json, where this console reads them.* | **Move the settings** opens the System page |
@@ -227,7 +230,7 @@ and the page for anything else you came to do is one click away.
 | Symptom | Meaning | What to do |
 | --- | --- | --- |
 | The console opens on the dashboard's Overview, not the assistant | Something is installed on this host | Expected; open **Assistant** from the menu |
-| The console opens on the assistant, and the menu has no dashboard pages | Nothing is installed on this host | Expected; the guided setup is the next step |
+| The console opens on the welcome screen, without the side menu | Nothing is installed on this host | Expected; choose **Set up automatically** or **Set up step by step** there |
 | The console opens on **Guided setup** | A guided setup is unfinished on the server | Continue it, or start it over on that page |
 | A bookmark opens another page, not the assistant | The address names a page | Expected; open the bare address, or **Assistant** from the menu |
 | A dot stays beside **Assistant** in the menu | A step is still to do | Open **Assistant**; the highlighted step is the one left |
