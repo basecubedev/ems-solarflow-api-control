@@ -15,6 +15,8 @@ import pytest
 from appliance.agent import AgentHandlers
 from appliance.hostprobe import HostProbe
 from appliance.status import (
+    FINDING_ERROR,
+    FINDING_INFO,
     FINDING_WARNING,
     HEALTH_ATTENTION,
     HEALTH_DEGRADED,
@@ -212,6 +214,41 @@ def test_a_missing_admin_container_is_degraded(tmp_path):
     health = services.status.overview()["health"]
     assert health["level"] == HEALTH_DEGRADED
     assert "admin_not_installed" in [item["code"] for item in health["warnings"]]
+
+
+def test_a_freshly_flashed_card_is_waiting_for_its_admin_rather_than_broken(tmp_path):
+    """No deployment, no container and no known-good history is how every new
+    card starts, so the missing Admin is told but does not make the appliance
+    degraded. An Admin that had a deployment and lost its container still does,
+    and so does one the history remembers when its deployment reads as empty."""
+
+    host_files(tmp_path)
+    services = build_test_services(tmp_path)
+    health = services.status.overview()["health"]
+    severities = {item["code"]: item["severity"] for item in health["warnings"]}
+    assert severities["admin_not_installed"] == FINDING_INFO
+    assert FINDING_ERROR not in severities.values(), severities
+    assert health["level"] == HEALTH_ATTENTION
+
+    services.host.publish_image("v1.0.0")
+    services.known_good.record(
+        admin_image=f"{ADMIN_REPOSITORY}:v1.0.0",
+        admin_digest=services.host.registry[f"{ADMIN_REPOSITORY}:v1.0.0"]["_digest"],
+        admin_version="v1.0.0",
+    )
+    health = services.status.overview()["health"]
+    assert services.status.overview()["admin"]["bootstrap_required"] is True
+    severities = {item["code"]: item["severity"] for item in health["warnings"]}
+    assert severities["admin_not_installed"] == FINDING_ERROR
+    assert health["level"] == HEALTH_DEGRADED
+
+    for entry in services.known_good.directory.glob("*.json"):
+        entry.unlink()
+    services.host.write_deployment(tag="v1.0.0")
+    health = services.status.overview()["health"]
+    severities = {item["code"]: item["severity"] for item in health["warnings"]}
+    assert severities["admin_not_installed"] == FINDING_ERROR
+    assert health["level"] == HEALTH_DEGRADED
 
 
 def test_pending_security_updates_ask_for_attention(tmp_path):

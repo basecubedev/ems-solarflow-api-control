@@ -69,7 +69,7 @@ System: Diagnostics · Settings
 | **Settings** | *The appliance password and the host settings*: the ports, the session limits, the update policy, the security audit and the detail level — see [First start](first-start.md#one-password-for-everything) |
 
 The top bar always names the page and says how the appliance is — **Healthy**,
-**Attention**, **Problem**, **Not readable**, **Unclear** or **Reading**, a
+**Ready to set up**, **Attention**, **Problem**, **Not readable**, **Unclear** or **Reading**, a
 pill that leads to the Overview — and carries **Basic** / **Expert**, the
 refresh button, **Sign out**, **Help** (the community chat, how this page works, a
 question, a problem report, the documentation, the glossary and the support

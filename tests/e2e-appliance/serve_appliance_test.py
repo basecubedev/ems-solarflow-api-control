@@ -308,6 +308,8 @@ def main():
         host.containers.pop(EMS_CONTAINER, None)
         host.hostname, host.mdns_published = hostname, None
         host.apt_simulation = APT_SIMULATION
+        if options.get("up_to_date"):
+            host.apt_simulation = "Reading package lists...\nBuilding dependency tree...\n"
         if options.get("manual_updates"):
             host.apt_simulation = APT_SIMULATION + (
                 "Inst linux-image-rpi-v8 [1:6.12.1-1+rpt1] "

@@ -60,6 +60,12 @@ updates waiting. The menu's dots still count them.
 
 On a fresh card the **EMS** and **EMS Admin** tiles and the **EMS Admin
 recovery** quick actions are left out: there is nothing to show or restart yet.
+A fresh card is not a broken one either: an EMS Admin that was never installed
+is the next step, not a fault. While nothing else needs your attention, the
+pill in the top bar says **Ready to set up** and the **Raspberry Pi** tile
+**Healthy**; the menu's dot beside EMS Admin is the quiet one, white or blue as
+the colour scheme has it. An EMS Admin that was installed and has gone again is
+still a **Problem**.
 
 **Set up EMS.** On a fresh card, while Docker runs, the welcome carries one
 button, **Set up EMS** — *Installs the latest stable EMS Admin and then opens
@@ -206,6 +212,9 @@ appliance's own judgement, the same one the pill in the top bar shortens:
 | *This appliance could not be read.* | **Not readable** |
 | *This appliance could not be classified.* | **Unclear** |
 | *Reading the appliance…* | **Reading** |
+
+On a fresh card with nothing else to report, the welcome stands here instead
+and the pill says **Ready to set up** — see [step 1](#1--before-the-ems-runs-read-the-welcome).
 
 Under it, how many things need your attention — or *Nothing needs your
 attention.* — and when the page last read the appliance: *read at 15:30:00*.

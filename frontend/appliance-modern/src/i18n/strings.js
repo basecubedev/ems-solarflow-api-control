@@ -97,6 +97,8 @@ export const STRINGS = {
   "verdict.attention.short": s("Attention", "Achtung", "Aandacht", "Attention"),
   "verdict.healthy": s("This appliance is healthy.", "Dieses Gerät ist in Ordnung.", "Dit apparaat is in orde.", "Cet appareil est en bon état."),
   "verdict.healthy.short": s("Healthy", "In Ordnung", "In orde", "En bon état"),
+  "verdict.ready": s("This appliance is ready for EMS to be set up.", "Dieses Gerät ist bereit, EMS einzurichten.", "Dit apparaat is klaar om EMS in te stellen.", "Cet appareil est prêt pour la configuration d’EMS."),
+  "verdict.ready.short": s("Ready to set up", "Bereit zur Einrichtung", "Klaar om in te stellen", "Prêt à configurer"),
   "verdict.unknown": s("This appliance could not be classified.", "Der Zustand dieses Geräts ließ sich nicht einordnen.", "De toestand van dit apparaat kon niet worden bepaald.", "L’état de cet appareil n’a pas pu être déterminé."),
   "verdict.unknown.short": s("Unclear", "Unklar", "Onduidelijk", "Incertain"),
 

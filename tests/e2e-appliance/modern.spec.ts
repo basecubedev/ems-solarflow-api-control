@@ -75,6 +75,17 @@ async function onPage(page: Page, id: string) {
 }
 
 test.describe("the home page", () => {
+  test("a freshly flashed card with nothing else to report is ready to set up, not broken", async ({ page, request }) => {
+    await resetAppliance(request, { never_installed: true, up_to_date: true });
+    await signInHere(page);
+    await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "bootstrap");
+    await expect(page.getByTestId("health-state")).toHaveText("Ready to set up");
+    await expect(page.getByTestId("health-state")).toHaveAttribute("data-tone", "ok");
+    await expect(page.locator("section.card", { has: page.getByTestId("card-host") })).toContainText("Healthy");
+    await expect(page.getByTestId("nav-mark-admin")).toHaveClass(/info/);
+    await expect(page.getByTestId("first-start-plan")).toBeVisible();
+  });
+
   test("a fresh appliance greets with the next steps, EMS Admin is the step to take, and the old assistant address opens it", async ({ page, request }) => {
     await resetAppliance(request, { never_installed: true });
     await signInHere(page);
@@ -91,6 +102,9 @@ test.describe("the home page", () => {
     await expect(page.getByTestId("card-admin")).toHaveCount(0);
     await expect(page.getByTestId("quick-admin")).toHaveCount(0);
     await expect(page.getByTestId("nav-mark-overview")).toHaveClass(/warning/);
+    await expect(page.getByTestId("health-state")).toHaveText("Attention");
+    await expect(page.getByTestId("nav-mark-admin")).toHaveClass(/info/);
+    await expect(page.locator("section.card", { has: page.getByTestId("card-host") })).toContainText("Needs attention");
     await page.getByTestId("assistant-admin").click();
     await expect(page).toHaveURL(/\/#\/admin$/);
     await expect(page.getByTestId("admin-bootstrap-install")).toBeVisible();
