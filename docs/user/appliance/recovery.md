@@ -103,8 +103,8 @@ is what you restore from. The paths are listed in
 
 The Appliance Manager and the EMS are separate. A working Appliance Manager page
 with a stopped EMS means the box is fine and the application is not. The
-Overview's **EMS** and **EMS Admin** tiles, and the assistant's steps, say which
-of the two it is.
+Overview's **EMS** and **EMS Admin** tiles, and its next steps, say which of the
+two it is.
 
 ![The EMS Admin page: the installed version v1.0.0, healthy and running, the known-good versions, Change the version with Open Updates, the actions Start, Stop and Restart, Preview repair and Roll back, and the container log](../../assets/screenshots/appliance/appliance-recovery.png)
 

@@ -65,7 +65,6 @@ REQUIRED_APPLIANCE_GUIDES = [
     "index.md",
     "install.md",
     "first-start.md",
-    "assistant.md",
     "overview.md",
     "updates.md",
     "network.md",

@@ -149,7 +149,7 @@ sequenceDiagram
 ```
 
 1. **The Appliance Manager** comes with the card. You open it, choose the
-   password, and its [assistant](appliance/assistant.md) leads you to **Install
+   password, and its [Overview](appliance/overview.md) leads you to **Install
    EMS Admin**. See [first start](appliance/first-start.md).
 2. **The Admin Console** walks you through the
    [guided setup](admin/guided-setup.md): pick a system build, let it find your

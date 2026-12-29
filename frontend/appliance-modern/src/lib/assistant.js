@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 basecubedev
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The Appliance Manager's assistant: what is still to do on this Raspberry
- * Pi before and after the EMS runs on it, and the ways to what an owner comes
- * for. It reads the host status and the backup listing the pages read and
- * asks the agent nothing of its own. Pure, so the node tests can walk it;
+ * The Appliance Manager's next steps: what is still to do on this Raspberry
+ * Pi before the EMS runs on it, which the overview shows until it does. It
+ * reads the host status and the backup listing the pages read and asks the
+ * agent nothing of its own. Pure, so the node tests can walk it;
  * tests/assistant.test.js holds each step to the facts it names.
  */
 import { adminGate, daemonState, dockerStopped, emsContainer, updatesInDoubt } from "./host.js";
 
-export { ASSISTANT_STATES, STATE_LOOKS, WELCOME_CHOICES, WELCOME_KEY, assistantMark, bareAddress, stepProgress } from "../../../shared/assistant/assistant.js";
+export { ASSISTANT_STATES, STATE_LOOKS, assistantMark, stepProgress } from "../../../shared/assistant/assistant.js";
 
 /** The steps in the order a fresh appliance takes them; backup access is optional and never comes first. */
 export const STEP_IDS = Object.freeze(["network", "admin", "ems", "updates", "backup"]);
@@ -27,18 +27,14 @@ export const STEP_LOOKS = Object.freeze({
 });
 
 /**
- * The ways to what an owner comes for, each a page of this console, and the
- * EMS Admin console itself once it runs.
+ * The findings (appliance/status.py) a next step already says, with its
+ * button: while the step is not done, the welcome leaves them to the step.
  */
-export const TASKS = Object.freeze([
-  { id: "update", icon: "circle-arrow-up", tone: "c-out", page: "updates" },
-  { id: "admin", icon: "server", tone: "c-inv", page: "admin" },
-  { id: "network", icon: "wifi", tone: "c-out", page: "network" },
-  { id: "access", icon: "key-round", tone: "c-soc", page: "access" },
-  { id: "diagnostics", icon: "stethoscope", tone: "c-bat", page: "diagnostics" },
-  { id: "settings", icon: "sliders-horizontal", tone: "c-pv", page: "settings" },
-  { id: "openAdmin", icon: "external-link", tone: "c-inv", external: true },
-]);
+export const STEP_FINDINGS = Object.freeze({
+  admin: Object.freeze(["admin_not_installed", "admin_unhealthy", "docker_not_running"]),
+  ems: Object.freeze(["ems_not_running"]),
+  updates: Object.freeze(["security_updates_pending"]),
+});
 
 /** The container states and health the agent sends (appliance/docker_backend.py CONTAINER_*, HEALTH_*). */
 export const CONTAINER_MISSING = "missing";
@@ -47,6 +43,9 @@ export const HEALTH_STARTING = "starting";
 
 /** What the welcome can say the appliance is, each with its lead; "unknown" has none of its own. */
 export const APPLIANCE_KINDS = Object.freeze(["docker", "bootstrap", "admin", "stopped", "setup", "running"]);
+
+/** The kinds the overview greets with the next steps instead of the verdict: the EMS does not run yet, and the steps say why. */
+export const SETUP_KINDS = Object.freeze(APPLIANCE_KINDS.filter((kind) => kind !== "running"));
 
 const mapping = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 
@@ -152,11 +151,6 @@ export function assistantSteps({ status, backup }) {
   return steps.map((step) => ({ ...step, next: step === next }));
 }
 
-/** The tasks the page offers; the way to EMS Admin only while it has an address. */
-export function assistantTasks(adminHref) {
-  return TASKS.filter((task) => !task.external || Boolean(adminHref));
-}
-
 /**
  * The steps the menu's mark weighs. A network that reaches the LAN but not
  * the internet stays a step on the page rather than a mark on every page: an
@@ -166,16 +160,13 @@ export function markedSteps(steps) {
   return steps.filter((step) => !(step.id === "network" && step.connectivity === "limited"));
 }
 
-/** Whether the status says if anything is installed yet; the welcome choice "off" waits for that answer. */
-export function installationRead(status) {
-  return mapping(mapping(readStatus(status)).admin).bootstrap_required !== undefined;
-}
-
 /**
- * Whether the console opens on the assistant: always while nothing is
- * installed, Docker running or not, otherwise while the reader leaves the
- * choice on.
+ * The findings no open step already says. A step that is not done takes its
+ * findings, whether it reads to do, later or unknown: its own words say what
+ * is the matter (EMS Admin starting, the EMS waiting for it). A step that
+ * reads done never hides one.
  */
-export function opensOnAssistant(status, choice) {
-  return Boolean(mapping(mapping(readStatus(status)).admin).bootstrap_required) || choice !== "off";
+export function uncoveredFindings(findings, steps) {
+  const covered = new Set(steps.filter((step) => step.state !== "done").flatMap((step) => STEP_FINDINGS[step.id] || []));
+  return (findings || []).filter((finding) => !covered.has(finding && finding.code));
 }

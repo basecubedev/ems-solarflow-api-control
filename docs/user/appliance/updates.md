@@ -23,8 +23,7 @@ updates never do.
 
 ## When to use this workflow
 
-- The assistant's **Install security updates** row, or the Overview, says
-  security updates are waiting.
+- The Overview says security updates are waiting.
 - A newer Appliance Manager or EMS Admin is published.
 - You want to go back to an earlier version.
 

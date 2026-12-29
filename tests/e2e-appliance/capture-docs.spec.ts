@@ -91,7 +91,7 @@ async function signIn(page: Page, hash = "") {
     page.waitForResponse((response) => response.url().includes("/api/session/setup") && response.ok()),
     page.getByTestId("sign-in-submit").click(),
   ]);
-  await expect(page.locator(".app[data-landed]")).toBeVisible();
+  await expect(page.locator(".app")).toBeVisible();
   await expect(page.getByTestId("health-state")).not.toHaveAttribute("data-tone", "idle");
   await page.evaluate(() => document.fonts.ready);
 }
@@ -124,6 +124,7 @@ async function shoot(page: Page, name: string, { whole = false } = {}) {
 async function overviewReady(page: Page) {
   await expect(page.getByTestId("card-network")).toContainText("ems-solarflow.local");
   await expect(page.getByTestId("card-admin")).toContainText("v1.0.0");
+  await expect(page.getByTestId("overview-verdict")).toBeVisible();
   await expect(page.getByTestId("card-updates")).toContainText("Security updates");
 }
 
@@ -182,35 +183,20 @@ test.describe("documentation captures @docs", () => {
     await shoot(page, "appliance-login");
   });
 
-  test("appliance-assistant-fresh", async ({ page, request }) => {
+  test("appliance-overview-fresh", async ({ page, request }) => {
     await resetAppliance(request, { never_installed: true });
     await prepare(page);
     await signIn(page);
-    await expect(page).toHaveURL(/\/#\/assistant$/);
-    await expect(page.getByTestId("assistant-welcome")).toHaveAttribute("data-kind", "bootstrap");
+    await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "bootstrap");
     const steps = page.getByTestId("assistant-steps");
     await expect(steps.locator('[data-step="admin"]')).toHaveAttribute("aria-current", "step");
     await expect(steps.locator('[data-step="ems"]')).toHaveAttribute("data-state", "later");
     await expect(steps.locator('[data-step="backup"]')).toHaveAttribute("data-state", "todo");
-    await shoot(page, "appliance-assistant-fresh", { whole: true });
-  });
-
-  test("appliance-assistant", async ({ page, request }) => {
-    await resetAppliance(request);
-    await prepare(page);
-    await signIn(page);
-    await expect(page).toHaveURL(/\/#\/assistant$/);
-    await expect(page.getByTestId("assistant-welcome")).toHaveAttribute("data-kind", "setup");
-    const steps = page.getByTestId("assistant-steps");
-    await expect(steps.locator('[data-step="admin"]')).toHaveAttribute("data-state", "done");
-    await expect(steps.locator('[data-step="ems"]')).toHaveAttribute("aria-current", "step");
-    await expect(steps.locator('[data-step="backup"]')).toHaveAttribute("data-state", "todo");
-    await expect(page.getByTestId("assistant-tasks").locator('[data-task="openAdmin"]')).toBeVisible();
-    await shoot(page, "appliance-assistant", { whole: true });
+    await shoot(page, "appliance-overview-fresh", { whole: true });
   });
 
   test("appliance-overview", async ({ page, request }) => {
-    await resetAppliance(request);
+    await resetAppliance(request, { ems_running: true });
     await prepare(page);
     await signIn(page, "#/overview");
     await overviewReady(page);
@@ -218,7 +204,7 @@ test.describe("documentation captures @docs", () => {
   });
 
   test("appliance-overview-phone", async ({ page, request }) => {
-    await resetAppliance(request);
+    await resetAppliance(request, { ems_running: true });
     await prepare(page, { viewport: PHONE });
     await signIn(page, "#/overview");
     await overviewReady(page);
@@ -227,7 +213,7 @@ test.describe("documentation captures @docs", () => {
   });
 
   test("appliance-phone-more", async ({ page, request }) => {
-    await resetAppliance(request);
+    await resetAppliance(request, { ems_running: true });
     await prepare(page, { viewport: PHONE });
     await signIn(page, "#/overview");
     await overviewReady(page);
@@ -335,7 +321,7 @@ test.describe("documentation captures @docs", () => {
   });
 
   test("appliance-appearance-menu", async ({ page, request }) => {
-    await resetAppliance(request);
+    await resetAppliance(request, { ems_running: true });
     await prepare(page);
     await signIn(page, "#/overview");
     await overviewReady(page);
@@ -347,7 +333,7 @@ test.describe("documentation captures @docs", () => {
   });
 
   test("appliance-appearance-themes", async ({ page, request }) => {
-    await resetAppliance(request);
+    await resetAppliance(request, { ems_running: true });
     await prepare(page);
     await signIn(page, "#/overview");
     await overviewReady(page);
@@ -359,7 +345,7 @@ test.describe("documentation captures @docs", () => {
   });
 
   test("appliance-appearance-density", async ({ page, request }) => {
-    await resetAppliance(request);
+    await resetAppliance(request, { ems_running: true });
     await prepare(page);
     await signIn(page, "#/overview");
     await overviewReady(page);

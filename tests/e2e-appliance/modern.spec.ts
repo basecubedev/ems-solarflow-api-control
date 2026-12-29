@@ -19,10 +19,8 @@ async function createPassword(page: Page) {
     page.waitForResponse((response) => response.url().includes("/api/session/setup") && response.ok()),
     page.getByTestId("sign-in-submit").click(),
   ]);
-  await expect(page.locator(".app[data-landed]")).toBeVisible();
-  await expect(page).toHaveURL(/\/#\/assistant$/);
-  await page.evaluate(() => (globalThis.location.hash = "#/overview"));
-  await expect(page.getByTestId("overview-verdict")).toBeVisible();
+  await expect(page.getByTestId("overview-hero")).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 }
 
 async function open(page: Page, id: string) {
@@ -62,35 +60,41 @@ async function signInHere(page: Page) {
   await page.locator("#appliance-password").fill(PASSWORD);
   await page.locator("#appliance-password-confirm").fill(PASSWORD);
   await page.getByTestId("sign-in-submit").click();
-  await expect(page.locator(".app[data-landed]")).toBeVisible();
+  await expect(page.getByTestId("overview-hero")).toBeVisible();
 }
 
 async function onPage(page: Page, id: string) {
   await expect(page.locator(`.sidebar a[data-page="${id}"]`)).toHaveAttribute("aria-current", "page");
 }
 
-test.describe("the assistant", () => {
-  test("a fresh appliance opens on it whatever the choice, and EMS Admin is the step to take", async ({ page, request }) => {
+test.describe("the home page", () => {
+  test("a fresh appliance greets with the next steps, EMS Admin is the step to take, and the old assistant address opens it", async ({ page, request }) => {
     await resetAppliance(request, { never_installed: true });
-    await page.addInitScript(() => window.localStorage.setItem("ems-modern.welcome", "off"));
     await signInHere(page);
-    await expect(page).toHaveURL(/\/#\/assistant$/);
-    await expect(page.getByTestId("assistant-welcome")).toHaveAttribute("data-kind", "bootstrap");
+    await expect(page).toHaveURL(/\/$/);
+    await onPage(page, "overview");
+    await expect(page.locator('.sidebar a[data-page="assistant"]')).toHaveCount(0);
+    await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "bootstrap");
+    await expect(page.getByTestId("overview-welcome")).toHaveText("Welcome to EMS SolarFlow");
     const steps = page.getByTestId("assistant-steps");
     await expect(steps.locator('[data-step="admin"]')).toHaveAttribute("data-state", "todo");
     await expect(steps.locator('[data-step="admin"]')).toHaveAttribute("aria-current", "step");
     await expect(steps.locator('[data-step="ems"]')).toHaveAttribute("data-state", "later");
-    await expect(page.getByTestId("assistant-keep")).not.toBeChecked();
+    await expect(page.getByTestId("card-ems")).toHaveCount(0);
+    await expect(page.getByTestId("card-admin")).toHaveCount(0);
+    await expect(page.getByTestId("quick-admin")).toHaveCount(0);
+    await expect(page.getByTestId("nav-mark-overview")).toHaveClass(/warning/);
     await page.getByTestId("assistant-admin").click();
     await expect(page).toHaveURL(/\/#\/admin$/);
     await expect(page.getByTestId("admin-bootstrap-install")).toBeVisible();
-    await expect(page.getByTestId("nav-mark-assistant")).toHaveClass(/warning/);
+    await page.goto("/#/assistant");
+    await onPage(page, "overview");
+    await expect(page.getByTestId("assistant-steps")).toBeVisible();
   });
 
-  test("an installed appliance lists what is left, every way out leads to its page, and unticked the console opens on the overview", async ({ page }) => {
+  test("an installed appliance without the EMS lists what is left, and each step leads to its page", async ({ page }) => {
     await signInHere(page);
-    await expect(page).toHaveURL(/\/#\/assistant$/);
-    await expect(page.getByTestId("assistant-welcome")).toHaveAttribute("data-kind", "setup");
+    await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "setup");
     const steps = page.getByTestId("assistant-steps");
     await expect(steps.locator('[data-step="network"]')).toHaveAttribute("data-state", "done");
     await expect(steps.locator('[data-step="network"]')).toContainText("HomeNet");
@@ -99,33 +103,36 @@ test.describe("the assistant", () => {
     await expect(steps.locator('[data-step="ems"]')).toHaveAttribute("aria-current", "step");
     await expect(steps.locator('[data-step="ems"]')).toContainText("its assistant finds your devices");
     await expect(page.getByTestId("assistant-open-admin")).toHaveAttribute("href", /^http:\/\/[^/]+:\d+\/$/);
+    await expect(page.getByTestId("assistant-open-admin")).toHaveAttribute("target", "_blank");
     await expect(steps.locator('[data-step="updates"]')).toContainText("2 security updates are waiting.");
     await expect(steps.locator('[data-step="backup"]')).toHaveAttribute("data-state", "todo");
-    await expect(page.getByTestId("assistant-tasks").locator("[data-task]")).toHaveCount(7);
-    await expect(page.getByTestId("assistant-tasks").locator('[data-task="openAdmin"]')).toHaveAttribute("target", "_blank");
-
-    await page.getByTestId("assistant-updates").click();
-    await onPage(page, "updates");
-    await expect(page.getByTestId("nav-mark-assistant")).toHaveClass(/warning/);
-    for (const [task, id] of [["update", "updates"], ["admin", "admin"], ["network", "network"], ["access", "access"], ["diagnostics", "diagnostics"], ["settings", "settings"]]) {
-      await page.evaluate(() => (globalThis.location.hash = "#/assistant"));
-      await page.getByTestId("assistant-tasks").locator(`[data-task="${task}"]`).click();
-      await onPage(page, id);
-    }
-    for (const [testid, id] of [["assistant-access", "access"], ["assistant-overview", "overview"]]) {
-      await page.evaluate(() => (globalThis.location.hash = "#/assistant"));
+    await expect(page.getByTestId("card-admin")).toContainText("v1.0.0");
+    await expect(page.getByTestId("nav-mark-overview")).toHaveClass(/warning/);
+    for (const [testid, id] of [["assistant-updates", "updates"], ["assistant-access", "access"]]) {
+      await page.evaluate(() => (globalThis.location.hash = "#/overview"));
       await page.getByTestId(testid).click();
       await onPage(page, id);
     }
+  });
 
-    await page.evaluate(() => (globalThis.location.hash = "#/assistant"));
-    await page.getByTestId("assistant-keep").uncheck();
-    expect(await page.evaluate(() => localStorage.getItem("ems-modern.welcome"))).toBe("off");
-    await page.goto("about:blank");
-    await page.goto("/");
-    await expect(page.locator(".app[data-landed]")).toBeVisible();
+  test("a running EMS shows the verdict instead of the steps, and Basic leaves out the host internals Expert shows", async ({ page, request }) => {
+    await resetAppliance(request, { ems_running: true });
+    await signInHere(page);
+    await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "running");
     await expect(page.getByTestId("overview-verdict")).toBeVisible();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("assistant-steps")).toHaveCount(0);
+    await expect(page.locator("section.card", { has: page.getByTestId("card-ems") })).toContainText("Running");
+    await expect(page.getByTestId("card-ems")).not.toContainText("ems-solarflow-api-control");
+    await expect(page.getByTestId("card-admin")).not.toContainText("Container");
+    await expect(page.getByTestId("card-docker")).toHaveCount(0);
+    await expect(page.getByTestId("card-network")).toContainText("Local name");
+    await expect(page.getByTestId("card-network")).not.toContainText("mDNS");
+    await expect(page.getByTestId("card-updates")).not.toContainText("Package index");
+    await page.locator(".topbar .seg button", { hasText: "Expert" }).click();
+    await expect(page.getByTestId("card-docker")).toBeVisible();
+    await expect(page.getByTestId("card-ems")).toContainText("ems-solarflow-api-control");
+    await expect(page.getByTestId("card-network")).toContainText("Local name (mDNS)");
+    await expect(page.getByTestId("card-updates")).toContainText("Package index");
   });
 
   test("a saved backup key ends the optional step; without Docker the step leads to Diagnostics", async ({ page, request }) => {
@@ -181,7 +188,8 @@ test.describe("signing in @smoke", () => {
 });
 
 test.describe("the overview", () => {
-  test("leads with a verdict and the finding, which opens the page that fixes it", async ({ page }) => {
+  test("leads with a verdict and the finding, which opens the page that fixes it", async ({ page, request }) => {
+    await resetAppliance(request, { ems_running: true });
     await createPassword(page);
     await expect(page.getByTestId("overview-verdict")).toHaveText("This appliance is running and needs a little attention.");
     const finding = page.locator('[data-code="security_updates_pending"]');
@@ -199,7 +207,8 @@ test.describe("the overview", () => {
     await expect(page.getByTestId("package-table")).toContainText("openssl");
   });
 
-  test("a page opened from a link takes the focus", async ({ page }) => {
+  test("a page opened from a link takes the focus", async ({ page, request }) => {
+    await resetAppliance(request, { ems_running: true });
     await createPassword(page);
     await page.locator('[data-code="security_updates_pending"]').getByTestId("finding-open-updates").focus();
     await page.keyboard.press("Enter");
@@ -388,7 +397,7 @@ test.describe("the overview", () => {
     await page.locator("#appliance-password").fill(PASSWORD);
     const settings = page.waitForResponse((response) => response.url().includes("/api/settings"));
     await page.getByTestId("sign-in-submit").click();
-    await expect(page.getByTestId("overview-verdict")).toBeVisible();
+    await expect(page.getByTestId("overview-hero")).toBeVisible();
     await settings;
     await expect(page.getByTestId("open-admin")).toHaveCount(0);
   });
@@ -514,7 +523,7 @@ test.describe("plan, confirm, follow, acknowledge @authority", () => {
     await confirmPlan(page);
     await expect(page.getByTestId("reconnect-detail")).toContainText("restarting");
     await page.getByTestId("reconnect-check").click();
-    await expect(page.getByTestId("sign-in-screen").or(page.getByTestId("overview-verdict"))).toBeVisible();
+    await expect(page.getByTestId("sign-in-screen").or(page.getByTestId("overview-hero"))).toBeVisible();
   });
 });
 
@@ -816,7 +825,7 @@ test.describe("EMS Admin @authority", () => {
   test("an appliance that never had EMS Admin offers to install it", async ({ page, request }) => {
     await resetAppliance(request, { never_installed: true });
     await createPassword(page);
-    await expect(page.getByTestId("quick-install-admin")).toBeVisible();
+    await expect(page.getByTestId("assistant-admin")).toBeVisible();
     await open(page, "admin");
     await expect(page.getByTestId("admin-restart")).toHaveCount(0);
     const plan = page.waitForRequest((request) => request.url().includes("/api/admin/plan-install"));
@@ -1140,7 +1149,7 @@ test.describe("settings", () => {
     await page.goto("/");
     await page.locator("#appliance-password").fill(PASSWORD);
     await page.getByTestId("sign-in-submit").click();
-    await expect(page.locator(".app[data-landed]")).toBeVisible();
+    await expect(page.getByTestId("overview-hero")).toBeVisible();
     await open(page, "overview");
     await expect(page.locator('[data-code="password_unconfirmed"]')).toBeVisible();
     await open(page, "access");
@@ -1339,7 +1348,7 @@ test.describe("what the removed Classic console's suite proved", () => {
     await page.locator("#appliance-password").fill("x");
     await page.locator("#appliance-password-confirm").fill("x");
     await page.getByTestId("sign-in-submit").click();
-    await expect(page.locator(".app[data-landed]")).toBeVisible();
+    await expect(page.getByTestId("overview-hero")).toBeVisible();
   });
 
   test("creating the password holds its button and sends one request", async ({ page }) => {
@@ -1353,7 +1362,7 @@ test.describe("what the removed Classic console's suite proved", () => {
     await expect(submit).toBeDisabled();
     await page.locator("#appliance-password-confirm").press("Enter");
     held.release();
-    await expect(page.locator(".app[data-landed]")).toBeVisible();
+    await expect(page.getByTestId("overview-hero")).toBeVisible();
     expect(held.seen.count).toBe(1);
   });
 
@@ -1502,7 +1511,7 @@ test.describe("what the removed Classic console's suite proved", () => {
     await page.getByTestId("admin-restart").click();
     await expect(page.getByTestId("plan-dialog")).toBeVisible();
     await page.reload();
-    await expect(page.locator(".app[data-landed]")).toBeVisible();
+    await expect(page.locator(".app")).toBeVisible();
     await expect(page.getByTestId("operation-banner")).toHaveAttribute("data-state", "awaiting_confirmation");
     await open(page, "admin");
     await expect(page.getByTestId("admin-stop")).toBeDisabled();
@@ -1643,7 +1652,7 @@ test.describe("what the removed Classic console's suite proved", () => {
 
     test("no page scrolls sideways", async ({ page }) => {
       await createPassword(page);
-      const shown = { overview: "overview-verdict", updates: "update-summary-admin", admin: "admin-version", network: "network-hostname", access: "ssh-service", diagnostics: "diag-support", settings: "settings-appliance" };
+      const shown = { overview: "overview-hero", updates: "update-summary-admin", admin: "admin-version", network: "network-hostname", access: "ssh-service", diagnostics: "diag-support", settings: "settings-appliance" };
       for (const [id, testid] of Object.entries(shown)) {
         await page.evaluate((hash) => (globalThis.location.hash = hash), `#/${id}`);
         await expect(page.getByTestId(testid)).toBeVisible();

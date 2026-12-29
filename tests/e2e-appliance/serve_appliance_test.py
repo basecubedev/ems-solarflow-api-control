@@ -27,6 +27,7 @@ from appliance.config import AllowedImages  # noqa: E402
 from appliance.hostprobe import APT_DAILY_UPDATE_STAMP  # noqa: E402
 from tests.helpers.appliance import (  # noqa: E402
     ADMIN_CONTAINER,
+    EMS_CONTAINER,
     INSTALLED_VERSION,
     APT_SIMULATION,
     ADMIN_REPOSITORY,
@@ -38,6 +39,8 @@ from tests.helpers.appliance import (  # noqa: E402
     StaticCatalogue,
     seed_backup_account,
 )
+
+EMS_IMAGE = "ghcr.io/basecubedev/ems-solarflow-api-control:v1.0.0"
 
 OS_RELEASE = """NAME="Raspberry Pi OS"
 VERSION="12 (bookworm)"
@@ -294,6 +297,7 @@ def main():
         )
         host.write_deployment(tag="v1.0.0")
         host.run_container(ADMIN_CONTAINER, f"{ADMIN_REPOSITORY}:v1.0.0")
+        host.containers.pop(EMS_CONTAINER, None)
         host.hostname, host.mdns_published = hostname, None
         host.apt_simulation = APT_SIMULATION
         if options.get("manual_updates"):
@@ -367,6 +371,8 @@ def main():
 
         if options.get("break_compose"):
             (services.paths.install_root / "docker-compose.admin.yml").unlink()
+        if options.get("ems_running"):
+            host.run_container(EMS_CONTAINER, EMS_IMAGE)
         if options.get("never_installed"):
             # A freshly flashed appliance: an empty deployment root and no
             # container that any compose file would describe.

@@ -3,7 +3,7 @@
 ## Purpose
 
 Find the appliance on your network, create its password, and take the first
-steps the [assistant](assistant.md) lists: installing EMS Admin, which then
+steps the [Overview](overview.md) lists: installing EMS Admin, which then
 sets up the EMS. About ten minutes, most of it waiting for downloads.
 
 ## When to use this workflow
@@ -77,9 +77,9 @@ and the password alike — so keep a backup somewhere else.
 **What it changes:** the password is stored on the appliance, and you are
 signed in.
 
-### 3 — Read the assistant
+### 3 — Read the next steps
 
-**What you see:** the console opens on the [assistant](assistant.md). On a
+**What you see:** the console opens on the [Overview](overview.md). On a
 fresh card it says *This appliance is ready for the EMS. Install EMS Admin
 first; it then sets up the EMS.*, and **Next steps** lists **Connect to your
 network** (done, while the cable is in), **Install EMS Admin** as the
@@ -101,8 +101,8 @@ Two things are worth doing before the next step:
 
 ![The EMS Admin page on a fresh card: Install EMS Admin, Not installed, what installing creates, the Version choice set to Latest stable and the Install EMS Admin button](../../assets/screenshots/appliance/appliance-admin-install.png)
 
-**What you select:** **Install EMS Admin** in the assistant, or on the
-Overview's quick actions. Both open the **EMS Admin** page.
+**What you select:** **Install EMS Admin** in the Overview's next steps. It
+opens the **EMS Admin** page.
 
 **What you see:** the card **Install EMS Admin** — *Choose a version, then
 review the plan before anything is written* — and what installing does: it
@@ -121,13 +121,13 @@ writes the deployment and starts the container. The banner at the top of the
 page follows the steps; **Acknowledge** clears it once it says **Completed**.
 On a slow card the download takes several minutes.
 
-**Expected result:** the assistant shows **Install EMS Admin** as **Done**,
+**Expected result:** the Overview shows **Install EMS Admin** as **Done**,
 and **Open EMS Admin** appears at the foot of the side menu.
 
 ### 5 — Set up the EMS in EMS Admin
 
-**What you select:** **Open EMS Admin** — on the assistant's **Set up the EMS**
-row or at the foot of the side menu; both open it in a new tab, so the
+**What you select:** **Open EMS Admin** — on the Overview's **Set up the EMS**
+step or at the foot of the side menu; both open it in a new tab, so the
 Appliance Manager stays open in this one. The EMS Admin console answers on
 port 8090 and asks for the same password.
 
@@ -209,7 +209,6 @@ console has taken over setting up the EMS.
 
 ## Recovery or next steps
 
-- What the steps on the start page mean → [The assistant](assistant.md)
-- What each part of the overview means → [Overview page](overview.md)
+- What the steps and each part of the start page mean → [Overview page](overview.md)
 - Move the appliance onto WLAN, set the time zone → [Network](network.md)
 - Set up the EMS → [EMS Admin guided setup](../admin/guided-setup.md)

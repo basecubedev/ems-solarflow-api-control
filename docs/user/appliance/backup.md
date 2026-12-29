@@ -12,7 +12,7 @@ account, and grants a root-capable shell when you need one.
 
 - Before an operating-system update, and regularly: a backup on the card itself
   is lost with the card.
-- The assistant's optional **Set up backup access** row is still **To do**.
+- The Overview's optional **Set up backup access** step is still **To do**.
 - You need a shell on the appliance.
 
 ## Prerequisites
@@ -61,8 +61,8 @@ public keys are accepted.*
 3. Press **Add key**, check the plan — *Add an SSH public key*, with the key's
    type, comment and fingerprint — and press **Add key** again.
 
-**Expected result:** **Keys for ems-backup** lists the key, and the assistant's
-**Set up backup access** reads **Done**.
+**Expected result:** **Keys for ems-backup** lists the key, and the Overview's
+**Set up backup access** step reads **Done**.
 
 ### 3 — Check what the account can see
 

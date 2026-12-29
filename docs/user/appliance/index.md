@@ -28,10 +28,11 @@ warnings and recovery.
 ## Not sure where to start?
 
 Open the Appliance Manager at its address and it starts on the
-[assistant](assistant.md): it says what is still to do on this Raspberry Pi —
+[Overview](overview.md): until the EMS runs it says what is still to do on this
+Raspberry Pi —
 connect it to your network, install EMS Admin, set up the EMS, install security
 updates and, optionally, set up backup access — highlights the next step with
-its button, and links to the page for anything else you came to do.
+its button. Every other page is in the menu.
 
 ## Choose your guide
 
@@ -39,7 +40,7 @@ its button, and links to the page for anything else you came to do.
 | --- | --- |
 | Put the appliance on a card for the first time | [Flashing the card](install.md) |
 | Find the box on your network, set its password, install EMS Admin | [First start](first-start.md) |
-| Know where to start, or what is still open | [The assistant](assistant.md) |
+| Know where to start, or what is still open | [Overview page](overview.md#1--before-the-ems-runs-read-the-welcome) |
 | Understand what the main page is telling you, and how a change is made | [Overview page](overview.md) |
 | Update the operating system | [Updates](updates.md#the-operating-system) |
 | Update EMS Admin or the Appliance Manager itself | [Updates](updates.md#the-appliance-manager) |
@@ -59,8 +60,7 @@ System: Diagnostics · Settings
 
 | Page | What it shows and does |
 | --- | --- |
-| **Overview** | *What this Raspberry Pi is doing, and anything that needs you*: one verdict, what needs your attention, tiles for the board, the EMS, EMS Admin, updates, Docker and the network, and the quick actions — see [Overview page](overview.md) |
-| **Assistant** | *What is still to do on this appliance, and the way to what you came for* — see [The assistant](assistant.md) |
+| **Overview** | *What this Raspberry Pi is doing, and anything that needs you*: the welcome and the next steps until the EMS runs, then one verdict; what needs your attention, tiles for the board, the EMS, EMS Admin, updates, Docker and the network, and the quick actions — see [Overview page](overview.md) |
 | **Updates** | *Appliance Manager, EMS Admin and Raspberry Pi OS in one place* — see [Updates](updates.md) |
 | **EMS Admin** | *Restart, repair and roll back the EMS Admin container*, its known-good versions and its log; on a fresh card, installing it — see [When it stops working](recovery.md#ems-admin-or-the-ems-is-not-running) |
 | **Network** | *WLAN, hostname and time zone* — see [Network](network.md) |
@@ -106,7 +106,7 @@ you acknowledge its result; see
 | **Confirm** (or **Install**, **Apply**, **Restart** …) in a plan | Yes | Yes |
 | **Cancel**, the close button or Esc in a plan | — | No — the plan is dropped |
 | **Change password** on Settings | Yes | Yes, and signs every session out |
-| Appearance, language, Basic/Expert, the assistant's choice to open | — | No — this browser only |
+| Appearance, language, Basic/Expert | — | No — this browser only |
 
 ## Browsers, and the removed Classic console
 

@@ -629,8 +629,8 @@ The first start, step by step in [First start](../user/appliance/first-start.md)
 3. **Set the time zone** under **Network → Change the time zone**, before EMS
    Admin is installed (see above).
 4. **Install EMS Admin** on the **EMS Admin** page; the console opens on its
-   [assistant](../user/appliance/assistant.md), which lists it as the next
-   step.
+   [Overview](../user/appliance/overview.md), whose next steps list it as the
+   one to take.
 
 Before authentication the interface exposes nothing but the login page and
 whether a password exists yet.

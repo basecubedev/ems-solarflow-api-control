@@ -73,8 +73,8 @@ def test_the_guide_a_row_names_really_embeds_it(name):
 def test_the_minimum_set_the_task_specified_is_complete():
     """The screens the guides cannot do without, by name.
 
-    The sign-in, the assistant on a fresh and an installed appliance, the
-    overview on a desktop and a phone, an update planned and running, and the
+    The sign-in, the overview on a fresh card, with the EMS running and on a
+    phone, an update planned and running, and the
     pages for WLAN, backup access and recovery, and the two appearance axes
     Modern has.
     """
@@ -82,8 +82,7 @@ def test_the_minimum_set_the_task_specified_is_complete():
     required = {
         "appliance-first-start-password",
         "appliance-login",
-        "appliance-assistant-fresh",
-        "appliance-assistant",
+        "appliance-overview-fresh",
         "appliance-overview",
         "appliance-overview-phone",
         "appliance-update-plan",
