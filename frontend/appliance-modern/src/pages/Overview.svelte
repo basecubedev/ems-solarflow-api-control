@@ -13,10 +13,11 @@
   import { href } from "../app/router.svelte.js";
   import { host } from "../state/host.svelte.js";
   import { session } from "../state/session.svelte.js";
+  import { actions } from "../state/actions.svelte.js";
   import { detail } from "../state/prefs.svelte.js";
   import { findingWords, overviewVerdict, rankedFindings, sessionFindings } from "../lib/findings.js";
   import { adminContainer, adminHealth, adminTransitionLive, adminVersion, daemonState, dockerCondition, dockerStopped, dockerTone, emsContainer, gigabytes, indexAgeWords, osTiles, securityUpdatesOffered, systemVerdict, updatesInDoubt } from "../lib/host.js";
-  import { adminRepairPlan, lifecyclePlan, powerPlan, securityUpdatesPlan } from "../lib/plans.js";
+  import { adminRepairPlan, firstStartPlan, lifecyclePlan, powerPlan, securityUpdatesPlan } from "../lib/plans.js";
   import { CONNECTIVITY, CONTAINER_STATES, containerTone, word } from "../lib/words.js";
   import { SETUP_KINDS, applianceKind, assistantSteps, readStatus, uncoveredFindings } from "../lib/assistant.js";
   import { adminLink } from "../lib/links.js";
@@ -70,6 +71,14 @@
       </p>
     </div>
   </div>
+  {#if setup && actions.handoff}
+    <p class="note first-start" data-testid="first-start-waiting"><Icon name="loader" />{t("firstStart.waiting")}</p>
+  {:else if kind === "bootstrap"}
+    <div class="first-start" data-testid="first-start">
+      <PlanButton plan={firstStartPlan()} label={t("firstStart.button")} icon="play" small={false} testid="first-start-plan" />
+      <p class="muted">{t("firstStart.hint")}</p>
+    </div>
+  {/if}
   {#if findings.length}
     <div class="hero-findings"><FindingList {findings} {status} page="overview" /></div>
   {/if}
@@ -200,6 +209,8 @@
   .hero-text p { margin: 4px 0 0; font-size: 13px; }
   .hero-text p.lead { font-size: 14px; }
   .hero-findings { margin-top: var(--s4); }
+  .first-start { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3) var(--s4); margin: var(--s4) 0 0; }
+  .first-start p { margin: 0; flex: 1 1 280px; font-size: 13px; }
   .big { font-size: 22px; font-weight: 650; margin: 0 0 var(--s3); }
   .usage { margin-top: var(--s3); }
   .quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }

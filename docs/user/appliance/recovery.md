@@ -112,7 +112,7 @@ On the **EMS Admin** page — *Restart, repair and roll back the EMS Admin
 container* — in this order:
 
 1. **If EMS Admin is not installed,** the page offers one thing: **Install EMS
-   Admin**. See [First start](first-start.md#4--install-ems-admin).
+   Admin**. See [First start](first-start.md#4--set-up-ems-with-one-click).
 2. **If it is installed but not healthy,** press **Restart** under **Start,
    stop or restart** and confirm the plan. **Start** brings back a stopped
    container; all three leave its version alone.

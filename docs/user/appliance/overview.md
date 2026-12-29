@@ -33,7 +33,7 @@ anything by itself.
 
 ### 1 — Before the EMS runs: read the welcome
 
-![The Overview on a freshly flashed appliance: the welcome says the appliance is ready for the EMS; the next steps with Install EMS Admin highlighted, Set up the EMS later, the network done, security updates and backup access still to do; then the tiles for the Raspberry Pi, the updates and the network, and the quick actions for updates and power](../../assets/screenshots/appliance/appliance-overview-fresh.png)
+![The Overview on a freshly flashed appliance: the welcome says the appliance is ready for the EMS and carries the Set up EMS button; the next steps with Install EMS Admin highlighted and Choose a version, Set up the EMS later, the network done, security updates and backup access still to do; then the tiles for the Raspberry Pi, the updates and the network, and the quick actions for updates and power](../../assets/screenshots/appliance/appliance-overview-fresh.png)
 
 **What you see:** while the EMS does not run, *Welcome to EMS SolarFlow* at the
 top, and one sentence that says what the appliance is right now:
@@ -61,7 +61,23 @@ updates waiting. The menu's dots still count them.
 On a fresh card the **EMS** and **EMS Admin** tiles and the **EMS Admin
 recovery** quick actions are left out: there is nothing to show or restart yet.
 
-**What it changes:** nothing.
+**Set up EMS.** On a fresh card, while Docker runs, the welcome carries one
+button, **Set up EMS** — *Installs the latest stable EMS Admin and then opens
+it, to find your devices and start the EMS. You read the plan first.* It plans
+the install of the latest stable EMS Admin: you read the plan and press
+**Install**, and the banner follows the install. Once it has succeeded and EMS
+Admin has an address, the console acknowledges the install and opens EMS Admin
+in this tab, where its welcome screen sets up the EMS — see
+[First start](first-start.md#4--set-up-ems-with-one-click). While it installs,
+the welcome says *EMS Admin is being installed. It opens here by itself once it
+is ready.* An install that does not succeed opens nothing: the banner says
+what happened, and the button is offered again. For another version, **Choose
+a version** on the **Install EMS Admin** step opens the EMS Admin page.
+
+Only the tab that pressed the button goes on to EMS Admin, and only for that
+install; a reload while it runs leaves the tab on the Overview.
+
+**What it changes:** nothing, until you confirm the plan of **Set up EMS**.
 
 ### 2 — Before the EMS runs: work through the next steps
 
@@ -119,7 +135,7 @@ Docker first:
 | The appliance reports | The row says | State and button |
 | --- | --- | --- |
 | Docker is stopped or not installed | *Docker does not run, so EMS Admin cannot run either. Diagnostics says more.* | **To do**, **Open Diagnostics** |
-| No EMS Admin deployment and no container: a fresh card | *Nothing is installed yet. EMS Admin sets up the EMS and keeps it up to date.* | **To do**, **Install EMS Admin**, which opens the EMS Admin page |
+| No EMS Admin deployment and no container: a fresh card | *Nothing is installed yet. EMS Admin sets up the EMS and keeps it up to date.* | **To do**, **Choose a version**, which opens the EMS Admin page; **Set up EMS** in the welcome installs the latest stable one |
 | A deployment, but the container is gone | *The EMS Admin container is gone. Repair it on the EMS Admin page.* | **To do**, **Restart or repair** |
 | The container exists but does not run | *EMS Admin is installed but does not run. Start or repair it.* | **To do**, **Restart or repair** |
 | It runs, and its health check has not answered yet | *EMS Admin is starting; its health check has not answered yet.* | **Unknown**, no button: wait |
@@ -350,7 +366,7 @@ setpoint matters.
 
 ## Recovery or next steps
 
-- Install EMS Admin → [First start](first-start.md#4--install-ems-admin)
+- Install EMS Admin with one click → [First start](first-start.md#4--set-up-ems-with-one-click)
 - Set up the EMS → the EMS Admin console's [assistant](../admin/assistant.md)
   and [guided setup](../admin/guided-setup.md)
 - Updates in detail → [Updates](updates.md)

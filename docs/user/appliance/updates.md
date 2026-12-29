@@ -229,7 +229,7 @@ running one is replaced* — holds the rest:
 
 On a fresh card the card says **Not installed** and **Install EMS Admin** opens
 the EMS Admin page, where the first installation starts; see
-[First start](first-start.md#4--install-ems-admin). While Docker does not run,
+[First start](first-start.md#4--set-up-ems-with-one-click). While Docker does not run,
 or while the EMS Admin console is replacing itself, no version can be
 installed, and the card says why.
 

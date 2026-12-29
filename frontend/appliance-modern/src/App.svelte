@@ -27,12 +27,12 @@
   import { prefs } from "./state/prefs.svelte.js";
   import { session, logout } from "./state/session.svelte.js";
   import { host, ensure, pollWhile, refresh, resetHost, stopPolling } from "./state/host.svelte.js";
-  import { actions, forgetPlan } from "./state/actions.svelte.js";
+  import { actions, finishFirstStart, forgetPlan } from "./state/actions.svelte.js";
   import { adminLink } from "./lib/links.js";
   import About from "../../shared/widgets/About.svelte";
   import { REPOSITORY } from "../../shared/lib/about.js";
   import { attentionBySection, sessionFindings } from "./lib/findings.js";
-  import { URGENT_STEPS, assistantMark, assistantSteps, markedSteps } from "./lib/assistant.js";
+  import { URGENT_STEPS, assistantMark, assistantSteps, firstStartStep, markedSteps } from "./lib/assistant.js";
 
   /** The whole console is one bundle: a Manager update replaces every file at once, and a page split across two versions is worse than one more kilobyte. */
   const PAGES = { overview: Overview, updates: Updates, admin: Admin, network: Network, access: Access, diagnostics: Diagnostics, settings: Settings, about: About };
@@ -120,6 +120,13 @@
     lastAdmin = adminLink(globalThis.location, host.settings, host.status);
     return lastAdmin;
   });
+  /** A one-click first start confirmed in this tab opens EMS Admin once its install has succeeded and EMS Admin has an address. */
+  $effect(() => {
+    const step = firstStartStep(actions.handoff, host.operation, admin);
+    if (step === "drop") actions.handoff = "";
+    else if (step === "open") untrack(() => finishFirstStart(admin));
+  });
+
   const version = $derived(host.status?.appliance_version || session.version);
   const versionLine = $derived(version ? t("app.version", { version }) : "");
   const marks = $derived(attentionBySection(host.status, sessionFindings(session.audit, session.confirmed)));

@@ -20,6 +20,11 @@ export function adminInstallPlan(channel, tag, reinstall, key = "install-plan") 
   };
 }
 
+/** The one-click first start: the latest stable EMS Admin, which the console then opens once it runs. */
+export function firstStartPlan() {
+  return { ...adminInstallPlan("latest_stable", "", false, "first-start"), handoff: true };
+}
+
 export function securityUpdatesPlan(key = "security-updates") {
   return { key, endpoint: "/api/updates/plan", body: { scope: "security" }, title: { key: "plan.title.securityUpdates" }, confirm: "plan.install" };
 }

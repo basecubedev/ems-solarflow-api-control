@@ -170,3 +170,17 @@ export function uncoveredFindings(findings, steps) {
   const covered = new Set(steps.filter((step) => step.state !== "done").flatMap((step) => STEP_FINDINGS[step.id] || []));
   return (findings || []).filter((finding) => !covered.has(finding && finding.code));
 }
+
+/**
+ * Where a one-click first start this page began stands: "" when there is
+ * none, "wait" while its install runs or EMS Admin has no address yet,
+ * "open" once the install succeeded and EMS Admin has an address, "drop"
+ * when it ended any other way or the operation is no longer the one shown.
+ */
+export function firstStartStep(handoff, operation, adminHref) {
+  if (!handoff) return "";
+  if (!operation || operation.operation_id !== handoff) return "drop";
+  if (!operation.settled) return "wait";
+  if (operation.state !== "succeeded") return "drop";
+  return adminHref ? "open" : "wait";
+}

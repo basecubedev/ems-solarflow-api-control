@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { adminInstallPlan, firstStartPlan } from "../src/lib/plans.js";
 import {
   ASSISTANT_STATES,
   APPLIANCE_KINDS,
@@ -13,6 +14,7 @@ import {
   SETUP_KINDS,
   STEP_FINDINGS,
   uncoveredFindings,
+  firstStartStep,
   applianceKind,
   assistantMark,
   assistantSteps,
@@ -180,6 +182,30 @@ test("the welcome leaves a finding to the open step that says it, and shows it o
 test("every finding a step stands for is one the agent raises", () => {
   const text = server("status.py");
   for (const code of Object.values(STEP_FINDINGS).flat()) assert.ok(text.includes(`"${code}"`), code);
+});
+
+test("the one-click first start plans the latest stable EMS Admin, nothing else, and asks to open it afterwards", () => {
+  const plan = firstStartPlan();
+  assert.deepEqual(plan.body, { channel: "latest_stable", reinstall: false });
+  assert.equal(plan.endpoint, adminInstallPlan("latest_stable", "", false).endpoint);
+  assert.equal(plan.key, "first-start");
+  assert.equal(plan.handoff, true);
+  assert.equal(adminInstallPlan("latest_stable", "", false).handoff, undefined);
+});
+
+test("the first start opens EMS Admin only after its own install succeeded and EMS Admin has an address", () => {
+  const op = (patch) => ({ operation_id: "op-1", type: "admin.install", state: "running", settled: false, ...patch });
+  const href = "http://pi:8090/";
+  assert.equal(firstStartStep("", op({ state: "succeeded", settled: true }), href), "");
+  assert.equal(firstStartStep("op-1", op(), href), "wait");
+  assert.equal(firstStartStep("op-1", op({ state: "verifying" }), href), "wait");
+  assert.equal(firstStartStep("op-1", op({ state: "succeeded", settled: true }), ""), "wait");
+  assert.equal(firstStartStep("op-1", op({ state: "succeeded", settled: true }), href), "open");
+  for (const state of ["failed_recoverable", "failed_terminal", "rolled_back", "manual_action_required", "cancelled"]) {
+    assert.equal(firstStartStep("op-1", op({ state, settled: true }), href), "drop", state);
+  }
+  assert.equal(firstStartStep("op-1", null, href), "drop");
+  assert.equal(firstStartStep("op-1", op({ operation_id: "op-2", state: "succeeded", settled: true }), href), "drop");
 });
 
 test("the status fields the steps read are the ones the agent sends", () => {

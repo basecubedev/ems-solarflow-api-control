@@ -69,8 +69,10 @@
     <a class="btn" class:secondary={!step.next} href={href("network")} data-testid="assistant-network">{t("assistant.step.network.action")}</a>
   {:else if step.id === "admin" && step.kind === "docker"}
     <a class="btn" class:secondary={!step.next} href={href("diagnostics")} data-testid="assistant-diagnostics">{t("assistant.step.admin.diagnostics")}</a>
+  {:else if step.id === "admin" && step.kind === "bootstrap"}
+    <a class="btn secondary" href={href("admin")} data-testid="assistant-admin">{t("assistant.step.admin.version")}</a>
   {:else if step.id === "admin"}
-    <a class="btn" class:secondary={!step.next} href={href("admin")} data-testid="assistant-admin">{step.kind === "bootstrap" ? t("assistant.step.admin.install") : t("assistant.step.admin.repair")}</a>
+    <a class="btn" class:secondary={!step.next} href={href("admin")} data-testid="assistant-admin">{t("assistant.step.admin.repair")}</a>
   {:else if step.id === "ems" && admin}
     <a class="btn" class:secondary={!step.next} href={admin} target="_blank" rel="noopener" data-testid="assistant-open-admin"><Icon name="external-link" size="sm" />{t("nav.openAdmin")}</a>
   {:else if step.id === "updates"}

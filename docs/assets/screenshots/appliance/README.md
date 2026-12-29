@@ -26,7 +26,7 @@ ahead of a clean-tree check -- can never overwrite them.
 | --- | --- | --- |
 | `appliance-first-start-password` | First start — Create the appliance password, both fields | [first-start.md](../../../user/appliance/first-start.md) |
 | `appliance-login` | Sign in on an appliance that has a password, one field | [first-start.md](../../../user/appliance/first-start.md) |
-| `appliance-overview-fresh` | Overview on a freshly flashed card — the welcome, the next steps with Install EMS Admin to do and Set up the EMS later | [overview.md](../../../user/appliance/overview.md) |
+| `appliance-overview-fresh` | Overview on a freshly flashed card — the welcome with Set up EMS, the next steps with Install EMS Admin to do and Set up the EMS later | [overview.md](../../../user/appliance/overview.md) |
 | `appliance-overview` | Overview with the EMS running — the verdict with what needs attention, the tiles, the quick actions | [overview.md](../../../user/appliance/overview.md) |
 | `appliance-overview-phone` | Overview on a phone (390×844), with the bar at the bottom | [appearance.md](../../../user/appliance/appearance.md) |
 | `appliance-phone-more` | The More sheet on a phone: other pages, Quick settings, Open EMS Admin, About & licenses, the bar's pages | [appearance.md](../../../user/appliance/appearance.md) |

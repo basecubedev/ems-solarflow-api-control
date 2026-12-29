@@ -92,6 +92,48 @@ test.describe("the home page", () => {
     await expect(page.getByTestId("assistant-steps")).toBeVisible();
   });
 
+  test("one click on a fresh card installs the latest stable EMS Admin and then opens it in this tab", async ({ page, request }) => {
+    await resetAppliance(request, { never_installed: true, bootstrap_installs: true });
+    await signInHere(page);
+    const manager = new URL(page.url());
+    await page.route((url) => url.port !== manager.port, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>EMS Admin</title><h1>EMS Admin</h1>" }));
+    await expect(page.getByTestId("first-start")).toContainText("latest stable EMS Admin");
+    await expect(page.getByTestId("assistant-admin")).toHaveText("Choose a version");
+    const plan = page.waitForRequest((sent) => sent.url().includes("/api/admin/plan-install"));
+    await page.getByTestId("first-start-plan").click();
+    expect((await plan).postDataJSON()).toMatchObject({ channel: "latest_stable", reinstall: false });
+    await expect(page.getByTestId("plan-creates-deployment")).toContainText("docker-compose.admin.yml");
+    await confirmPlan(page);
+    await page.waitForURL((url) => url.port !== manager.port, { timeout: 30_000 });
+    await expect(page.locator("h1")).toHaveText("EMS Admin");
+    await page.goto(manager.href);
+    await expect(page.getByTestId("operation-banner")).toHaveCount(0);
+    await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "setup");
+  });
+
+  test("a first start whose install does not succeed stays here, says what happened and offers the button again", async ({ page, request }) => {
+    await resetAppliance(request, { never_installed: true });
+    await signInHere(page);
+    await page.getByTestId("first-start-plan").click();
+    await confirmPlan(page);
+    await expect(page.getByTestId("operation-banner")).toHaveAttribute("data-state", /^(failed_recoverable|failed_terminal|manual_action_required|rolled_back)$/, { timeout: 20_000 });
+    await expect(page.getByTestId("first-start-waiting")).toHaveCount(0);
+    await expect(page.getByTestId("first-start-plan")).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("a first start whose plan is dropped opens nothing, and the version choice stays one click away", async ({ page, request }) => {
+    await resetAppliance(request, { never_installed: true });
+    await signInHere(page);
+    await page.getByTestId("first-start-plan").click();
+    await page.getByTestId("plan-cancel").click();
+    await expect(page.getByTestId("plan-dialog")).toBeHidden();
+    await expect(page.getByTestId("first-start-plan")).toBeEnabled();
+    await page.getByTestId("assistant-admin").click();
+    await expect(page).toHaveURL(/\/#\/admin$/);
+    await expect(page.getByTestId("admin-bootstrap-plan")).toBeVisible();
+  });
+
   test("an installed appliance without the EMS lists what is left, and each step leads to its page", async ({ page }) => {
     await signInHere(page);
     await expect(page.getByTestId("overview-hero")).toHaveAttribute("data-kind", "setup");
