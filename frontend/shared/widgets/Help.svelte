@@ -17,10 +17,11 @@
    * false leaves out; ``pageHelp`` false leaves out the page's guide, where the
    * page is not what the reader sees, as behind a sign-in.
    * ``quiet`` draws the code smaller and the chat link as a secondary button,
-   * for a page whose own action stays its one primary button. ``onleave`` runs
-   * when that page is opened, so a popover can close.
+   * for a page whose own action stays its one primary button. ``wide`` sets the
+   * ways in three columns below the chat, for a section across a page.
+   * ``onleave`` runs when that page is opened, so a popover can close.
    */
-  let { support = true, pageHelp = true, quiet = false, onleave = undefined } = $props();
+  let { support = true, pageHelp = true, quiet = false, wide = false, onleave = undefined } = $props();
   const shell = useShell();
 
   const bundle = $derived(supportWay());
@@ -49,7 +50,7 @@
   }
 </script>
 
-<div class="help" data-testid="help">
+<div class="help" class:wide data-testid="help">
   <div class="chat">
     <img class="qr" class:small={quiet} src={chatQr} width={quiet ? 80 : 96} height={quiet ? 80 : 96} alt={t("about.chat.qr")} data-testid="help-chat-qr" />
     <div class="chat-text">
@@ -90,6 +91,10 @@
   .ways a:hover { background: var(--m-surface-3); }
   .way-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; font-size: 13.5px; }
   .ways a > :global(svg.i) { flex: none; color: var(--m-muted); }
+  .help.wide .ways { padding-top: var(--s3); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px var(--s2); }
+  @container content (max-width: 720px) {
+    .help.wide .ways { padding-top: var(--s2); grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 760px) {
     .qr { display: none; }
   }

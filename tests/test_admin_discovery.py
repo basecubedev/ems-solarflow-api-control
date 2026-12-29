@@ -183,7 +183,26 @@ def test_zendure_product_sets_type_and_model():
     assert device is not None
     assert device.model == "solarFlow800Pro2"
     assert device.device_type == "zendure_solarflow800pro2"
-    assert device.display_name == "Zendure solarFlow800Pro2"
+    assert device.display_name == "Zendure SolarFlow 800 Pro 2"
+    assert device.energy_class == "pv_battery"
+
+
+def test_zendure_ac_model_is_named_and_classed_as_an_ac_coupled_battery():
+    report = {**ZENDURE_REPORT_WITH_PRODUCT, "product": "solarFlow2400AC"}
+    device = _probe_single({"/properties/report": report})
+    assert device is not None
+    assert device.display_name == "Zendure SolarFlow 2400 AC"
+    assert device.energy_class == "battery_only"
+    assert device.to_dict()["energy_class"] == "battery_only"
+
+
+def test_zendure_product_the_catalogue_does_not_know_keeps_its_own_name():
+    report = {**ZENDURE_REPORT_WITH_PRODUCT, "product": "solarFlowX9"}
+    device = _probe_single({"/properties/report": report})
+    assert device is not None
+    assert device.model == "solarFlowX9"
+    assert device.display_name == "Zendure solarFlowX9"
+    assert device.energy_class is None
 
 
 def test_zendure_without_product_falls_back_to_unknown_type():

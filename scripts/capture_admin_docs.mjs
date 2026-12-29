@@ -153,9 +153,31 @@ const SHOTS = [
     },
   },
   {
-    file: "admin-assistant-fresh.png",
+    file: "admin-welcome.png",
     scenario: "fresh",
     hash: "",
+    full: true,
+    async prepare(page) {
+      await visible(page.locator('[data-testid="welcome"][data-phase="idle"]'));
+      await visible(page.getByTestId("quick-begin"));
+    },
+  },
+  {
+    file: "admin-automatic-setup-found.png",
+    scenario: "setup",
+    hash: "#/welcome",
+    prefs: { "ems-admin-quick-setup": JSON.stringify({ phase: "review" }) },
+    async prepare(page) {
+      await appReady(page);
+      await visible(page.getByTestId("quick-review"));
+      await page.locator('[data-testid="quick-found"] li[data-kind="battery"]').nth(1).waitFor();
+      await page.locator('[data-testid="quick-save"]:enabled').waitFor();
+    },
+  },
+  {
+    file: "admin-assistant-fresh.png",
+    scenario: "fresh",
+    hash: "#/assistant",
     async prepare(page) {
       await visible(page.locator('[data-testid="assistant-welcome"][data-kind="none"]'));
       await visible(page.locator('[data-step="install"][data-state="todo"]'));

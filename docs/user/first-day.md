@@ -50,9 +50,13 @@ the Appliance Manager.
 
 ## 2 — Set it up in the browser
 
-The app opens on its [assistant](admin/assistant.md), which always says what is
-still to do. On a new machine it offers **Set up a new system**: the guided
-setup, five steps.
+On a new machine the app opens on its welcome screen. It shows two equal ways
+side by side, each with its advantages and drawbacks:
+
+- **Set up automatically** searches your network, shows the batteries and the
+  grid meter it found, and after **Save and start** sets everything up with the
+  recommended settings. See [Automatic setup](admin/automatic-setup.md).
+- **Set up step by step** is the guided setup, five steps:
 
 | Step | What happens | What you do |
 | --- | --- | --- |

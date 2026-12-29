@@ -26,7 +26,7 @@ async function openModern(page: Page, hash = "") {
   await page.goto(`/${hash}`);
   await signIn(page);
   await expect(page.locator(".app")).toBeVisible();
-  if (!hash) await expect(page).toHaveURL(/\/#\/assistant$/);
+  if (!hash) await expect(page).toHaveURL(/\/#\/welcome$/);
 }
 
 
@@ -48,7 +48,7 @@ test.describe("Modern Admin: signing in", { tag: ["@smoke"] }, () => {
 
     await page.fill("#admin-password", ADMIN_PASSWORD);
     await page.getByTestId("sign-in-submit").click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Assistant");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Get started");
 
     await page.evaluate(() => {
       const seen = { signIn: false };
@@ -98,7 +98,7 @@ test.describe("Modern Admin: signing in", { tag: ["@smoke"] }, () => {
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page.locator(".app")).toBeVisible();
     await expect(page.getByTestId("sign-in-screen")).toHaveCount(0);
-    await expect(page).toHaveURL(/#\/assistant$/);
+    await expect(page).toHaveURL(/#\/welcome$/);
   });
 
   test("a password file the console cannot read shows the repair, never a password form", async ({ page }) => {
@@ -157,15 +157,15 @@ async function opens(page: Page, task: string, address: RegExp, target: string) 
 }
 
 test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
-  test("with nothing installed the app opens on it, and the guided setup comes first", async ({ page }) => {
-    await openModern(page);
+  test("with nothing installed its first step leads to the welcome screen, where the app opens", async ({ page }) => {
+    await openModern(page, "#/assistant");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Assistant");
     const steps = page.getByTestId("assistant-steps");
     await expect(steps.locator('[data-step="install"]')).toHaveAttribute("data-state", "todo");
     await expect(steps.locator('[data-step="install"]')).toHaveClass(/next/);
     await expect(steps.locator('[data-step="install"]')).toHaveAttribute("aria-current", "step");
     await expect(steps.locator('[data-step="devices"]')).not.toHaveAttribute("aria-current", "step");
-    await expect(page.getByTestId("assistant-setup")).toHaveAttribute("href", "#/setup");
+    await expect(page.getByTestId("assistant-setup")).toHaveAttribute("href", "#/welcome");
     await expect(page.getByTestId("assistant-setup")).not.toHaveClass(/secondary/);
     await expect(page.getByTestId("assistant-restore")).toHaveAttribute("href", "#/backups/restore");
     await expect(steps.locator('[data-step="devices"]')).toHaveAttribute("data-state", "later");
@@ -184,7 +184,7 @@ test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("nav-mark-assistant")).toHaveClass(/warning/);
 
     await landedAt(page, "/");
-    await expect(page).toHaveURL(/\/#\/assistant$/);
+    await expect(page).toHaveURL(/\/#\/welcome$/);
     await page.goBack();
     await expect(page).toHaveURL("about:blank");
     await page.goto("/#/assistant");
@@ -194,8 +194,8 @@ test.describe("Modern Admin: the assistant", { tag: ["@smoke"] }, () => {
     await expect(page.getByTestId("bring-back")).toBeFocused();
     await page.goto("/#/assistant");
     await page.getByTestId("assistant-setup").click();
-    await expect(page).toHaveURL(/\/#\/setup$/);
-    await expect(page.getByTestId("setup-begin")).toBeEnabled();
+    await expect(page).toHaveURL(/\/#\/welcome$/);
+    await expect(page.getByTestId("quick-begin")).toBeEnabled();
   });
 
   test("an unfinished guided setup opens in place of it, at the bare address and at its own", async ({ page }) => {
@@ -2479,7 +2479,7 @@ test.describe("Modern Admin: on a phone", { tag: ["@smoke"] }, () => {
   });
 
   test("with nothing set up the bar and More hold only the console's pages, and return the dashboard's once it is", async ({ page, seedAdminScenario }) => {
-    await openModern(page);
+    await openModern(page, "#/status");
     const bar = page.locator(".bottom-nav");
     await expect(bar.locator("a .slot-label")).toHaveText(["Status", "Assistant", "Updates", "Settings"]);
     await page.getByTestId("nav-more").click();
@@ -2589,7 +2589,7 @@ test.describe("Modern Admin: About & licenses", () => {
   });
 
   test("the page names the license, the community notice and every component it is built from", async ({ page }) => {
-    await openModern(page);
+    await openModern(page, "#/status");
     await page.getByTestId("nav-about").click();
     await expect(page).toHaveURL(/#\/about$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("About & licenses");
@@ -2619,7 +2619,7 @@ test.describe("Modern Admin: the running build where the menu ends", { tag: ["@s
 
   test("a latest build is named by its number and commit, in the menu and in More on a phone", async ({ page }) => {
     await page.route("**/build.json", (route: Route) => route.fulfill({ json: { version: "latest", revision: COMMIT, build_id: `latest-${COMMIT.slice(0, 12)}-1-1`, build_serial: "812", channel: "latest" } }));
-    await openModern(page);
+    await openModern(page, "#/status");
 
     await expect(page.getByTestId("nav-version")).toHaveText("latest · build 812 · 9168b7a");
 
@@ -2630,7 +2630,7 @@ test.describe("Modern Admin: the running build where the menu ends", { tag: ["@s
 
   test("a release is named by its version, as on the About page", async ({ page }) => {
     await page.route("**/build.json", (route: Route) => route.fulfill({ json: { version: "v0.10.9", revision: COMMIT, build_id: `v0.10.9-${COMMIT.slice(0, 12)}-1-1`, build_serial: "812", channel: "stable" } }));
-    await openModern(page);
+    await openModern(page, "#/status");
 
     await expect(page.getByTestId("nav-version")).toHaveText("v0.10.9");
     await page.getByTestId("nav-about").click();
@@ -2647,7 +2647,7 @@ test.describe("Modern Admin: the running build where the menu ends", { tag: ["@s
         ? route.fulfill({ json: { version: "v0.10.9", revision: COMMIT, build_id: `v0.10.9-${COMMIT.slice(0, 12)}-1-1`, build_serial: "812", channel: "stable" } })
         : route.fulfill({ status: 503, body: "" });
     });
-    await openModern(page);
+    await openModern(page, "#/status");
     await expect(page.locator(".app")).toBeVisible();
     await expect.poll(() => calls).toBeGreaterThan(0);
     await expect(page.getByTestId("nav-version")).toHaveCount(0);

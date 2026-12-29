@@ -77,7 +77,7 @@
     <a class="btn" class:secondary={!step.next} href={href("status")} data-testid="assistant-missing">{t("assistant.step.install.missing")}</a>
     <a class="btn secondary" href={href("setup")} data-testid="assistant-setup"><Icon name="play" size="sm" />{t("overview.startSetup")}</a>
   {:else if step.id === "install"}
-    <a class="btn" class:secondary={!step.next} href={href("setup")} data-testid="assistant-setup"><Icon name="play" size="sm" />{t("overview.startSetup")}</a>
+    <a class="btn" class:secondary={!step.next} href={href(step.kind === "none" ? "welcome" : "setup")} data-testid="assistant-setup"><Icon name="play" size="sm" />{t("overview.startSetup")}</a>
     {#if step.kind === "partial"}
       <a class="btn secondary" href={href("status")} data-testid="assistant-missing">{t("assistant.step.install.missing")}</a>
     {:else}

@@ -27,6 +27,8 @@ hostnames.
 | `admin-overview.png` | Overview — everything in order, the four tiles, Control & safety, Versions | `installed` |
 | `admin-overview-phone.png` | Status on a phone (390×844), with the bar at the bottom | `installed` |
 | `admin-phone-more.png` | The More sheet on a phone: other pages, Quick settings | `installed` |
+| `admin-welcome.png` | Welcome screen on a host with nothing installed, without the side menu — Automatic and Step by step side by side with their advantages and drawbacks, Restore a backup and Need help? below | `fresh` |
+| `admin-automatic-setup-found.png` | Automatic setup — the grid meter and the batteries it found, before Save and start | `setup` |
 | `admin-guided-setup-begin.png` | Guided setup — the start card with the five steps | `fresh` |
 | `admin-guided-setup-start.png` | Guided setup — 01 System Build, verified and ready | `setup` |
 | `admin-discovery-preview.png` | Guided setup — 02 Devices: search sources, progress, devices found | `setup` |

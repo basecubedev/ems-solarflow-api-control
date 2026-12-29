@@ -36,6 +36,7 @@ export const PAGES = Object.freeze([
   { id: "diagnostics", icon: "stethoscope", group: "admin", area: "admin", guide: "admin.diagnostics" },
   { id: "system", icon: "hard-drive", group: "admin", area: "admin", guide: "admin.system" },
   { id: "setup", icon: "package-plus", group: "admin", area: "admin", guide: "admin.setup", hidden: true },
+  { id: "welcome", icon: "wand-sparkles", group: "admin", area: "admin", guide: "admin.welcome", hidden: true, installer: true },
   { id: "about", icon: "info", group: "admin", area: "ems", shortLabel: "nav.about.short", guide: "admin.about", hidden: true },
 ]);
 

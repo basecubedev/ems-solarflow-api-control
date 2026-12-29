@@ -33,6 +33,7 @@ export const GUIDES = Object.freeze({
   "admin.diagnostics": "user/admin/diagnostics-recovery.md",
   "admin.system": "user/admin/maintenance.md#6--look-at-the-systems-files",
   "admin.setup": "user/admin/guided-setup.md",
+  "admin.welcome": "user/admin/automatic-setup.md",
   "admin.about": "user/admin/index.md#the-pages",
   "appliance.overview": "user/appliance/overview.md",
   "appliance.assistant": "user/appliance/assistant.md",

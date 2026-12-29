@@ -369,6 +369,8 @@ dialog.modal::backdrop { background: var(--m-scrim, rgba(3, 5, 8, 0.72)); }
 .app.rail .sidebar-foot .ghost-link { justify-content: center; }
 .app.rail .nav a { position: relative; }
 .app.rail .nav-mark { position: absolute; top: 7px; right: 12px; margin: 0; }
+.app.installer { grid-template-columns: minmax(0, 1fr); }
+.app.installer .topbar-mark { display: block; }
 
 @media (max-width: 1280px) {
   .span-8, .span-4 { grid-column: span 12; }
@@ -384,6 +386,7 @@ dialog.modal::backdrop { background: var(--m-scrim, rgba(3, 5, 8, 0.72)); }
   .topbar-mark .brand-mark { width: 32px; height: 32px; border-radius: 10px; }
   .topbar .hide-sm { display: none; }
   .content { padding: var(--s4); gap: var(--s4); padding-bottom: 96px; }
+  .app.installer .content { padding-bottom: var(--s4); }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :root { --bottom-nav-height: 62px; }
   .bottom-nav {

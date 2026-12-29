@@ -40,6 +40,7 @@ from ems.config import (
     TIBBER_PULSE_GRID_METER_TYPE,
 )
 from ems.homewizard import HomeWizardError, HomeWizardP1Api
+from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.read_only_devices import (
     AHOYDTU_HTTP_DEVICE_TYPE,
     APSYSTEMS_EZ1_DEVICE_TYPE,
@@ -224,14 +225,17 @@ def _zendure_inverter_candidate(data, ip, port):
         data.get("productKey"),
     )
     missing = [] if serial else ["serial_number"]
+    profile = resolve_hardware_profile(product) if product else None
+    label = profile.display_label if profile else product
     return DiscoveredDevice(
         ip=ip,
         api_family="zendure_local_http",
         device_type=_zendure_device_type(product),
         role_suggestion=ROLE_INVERTER,
         port=port,
-        display_name=f"Zendure {product}" if product else "Zendure SolarFlow device",
+        display_name=f"Zendure {label}" if label else "Zendure SolarFlow device",
         model=product,
+        energy_class=profile.energy_class if profile else None,
         serial_number=serial,
         confidence=0.95 if serial else 0.85,
         config_ready=bool(serial),

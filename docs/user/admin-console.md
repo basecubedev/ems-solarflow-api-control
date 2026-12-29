@@ -22,7 +22,9 @@ only on a trusted local machine.
 
 ## Where to start
 
-Opened at its address, the console starts on its **assistant**: it says what
+On a host with nothing installed the console opens on its welcome screen,
+which sets EMS up with one click or leads to the step-by-step setup; see
+[Automatic setup](admin/automatic-setup.md). Its **assistant** says what
 kind of installation the host has, lists what is still to do — install EMS,
 add your devices, make a first backup — with the button for the next step, and
 links to the page for anything else you came to do. See

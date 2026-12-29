@@ -27,6 +27,7 @@ import { SETUP_STEPS, DOCKER_MODES, DOCKER_STATES, RECOVERY_REASONS } from "../s
 import { BUSY_OPERATIONS, CONFIG_CONFLICTS, CONTINUITY, SWITCH_REASONS } from "../src/lib/setupDraft.js";
 import { AUTOMATIC_FEATURES, DEVICE_KINDS, EDIT_TABS, FEATURE_IDS, HISTORY_KINDS, MQTT_SOURCES, RISKS } from "../src/lib/settings.js";
 import { ASSISTANT_STATES, STEP_IDS, TASKS } from "../src/lib/assistant.js";
+import { QUICK_BLOCKERS, QUICK_STAGES, STOP_REASONS } from "../src/lib/quickSetup.js";
 import { BROKER_ACCESS, BROKER_CHOICE_ERRORS, BROKER_ISSUES as MQTT_BROKER_ISSUES, MAPPING_EDITOR_ISSUES, BROKER_STATES, CONNECT_TYPES, DEVICE_KINDS as MQTT_DEVICE_KINDS, ADOPT_REFUSALS, EMS_CHANGES, EMS_UNKNOWN_REASONS, SAVED_KINDS, LIVE_LABELS, MAPPING_ISSUES, MAPPING_STEPS, SILENCE_REASONS, TARGETS, UNITS, VALUE_REASONS, connectSteps } from "../src/lib/mqtt.js";
 
 const LANGS = ["en", "de", "nl", "fr"];
@@ -103,6 +104,9 @@ test("every generated key family is complete", () => {
     ...INFLUX_REASONS.map((reason) => `backups.scope.influxdb.${reason}`),
     ...AUTOMATIC_FEATURES.map((id) => `feature.${id}`),
     ...ASSISTANT_STATES.map((state) => `assistant.state.${state}`),
+    ...QUICK_STAGES.map((stage) => `quick.stage.${stage}`),
+    ...QUICK_BLOCKERS.map((blocker) => `quick.blocker.${blocker}`),
+    ...STOP_REASONS.map((reason) => `quick.stop.${reason}`),
     ...RELEASE_GROUPS.map((group) => `updates.group.${group.id}`),
     ...[...STEP_IDS, "dashboard"].map((id) => `assistant.step.${id}.title`),
     ...["off", "stopped", "docker", "noAddress"].map((reason) => `assistant.step.dashboard.${reason}`),
@@ -244,6 +248,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "setup.devices.proposalCount.", "setup.hardware.metersFound.", "setup.hardware.ready.", "setup.recovery.",
     "setup.devices.networkCount.", "setup.devices.routerCount.", "setup.devices.credentialCount.", "setup.devices.bridgePasswordCount.",
     "setup.devices.mappingCount.", "setup.config.safetySummary.", "setup.config.advancedChanged.",
+    "quick.stage.", "quick.blocker.", "quick.stop.", "quick.devicesFound.",
     "feature.", "ems.", "assistant.state.", "assistant.lead.", "assistant.task.", "assistant.step.devices.done.", "history.question.",
     ...STEP_IDS.map((id) => `assistant.step.${id}.title`),
     ...["off", "stopped", "docker", "noAddress"].map((reason) => `assistant.step.dashboard.${reason}`),

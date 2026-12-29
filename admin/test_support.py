@@ -64,6 +64,7 @@ from admin.workflow_lifecycle import (
 from ems.control_status import CONFIG_FILE_VERSION, CONTROL_STATUS_SCHEMA_VERSION
 from ems.device_fingerprints import FINGERPRINT_VERSION, device_fingerprints, loaded_devices_record
 from ems.file_io import file_sha256
+from ems.mqtt_control.zendure_profiles import resolve_hardware_profile
 from ems.zendure_mqtt.builtin_broker import mapping_status_path
 
 TEST_MODE_ENV = "EMS_ADMIN_TEST_MODE"
@@ -629,6 +630,7 @@ def _seed_local_api_device(provider, seeded, spec):
         port=port,
         display_name=str(spec.get("display_name") or model),
         model=model,
+        energy_class=getattr(resolve_hardware_profile(model), "energy_class", None),
         serial_number=serial or None,
         confidence=0.95,
         config_ready=bool(spec.get("config_ready", True)),

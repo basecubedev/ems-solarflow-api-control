@@ -60,7 +60,8 @@
         "sources": [
           "mdns",
           "network_scan"
-        ]
+        ],
+        "energy_class": "pv_battery"
       },
       {
         "display_name": "SolarFlow 800 (demo)",
@@ -77,7 +78,8 @@
         "sources": [
           "mdns",
           "network_scan"
-        ]
+        ],
+        "energy_class": "pv_battery"
       },
       {
         "display_name": "Smart meter (3-phase CT, demo)",
@@ -139,7 +141,8 @@
         "sources": [
           "mdns",
           "network_scan"
-        ]
+        ],
+        "energy_class": "pv_battery"
       },
       {
         "display_name": "SolarFlow 800 (demo)",
@@ -156,7 +159,8 @@
         "sources": [
           "mdns",
           "network_scan"
-        ]
+        ],
+        "energy_class": "pv_battery"
       },
       {
         "display_name": "Smart meter (3-phase CT, demo)",
