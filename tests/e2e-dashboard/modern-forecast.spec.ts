@@ -139,6 +139,40 @@ test("the three weather charts zoom together, and Reset zoom in one returns all 
   for (const card of cards) await expect(card.getByTestId("chart-zoom-reset")).toHaveCount(0);
 });
 
+test.describe("in the preview's time zone", () => {
+  test.use({ timezoneId: "Europe/Berlin" });
+
+  test("while nothing points at it, the power chart reads now rather than the evening its forecast runs to", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-05-18T07:40:00Z"));
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+    const card = page.getByTestId("forecast-power");
+    const time = card.locator(".legend-time");
+    await expect(card.locator("canvas").first()).toBeVisible();
+    const now = /^09:(2[5-9]|3\d|40)$/;
+    await expect(time).toHaveText(now);
+
+    await card.locator(".u-over").scrollIntoViewIfNeeded();
+    const plot = (await card.locator(".u-over").boundingBox())!;
+    await page.mouse.move(plot.x + plot.width * 0.85, plot.y + plot.height / 2, { steps: 4 });
+    await expect(time).not.toHaveText(now);
+    await page.mouse.move(plot.x + plot.width / 2, plot.y - 60);
+    await expect(time).toHaveText(now);
+  });
+
+  test("the power chart's resting figures follow the clock", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-05-18T07:40:00Z") });
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+    const time = page.getByTestId("forecast-power").locator(".legend-time");
+    await expect(time).toHaveText("09:30");
+
+    await page.clock.runFor(25 * 60 * 1000);
+
+    await expect(time).toHaveText("10:00");
+  });
+});
+
 test("the status the page asks for every minute keeps a weather chart's zoom: the series are read again for what the reader changes and for a new forecast run", async ({ page }) => {
   await page.clock.install();
   let refreshed = false;

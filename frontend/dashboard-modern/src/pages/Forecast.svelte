@@ -127,9 +127,12 @@
     }
   }
 
+  let clockNow = $state(nowSeconds());
+
   $effect(() => {
     loadStatus();
     const timer = setInterval(() => {
+      clockNow = nowSeconds();
       if (!document.hidden) loadStatus();
     }, 60000);
     return () => clearInterval(timer);
@@ -376,7 +379,7 @@
         {/each}
       </div>
       <Card icon="chart-spline" tone="c-pv" title={t("forecast.chart.power")} subtitle={t(viewId === "today" ? "forecast.chart.powerTodaySub" : "forecast.chart.powerSub")} span="span-12" testid="forecast-power">
-        <TimeChart series={powerSeries} time={power?.time || []} values={power?.values || {}} xRange={power?.range} bands={device ? [] : [{ upper: "pv_p90", lower: "pv_p10", token: ENERGY.pv, label: t("forecast.series.pv_range") }]} label={t("forecast.chart.power")} scope={`${viewId}|${device}`} busy={loading && viewId === "today"} emptyText={t("chart.noData")} sync="forecast" height={300} />
+        <TimeChart restAt={clockNow} series={powerSeries} time={power?.time || []} values={power?.values || {}} xRange={power?.range} bands={device ? [] : [{ upper: "pv_p90", lower: "pv_p10", token: ENERGY.pv, label: t("forecast.series.pv_range") }]} label={t("forecast.chart.power")} scope={`${viewId}|${device}`} busy={loading && viewId === "today"} emptyText={t("chart.noData")} sync="forecast" height={300} />
         <div class="windows">
           <span class="window-chip c-pv"><Icon name="sun" size="sm" />{t("forecast.window.surplus")}: <strong class="num">{window(day.surplus_window)}</strong></span>
           <span class="window-chip c-bat"><Icon name="battery-full" size="sm" />{t("forecast.window.export")}: <strong class="num">{window(day.export_window)}</strong></span>
@@ -389,7 +392,7 @@
       {/if}
       <Card icon="battery-medium" tone="c-soc" title={t("forecast.chart.soc")} subtitle={t("forecast.chart.socSub")} span={device ? "span-12" : "span-6"} testid="forecast-soc">
         {#if soc?.ids?.length}
-          <TimeChart series={socSeries} unit="%" time={soc.time} values={soc.values} xRange={soc.range} bands={device ? [] : [{ upper: "soc_p90", lower: "soc_p10", token: ENERGY.soc, label: t("forecast.series.soc_range") }]} label={t("forecast.chart.soc")} scope={`${viewId}|${device}|soc`} sync="forecast" height={240} />
+          <TimeChart restAt={clockNow} series={socSeries} unit="%" time={soc.time} values={soc.values} xRange={soc.range} bands={device ? [] : [{ upper: "soc_p90", lower: "soc_p10", token: ENERGY.soc, label: t("forecast.series.soc_range") }]} label={t("forecast.chart.soc")} scope={`${viewId}|${device}|soc`} sync="forecast" height={240} />
           <div class="extras">
             {#if day.soc_at_sunrise}<span class="extra"><Icon name="sunrise" size="sm" />{t("forecast.fact.sunrise")}: <strong class="num">{f.percent(day.soc_at_sunrise.p50)}</strong></span>{/if}
             {#if day.min_soc_reached_at}<span class="extra"><Icon name="battery-low" size="sm" />{t("forecast.fact.minimum")}: <strong class="num">{clock(day.min_soc_reached_at.p50)}</strong></span>{/if}
@@ -409,13 +412,13 @@
   {:else if viewId === "weather"}
     {#if ready && weatherChart}
       <Card icon="sun" tone="c-pv" title={t("forecast.chart.irradiance")} subtitle={t("forecast.chart.irradianceSub")} span="span-12" testid="forecast-irradiance">
-        <TimeChart series={weatherChart.series} unit="W/m²" time={ready.time} values={weatherChart.values} xRange={[ready.start, ready.end]} label={t("forecast.chart.irradiance")} scope={`weather|${weatherRange}`} busy={loading} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={280} />
+        <TimeChart restAt={clockNow} series={weatherChart.series} unit="W/m²" time={ready.time} values={weatherChart.values} xRange={[ready.start, ready.end]} label={t("forecast.chart.irradiance")} scope={`weather|${weatherRange}`} busy={loading} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={280} />
       </Card>
       <Card icon="thermometer" tone="c-idle" title={t("forecast.chart.temperature")} span="span-6" testid="forecast-temperature">
-        <TimeChart series={[{ id: "temperature", label: t("forecast.series.temperature"), token: CONDITION_TOKENS.temperature, fill: false }]} unit="°C" time={ready.time} values={{ temperature: ready.temperature }} xRange={[ready.start, ready.end]} label={t("forecast.chart.temperature")} scope={`weather|${weatherRange}|t`} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={220} />
+        <TimeChart restAt={clockNow} series={[{ id: "temperature", label: t("forecast.series.temperature"), token: CONDITION_TOKENS.temperature, fill: false }]} unit="°C" time={ready.time} values={{ temperature: ready.temperature }} xRange={[ready.start, ready.end]} label={t("forecast.chart.temperature")} scope={`weather|${weatherRange}|t`} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={220} />
       </Card>
       <Card icon="cloud" tone="c-idle" title={t("forecast.chart.cloud")} span="span-6" testid="forecast-cloud">
-        <TimeChart series={[{ id: "cloud_cover", label: t("forecast.series.cloud_cover"), token: CONDITION_TOKENS.cloud_cover, unit: "%" }]} unit="%" time={ready.time} values={{ cloud_cover: ready.cloud_cover }} xRange={[ready.start, ready.end]} label={t("forecast.chart.cloud")} scope={`weather|${weatherRange}|c`} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={220} />
+        <TimeChart restAt={clockNow} series={[{ id: "cloud_cover", label: t("forecast.series.cloud_cover"), token: CONDITION_TOKENS.cloud_cover, unit: "%" }]} unit="%" time={ready.time} values={{ cloud_cover: ready.cloud_cover }} xRange={[ready.start, ready.end]} label={t("forecast.chart.cloud")} scope={`weather|${weatherRange}|c`} sync="weather" onzoom={weatherZoomed} follow={weatherZoom} height={220} />
         {#if conditions}
           <div class="extras">
             <span class="extra"><Icon name="cloud-rain" size="sm" />{t("forecast.fact.rain")}: <strong class="num">{f.number(conditions.precipitation, 1)} mm</strong></span>
