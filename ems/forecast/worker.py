@@ -22,11 +22,13 @@ Each tick (``TICK_SECONDS``) does what is due and nothing else:
   issued at the first forecast after 20:00 (for the next days) and after
   half an hour before sunrise (for today) so its accuracy can be scored;
 - yesterday's accuracy, once a day: the day's energy and, hour by hour,
-  how far the kept curve was from the readings; the days of the last
-  ``RESCORE_DAYS`` (within the minute bucket's retention) scored before the
-  hours were, ``RESCORE_CHUNK_DAYS`` per tick, each scored once per run (a
-  day whose scoring failed is tried again after the pause), with the
-  left-out mark it was scored with;
+  how far the kept curve was from the readings, of the two kept forecasts
+  and of the live one, each quarter hour as the forecast last had it before
+  it ended; the days of the last ``RESCORE_DAYS`` (within the minute
+  bucket's retention) scored before the hours or the live forecast were,
+  ``RESCORE_CHUNK_DAYS`` per tick, each scored once per run (a day whose
+  scoring failed is tried again after the pause), with the left-out mark it
+  was scored with;
 - the past year's held-back PV, grid energy and efficiencies, once a night
   after the models, a few days per tick, the days without readings modelled
   at the end (``unused``, ``efficiency``), their weather fetched from the
@@ -819,11 +821,13 @@ class ForecastWorker:
             noon = start + 43200
             utc_day = noon - noon % 86400
             excluded = any(utc_day in days for days in (self.pv_model.excluded_days.values() if self.pv_model else []))
+        kept = {}
         for issued in (ISSUED_DAYAHEAD, ISSUED_INTRADAY):
             forecasts = store.day_forecasts(start, stop, issued)
             day = forecasts.get(date)
             if not day:
                 continue
+            kept[issued] = day
             curve = store.issued_curve(start, stop, issued)
             late = self._late_capture(date, day.get("issued_at")) if issued == ISSUED_INTRADAY else None
             if day.get("pv_kwh_p50") is not None and actual.get("pv_kwh") is not None:
@@ -837,6 +841,38 @@ class ForecastWorker:
                     date, start, issued, day.get("sky"), day["load_kwh_p50"], actual["load_kwh"], kind="load",
                     place=day.get("place"), hourly=hourly_deviation(curve, hours, "load_w", "load"), late_capture=late,
                 )
+        self._score_live(store, start, stop, date, actual, hours, excluded, kept)
+
+    def _score_live(self, store, start, stop, date, actual, hours, excluded, kept):
+        """Score the live forecast of one day as the two kept ones are: each quarter hour as the forecast last had it before the quarter hour ended.
+
+        Every run writes the curve from the quarter hour it runs in, so a
+        past quarter hour holds what the last run before its end said. The
+        day is the sum of its steps, in the steps the curve was written in,
+        scored only when the curve holds every one of them; its sky and place
+        are the kept forecasts'. A day it cannot score is marked so, and the
+        rescoring leaves it.
+        """
+
+        curve = store.issued_curve(start, stop, ISSUED_LATEST)
+        held = sorted(curve)
+        gaps = [later - earlier for earlier, later in zip(held, held[1:])]
+        step = min(gaps) if gaps else CURVE_STEP_SECONDS
+        reference = kept.get(ISSUED_DAYAHEAD) or kept.get(ISSUED_INTRADAY)
+        if reference is None:
+            reference = store.day_forecasts(start, stop, ISSUED_LATEST).get(date) or {}
+        place = reference.get("place") or self.place
+        for kind, series in (("pv", "pv_w"), ("load", "load_w")):
+            values = [(curve.get(at) or {}).get(series) for at in range(start, stop, step)]
+            measured = actual.get(f"{kind}_kwh")
+            if not values or any(value is None for value in values) or measured is None:
+                store.write_unscored(date, start, ISSUED_LATEST, kind=kind, place=place)
+                continue
+            forecast_kwh = round(sum(values) * step / HOUR_SECONDS / 1000.0, 4)
+            store.write_accuracy(
+                date, start, ISSUED_LATEST, reference.get("sky"), forecast_kwh, measured, kind=kind,
+                excluded=excluded if kind == "pv" else False, place=place, hourly=hourly_deviation(curve, hours, series, kind),
+            )
 
     def _late_capture(self, date, issued_at):
         """Whether the morning forecast for ``date`` was kept more than ``LATE_CAPTURE_HOURS`` after the time it is kept from, ``None`` when its time is not known.
@@ -851,13 +887,16 @@ class ForecastWorker:
         return issued_at > since + LATE_CAPTURE_HOURS * HOUR_SECONDS
 
     def _rescore(self, store, now):
-        """Score the hours of the days scored before they were, ``RESCORE_CHUNK_DAYS`` per tick, after the night's scoring."""
+        """Score again the days scored before their hours or their live forecast were, ``RESCORE_CHUNK_DAYS`` per tick, after the night's scoring."""
 
         today = _local(now, self.zone).date()
         if self._scored_day != today or not self._is_due("rescore", now):
             return
         reach = self._rescore_reach()
         pending = store.accuracy_days_without_hours(reach * 86400) if reach else {}
+        if reach:
+            for date, left_out in store.accuracy_days_without_issued(reach * 86400, ISSUED_LATEST).items():
+                pending.setdefault(date, left_out)
         dates = [date for date in sorted(pending) if date < today.isoformat() and date not in self._rescore_tried]
         for date in dates[-RESCORE_CHUNK_DAYS:]:
             day = datetime.strptime(date, "%Y-%m-%d").date()

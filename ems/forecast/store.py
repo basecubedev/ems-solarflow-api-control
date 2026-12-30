@@ -431,6 +431,13 @@ union(tables: [pv, load, imported, exported, house])'''
         tags = {"issued": issued, "kind": kind, "date": date, "sky": sky or "unknown", "place": place or "unknown"}
         self._write([build_line_protocol("forecast_accuracy", tags, fields, int(start) * 1_000_000_000)])
 
+    def write_unscored(self, date, start, issued, kind="pv", place=None):
+        """That a day could not be scored under ``issued``, so the rescoring does not try it again; no range reads it."""
+
+        fields = {"unscored": True, "hourly_deviation_kwh": 0.0, "hourly_actual_kwh": 0.0}
+        tags = {"issued": issued, "kind": kind, "date": date, "sky": "unknown", "place": place or "unknown"}
+        self._write([build_line_protocol("forecast_accuracy", tags, fields, int(start) * 1_000_000_000)])
+
     def hourly_energy(self, start, stop):
         """``{hour_start: {"pv": kWh, "load": kWh}}`` between two instants: each hour with readings in the minute bucket, at their mean power."""
 
@@ -481,6 +488,20 @@ union(tables: [pv, load])'''
         return {
             date: any(str(row.get("excluded")).lower() == "true" for row in rows if row["date"] == date)
             for date in sorted(open_dates)
+        }
+
+    def accuracy_days_without_issued(self, seconds_back, issued):
+        """``{date: excluded}`` of the days scored in the last ``seconds_back`` that hold neither a score under ``issued`` nor the mark that it could not be scored, with whether the day was left out."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: -{int(seconds_back)}s)
+  |> filter(fn: (r) => r._measurement == "forecast_accuracy")
+  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'''
+        rows = [row for row in self.query(flux) if row.get("date")]
+        held = {row["date"] for row in rows if row.get("issued") == issued}
+        return {
+            date: any(str(row.get("excluded")).lower() == "true" for row in rows if row["date"] == date)
+            for date in sorted({row["date"] for row in rows} - held)
         }
 
     def accuracy(self, seconds_back, place, kind="pv", issued=ISSUED_DAYAHEAD):

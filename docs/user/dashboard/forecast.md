@@ -179,11 +179,17 @@ and **Reset zoom** in any of them returns all three.
 ### Accuracy
 
 Every morning the forecast scores yesterday: the forecast of the evening
-before and of that morning against what came, for PV and for consumption. The
-four tiles name each by the day it is for: **forecast for tomorrow** is the one
-made the evening before, the one to trust for what is decided before the day;
-**forecast for today** is the one made that morning, half an hour before
-sunrise, with the night's newer weather.
+before, of that morning and the live one against what came, for PV and for
+consumption, each by the same rules, so the three compare. The six tiles name
+the two kept forecasts by the day they are for and the third by how it is
+made: **forecast for tomorrow** is the one made the evening before, the one to
+trust for what is decided before the day; **forecast for today** is the one
+made that morning, half an hour before sunrise, with the night's newer
+weather; the **live forecast** is each quarter hour as the forecast, which
+runs again every 15 minutes, last had it before the quarter hour ended. A day
+the live forecast does not cover in every quarter hour is not scored live, and
+not tried again. Days scored before the live score existed get it afterwards,
+up to 60 days back where the minute readings still reach.
 
 - **± …** is all the range's deviations together, divided by the energy that
   came, so a sunny day counts more than a dull one: *2.2 kWh of 13.1 kWh off*
@@ -193,10 +199,12 @@ sunrise, with the night's newer weather.
 - **Bias** is what came less the forecast; minus means the forecast was too
   high.
 
-The table lists each day with what was measured and, for both forecasts, what
-it said, how far what came was from it and that in percent of the forecast. A
-day the model left out of learning (snow on the modules, a fault, curtailment
-it could not see) is marked **left out** and counted in none of the figures.
+The table lists each day with what was measured and, for each of the three
+forecasts, what it said, how far what came was from it and that in percent of
+the forecast. On a phone its figures are kWh without the unit, which stands
+once in each column's head. A day the model left out of learning (snow on the
+modules, a fault, curtailment it could not see) is marked **left out** and
+counted in none of the figures.
 
 ### Plant
 

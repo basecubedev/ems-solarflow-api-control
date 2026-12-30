@@ -503,12 +503,21 @@ export function accuracyRows(series) {
   return [...(series?.days || [])].reverse();
 }
 
-/** The accuracy view's tiles: each kept forecast of PV and of consumption, named by the day it is for. */
+/** The forecasts the accuracy view scores, in the order its table lists them: the evening before, that morning, live. */
+export const SCORED_FORECASTS = Object.freeze(["dayahead", "intraday", "latest"]);
+
+/**
+ * The accuracy view's tiles: each scored forecast of PV and of consumption,
+ * named by the day it is for, a row per quantity; ``narrow`` is a tile's
+ * place where two tiles share a row, a row per forecast.
+ */
 export const ACCURACY_TILES = Object.freeze([
-  Object.freeze({ key: "pv_dayahead", kind: "pv", issued: "dayahead", tone: "c-pv", icon: "calendar-clock" }),
-  Object.freeze({ key: "pv_intraday", kind: "pv", issued: "intraday", tone: "c-pv", icon: "sunrise" }),
-  Object.freeze({ key: "load_dayahead", kind: "load", issued: "dayahead", tone: "c-out", icon: "calendar-clock" }),
-  Object.freeze({ key: "load_intraday", kind: "load", issued: "intraday", tone: "c-out", icon: "sunrise" }),
+  Object.freeze({ key: "pv_dayahead", kind: "pv", issued: "dayahead", tone: "c-pv", icon: "calendar-clock", narrow: 1 }),
+  Object.freeze({ key: "pv_intraday", kind: "pv", issued: "intraday", tone: "c-pv", icon: "sunrise", narrow: 3 }),
+  Object.freeze({ key: "pv_latest", kind: "pv", issued: "latest", tone: "c-pv", icon: "activity", narrow: 5 }),
+  Object.freeze({ key: "load_dayahead", kind: "load", issued: "dayahead", tone: "c-out", icon: "calendar-clock", narrow: 2 }),
+  Object.freeze({ key: "load_intraday", kind: "load", issued: "intraday", tone: "c-out", icon: "sunrise", narrow: 4 }),
+  Object.freeze({ key: "load_latest", kind: "load", issued: "latest", tone: "c-out", icon: "activity", narrow: 6 }),
 ]);
 
 const given = (value) => typeof value === "number" && Number.isFinite(value);
@@ -519,6 +528,18 @@ export function signedPercent(format, value) {
   const shown = format.percent(value);
   if (shown === zero || shown.replace(/^[-−]/, "") === zero) return zero;
   return `${value > 0 ? "+" : ""}${shown}`.replace("-", "−");
+}
+
+/**
+ * Energy as a bare number of kWh with one decimal, for a column whose head
+ * names the unit: "8.4", and signed "+0.3", "−1.1", without a sign where it
+ * rounds to nothing.
+ */
+export function bareKwh(format, value, { signed = false } = {}) {
+  if (!given(value) || !signed) return format.number(value, 1);
+  const shown = format.number(Math.abs(value), 1);
+  if (shown === format.number(0, 1)) return shown;
+  return `${value > 0 ? "+" : "−"}${shown}`;
 }
 
 /** One kept forecast of one day: what it said, how far what came was from it in kWh (positive: more came), and its percent; ``null`` without a forecast. */

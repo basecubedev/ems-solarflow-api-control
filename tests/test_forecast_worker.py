@@ -92,10 +92,14 @@ class FakeStore:
         self.accuracy_places = []
         self.accuracy_hourly = {}
         self.accuracy_late = {}
+        self.accuracy_sky = {}
         self.curves = {}
         self.hours = {}
         self.unscored_hours = {}
         self.unscored_asked = []
+        self.unscored_live = {}
+        self.unscored_written = []
+        self.live_held = set()
         self.accuracy_asked = []
         self.weather_read = []
         self.days = {}
@@ -220,6 +224,14 @@ class FakeStore:
         self.accuracy_places.append(place)
         self.accuracy_hourly[(date, issued, kind)] = hourly
         self.accuracy_late[(date, issued, kind)] = late_capture
+        self.accuracy_sky[(date, issued, kind)] = sky
+        if issued == "latest":
+            self.live_held.add(date)
+
+    def write_unscored(self, date, start, issued, kind="pv", place=None):
+        self.unscored_written.append((date, issued, kind))
+        if issued == "latest":
+            self.live_held.add(date)
 
     def issued_curve(self, start, stop, issued):
         return {at: values for at, values in self.curves.get(issued, {}).items() if start <= at < stop}
@@ -230,6 +242,9 @@ class FakeStore:
     def accuracy_days_without_hours(self, seconds_back):
         self.unscored_asked.append(seconds_back)
         return dict(self.unscored_hours)
+
+    def accuracy_days_without_issued(self, seconds_back, issued):
+        return {date: left_out for date, left_out in self.unscored_live.items() if date not in self.live_held} if issued == "latest" else {}
 
     def accuracy(self, seconds_back, place, kind="pv", issued="dayahead"):
         self.accuracy_asked.append(place)
@@ -1766,6 +1781,110 @@ def test_yesterday_is_scored_hour_by_hour_for_both_kept_forecasts(tmp_path):
     assert store.accuracy_hourly[("2026-06-14", "dayahead", "pv")] == (4.8, 12.0)
     assert store.accuracy_hourly[("2026-06-14", "intraday", "pv")] == (0.0, 8.5)
     assert store.accuracy_hourly[("2026-06-14", "dayahead", "load")] == (0.0, 12.0)
+
+
+def test_yesterdays_live_forecast_is_its_quarter_hours_scored_as_the_kept_ones_are(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {
+        "dayahead": {"2026-06-14": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "mixed", "place": "52.52,13.40"}},
+        "intraday": {"2026-06-14": {"pv_kwh_p50": 5.0, "load_kwh_p50": 9.0, "sky": "clear", "place": "elsewhere"}},
+    }
+    start = int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "latest", start, 0.0)
+    for at in range(start + 10 * 3600, start + 14 * 3600, 900):
+        store.curves["latest"][at] = {"pv_w": 1000.0, "load_w": 500.0}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    pv = ("2026-06-14", "latest", "pv", 4.0, 1.0, False)
+    assert pv in store.accuracy_written
+    assert ("2026-06-14", "latest", "load", 12.0, 2.0, False) in store.accuracy_written
+    assert store.accuracy_hourly[("2026-06-14", "latest", "pv")] == (12.0, 12.0)
+    assert store.accuracy_hourly[("2026-06-14", "latest", "load")] == (0.0, 12.0)
+    assert store.accuracy_sky[("2026-06-14", "latest", "pv")] == "mixed"
+    assert store.accuracy_places[store.accuracy_written.index(pv)] == "52.52,13.40"
+    assert store.accuracy_late[("2026-06-14", "latest", "pv")] is None
+
+
+def test_a_live_curve_missing_a_quarter_hour_scores_no_live_day_and_the_kept_ones_still_count(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-14": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    start = int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "latest", start, 300.0)
+    del store.curves["latest"][start + 12 * 3600]
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert [entry for entry in store.accuracy_written if entry[:2] == ("2026-06-14", "latest")] == []
+    assert ("2026-06-14", "latest", "pv") in store.unscored_written
+    assert [entry for entry in store.accuracy_written if entry[:3] == ("2026-06-14", "dayahead", "pv")] == [("2026-06-14", "dayahead", "pv", 4.0, 1.0, False)]
+
+
+def test_a_half_hour_live_curve_is_summed_in_its_own_steps(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-14": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    start = int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp())
+    store.curves["latest"] = {start + step * 1800: {"pv_w": 1000.0 if 20 <= step < 24 else 0.0, "load_w": 500.0} for step in range(48)}
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert ("2026-06-14", "latest", "pv", 2.0, 1.0, False) in store.accuracy_written
+    assert ("2026-06-14", "latest", "load", 12.0, 2.0, False) in store.accuracy_written
+
+
+def test_a_live_day_without_a_kept_forecast_takes_the_live_days_sky_and_this_place(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"latest": {"2026-06-14": {"pv_kwh_p50": 9.0, "load_kwh_p50": 9.0, "sky": "overcast"}}}
+    start = int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "latest", start, 100.0)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    pv = ("2026-06-14", "latest", "pv", 2.4, 1.0, False)
+    assert pv in store.accuracy_written
+    assert store.accuracy_sky[("2026-06-14", "latest", "pv")] == "overcast"
+    assert store.accuracy_places[store.accuracy_written.index(pv)] == instance.place
+
+
+def test_a_day_scored_before_its_live_forecast_was_is_scored_again_with_it_and_keeps_its_left_out_mark(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-10": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    store.unscored_live = {"2026-06-10": True}
+    start = int(datetime(2026, 6, 10, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "latest", start, 250.0)
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert ("2026-06-10", "latest", "pv", 6.0, 1.0, True) in store.accuracy_written
+    assert ("2026-06-10", "latest", "load", 12.0, 2.0, False) in store.accuracy_written
+    assert ("2026-06-10", "dayahead", "pv", 4.0, 1.0, True) in store.accuracy_written
+
+
+def test_a_day_the_live_forecast_cannot_score_is_marked_once_and_left_at_every_later_start(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-10": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    store.unscored_live = {"2026-06-10": False}
+    start = int(datetime(2026, 6, 10, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "latest", start, 250.0)
+    del store.curves["latest"][start + 9 * 3600]
+
+    for restart in range(3):
+        instance, _clock, _store, _weather = _worker(tmp_path, now + restart * 60, store=store)
+        instance.tick()
+
+    assert [entry for entry in store.accuracy_written if entry[:3] == ("2026-06-10", "dayahead", "pv")] == [("2026-06-10", "dayahead", "pv", 4.0, 1.0, False)]
+    assert [entry for entry in store.unscored_written if entry[0] == "2026-06-10"] == [("2026-06-10", "latest", "pv"), ("2026-06-10", "latest", "load")]
 
 
 def test_the_days_scored_before_their_hours_are_scored_again_a_few_per_tick_after_the_night(tmp_path):

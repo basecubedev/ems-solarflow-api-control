@@ -8,7 +8,9 @@ import {
   INTRO_FEATURES,
   UNUSED_PARTS,
   ACCURACY_TILES,
+  SCORED_FORECASTS,
   accuracyCell,
+  bareKwh,
   accuracyRows,
   signedPercent,
   binPath,
@@ -311,9 +313,24 @@ test("an accuracy cell says what was forecast and how far what came was from it"
   assert.deepEqual(accuracyCell({ pv_dayahead_kwh: 5 }, "pv", "dayahead"), { forecast: 5, deviation: null, percent: null });
 });
 
-test("the accuracy tiles are each kept forecast of PV and of consumption", () => {
-  assert.deepEqual(ACCURACY_TILES.map((tile) => tile.key), ["pv_dayahead", "pv_intraday", "load_dayahead", "load_intraday"]);
+test("the accuracy tiles are each scored forecast of PV and of consumption, a row per quantity wide and a row per forecast narrow", () => {
+  assert.deepEqual(SCORED_FORECASTS, ["dayahead", "intraday", "latest"]);
+  assert.deepEqual(ACCURACY_TILES.map((tile) => tile.key), ["pv_dayahead", "pv_intraday", "pv_latest", "load_dayahead", "load_intraday", "load_latest"]);
   for (const tile of ACCURACY_TILES) assert.equal(tile.key, `${tile.kind}_${tile.issued}`);
+  const narrow = [...ACCURACY_TILES].sort((left, right) => left.narrow - right.narrow);
+  assert.deepEqual(narrow.map((tile) => tile.key), ["pv_dayahead", "load_dayahead", "pv_intraday", "load_intraday", "pv_latest", "load_latest"]);
+});
+
+test("a bare kWh figure keeps one decimal, carries its sign when asked, and none where it rounds to nothing", () => {
+  const format = { number: (value, digits) => (typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "—") };
+
+  assert.equal(bareKwh(format, 8.44), "8.4");
+  assert.equal(bareKwh(format, 0.72), "0.7");
+  assert.equal(bareKwh(format, 0.3, { signed: true }), "+0.3");
+  assert.equal(bareKwh(format, -1.06, { signed: true }), "−1.1");
+  assert.equal(bareKwh(format, -0.04, { signed: true }), "0.0");
+  assert.equal(bareKwh(format, null), "—");
+  assert.equal(bareKwh(format, null, { signed: true }), "—");
 });
 
 test("a signed percent carries its sign, and none where it rounds to nothing", () => {
