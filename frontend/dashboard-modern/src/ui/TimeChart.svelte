@@ -60,6 +60,11 @@
    * series' legend mark is a dashed line, a dotted one's (``dash`` of 2 or
    * less) a dotted line. ``unit`` "W/m²" reads the axis as
    * irradiance from zero.
+   * ``restAt`` (epoch seconds, a page's now) is the moment the legend reads
+   * while nothing points at the chart: the last step at or before it that
+   * holds a value, so a chart that runs on into a forecast reads now rather
+   * than its last step. Outside the window shown, and without it, the legend
+   * rests on the last step that holds a value, as a chart of the past does.
    * ``roam`` (``[start, end]``, epoch seconds) lets the window travel and zoom
    * out across that whole stretch rather than only the range shown: the range
    * is a window into it, moved by a swipe, a sideways scroll or the Earlier and
@@ -88,6 +93,7 @@
     oncursor = null,
     roam = null,
     bands = [],
+    restAt = null,
   } = $props();
 
   let host = $state();
@@ -621,7 +627,16 @@
     }
     return null;
   });
-  const shownIndex = $derived(cursorIndex ?? lastIndex);
+  const restIndex = $derived.by(() => {
+    const upper = viewWindow ? viewWindow.max : xRange ? xRange[1] : shown.to;
+    if (!Number.isFinite(restAt) || restAt < windowShown.from || restAt > upper) return lastIndex;
+    for (let i = prepared.time.length - 1; i >= 0; i -= 1) {
+      if (prepared.time[i] > restAt || prepared.time[i] < windowShown.from) continue;
+      if (prepared.lists.some((list) => list[i] !== null && list[i] !== undefined)) return i;
+    }
+    return lastIndex;
+  });
+  const shownIndex = $derived(cursorIndex ?? restIndex);
 
   /** The legend's entries: each series, but a labelled band's two bounds as one entry where the first of them stands. */
   const legendEntries = $derived.by(() => {

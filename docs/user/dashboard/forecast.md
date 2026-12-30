@@ -146,6 +146,9 @@ comparison (this morning's forecast, a cloudless sky).
   in the morning, so you can see how it is doing. The two PV forecasts carry
   the time they were made: the current one is renewed every 15 minutes, this
   morning's (the first from half an hour before sunrise) stays as it was made.
+  The figures above the chart read the moment under the pointer; while nothing
+  points at the chart they read now, and follow the clock, here as in the
+  Weather view.
 - **Surplus window**: when PV is expected to exceed the consumption by the
   threshold (500 W). **After a full battery**: when the batteries are full and
   PV would be exported or curtailed — the best time for the washing machine.
