@@ -477,6 +477,12 @@ export function sunCells(plant, sky) {
   return cells.map((cell) => ({ ...cell, share: strong > 0 ? Math.min(1, cell.k / strong) : 0 }));
 }
 
+/** The year's sun positions (``plant.learning.positions``) the input has not learned under ``sky``: those without a learned cell. */
+export function missingPositions(plant, sky) {
+  const learned = new Set((plant?.cells || []).filter((cell) => cell.sky === sky).map((cell) => `${cell.az}|${cell.el}`));
+  return (plant?.learning?.positions || []).filter(([az, el]) => !learned.has(`${az}|${el}`)).map(([az, el]) => ({ az, el }));
+}
+
 /** A sun position as a point of the polar map: the zenith in the middle, the horizon at ``radius``, north up. */
 export function polarPoint(azimuth, elevation, radius) {
   const distance = ((90 - Math.max(0, Math.min(90, elevation))) / 90) * radius;
@@ -540,6 +546,46 @@ export function accuracyKwh(format, value, { signed = false, unit = false } = {}
   const shown = format.number(signed ? Math.abs(value) : value, 2);
   const sign = !signed || shown === format.number(0, 2) ? "" : value > 0 ? "+" : "−";
   return `${sign}${shown}${unit ? "\u00a0kWh" : ""}`;
+}
+
+/** How far a forecast may be off, in percent of it, and still count as on target in ``accuracyCause``. */
+export const CAUSE_PERCENT = 20;
+
+/** How far a forecast may be off in kWh and still count as on target, so a day with almost no PV is not a miss for its percent alone. */
+export const CAUSE_KWH = 0.2;
+
+/** The causes ``accuracyCause`` names besides a day left out, each with its own words. */
+export const CAUSES = Object.freeze(["fine", "weather", "model", "learning"]);
+
+/** Whether one forecast of a day was off: by more than ``CAUSE_PERCENT`` of it and more than ``CAUSE_KWH`` at once, the kWh to the hundredth the table shows. */
+function missed(row, issued) {
+  const percent = row?.[`pv_${issued}_error_percent`];
+  const forecast = row?.[`pv_${issued}_kwh`];
+  const actual = row?.pv_actual_kwh;
+  if (!given(percent)) return null;
+  const kwh = given(forecast) && given(actual) ? Math.round(Math.abs(actual - forecast) * 100) / 100 : Infinity;
+  return Math.abs(percent) > CAUSE_PERCENT && kwh > CAUSE_KWH;
+}
+
+/**
+ * Why a day's PV forecast was off: "excluded" for a day left out, "fine"
+ * while neither the live nor the evening before's forecast missed
+ * (``missed``), "weather" where the live forecast, which already knows the
+ * weather from the satellites, hit and the evening before's did not, and
+ * "model" where the live forecast missed too, "learning" when the model made
+ * less than ``learnedFrom`` of that day from its own positions; a missed day
+ * whose learned share is not known is "model", since the weather is ruled out
+ * either way. ``null`` without a scored live forecast.
+ */
+export function accuracyCause(row, learnedFrom) {
+  if (row?.excluded) return "excluded";
+  const live = missed(row, "latest");
+  if (live === null) return null;
+  if (live) {
+    const learned = row?.pv_latest_learned;
+    return given(learned) && given(learnedFrom) && learned < learnedFrom ? "learning" : "model";
+  }
+  return missed(row, "dayahead") ? "weather" : "fine";
 }
 
 /** One kept forecast of one day: what it said, how far what came was from it in kWh (positive: more came), and its percent; ``null`` without a forecast. */

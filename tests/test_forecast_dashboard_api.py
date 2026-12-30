@@ -200,8 +200,30 @@ def test_accuracy_lists_each_day_with_both_forecasts_and_leaves_excluded_days_ou
         "bias_percent": -5.9,
         "hourly_days": 0,
         "hourly_percent": None,
+        "learned": None,
+        "learning": None,
     }
     assert data["summary"]["pv_intraday"]["days"] == 1
+
+
+def test_accuracy_gives_each_days_learned_share_and_a_pv_forecasts_range_apart_for_learned_and_learning_days(tmp_path):
+    rows = (
+        ",result,table,_time,date,kind,issued,sky,forecast_kwh,actual_kwh,error_percent,excluded,learned_share\n"
+        ",_result,0,2026-06-13T22:00:00Z,2026-06-14,pv,latest,clear,10,11,10,false,1.0\n"
+        ",_result,0,2026-06-12T22:00:00Z,2026-06-13,pv,latest,clear,10,9,-10,false,0.95\n"
+        ",_result,0,2026-06-11T22:00:00Z,2026-06-12,pv,latest,mixed,8,6,-25,false,0.94\n"
+        ",_result,0,2026-06-10T22:00:00Z,2026-06-11,pv,latest,mixed,5,4,-20,false,\n"
+        ",_result,0,2026-06-10T22:00:00Z,2026-06-11,load,latest,mixed,9,10,11.1,false,\n"
+    )
+    data = forecast_api.series_payload(Provider(Client([("forecast_accuracy", rows)])), _config(tmp_path), _status(tmp_path), {"view": ["accuracy"], "range": ["7d"]}, now=NOW)
+
+    assert data["learned_day_share"] == 0.95
+    assert [row["pv_latest_learned"] for row in data["days"]] == [None, 0.94, 0.95, 1.0]
+    summary = data["summary"]["pv_latest"]
+    assert summary["days"] == 4
+    assert (summary["learned"]["days"], summary["learned"]["deviation_kwh"], summary["learned"]["actual_kwh"]) == (2, 2.0, 20.0)
+    assert (summary["learning"]["days"], summary["learning"]["deviation_kwh"], summary["learning"]["actual_kwh"]) == (1, 2.0, 6.0)
+    assert "learned" not in data["summary"]["load_latest"]
 
 
 def test_accuracy_lists_the_live_forecast_beside_the_kept_ones_by_the_same_rules(tmp_path):
@@ -225,6 +247,8 @@ def test_accuracy_lists_the_live_forecast_beside_the_kept_ones_by_the_same_rules
         "bias_percent": -1.8,
         "hourly_days": 2,
         "hourly_percent": 11.8,
+        "learned": None,
+        "learning": None,
     }
     assert data["summary"]["load_latest"]["days"] == 1
     assert data["summary"]["pv_dayahead"]["days"] == 1
@@ -291,6 +315,24 @@ def test_the_plant_view_gives_one_inputs_learned_cells_and_the_suns_paths(tmp_pa
     assert data["model"] == {"fitted_at": fitted, "samples": 400}
     weather = [flux for flux in client.queries if "weather_actual" in flux]
     assert weather and all('r["place"] == "52.50_13.40"' in flux for flux in weather)
+    learned = data["learning"]
+    assert learned["learned"] == 1 and learned["total"] == 3 * len(learned["positions"])
+    assert learned["by_sky"]["clear"]["learned"] == 1 and learned["by_sky"]["mixed"]["learned"] == 0
+    assert [100, 30] in learned["positions"]
+    assert (learned["finish"], learned["estimated"]) == (None, False)
+
+
+def test_the_plant_view_estimates_when_the_rest_will_be_learned_from_the_skies_the_model_kept(tmp_path):
+    shares = {str(month): {"clear": 0.3, "mixed": 0.3, "overcast": 0.3} for month in range(1, 13)}
+    meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "sky_k": {}, "max_power": {}, "kwp": {}, "inputs": {"a": ["total"]}, "excluded_days": {}, "samples": 400, "sky_shares": shares})
+    meta_row = ",result,table,_time,fitted_at,model\n" + f',_result,0,2026-06-15T09:00:00Z,{NOW - 3600},"{meta.replace(chr(34), chr(34) * 2)}"\n'
+    cells = ",result,table,_time,device,input,az,el,sky,k,n,spread\n,_result,0,2026-06-15T09:00:00Z,a,total,100,30,clear,1.1,5,0.05\n"
+    client = Client([("forecast_meta", meta_row), ('r._measurement == "pv_model"', cells)])
+
+    learned = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["plant"]}, now=NOW)["learning"]
+
+    assert learned["estimated"] is True
+    assert learned["finish"] is not None and learned["finish"] > NOW
 
 
 def test_the_plant_view_leaves_out_an_input_without_a_panel(tmp_path):

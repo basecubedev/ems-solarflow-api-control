@@ -12,7 +12,7 @@ import { PAGES } from "../src/app/pages.js";
 import { PERIODS } from "../src/lib/energy.js";
 import { AC_SWITCHES, AC_SWITCH_VALUES, RULES } from "../src/lib/status.js";
 import { ANALYTICS_VIEWS, ANALYTICS_RANGES, ANALYTICS_OVERLAYS, KPIS } from "../src/lib/analytics.js";
-import { ACCURACY_TILES, PUBLISH_REASON_KEYS } from "../src/lib/forecast.js";
+import { ACCURACY_TILES, CAUSES, PUBLISH_REASON_KEYS } from "../src/lib/forecast.js";
 import { CONTROL_CODES, DECISION_SENTENCES, LIMIT_REASONS, EXPLAIN_NOTES } from "../src/lib/control.js";
 import { FIRMWARE_ENUMS } from "../src/lib/devices.js";
 import { PRESET_ORDER, WEEKDAYS, STATUSES } from "../src/lib/schedule.js";
@@ -114,6 +114,7 @@ test("every generated key family is complete", () => {
     ...["disabled", "not_configured", "unreachable", "unknown_view"].map((reason) => `forecast.unavailable.${reason}`),
     ...["pv", "load", "full", "level", "import", "surplus", "selfSufficiency", "peak"].map((id) => `forecast.kpi.${id}`),
     ...ACCURACY_TILES.map((tile) => `forecast.accuracy.${tile.key}`),
+    ...CAUSES.map((cause) => `forecast.cause.${cause}`),
     ...PUBLISH_REASON_KEYS.map((reason) => `forecast.publish.reason.${reason}`),
     ...[...INTRO_FEATURES, ...INTRO_FACTS].flatMap((entry) => [entry.title, entry.text]),
   ];
@@ -130,7 +131,7 @@ test("no orphan keys: each key is used literally or belongs to a generated famil
     "schedule.status.", "schedule.group.", "schedule.action.", "schedule.choice.", "runtime.offgrid.", "runtime.role.", "runtime.bound.",
     "runtime.warn.", "setting.", "settingValue.", "control.write.", "control.stage.", "control.deviceStage.", "status.", "transport.",
     "flow.", "assist.", "consumers.order.", "consumers.periodSub.", "error.", "schedule.monthly.", "schedule.ends.", "energy.periodSub.", "energy.context.", "limit.reason.", "note.", "gridTarget.meaning.", "lanes.source.", "lanes.sourceTitle.",
-    "forecast.publish.reason.", "forecast.view.", "forecast.level.", "forecast.flow.", "forecast.series.", "forecast.range.", "forecast.sky.", "forecast.input.", "forecast.state.", "forecast.unavailable.", "forecast.kpi.", "forecast.accuracy.",
+    "forecast.publish.reason.", "forecast.view.", "forecast.level.", "forecast.flow.", "forecast.series.", "forecast.range.", "forecast.sky.", "forecast.input.", "forecast.state.", "forecast.unavailable.", "forecast.kpi.", "forecast.accuracy.", "forecast.cause.",
     "forecast.unused.kpi.", "forecast.unused.kpiSub.", "forecast.unused.part.", "forecast.calculator.scenario.", "forecast.calculator.scenarioText.",
     "forecast.calculator.field.", "forecast.calculator.verdict.", "energy.efficiency.path.",
   ];

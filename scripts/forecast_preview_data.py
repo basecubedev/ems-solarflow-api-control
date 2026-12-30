@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 
 from ems.config import normalize_forecast_config
-from ems.forecast import assemble, battery, efficiency, load_model, pv_model, scenarios, sun, unused
+from ems.forecast import assemble, battery, efficiency, learning, load_model, pv_model, scenarios, sun, unused
 from ems.forecast.weather import Sample
 
 LATITUDE, LONGITUDE = 51.3, 9.5
@@ -212,7 +212,7 @@ def forecast_series(query, now=None):
             start = first + index * DAY
             sky = sun.sky_class(_sky(start + 12 * 3600))
             forecast = round(4 + 9 * _sky(start + 12 * 3600), 2)
-            actual = round(forecast * (1 + 0.12 * math.sin(index * 1.7)), 2)
+            actual = round(forecast * (1 + 0.25 * math.sin(index * 1.7)), 2)
             intraday = round((forecast + actual) / 2, 2)
             live = round(actual * (1 + 0.05 * math.sin(index * 2.3)), 2)
             load = round(9.5 + 1.5 * math.sin(index * 0.9), 2)
@@ -220,7 +220,10 @@ def forecast_series(query, now=None):
             load_morning = round((load + load_forecast) / 2, 2)
             load_live = round(load * (1 + 0.03 * math.sin(index * 1.3)), 2)
             excluded = index == days - 9
+            if index % 6 == 2:
+                live = round(actual / 1.3, 2)
             pv_actual = 0.3 if excluded else actual
+            learned = round(min(1.0, 0.62 + 0.5 * index / days), 3)
             row = {"date": _iso_date(start), "sky": sky, "excluded": excluded, "pv_actual_kwh": pv_actual, "load_actual_kwh": load}
             for kind, measured, values in (("pv", pv_actual, (forecast, intraday, live)), ("load", load, (load_forecast, load_morning, load_live))):
                 for issued, value in zip(("dayahead", "intraday", "latest"), values):
@@ -228,16 +231,11 @@ def forecast_series(query, now=None):
                     row[f"{kind}_{issued}_error_percent"] = None if excluded else round((measured / value - 1) * 100, 1)
                     row[f"{kind}_{issued}_hourly_deviation_kwh"] = round(abs(measured - value) * 1.4 + 0.08 * measured, 2)
                     row[f"{kind}_{issued}_hourly_actual_kwh"] = measured
+                    row[f"{kind}_{issued}_learned"] = (round(max(0.0, learned - 0.02), 3) if issued == "dayahead" else learned) if kind == "pv" else None
             rows.append(row)
-        from dashboard.forecast_api import weighted_errors
+        from dashboard.forecast_api import accuracy_summary
 
-        counted = [row for row in rows if not row["excluded"]]
-        summary = {
-            f"{kind}_{issued}": weighted_errors(counted, kind, issued)
-            for kind in ("pv", "load")
-            for issued in ("dayahead", "intraday", "latest")
-        }
-        return {"available": True, "view": "accuracy", "range": f"{days}d", "days": rows, "summary": summary}
+        return {"available": True, "view": "accuracy", "range": f"{days}d", "days": rows, "summary": accuracy_summary(rows), "learned_day_share": learning.LEARNED_DAY_SHARE}
     if view == "plant":
         model = answers["model"]
         devices = model.devices()
@@ -279,6 +277,7 @@ def forecast_series(query, now=None):
             "paths": {"summer": path(calendar.timegm((year, 6, 21, 0, 0, 0))), "winter": path(calendar.timegm((year, 12, 21, 0, 0, 0))), "today": path(now - now % DAY)},
             "strings": strings,
             "excluded_days": [],
+            "learning": learning.progress(model.bins.get((device, input_name), {}), LATITUDE, LONGITUDE, now, model.sky_shares),
         }
     return {"available": False, "reason": "unknown_view"}
 

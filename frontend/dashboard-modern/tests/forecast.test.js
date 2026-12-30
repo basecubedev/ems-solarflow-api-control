@@ -9,8 +9,12 @@ import {
   UNUSED_PARTS,
   ACCURACY_TILES,
   SCORED_FORECASTS,
+  CAUSE_KWH,
+  CAUSE_PERCENT,
+  accuracyCause,
   accuracyCell,
   accuracyKwh,
+  missingPositions,
   accuracyRows,
   signedPercent,
   binPath,
@@ -345,4 +349,45 @@ test("a signed percent carries its sign, and none where it rounds to nothing", (
   assert.equal(signedPercent(format, -0.4), "0 %");
   assert.equal(signedPercent(format, 0.3), "0 %");
   assert.equal(signedPercent({ percent: (value) => new Intl.NumberFormat("en", { style: "percent" }).format(value / 100) }, -0.4), "0%");
+});
+
+test("a day's cause: on target, the weather forecast, the model, or a model still learning", () => {
+  const row = (dayahead, live, learned, actual = 10) => ({
+    pv_actual_kwh: actual,
+    pv_dayahead_kwh: actual / (1 + dayahead / 100),
+    pv_dayahead_error_percent: dayahead,
+    pv_latest_kwh: live === null ? null : actual / (1 + live / 100),
+    pv_latest_error_percent: live,
+    pv_latest_learned: learned,
+  });
+
+  assert.equal(CAUSE_PERCENT, 20);
+  assert.equal(CAUSE_KWH, 0.2);
+  assert.equal(accuracyCause(row(-19, 4, 1), 0.95), "fine");
+  assert.equal(accuracyCause(row(-20, 20, 1), 0.95), "fine");
+  assert.equal(accuracyCause(row(-25, 3, 1), 0.95), "weather");
+  assert.equal(accuracyCause(row(-25, 3, 0.5), 0.95), "weather");
+  assert.equal(accuracyCause(row(2, -21, 0.95), 0.95), "model");
+  assert.equal(accuracyCause(row(2, 30, 0.94), 0.95), "learning");
+  assert.equal(accuracyCause(row(2, 30, null), 0.95), "model");
+  assert.equal(accuracyCause(row(2, 30, 0.5), undefined), "model");
+  assert.equal(accuracyCause(row(null, 4, 1), 0.95), "fine");
+  assert.equal(accuracyCause(row(-30, null, 1), 0.95), null);
+  assert.equal(accuracyCause({ ...row(-30, 40, 0.2), excluded: true }, 0.95), "excluded");
+  assert.equal(accuracyCause(row(60, 60, 0.5, 0.3), 0.95), "fine", "0.3 kWh against 0.19 kWh is 60 % but only 0.11 kWh");
+  assert.equal(accuracyCause(row(60, 3, 1, 0.3), 0.95), "fine");
+  assert.equal(accuracyCause(row(-30, 3, 1, 1.0), 0.95), "weather", "1 kWh against 1.43 kWh is 0.43 kWh off");
+  const edge = { pv_actual_kwh: 0.55, pv_latest_kwh: 0.35, pv_latest_error_percent: 57.1, pv_latest_learned: 1, pv_dayahead_kwh: 0.55, pv_dayahead_error_percent: 0 };
+  assert.equal(accuracyCause(edge, 0.95), "fine", "0.55 against 0.35 kWh is 0.20 kWh, as the table shows it, and no miss");
+});
+
+test("the year's positions not learned under a sky are those without a learned cell under it", () => {
+  const plant = {
+    cells: [{ az: 100, el: 30, sky: "clear" }, { az: 110, el: 30, sky: "mixed" }],
+    learning: { positions: [[100, 30], [110, 30], [120, 35]] },
+  };
+
+  assert.deepEqual(missingPositions(plant, "clear"), [{ az: 110, el: 30 }, { az: 120, el: 35 }]);
+  assert.deepEqual(missingPositions(plant, "mixed"), [{ az: 100, el: 30 }, { az: 120, el: 35 }]);
+  assert.deepEqual(missingPositions({ cells: [] }, "clear"), []);
 });

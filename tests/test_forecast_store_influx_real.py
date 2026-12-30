@@ -142,7 +142,7 @@ def test_the_kept_curve_is_read_for_the_forecast_it_was_kept_for(influx):
     influx.write_lines(
         "ems_forecast",
         [
-            f"forecast_curve,issued=dayahead pv_p10=100,pv_p50=200,pv_p90=300,load_p50=400 {start}000000000",
+            f"forecast_curve,issued=dayahead pv_p10=100,pv_p50=200,pv_p90=300,load_p50=400,pv_learned=0.5 {start}000000000",
             f"forecast_curve,issued=dayahead pv_p50=250,load_p50=410 {start + 900}000000000",
             f"forecast_curve,issued=intraday pv_p50=999,load_p50=999 {start}000000000",
         ],
@@ -150,7 +150,10 @@ def test_the_kept_curve_is_read_for_the_forecast_it_was_kept_for(influx):
 
     curve = ForecastStore(influx, {"bucket_prefix": "ems"}).issued_curve(start, start + 1800, "dayahead")
 
-    assert curve == {start: {"pv_w": 200.0, "load_w": 400.0}, start + 900: {"pv_w": 250.0, "load_w": 410.0}}
+    assert curve == {
+        start: {"pv_w": 200.0, "load_w": 400.0, "pv_learned": 0.5},
+        start + 900: {"pv_w": 250.0, "load_w": 410.0, "pv_learned": None},
+    }
 
 
 def test_a_morning_forecast_kept_late_is_left_out_of_what_the_ranges_learn(influx):

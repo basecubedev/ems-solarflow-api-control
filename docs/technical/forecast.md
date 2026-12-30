@@ -164,7 +164,45 @@ A forecast half-hour looks up its bin, then the eight around it, then the
 input's median for that sky class, then `pv_kwp × 0.8 × GHI / 1000` for a device
 with nothing learned yet. No forecast exceeds the 99th percentile of what the
 input ever delivered. The **coverage** in the snapshot is the share of the
-next 48 hours' daylight steps a learned bin answers.
+next 48 hours' daylight steps the input's own learned bin answers; the eight
+around it do not count. The curve marks each daylight step (sun at 2° or
+higher, irradiance above zero) with `pv_learned`, the share of the PV devices
+whose own learned bin made it, `null` at night.
+
+**Learning status** (`ems/forecast/learning.py`). A field is one bin's sun
+position under one sky class; the model has learned it once its bin holds
+three half-hours. The year's fields are the positions the sun reaches at 2° or
+higher in the half-hours of the current calendar year at the place, each under
+every sky class: about 214 positions, 642 fields, at 51° N. A month's fields
+are the positions the sun reaches in that month, so months share fields; a
+field learned in October counts for February. The fit keeps `sky_shares`, of
+each UTC month's daylight half-hours in its history, the share it could learn
+under each sky class (below 20 W/m² a half-hour is daylight it cannot learn
+from). When the missing fields will be learned is estimated from the next day
+on: each gathers, on every day the sun reaches its position, its half-hours
+there times that month's share of its sky (a month the history lacks takes the
+mean of the months it holds), until it holds three. The latest such day is
+`finish`; a field that does not get there within two years counts as `rare`
+instead. A full battery that holds the modules back delays it, which the
+estimate does not see.
+
+A scored day keeps `learned_share`, the mean of `pv_learned` over the steps of
+the curve it was scored from (the kept curve; for the live forecast the latest
+curve). A day counts as learned when that share is 0.95 or more; the accuracy
+ranges of each PV forecast are also given apart for learned and for still
+learning days. A curve with a daylight step (sun at 2° or higher) that makes
+PV but has no mark gives no share: one kept before the steps were marked, and
+the day the marks began, which its later hours alone would judge; a dawn step
+below 2° makes PV without a mark. Those days count in
+neither.
+
+The dashboard's cause of a day (`accuracyCause` in
+`frontend/dashboard-modern/src/lib/forecast.js`) calls a forecast missed when
+it is off by more than 20 % of it and more than 0.2 kWh at once: on target
+while neither the live nor the evening before's forecast missed, weather where
+only the evening before's did, model where the live forecast missed too, still
+learning on such a day with a learned share below 0.95. A missed day without a
+share reads model.
 
 ### Load
 
@@ -239,10 +277,10 @@ half-hours the model learns from. `<prefix>_forecast`:
 | `weather_actual` | `source` (`msg`, `sarah3`) | `ghi`, `direct`, `diffuse`, `seconds` |
 | `weather_forecast` | `series` (`fine`, `hourly`) | irradiance, `cloud_cover`, `temperature`, `precipitation`, `snowfall`, `snow_depth`, `seconds` |
 | `pv_model` | `device`, `input`, `az`, `el`, `sky` | `k`, `n`, `spread` (at the fit's time) |
-| `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days) |
-| `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour |
+| `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days, `sky_shares` per month) |
+| `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour, `pv_learned` (daylight steps: the share of PV devices whose own learned bin made the step) |
 | `forecast_day` | `issued`, `date` | `pv_kwh_p…`, `load_kwh_p…`, `import_kwh_p…`, `surplus_kwh_p…`, `full_probability`, `level`, `sky`, `issued_at` |
-| `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky`, `place` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded`, `late_capture` (intraday only: kept more than two hours after half an hour before sunrise), `unscored` (latest only: the day could not be scored live, so the rescoring leaves it; no forecast or actual), `hourly_deviation_kwh` and `hourly_actual_kwh` (the sum of each hour's distance between the kept curve and the readings, and what came, over the hours the curve covers in full and the readings hold; 0 and 0 when there is none) |
+| `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky`, `place` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded`, `late_capture` (intraday only: kept more than two hours after half an hour before sunrise), `unscored` (latest only: the day could not be scored live, so the rescoring leaves it; no forecast or actual), `hourly_deviation_kwh` and `hourly_actual_kwh` (the sum of each hour's distance between the kept curve and the readings, and what came, over the hours the curve covers in full and the readings hold; 0 and 0 when there is none), `learned_share` (PV only: the mean `pv_learned` of the day's curve; absent where a daylight step of the curve makes PV without a mark) |
 | `forecast_flow` | `source` (`measured`, `modelled`) | per half-hour, at its start, in Wh: `unused_full_wh`, `unused_limit_wh`, `export_wh`, `import_wh`, `output_wh`, `charge_wh`, `ac_charge_wh`, `surplus_wh` (modelled only) |
 | `forecast_efficiency` | `device` | per local day, at its midnight: the sums of each path's line (`direct_…`, `discharge_…`: `n`, `sx`, `sy`, `sxx`, `sxy`), each ratio (`pv_charge_…`, `ac_charge_…`: `n`, `given`, `got`) and the idle draw (`idle_n`, `idle_sum`) |
 | `forecast_history_day` | — | per local day, at its midnight: `kind` (`measured`; `provisional`, a day on which a device charged while the model knew no charge ceiling for it, read again the next night; `empty`) |

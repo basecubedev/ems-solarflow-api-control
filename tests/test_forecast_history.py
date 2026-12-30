@@ -325,6 +325,52 @@ def test_the_charge_ceilings_the_model_learned_are_kept_with_it():
     assert read.charge_ceilings == {"east": 980.0}
 
 
+def test_the_skies_a_model_learned_under_each_month_are_kept_with_it():
+    import json
+
+    model = pv_model.PvModel(latitude=52.5, longitude=13.4, fitted_at=_utc(2026, 6, 1, 2, 0), sky_shares={6: {"clear": 0.4, "mixed": 0.3, "overcast": 0.2}})
+    client = _Client()
+    ForecastStore(client, {"bucket_prefix": "ems"}).write_model(model)
+    meta_line = [line for _bucket, line in client.lines if line.startswith("forecast_meta")][0]
+    assert "sky_shares" in meta_line
+
+    meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "sky_shares": {"6": {"clear": 0.4, "mixed": 0.3, "overcast": 0.2}}})
+    answer = ",result,table,_time,fitted_at,model\n,_result,0,2026-06-01T02:00:00Z," + str(_utc(2026, 6, 1, 2, 0)) + ',"' + meta.replace('"', '""') + '"\n'
+    read = ForecastStore(_Client([answer, ""]), {"bucket_prefix": "ems"}).read_model()
+
+    assert read.sky_shares == {6: {"clear": 0.4, "mixed": 0.3, "overcast": 0.2}}
+
+
+def test_a_curve_step_keeps_how_much_of_it_the_model_had_learned_and_reads_it_back():
+    start = _utc(2026, 6, 14, 10, 0)
+    snapshot = {
+        "issued_at": start,
+        "curve": {"times": [start, start + 900], "pv_w": {"p50": [800.0, 0.0]}, "pv_learned": [0.5, None]},
+        "days": [],
+    }
+    client = _Client()
+    ForecastStore(client, {"bucket_prefix": "ems"}).write_snapshot(snapshot, "dayahead")
+    lines = [line for _bucket, line in client.lines if line.startswith("forecast_curve")]
+    assert "pv_learned=0.5" in lines[0]
+    assert "pv_learned" not in lines[1]
+
+    answer = ",result,table,_time,pv_p50,load_p50,pv_learned\n,_result,0,2026-06-14T10:00:00Z,800,400,0.5\n,_result,0,2026-06-14T10:15:00Z,0,400,\n"
+    curve = ForecastStore(_Client([answer]), {"bucket_prefix": "ems"}).issued_curve(start, start + 1800, "dayahead")
+
+    assert curve == {start: {"pv_w": 800.0, "load_w": 400.0, "pv_learned": 0.5}, start + 900: {"pv_w": 0.0, "load_w": 400.0, "pv_learned": None}}
+
+
+def test_a_scored_day_keeps_its_learned_share_and_one_without_writes_none():
+    client = _Client()
+    store = ForecastStore(client, {"bucket_prefix": "ems"})
+    store.write_accuracy("2026-06-14", _utc(2026, 6, 13, 22, 0), "latest", "clear", 10.0, 11.0, learned=0.875)
+    store.write_accuracy("2026-06-14", _utc(2026, 6, 13, 22, 0), "latest", "clear", 9.0, 10.0, kind="load")
+
+    first, second = [line for _bucket, line in client.lines]
+    assert "learned_share=0.875" in first
+    assert "learned_share" not in second
+
+
 def test_a_learned_model_carries_the_most_each_device_charged():
     start = _utc(2026, 6, 1, 6, 0)
     slots = [DeviceSlot(start=start + index * HALF, device="d", solar={pv_model.TOTAL: 300.0}, soc=50.0, max_soc=100.0, pack_out=float(index * 10)) for index in range(40)]

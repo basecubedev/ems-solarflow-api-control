@@ -211,3 +211,30 @@ def test_each_pv_input_is_learned_on_its_own():
     first = model.lookup("east", "solar1", 110.0, 35.0, sun.SKY_CLEAR)[0]
     second = model.lookup("east", "solar2", 110.0, 35.0, sun.SKY_CLEAR)[0]
     assert first == pytest.approx(3 * second, rel=0.02)
+
+
+def test_coverage_counts_only_positions_the_input_s_own_bin_answers_not_its_neighbours():
+    model = pv_model.PvModel(latitude=LAT, longitude=LON)
+    model.bins[("east", pv_model.TOTAL)] = {(180, 40, sun.SKY_CLEAR): pv_model.BinStat(k=0.8, n=3, spread=0.0)}
+
+    assert model.lookup("east", pv_model.TOTAL, 192.0, 42.0, sun.SKY_CLEAR)[1] == pv_model.SOURCE_NEIGHBOURS
+    assert model.coverage("east", pv_model.TOTAL, [(185.0, 42.0, sun.SKY_CLEAR), (192.0, 42.0, sun.SKY_CLEAR)]) == 0.5
+
+
+def test_the_model_keeps_each_month_s_share_of_daylight_half_hours_it_could_learn_under_each_sky():
+    june = calendar.timegm((2026, 6, 15, 0, 0, 0))
+    noon = june + 11 * 3600
+    clear = _ghi(noon)
+    irradiance = {
+        noon: clear,
+        noon + SLOT: clear * 0.5,
+        noon + 2 * SLOT: clear * 0.1,
+        noon + 3 * SLOT: 10.0,
+        june: 0.0,
+    }
+
+    shares = pv_model.sky_shares(irradiance, LAT, LON)
+
+    assert set(shares) == {6}
+    assert shares[6] == {sun.SKY_CLEAR: 0.25, sun.SKY_MIXED: 0.25, sun.SKY_OVERCAST: 0.25}
+    assert _fit(*_history(3, east)).sky_shares[4][sun.SKY_CLEAR] > 0.9

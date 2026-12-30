@@ -834,7 +834,7 @@ class ForecastWorker:
                 store.write_accuracy(
                     date, start, issued, day.get("sky"), day["pv_kwh_p50"], actual["pv_kwh"], kind="pv",
                     excluded=excluded, place=day.get("place"), hourly=hourly_deviation(curve, hours, "pv_w", "pv"),
-                    late_capture=late,
+                    late_capture=late, learned=learned_share(curve, self.settings["latitude"], self.settings["longitude"]),
                 )
             if day.get("load_kwh_p50") is not None and actual.get("load_kwh") is not None:
                 store.write_accuracy(
@@ -872,6 +872,7 @@ class ForecastWorker:
             store.write_accuracy(
                 date, start, ISSUED_LATEST, reference.get("sky"), forecast_kwh, measured, kind=kind,
                 excluded=excluded if kind == "pv" else False, place=place, hourly=hourly_deviation(curve, hours, series, kind),
+                learned=learned_share(curve, self.settings["latitude"], self.settings["longitude"]) if kind == "pv" else None,
             )
 
     def _late_capture(self, date, issued_at):
@@ -938,6 +939,29 @@ class ForecastWorker:
             self._problem("forecast_status_unwritten", type(exc).__name__)
 
 
+def learned_share(curve, latitude, longitude):
+    """The share of a day's daylight steps the model made from its own learned bins.
+
+    A daylight step is one the forecast marks: the sun at
+    ``pv_model.MIN_ELEVATION_DEG`` or higher in its middle. ``None`` without
+    daylight, and for a curve with a daylight step that makes PV but has no
+    mark: one kept before steps were marked so, or the day the marks began,
+    which its later hours alone would judge. A step in the dawn below that
+    elevation may make PV without a mark.
+    """
+
+    steps = sorted(curve)
+    gaps = [later - earlier for earlier, later in zip(steps, steps[1:])]
+    step = min(gaps) if gaps else CURVE_STEP_SECONDS
+    for at in steps:
+        values = curve[at]
+        if (values.get("pv_w") or 0) > 0 and values.get("pv_learned") is None:
+            if sun.solar_position(at + step / 2, latitude, longitude).elevation >= pv_model.MIN_ELEVATION_DEG:
+                return None
+    values = [curve[at]["pv_learned"] for at in steps if curve[at].get("pv_learned") is not None]
+    return round(sum(values) / len(values), 3) if values else None
+
+
 def hourly_deviation(curve, hours, series, kind):
     """``(deviation_kwh, actual_kwh)`` of one day: the sum of each hour's distance between the curve and the readings, and what came in those hours.
 
@@ -974,4 +998,7 @@ def _only_dates(snapshot, dates):
         values = curve.get(series)
         if values:
             trimmed[series] = {key: [values[key][index] for index in keep] for key in values}
+    learned = curve.get("pv_learned")
+    if learned:
+        trimmed["pv_learned"] = [learned[index] for index in keep]
     return {**snapshot, "days": days, "curve": trimmed}

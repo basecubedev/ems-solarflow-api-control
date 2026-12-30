@@ -209,15 +209,59 @@ off in kWh where it has no percent. A day the model left out of learning (snow
 on the modules, a fault, curtailment it could not see) is marked **left out**
 and counted in none of the figures.
 
+Beneath each PV tile, **fully learned** and **still learning** give the same ±
+apart for the days the model made at least 95 % of the daylight from fields it
+had learned itself, and for the others (see Plant).
+
+**Model or weather?** lists the days once more: how much of each the live
+forecast made from fields the model had learned (**Learned**), how far the live
+forecast was off, and the likely **cause**:
+
+- **on target**: neither the live forecast nor the evening before's missed. A
+  forecast misses when it is off by more than 20 % of it and more than 0.2 kWh
+  at once, so a dull day's few hundred watt-hours do not count as a miss for
+  their percent alone.
+- **weather**: the live forecast hit and the evening before's missed. The live
+  forecast already knows the weather from the satellites, so it was the weather
+  forecast that was off.
+- **model**: the live forecast missed too.
+- **still learning**: the same, on a day the model made less than 95 % of from
+  fields it had learned itself.
+
+The learned share is kept from this version on; earlier days show a dash and
+count in neither of the tile's two figures. Where such a day's live forecast
+missed, the cause reads model: the weather is ruled out, whether the model was
+still learning is not known.
+
 ### Plant
 
 What the forecast learned, as a map of the sky: north up, the horizon on the
 rim, the zenith in the middle. Each patch of sun positions is shaded by how
 much the selected PV input makes per W/m² there. An east-facing array glows on
 the right, a west-facing one on the left, a shadow leaves a gap. The sun's path
-today, at midsummer and at midwinter is drawn over it.
+today, at midsummer and at midwinter is drawn over it, and the patches the sun
+reaches in the year that are not learned yet under the selected sky are
+hatched.
 
-![The Forecast page, Plant: the learned map of the sky of an east-facing device with the sun's paths, the model's figures, and the PV inputs against their curves with one below its curve](../../assets/screenshots/dashboard/dashboard-forecast-plant.png)
+![The Forecast page, Plant: the learned map of the sky of an east-facing device with the sun's paths and the fields not learned yet hatched, the model's figures, and what the model has learned of the year, by sky and by month](../../assets/screenshots/dashboard/dashboard-forecast-plant.png)
+
+**What the model has learned** counts the fields of the year: every position
+the sun reaches at your place in the year (10° of direction by 5° of height,
+from 2° above the horizon), each under a clear, a mixed and an overcast sky,
+about 640 in central Germany. A field is learned once the model holds three
+half-hours of it. The card shows how many are learned, by sky and by month.
+Months share sun positions: every February position comes again in October or
+November, so a field learned in autumn counts for February too. It estimates
+when the rest will be learned, from the days the sun reaches each missing field
+and how often its sky came in that month over the past year; fields so rare
+that they likely take longer than two years are counted apart. Hours in which
+a full battery holds the modules back teach nothing, so they make it later.
+**Next 2 days from learned positions** among the model's figures, and
+*next 2 days … learned* beside the forecast's time above every view, is the
+share of the coming two days' daylight the model makes from fields it has
+learned itself; the rest it estimates from neighbouring fields or the sky's
+average. It is high once the last weeks are learned, since tomorrow's sun
+stands where today's did, and says nothing of the rest of the year.
 
 **PV inputs** compares each input's last 14 days with what it learned to make:
 100 % is just that, a few percent either way is ordinary weather. An input

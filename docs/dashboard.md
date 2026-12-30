@@ -275,8 +275,8 @@ Endpoints:
 GET /api/forecast                       the status file: {enabled, placed, status}
 GET /api/forecast/series?view=today     today's measured PV, load and charge, and the forecasts issued for today
 GET /api/forecast/series?view=weather&range=24h|48h|7d
-GET /api/forecast/series?view=accuracy&range=7d|30d|90d|365d
-GET /api/forecast/series?view=plant&device=<name>&input=total|solar1..4
+GET /api/forecast/series?view=accuracy&range=7d|30d|90d|365d   each scored day with its learned share, the ranges (a PV one also for learned and learning days) and learned_day_share
+GET /api/forecast/series?view=plant&device=<name>&input=total|solar1..4   the learned map, the sun's paths, the inputs, and learning: the year's fields learned by sky and month, and finish
 GET /api/forecast/series?view=unused     the past year's unused sun by month and the calculator's defaults
 GET /api/forecast/series?view=efficiency&range=30d|90d|365d
 GET /api/forecast/calculator?scenario=pack|device&capacity_kwh=…   one more battery replayed over the past year

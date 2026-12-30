@@ -271,6 +271,7 @@ test.describe("EMS Dashboard documentation captures @docs", () => {
     await open(page, baseURL, "#/forecast", { prefs: { "ems-modern.forecastView": "plant" } });
     await expect(page.getByTestId("forecast-plant").locator("path.cell").first()).toBeVisible();
     await expect(page.getByTestId("forecast-strings")).toContainText("Below its curve");
+    await expect(page.getByTestId("forecast-learning").getByTestId("learning-total")).toBeVisible();
     await shoot(page, "dashboard-forecast-plant");
   });
 

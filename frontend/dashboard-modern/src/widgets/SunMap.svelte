@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script>
   import { t, fmt } from "../i18n/i18n.svelte.js";
-  import { binPath, polarPoint, sunCells } from "../lib/forecast.js";
+  import { binPath, missingPositions, polarPoint, sunCells } from "../lib/forecast.js";
 
   /**
    * The learned table of one PV input as a map of the sky: north up, the
@@ -10,8 +10,9 @@
    * positions is shaded by how much the input made per W/m² there, against the
    * strong end of the sky's patches (``sunCells``), in the PV's colour; an
    * east-facing array glows on the right, shade leaves a gap. The sun's path
-   * today, at midsummer and at midwinter is drawn over it. The pointer or the
-   * keyboard on a patch names its figures.
+   * today, at midsummer and at midwinter is drawn over it, and the patches the
+   * sun reaches in the year that are not learned yet under the sky are hatched.
+   * The pointer or the keyboard on a patch names its figures.
    */
   let { plant = null, sky = "clear", label = "" } = $props();
 
@@ -21,6 +22,7 @@
   let active = $state(null);
 
   const cells = $derived(sunCells(plant, sky));
+  const missing = $derived(missingPositions(plant, sky));
   const pathLine = (points) =>
     (points || [])
       .map(([az, el], index) => {
@@ -46,6 +48,14 @@
     {/each}
     <line class="axis-line" x1={-R} x2={R} y1="0" y2="0"></line>
     <line class="axis-line" x1="0" x2="0" y1={-R} y2={R}></line>
+    <defs>
+      <pattern id="sunmap-missing" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line class="hatch" x1="0" y1="0" x2="0" y2="5"></line>
+      </pattern>
+    </defs>
+    {#each missing as cell (`${cell.az}-${cell.el}`)}
+      <path class="missing" d={binPath(cell.az, cell.el, R)} aria-hidden="true"></path>
+    {/each}
     {#each cells as cell (`${cell.az}-${cell.el}`)}
       <path
         class="cell"
@@ -79,6 +89,7 @@
       <li><span class="line today"></span>{t("forecast.plant.pathToday")}</li>
       <li><span class="line summer"></span>{t("forecast.plant.pathSummer")}</li>
       <li><span class="line winter"></span>{t("forecast.plant.pathWinter")}</li>
+      {#if plant?.learning}<li data-testid="sunmap-missing"><svg class="swatch" viewBox="0 0 22 12" aria-hidden="true"><rect width="22" height="12" fill="url(#sunmap-missing)"></rect></svg>{t("forecast.plant.missing")}</li>{/if}
     </ul>
     <p class="readout small" role="status">{active ? cellLabel(active) : t("forecast.plant.hint")}</p>
   </div>
@@ -94,6 +105,9 @@
   .compass { font-weight: 650; fill: var(--m-text); }
   .cell { fill: var(--c); stroke: var(--m-surface-1); stroke-width: 1; outline: none; cursor: default; }
   .cell.active, .cell:focus-visible { stroke: var(--m-accent); stroke-width: 2; }
+  .missing { fill: url(#sunmap-missing); stroke: var(--m-line); stroke-width: 0.5; }
+  .hatch { stroke: var(--m-muted); stroke-width: 1.2; }
+  .swatch { flex: 0 0 22px; width: 22px; height: 12px; border: 1px solid var(--m-line); border-radius: 2px; }
   .sunpath { fill: none; stroke-width: 1.75; stroke-linecap: round; }
   .sunpath.today { stroke: var(--m-text); }
   .sunpath.summer { stroke: var(--m-muted); stroke-dasharray: 6 4; }

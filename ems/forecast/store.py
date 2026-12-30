@@ -328,6 +328,7 @@ union(tables: [pv, load, imported, exported, house])'''
             "excluded_days": {device: {str(day): share for day, share in days.items()} for device, days in model.excluded_days.items()},
             "charge_ceilings": model.charge_ceilings,
             "samples": model.samples,
+            "sky_shares": {str(month): shares for month, shares in model.sky_shares.items()},
         }
         lines.append(build_line_protocol("forecast_meta", {"kind": "pv_model"}, {"fitted_at": int(model.fitted_at), "model": json.dumps(meta, sort_keys=True)}, stamp))
         self._write(lines)
@@ -353,6 +354,7 @@ union(tables: [pv, load, imported, exported, house])'''
         model.excluded_days = {device: {int(day): share for day, share in days.items()} for device, days in meta.get("excluded_days", {}).items()}
         model.charge_ceilings = {device: float(value) for device, value in (meta.get("charge_ceilings") or {}).items() if number_or_none(value)}
         model.samples = int(meta.get("samples", 0))
+        model.sky_shares = {int(month): shares for month, shares in (meta.get("sky_shares") or {}).items()}
         stamp = flux_time(fitted_at)
         flux = f'''from(bucket: "{self.forecast_bucket}")
   |> range(start: {stamp}, stop: {flux_time(fitted_at + 1)})
@@ -383,6 +385,9 @@ union(tables: [pv, load, imported, exported, house])'''
                     values = (curve.get(series) or {}).get(key)
                     if values and values[index] is not None:
                         fields[f"{name}_{key}"] = float(values[index])
+            learned = curve.get("pv_learned") or []
+            if index < len(learned) and learned[index] is not None:
+                fields["pv_learned"] = float(learned[index])
             if fields:
                 lines.append(build_line_protocol("forecast_curve", {"issued": issued}, fields, int(start) * 1_000_000_000))
         for day in snapshot.get("days") or []:
@@ -417,8 +422,8 @@ union(tables: [pv, load, imported, exported, house])'''
                 result[date] = {key: (number_or_none(value) if key not in ("sky", "place") else value) for key, value in row.items() if not key.startswith("_") and key not in ("result", "table", "date", "issued")}
         return result
 
-    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None):
-        """One day's score; ``hourly`` is ``(deviation_kwh, actual_kwh)`` over the hours both the curve and the readings hold, ``late_capture`` whether a morning forecast was kept late in the day."""
+    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None, learned=None):
+        """One day's score; ``hourly`` is ``(deviation_kwh, actual_kwh)`` over the hours both the curve and the readings hold, ``late_capture`` whether a morning forecast was kept late in the day, ``learned`` the share of the day's daylight steps the model made from its own learned bins."""
 
         fields = {"forecast_kwh": float(forecast_kwh), "actual_kwh": float(actual_kwh), "excluded": bool(excluded)}
         if forecast_kwh and forecast_kwh > 0:
@@ -428,6 +433,8 @@ union(tables: [pv, load, imported, exported, house])'''
             fields["hourly_actual_kwh"] = float(hourly[1])
         if late_capture is not None:
             fields["late_capture"] = bool(late_capture)
+        if learned is not None:
+            fields["learned_share"] = float(learned)
         tags = {"issued": issued, "kind": kind, "date": date, "sky": sky or "unknown", "place": place or "unknown"}
         self._write([build_line_protocol("forecast_accuracy", tags, fields, int(start) * 1_000_000_000)])
 
@@ -464,14 +471,18 @@ union(tables: [pv, load])'''
         return hours
 
     def issued_curve(self, start, stop, issued):
-        """``{step_start: {"pv_w", "load_w"}}`` of the curve kept under ``issued`` between two instants, the middle scenario."""
+        """``{step_start: {"pv_w", "load_w", "pv_learned"}}`` of the curve kept under ``issued`` between two instants, the middle scenario; ``pv_learned`` is the share of the PV devices whose own learned bin made the step, ``None`` at night and in a curve kept before it was written."""
 
         flux = f'''from(bucket: "{self.forecast_bucket}")
   |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
-  |> filter(fn: (r) => r._measurement == "forecast_curve" and r.issued == "{issued}" and (r._field == "pv_p50" or r._field == "load_p50"))
+  |> filter(fn: (r) => r._measurement == "forecast_curve" and r.issued == "{issued}" and (r._field == "pv_p50" or r._field == "load_p50" or r._field == "pv_learned"))
   |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")'''
         return {
-            epoch_of(row["_time"]): {"pv_w": number_or_none(row.get("pv_p50")), "load_w": number_or_none(row.get("load_p50"))}
+            epoch_of(row["_time"]): {
+                "pv_w": number_or_none(row.get("pv_p50")),
+                "load_w": number_or_none(row.get("load_p50")),
+                "pv_learned": number_or_none(row.get("pv_learned")),
+            }
             for row in self.query(flux)
             if row.get("_time")
         }
