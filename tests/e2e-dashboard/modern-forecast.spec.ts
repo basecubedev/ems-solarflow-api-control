@@ -201,12 +201,34 @@ test("the accuracy view lists the scored days and marks a left-out day", async (
   await expect(page.getByTestId("forecast-accuracy-note")).toContainText("a sunny day counts more than a dull one");
 
   const table = page.getByTestId("forecast-accuracy");
-  await expect(table.locator("thead th")).toHaveText(["Day", "Sky", "Measured", "Evening before", "Morning", "Live"], { useInnerText: true });
-  await expect(table.locator("tbody tr").first().locator('[data-issued="latest"] .cell-note')).toHaveText(/^[+−]?[\d.]+\s?k?Wh · [+−]?\d+\s?%$/, { useInnerText: true });
+  await expect(table.locator("thead th")).toHaveText(["Day", "Measured", "Evening before", "Morning", "Live"], { useInnerText: true });
+  const newest = table.locator("tbody tr").first();
+  await expect(newest.locator("td").nth(1)).toHaveText(/^\d+\.\d{2}\s?kWh$/, { useInnerText: true });
+  await expect(newest.locator('[data-issued="latest"]')).toHaveText(/^\d+\.\d{2}\s?kWh\s+[+−]?\d+\.\d{2}\s?kWh · [+−]?\d+\s?%$/, { useInnerText: true });
   await expect(table.locator("tbody tr")).toHaveCount(30);
-  await expect(table.locator("tbody tr").first().locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?[\d.]+\s?k?Wh · [+−]?\d+\s?%$/, { useInnerText: true });
+  await expect(newest.locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?\d+\.\d{2}\s?kWh · [+−]?\d+\s?%$/, { useInnerText: true });
+  await expect(newest.locator("td.date .sky")).toHaveAttribute("title", /^(Clear|Mixed|Overcast)$/);
+  await expect(newest.locator("td.date .sr-only")).toHaveText(/^, (Clear|Mixed|Overcast)$/);
   await expect(table).toContainText("left out");
   await expect(table.locator("tr.excluded .cell-note")).toHaveText(["left out"]);
+});
+
+async function dropNewestPercent(page) {
+  await page.route(/\/api\/forecast\/series\?.*view=accuracy/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.days[body.days.length - 1].pv_latest_error_percent = null;
+    await route.fulfill({ response, json: body });
+  });
+}
+
+test("a forecast without a percent shows only its deviation in kWh beneath it", async ({ page }) => {
+  await dropNewestPercent(page);
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+  const newest = page.getByTestId("forecast-accuracy").locator("tbody tr").first();
+  await expect(newest.locator('[data-issued="latest"] .cell-note')).toHaveText(/^[+−]?\d+\.\d{2}\s?kWh$/, { useInnerText: true });
+  await expect(newest.locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?\d+\.\d{2}\s?kWh · [+−]?\d+\s?%$/, { useInnerText: true });
 });
 
 test("the plant view maps the learned sky and flags an input below its curve", async ({ page }) => {
@@ -428,13 +450,41 @@ test.describe("on a phone", () => {
     const scroll = await table.locator(".table-wrap").evaluate((element) => element.scrollWidth - element.clientWidth);
     expect(scroll).toBeLessThanOrEqual(0);
     const first = table.locator("tbody tr").first();
-    await expect(first.locator(".sky-word")).toBeHidden();
-    await expect(first.locator(".sr-only")).toHaveText(/\w/);
-    await expect(first.locator("td")).toHaveCount(6);
+    await expect(first.locator("td.date .sky")).toHaveText("");
+    expect((await first.locator("td.date .sky").boundingBox())!.y).toBeGreaterThan((await first.locator("td.date .day > span").first().boundingBox())!.y);
+    await expect(first.locator("td.date .sr-only")).toHaveText(/^, \w+$/);
+    await expect(first.locator("td")).toHaveCount(5);
     await expect(table.locator("thead th .unit")).toHaveText(["kWh", "kWh", "kWh", "kWh"]);
-    await expect(first.locator('[data-issued="latest"]')).not.toContainText("Wh", { useInnerText: true });
-    await expect(first.locator('[data-issued="latest"] .cell-note')).toHaveText(/^[+−]?\d+[.,]\d\s+[+−]?\d+\s?%$/, { useInnerText: true });
+    await expect(first.locator('[data-issued="latest"]')).toHaveText(/^\d+\.\d{2}\s+[+−]?\d+\s?%$/, { useInnerText: true });
+    await expect(first.locator("td").nth(1)).toHaveText(/^\d+\.\d{2}$/, { useInnerText: true });
   });
+
+  test("a forecast without a percent shows its deviation in kWh beneath it", async ({ page }) => {
+    await dropNewestPercent(page);
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+    const newest = page.getByTestId("forecast-accuracy").locator("tbody tr").first();
+    await expect(newest.locator('[data-issued="latest"] .cell-note')).toHaveText(/^[+−]?\d+\.\d{2}$/, { useInnerText: true });
+    await expect(newest.locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?\d+\s?%$/, { useInnerText: true });
+  });
+
+  const LANGUAGES = [["en", "Accuracy", [360]], ["de", "Trefferquote", [360, 320]], ["nl", "Nauwkeurigheid", [360, 320]], ["fr", "Précision", [360, 320]]] as const;
+  for (const [lang, view, widths] of LANGUAGES) for (const width of widths) {
+    test(`at ${width} px the accuracy table fits in ${lang}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await page.addInitScript((stored) => localStorage.setItem("ems-modern.lang", stored), lang);
+      await openForecast(page);
+      await page.getByTestId("forecast-controls").getByRole("button", { name: view }).click();
+      const table = page.getByTestId("forecast-accuracy");
+      await expect(table.locator("tbody tr")).toHaveCount(30);
+      await expect(table.locator("tr.excluded")).toHaveCount(1);
+
+      const scroll = await table.locator(".table-wrap").evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(scroll).toBeLessThanOrEqual(0);
+      const clipped = await table.locator("th, td").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).length);
+      expect(clipped).toBe(0);
+    });
+  }
 
   test("the accuracy tiles pair PV with consumption, a row for each forecast", async ({ page }) => {
     await openForecast(page);

@@ -199,12 +199,15 @@ up to 60 days back where the minute readings still reach.
 - **Bias** is what came less the forecast; minus means the forecast was too
   high.
 
-The table lists each day with what was measured and, for each of the three
-forecasts, what it said, how far what came was from it and that in percent of
-the forecast. On a phone its figures are kWh without the unit, which stands
-once in each column's head. A day the model left out of learning (snow on the
-modules, a fault, curtailment it could not see) is marked **left out** and
-counted in none of the figures.
+The table lists each day, its sky as the symbol before the date (on a phone
+beneath it), what was measured and, for each of the three forecasts, what it
+said, how far what came was from it and that in percent of the forecast. Its
+figures are kWh with two decimals, so a dull day's 0.31 kWh and 0.36 kWh stay
+apart. On a phone they go without the unit, which stands once in each column's
+head, and each forecast shows only its percent beneath it, or how far it was
+off in kWh where it has no percent. A day the model left out of learning (snow
+on the modules, a fault, curtailment it could not see) is marked **left out**
+and counted in none of the figures.
 
 ### Plant
 

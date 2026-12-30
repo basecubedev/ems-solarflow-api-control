@@ -27,7 +27,7 @@
     ACCURACY_TILES,
     SCORED_FORECASTS,
     accuracyCell,
-    bareKwh,
+    accuracyKwh,
     accuracyRows,
     signedPercent,
     hourlyFlows,
@@ -429,23 +429,22 @@
             <thead>
               <tr>
                 <th>{t("forecast.accuracy.date")}</th>
-                <th>{t("forecast.accuracy.sky")}</th>
                 <th class="num">{t("forecast.accuracy.actual")}<span class="unit narrow-only">kWh</span></th>
                 {#each SCORED_FORECASTS as issued (issued)}<th class="num">{t(`forecast.accuracy.${issued}`)}<span class="unit narrow-only">kWh</span></th>{/each}
               </tr>
             </thead>
             <tbody>
               {#each accuracyDays as row (row.date)}
+                {@const sky = t(`forecast.sky.${row.sky || "overcast"}`)}
                 <tr class:excluded={row.excluded}>
-                  <td class="date">{f.date(row.date, { short: true })}{#if row.excluded}<span class="cell-note muted" title={t("forecast.accuracy.excludedHint")}>{t("forecast.accuracy.excluded")}</span>{/if}</td>
-                  <td><span class="sky-cell c-pv"><Icon name={skyIcon(row.sky)} size="sm" /><span class="sky-word" aria-hidden="true">{t(`forecast.sky.${row.sky || "overcast"}`)}</span><span class="sr-only">{t(`forecast.sky.${row.sky || "overcast"}`)}</span></span></td>
-                  <td class="num"><span class="wide-only">{f.energy(row.pv_actual_kwh)}</span><span class="narrow-only">{bareKwh(f, row.pv_actual_kwh)}</span></td>
+                  <td class="date"><span class="day"><span>{f.date(row.date, { short: true })}</span><span class="sky c-pv" title={sky}><Icon name={skyIcon(row.sky)} size="sm" /></span><span class="sr-only">{`, ${sky}`}</span>{#if row.excluded}<span class="cell-note muted" title={t("forecast.accuracy.excludedHint")}>{t("forecast.accuracy.excluded")}</span>{/if}</span></td>
+                  <td class="num"><span class="wide-only">{accuracyKwh(f, row.pv_actual_kwh, { unit: true })}</span><span class="narrow-only">{accuracyKwh(f, row.pv_actual_kwh)}</span></td>
                   {#each SCORED_FORECASTS as issued (issued)}
                     {@const cell = accuracyCell(row, "pv", issued)}
                     <td class="num" data-issued={issued}>
                       {#if cell}
-                        <span class="wide-only">{f.energy(cell.forecast)}</span><span class="narrow-only">{bareKwh(f, cell.forecast)}</span>
-                        {#if cell.deviation !== null && !row.excluded}<span class="cell-note muted"><span class="wide-only">{f.energy(cell.deviation, { signed: true })}</span><span class="narrow-only">{bareKwh(f, cell.deviation, { signed: true })}</span>{#if cell.percent !== null}<span class="sep">{" · "}</span><span class="pct">{signed(cell.percent)}</span>{/if}</span>{/if}
+                        <span class="wide-only">{accuracyKwh(f, cell.forecast, { unit: true })}</span><span class="narrow-only">{accuracyKwh(f, cell.forecast)}</span>
+                        {#if cell.deviation !== null && !row.excluded}<span class="cell-note muted"><span class="wide-only">{accuracyKwh(f, cell.deviation, { signed: true, unit: true })}{#if cell.percent !== null}{" · "}{/if}</span>{#if cell.percent !== null}<span class="pct">{signed(cell.percent)}</span>{:else}<span class="narrow-only">{accuracyKwh(f, cell.deviation, { signed: true })}</span>{/if}</span>{/if}
                       {:else}—{/if}
                     </td>
                   {/each}
@@ -557,8 +556,10 @@
   .table td { padding: 7px 8px; border-bottom: 1px solid var(--m-line); }
   .table .num { text-align: right; }
   .table tr.excluded td { color: var(--m-muted); }
-  .sky-cell { display: inline-flex; align-items: center; gap: 6px; }
-  .sky-cell :global(svg.i) { color: var(--c); }
+  .table.accuracy .day { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; }
+  .table.accuracy .sky { display: inline-flex; order: -1; }
+  .table.accuracy .day .cell-note { flex-basis: 100%; }
+  .table.accuracy .sky :global(svg.i) { color: var(--c); }
   .cell-note { display: block; font-size: 11.5px; white-space: nowrap; }
   .table.accuracy td { vertical-align: top; }
   .table.accuracy .date { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -582,12 +583,13 @@
     .kpi-value { font-size: 18px; }
     .kpi-head .icon-tile { display: none; }
     .table.accuracy th, .table.accuracy td { padding: 6px 4px; }
-    .table.accuracy .cell-note .sep { display: none; }
-    .table.accuracy .cell-note .pct { display: block; }
+    .table.accuracy th { hyphens: auto; }
+    .table.accuracy .day { flex-direction: column; align-items: flex-start; row-gap: 2px; }
+    .table.accuracy .sky { order: 0; }
+    .table.accuracy .day .cell-note { flex-basis: auto; white-space: normal; hyphens: auto; }
     .table.accuracy .wide-only { display: none; }
     .table.accuracy .narrow-only { display: inline; }
     .table.accuracy .unit { display: block; font-weight: 400; color: var(--m-muted); }
-    .sky-word { display: none; }
     .issued { margin-left: 0; }
     .string { grid-template-columns: minmax(70px, 1fr) minmax(60px, 2fr) 48px; }
     .string .small, .string .status { grid-column: 1 / -1; }

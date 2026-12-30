@@ -531,15 +531,15 @@ export function signedPercent(format, value) {
 }
 
 /**
- * Energy as a bare number of kWh with one decimal, for a column whose head
- * names the unit: "8.4", and signed "+0.3", "−1.1", without a sign where it
- * rounds to nothing.
+ * An accuracy table figure: kWh with two decimals, so a dull day's 0.31 and
+ * 0.36 stay apart: "8.44", signed "+0.30", "−1.06", without a sign where it
+ * rounds to nothing, and with "kWh" where no column head names the unit.
  */
-export function bareKwh(format, value, { signed = false } = {}) {
-  if (!given(value) || !signed) return format.number(value, 1);
-  const shown = format.number(Math.abs(value), 1);
-  if (shown === format.number(0, 1)) return shown;
-  return `${value > 0 ? "+" : "−"}${shown}`;
+export function accuracyKwh(format, value, { signed = false, unit = false } = {}) {
+  if (!given(value)) return format.number(value, 2);
+  const shown = format.number(signed ? Math.abs(value) : value, 2);
+  const sign = !signed || shown === format.number(0, 2) ? "" : value > 0 ? "+" : "−";
+  return `${sign}${shown}${unit ? "\u00a0kWh" : ""}`;
 }
 
 /** One kept forecast of one day: what it said, how far what came was from it in kWh (positive: more came), and its percent; ``null`` without a forecast. */
