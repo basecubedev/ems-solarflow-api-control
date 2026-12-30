@@ -19,6 +19,18 @@ export const FORECAST_VIEWS = Object.freeze([
   { id: "unused", icon: "battery-charging" },
 ]);
 
+/** What the "How to read this view" fold of each view explains, one point per key, in order. */
+const DAY_GUIDE = Object.freeze(["forecast.guide.day.1", "forecast.guide.day.2", "forecast.guide.day.3", "forecast.guide.day.4", "forecast.guide.day.5"]);
+export const FORECAST_GUIDES = Object.freeze({
+  today: DAY_GUIDE,
+  tomorrow: DAY_GUIDE,
+  week: Object.freeze(["forecast.guide.week.1", "forecast.guide.week.2", "forecast.guide.day.2"]),
+  weather: Object.freeze(["forecast.guide.weather.1", "forecast.guide.weather.2", "forecast.guide.weather.3"]),
+  accuracy: Object.freeze(["forecast.guide.accuracy.1", "forecast.guide.accuracy.2", "forecast.guide.accuracy.3", "forecast.guide.accuracy.4", "forecast.guide.accuracy.5", "forecast.guide.accuracy.6", "forecast.guide.accuracy.7"]),
+  plant: Object.freeze(["forecast.guide.plant.1", "forecast.guide.plant.2", "forecast.guide.plant.3", "forecast.guide.plant.4", "forecast.guide.plant.5"]),
+  unused: Object.freeze(["forecast.guide.unused.1", "forecast.guide.unused.2", "forecast.guide.unused.3", "forecast.guide.unused.4"]),
+});
+
 export const WEATHER_RANGES = Object.freeze(["24h", "48h", "7d"]);
 export const ACCURACY_RANGES = Object.freeze(["7d", "30d", "90d", "365d"]);
 export const LEVELS = Object.freeze([0, 1, 2, 3]);
@@ -527,6 +539,23 @@ export const ACCURACY_TILES = Object.freeze([
 ]);
 
 const given = (value) => typeof value === "number" && Number.isFinite(value);
+
+/**
+ * Which way a forecast leaned, in words: ``{key, vars}`` for "more came than
+ * forecast" when ``bias`` (what came less the forecast, in percent of what
+ * came, as the accuracy ranges give it) is above zero, "less came" below it,
+ * "right on average" where it rounds to nothing; ``null`` without a bias or a
+ * forecast. The words count in percent of the forecast, as "more than
+ * forecast" reads: 10 kWh against 20 kWh forecast is 50 % less, not the
+ * range's −100 %.
+ */
+export function biasWords(format, bias) {
+  if (!given(bias) || bias >= 100) return null;
+  const ofForecast = bias / (1 - bias / 100);
+  const shown = format.percent(Math.abs(ofForecast));
+  if (shown === format.percent(0)) return { key: "forecast.accuracy.biasNone", vars: {} };
+  return { key: ofForecast > 0 ? "forecast.accuracy.biasMore" : "forecast.accuracy.biasLess", vars: { value: shown } };
+}
 
 /** A percent with its sign, as ``format`` writes it: "+5 %", "−3 %", and no sign where it rounds to nothing. */
 export function signedPercent(format, value) {

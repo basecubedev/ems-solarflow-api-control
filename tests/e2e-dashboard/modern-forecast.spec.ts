@@ -23,10 +23,10 @@ test("today shows the day's figures, the power with its range, where the energy 
   await expect(page.getByTestId("forecast-kpi-pv")).toContainText("kWh");
   for (const id of ["pv", "load", "import"]) await expect(page.getByTestId(`forecast-kpi-${id}`)).toContainText("so far");
   await expect(page.getByTestId("forecast-kpi-surplus")).toContainText("exported so far");
-  await expect(page.getByTestId("forecast-kpi-full")).toContainText("chance");
+  await expect(page.getByTestId("forecast-kpi-full")).toContainText("likelihood");
   await expect(page.getByTestId("forecast-kpi-level")).toContainText(/Poor|Fair|Good|Excellent/);
   await expect(page.getByTestId("forecast-power").locator("canvas").first()).toBeVisible();
-  await expect(page.getByTestId("forecast-power")).toContainText("Surplus window");
+  await expect(page.getByTestId("forecast-power")).toContainText("Time with PV surplus");
   await expect(page.getByTestId("forecast-flows").locator("svg g.hour").first()).toBeVisible();
   await expect(page.getByTestId("forecast-soc").locator("canvas").first()).toBeVisible();
   await expect(page.getByText("Weather data by")).toBeVisible();
@@ -42,7 +42,7 @@ test.describe("in the preview's own zone, where this morning comes before now", 
     await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
 
     const power = page.getByTestId("forecast-power").locator(".legend .legend-item");
-    await expect(power).toHaveText([/^PV forecast \(current, \d{1,2}:\d\d\)/, /^PV range/, /^PV measured/, /^PV forecast \(this morning, \d{1,2}:\d\d\)/, /^Consumption forecast/, /^Consumption measured/]);
+    await expect(power).toHaveText([/^PV forecast, newest \(\d{1,2}:\d\d\)/, /^PV range/, /^PV measured/, /^PV forecast, this morning \(\d{1,2}:\d\d\)/, /^Consumption forecast/, /^Consumption measured/]);
     await expect(power.nth(0).locator("i")).toHaveClass(/\bdash\b/);
     await expect(power.nth(1).locator("i")).toHaveClass(/\bband\b/);
     await expect(power.nth(1)).toContainText(" – ");
@@ -51,7 +51,7 @@ test.describe("in the preview's own zone, where this morning comes before now", 
     await expect(power.nth(4).locator("i")).toHaveClass(/\bdash\b/);
     await expect(power.nth(5).locator("i")).not.toHaveClass(/\b(dash|dot|band)\b/);
     const minutes = async (item) => {
-      const [hours, mins] = ((await item.textContent()) || "").match(/\((?:current|this morning), (\d{1,2}):(\d\d)\)/).slice(1).map(Number);
+      const [hours, mins] = ((await item.textContent()) || "").match(/(?:newest|this morning) \((\d{1,2}):(\d\d)\)/).slice(1).map(Number);
       return hours * 60 + mins;
     };
     expect(await minutes(power.nth(3))).toBeLessThan(await minutes(power.nth(0)));
@@ -87,13 +87,13 @@ test("one device narrows the power chart to that device", async ({ page }) => {
   await expect(page.getByTestId("forecast-soc")).toBeVisible();
 });
 
-test("the week lists seven days, rough after tomorrow, and a click on tomorrow opens it", async ({ page }) => {
+test("the week lists seven days, less certain after tomorrow, and a click on tomorrow opens it", async ({ page }) => {
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Week" }).click();
 
   const days = page.getByTestId("forecast-week-day");
   await expect(days).toHaveCount(7);
-  await expect(page.getByTestId("forecast-week")).toContainText("rough");
+  await expect(page.getByTestId("forecast-week")).toContainText("less certain");
   await days.nth(1).getByRole("button").click();
 
   await expect(page.getByTestId("forecast-controls").getByRole("button", { name: "Tomorrow" })).toHaveAttribute("aria-pressed", "true");
@@ -218,24 +218,24 @@ test("the accuracy view lists the scored days and marks a left-out day", async (
 
   const tiles = page.getByTestId("forecast-accuracy-kpis").locator("[data-tile]");
   await expect(tiles).toHaveCount(6);
-  await expect(tiles.locator(".kpi-label")).toHaveText(["PV, forecast for tomorrow", "PV, forecast for today", "PV, live forecast", "Consumption, forecast for tomorrow", "Consumption, forecast for today", "Consumption, live forecast"]);
+  await expect(tiles.locator(".kpi-label")).toHaveText(["PV, evening before", "PV, morning", "PV, 15 minutes before", "Consumption, evening before", "Consumption, morning", "Consumption, 15 minutes before"]);
   const tomorrow = tiles.first();
-  await expect(tomorrow).toContainText("made the evening before");
+  await expect(tomorrow).toContainText("made the evening before for the next day");
   const top = async (key: string) => (await page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="${key}"]`).boundingBox())!.y;
   expect(await top("pv_dayahead")).toBe(await top("pv_latest"));
   expect(await top("load_dayahead")).toBe(await top("load_latest"));
   expect(await top("pv_latest")).toBeLessThan(await top("load_dayahead"));
   const live = page.getByTestId("forecast-accuracy-kpis").locator('[data-tile="pv_latest"]');
-  await expect(live).toContainText("each quarter hour, new every 15 minutes");
+  await expect(live).toContainText("each quarter hour as the forecast last saw it before");
   await expect(live.locator(".kpi-value")).toHaveText(/^± \d+(\.\d+)?\s?%$/);
-  await expect(live.getByTestId("accuracy-energy")).toHaveText(/^[\d.]+\s?kWh of [\d.]+\s?kWh off · 29 days$/);
+  await expect(live.getByTestId("accuracy-energy")).toHaveText(/^in 29 days [\d.]+\s?kWh of [\d.]+\s?kWh off$/);
   await expect(tomorrow.locator(".kpi-value")).toHaveText(/^± \d+(\.\d+)?\s?%$/);
-  await expect(tomorrow.getByTestId("accuracy-energy")).toHaveText(/^[\d.]+\s?kWh of [\d.]+\s?kWh off · 29 days$/);
-  await expect(tomorrow.getByTestId("accuracy-hourly")).toHaveText(/^hour by hour ± \d+\s?% · bias [+−]?\d+\s?%$/);
-  await expect(page.getByTestId("forecast-accuracy-note")).toContainText("a sunny day counts more than a dull one");
+  await expect(tomorrow.getByTestId("accuracy-energy")).toHaveText(/^in 29 days [\d.]+\s?kWh of [\d.]+\s?kWh off$/);
+  await expect(tomorrow.getByTestId("accuracy-hourly")).toHaveText(/^hour by hour ± \d+\s?% · (\d+\s?% (more|less) came than forecast|right on average)$/);
+  await expect(page.getByTestId("forecast-accuracy-note")).toContainText("Sunny days count more than dull ones");
 
   const table = page.getByTestId("forecast-accuracy");
-  await expect(table.locator("thead th")).toHaveText(["Day", "Measured", "Evening before", "Morning", "Live"], { useInnerText: true });
+  await expect(table.locator("thead th")).toHaveText(["Day", "Measured", "Evening before", "Morning", "15 min before"], { useInnerText: true });
   const newest = table.locator("tbody tr").first();
   await expect(newest.locator("td").nth(1)).toHaveText(/^\d+\.\d{2}\s?kWh$/, { useInnerText: true });
   await expect(newest.locator('[data-issued="latest"]')).toHaveText(/^\d+\.\d{2}\s?kWh\s+[+−]?\d+\.\d{2}\s?kWh · [+−]?\d+\s?%$/, { useInnerText: true });
@@ -243,20 +243,63 @@ test("the accuracy view lists the scored days and marks a left-out day", async (
   await expect(newest.locator('[data-issued="dayahead"] .cell-note')).toHaveText(/^[+−]?\d+\.\d{2}\s?kWh · [+−]?\d+\s?%$/, { useInnerText: true });
   await expect(newest.locator("td.date .sky")).toHaveAttribute("title", /^(Clear|Mixed|Overcast)$/);
   await expect(newest.locator("td.date .sr-only")).toHaveText(/^, (Clear|Mixed|Overcast)$/);
-  await expect(table).toContainText("left out");
-  await expect(table.locator("tr.excluded .cell-note")).toHaveText(["left out"]);
+  await expect(table).toContainText("not counted");
+  await expect(table.locator("tr.excluded .cell-note")).toHaveText(["not counted"]);
 
   for (const issued of ["dayahead", "intraday", "latest"]) {
-    await expect(page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="pv_${issued}"]`).getByTestId("accuracy-learning")).toHaveText(/^fully learned ± \d+(\.\d+)?\s?% · still learning ± \d+(\.\d+)?\s?%$/);
+    await expect(page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="pv_${issued}"]`).getByTestId("accuracy-learning")).toHaveText(/^days the model knew: ± \d+(\.\d+)?\s?% · others: ± \d+(\.\d+)?\s?%$/);
     await expect(page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="load_${issued}"]`).getByTestId("accuracy-learning")).toHaveCount(0);
   }
+});
+
+test("each view opens a closed guide that explains it in plain words", async ({ page }) => {
+  await openForecast(page);
+  for (const [view, first] of [["Today", "The tiles cover the whole day"], ["Accuracy", "Every morning the forecast compares"], ["Plant", "The sky map shows the sky from above"]]) {
+    await page.getByTestId("forecast-controls").getByRole("button", { name: view }).click();
+    const guide = page.getByTestId("forecast-guide");
+    await expect(guide).not.toHaveAttribute("open", "");
+    await expect(guide.locator("summary")).toHaveText("How to read this view");
+    await expect(guide.locator("li").first()).toBeHidden();
+    await guide.locator("summary").click();
+    await expect(guide.locator("li").first()).toContainText(first);
+  }
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Today" }).click();
+  await expect(page.getByTestId("forecast-guide")).toHaveAttribute("open", "");
+});
+
+test("with the dashboard remembering, a guide the reader opened is open on the next visit; without, it starts closed", async ({ page }) => {
+  let remember = true;
+  await page.route("**/api/ui-config", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), remember_open_sections: remember } });
+  });
+  const visit = async () => {
+    await page.goto("about:blank");
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+    return page.getByTestId("forecast-guide");
+  };
+  let guide = await visit();
+  await expect(guide).not.toHaveAttribute("open", "");
+  await guide.locator("summary").click();
+  await expect(guide).toHaveAttribute("open", "");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ems-modern.openSections") ?? "null"))).toEqual({ "@forecast": { "guide-accuracy": true } });
+
+  guide = await visit();
+  await expect(guide).toHaveAttribute("open", "");
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
+  await expect(page.getByTestId("forecast-guide")).not.toHaveAttribute("open", "");
+
+  remember = false;
+  guide = await visit();
+  await expect(guide).not.toHaveAttribute("open", "");
 });
 
 test("model or weather: each day's learned share, the live forecast's deviation and its cause", async ({ page }) => {
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
   const card = page.getByTestId("forecast-cause");
-  await expect(card.locator("thead th")).toHaveText(["Day", "Learned", "Live", "Cause"], { useInnerText: true });
+  await expect(card.locator("thead th")).toHaveText(["Day", "Learned", "15 min before", "Cause"], { useInnerText: true });
   await expect(card.locator("tbody tr")).toHaveCount(30);
 
   const rows = await card.locator("tbody tr").evaluateAll((trs) =>
@@ -271,7 +314,7 @@ test("model or weather: each day's learned share, the live forecast's deviation 
   for (const row of rows) {
     if (row.cause === "learning") expect(row.learned !== "—" && share(row.learned) < 95 && off(row.live) > 20).toBe(true);
     if (row.cause === "model") expect((row.learned === "—" || share(row.learned) >= 95) && off(row.live) > 20).toBe(true);
-    if (row.cause === "excluded") expect(row.text).toBe("left out");
+    if (row.cause === "excluded") expect(row.text).toBe("not counted");
   }
   expect(rows.find((row) => row.cause === "learning")!.text).toBe("still learning");
   await expect(card.getByTestId("forecast-cause-note")).toContainText(/more than 20\s?% and more than 0\.20\s?kWh at once/);
@@ -304,15 +347,15 @@ test("the plant view maps the learned sky and flags an input below its curve", a
   await expect(cells.first()).toBeVisible();
   await cells.first().focus();
   await expect(page.getByTestId("forecast-plant").getByRole("status")).toContainText("W per W/m²");
-  await expect(page.getByTestId("forecast-strings")).toContainText("Below its curve");
+  await expect(page.getByTestId("forecast-strings")).toContainText("Delivers less than usual");
 });
 
 test("the plant view says how much of the sun's year the model has learned, by sky and by month, and when the rest likely follows", async ({ page }) => {
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
 
-  const card = page.getByTestId("forecast-learning");
-  await expect(card.getByTestId("learning-total")).toHaveText(/^\d+ of \d+ learned$/);
+  const card = page.getByTestId("forecast-learned");
+  await expect(card.getByTestId("learning-total")).toHaveText(/^\d+ of \d+ fields learned$/);
   const [learned, total] = (await card.getByTestId("learning-total").innerText()).match(/\d+/g)!.map(Number);
   expect(learned).toBeGreaterThan(0);
   expect(learned).toBeLessThan(total);
@@ -582,7 +625,7 @@ test.describe("on a phone", () => {
     await page.setViewportSize({ width: 360, height: 780 });
     await openForecast(page);
     await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
-    const card = page.getByTestId("forecast-learning");
+    const card = page.getByTestId("forecast-learned");
     await expect(card.getByTestId("learning-months").locator("li")).toHaveCount(12);
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

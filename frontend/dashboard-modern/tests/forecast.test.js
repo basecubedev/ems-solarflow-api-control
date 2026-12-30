@@ -14,6 +14,7 @@ import {
   accuracyCause,
   accuracyCell,
   accuracyKwh,
+  biasWords,
   missingPositions,
   accuracyRows,
   signedPercent,
@@ -390,4 +391,17 @@ test("the year's positions not learned under a sky are those without a learned c
   assert.deepEqual(missingPositions(plant, "clear"), [{ az: 110, el: 30 }, { az: 120, el: 35 }]);
   assert.deepEqual(missingPositions(plant, "mixed"), [{ az: 100, el: 30 }, { az: 120, el: 35 }]);
   assert.deepEqual(missingPositions({ cells: [] }, "clear"), []);
+});
+
+test("a forecast's lean in words: more came, less came, or right on average", () => {
+  const format = { percent: (value) => (typeof value === "number" && Number.isFinite(value) ? `${Math.round(value)} %` : "—") };
+
+  assert.deepEqual(biasWords(format, 50), { key: "forecast.accuracy.biasMore", vars: { value: "100 %" } }, "20 kWh came against 10 forecast: 100 % more");
+  assert.deepEqual(biasWords(format, -100), { key: "forecast.accuracy.biasLess", vars: { value: "50 %" } }, "10 kWh came against 20 forecast: 50 % less");
+  assert.deepEqual(biasWords(format, 10), { key: "forecast.accuracy.biasMore", vars: { value: "11 %" } });
+  assert.deepEqual(biasWords(format, -12.4), { key: "forecast.accuracy.biasLess", vars: { value: "11 %" } });
+  assert.deepEqual(biasWords(format, 0.4), { key: "forecast.accuracy.biasNone", vars: {} });
+  assert.deepEqual(biasWords(format, -0.4), { key: "forecast.accuracy.biasNone", vars: {} });
+  assert.equal(biasWords(format, null), null);
+  assert.equal(biasWords(format, 100), null, "a forecast of nothing has no percent");
 });
