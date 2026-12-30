@@ -127,7 +127,9 @@ the one you chose last. Every chart of the page follows one rule: the colour
 says what a line shows (yellow the PV, blue the consumption, violet the
 charge), its stroke how it is known: dashed a forecast, solid or filled what
 was measured, a shaded band a forecast's range, grey dots a line drawn for
-comparison (this morning's forecast, a cloudless sky).
+comparison (this morning's forecast, a cloudless sky). Each view starts with
+**How to read this view**, a fold that explains its parts in plain words; it
+stays closed until you open it.
 
 ![The Forecast page, Today: the day's figures with PV, consumption, when the battery is full and the day level, and the power over the day with the forecast's range, the measured morning and this morning's forecast](../../assets/screenshots/dashboard/dashboard-forecast.png)
 
@@ -135,8 +137,8 @@ comparison (this morning's forecast, a cloudless sky).
 
 - **Figures**: the PV of the day with its range (cautious to good), the
   consumption, when the batteries are full and how likely that is, the day
-  level, energy from the grid, the surplus no battery takes, self-sufficiency
-  and the PV peak. Today's PV, consumption, grid energy and surplus count
+  rating, energy from the grid, the PV surplus no battery takes,
+  self-sufficiency and the highest PV power. Today's PV, consumption, grid energy and surplus count
   the whole day: what was measured so far, which each figure also shows (for
   the surplus, what was exported), and the forecast for the rest.
   Self-sufficiency leaves out grid energy that charged the batteries, as the
@@ -144,13 +146,13 @@ comparison (this morning's forecast, a cloudless sky).
 - **Power**: the PV the forecast expects with its range as a shaded band, and
   the consumption. Today adds what was measured so far and the forecast made
   in the morning, so you can see how it is doing. The two PV forecasts carry
-  the time they were made: the current one is renewed every 15 minutes, this
+  the time they were made: the newest one is renewed every 15 minutes, this
   morning's (the first from half an hour before sunrise) stays as it was made.
   The figures above the chart read the moment under the pointer; while nothing
   points at the chart they read now, and follow the clock, here as in the
   Weather view.
-- **Surplus window**: when PV is expected to exceed the consumption by the
-  threshold (500 W). **After a full battery**: when the batteries are full and
+- **Time with PV surplus**: when PV is expected to exceed the consumption by
+  the threshold (500 W). **Once the battery is full**: when the batteries are full and
   PV would be exported or curtailed — the best time for the washing machine.
 - **Where the energy goes**: one bar per hour. Above the line, where the PV
   goes (into the house, into the battery, surplus); below it, where the house
@@ -167,7 +169,7 @@ level and the chance of a full battery. Today and tomorrow come from the
 fine forecast, 15-minute steps of a high-resolution regional model where one
 covers your place, such as Météo-France AROME or DWD ICON-D2. The days after,
 and today and tomorrow where no regional model covers the place, are
-**rough**, from Open-Meteo's best model for your place. Under the page,
+**less certain**, from Open-Meteo's best model for your place. Under the page,
 **Weather model** names the models used and until when.
 Click today or tomorrow to open it.
 
@@ -181,26 +183,25 @@ and **Reset zoom** in any of them returns all three.
 
 ### Accuracy
 
-Every morning the forecast scores yesterday: the forecast of the evening
-before, of that morning and the live one against what came, for PV and for
-consumption, each by the same rules, so the three compare. The six tiles name
-the two kept forecasts by the day they are for and the third by how it is
-made: **forecast for tomorrow** is the one made the evening before, the one to
-trust for what is decided before the day; **forecast for today** is the one
-made that morning, half an hour before sunrise, with the night's newer
-weather; the **live forecast** is each quarter hour as the forecast, which
-runs again every 15 minutes, last had it before the quarter hour ended. A day
-the live forecast does not cover in every quarter hour is not scored live, and
-not tried again. Days scored before the live score existed get it afterwards,
-up to 60 days back where the minute readings still reach.
+Every morning the forecast scores yesterday: three forecasts against what
+came, for PV and for consumption, each by the same rules, so the three
+compare. Each is named by when it was made: **evening before**, made the
+evening before for the next day, the one to trust for what is decided before
+the day; **morning**, made half an hour before sunrise with the night's newer
+weather; **15 minutes before**, each quarter hour as the forecast, which runs
+again every 15 minutes, last had it before the quarter hour ended. A day the
+forecast 15 minutes before does not cover in every quarter hour is not scored
+for it, and not tried again. Days scored before that score existed get it
+afterwards, up to 60 days back where the minute readings still reach.
 
 - **± …** is all the range's deviations together, divided by the energy that
   came, so a sunny day counts more than a dull one: *2.2 kWh of 13.1 kWh off*
   is ± 17 %. A December day with 0.1 kWh instead of 0.3 kWh hardly moves it.
 - **Hour by hour** is the same for each hour: a day that came at the wrong
   hours scores here although its total was right.
-- **Bias** is what came less the forecast; minus means the forecast was too
-  high.
+- **… more came than forecast** or **… less came than forecast** says which
+  way the forecast leaned on average: more came, it was too cautious; less
+  came, it was too high.
 
 The table lists each day, its sky as the symbol before the date (on a phone
 beneath it), what was measured and, for each of the three forecasts, what it
@@ -209,31 +210,33 @@ figures are kWh with two decimals, so a dull day's 0.31 kWh and 0.36 kWh stay
 apart. On a phone they go without the unit, which stands once in each column's
 head, and each forecast shows only its percent beneath it, or how far it was
 off in kWh where it has no percent. A day the model left out of learning (snow
-on the modules, a fault, curtailment it could not see) is marked **left out**
-and counted in none of the figures.
+on the modules, a fault, curtailment it could not see) is marked **not
+counted** and counted in none of the figures. On a phone the column of the
+forecast 15 minutes before is headed **15 min before**.
 
-Beneath each PV tile, **fully learned** and **still learning** give the same ±
+Beneath each PV tile, **days the model knew** and **others** give the same ±
 apart for the days the model made at least 95 % of the daylight from fields it
 had learned itself, and for the others (see Plant).
 
-**Model or weather?** lists the days once more: how much of each the live
-forecast made from fields the model had learned (**Learned**), how far the live
-forecast was off, and the likely **cause**:
+**Model or weather?** lists the days once more: how much of each the forecast
+15 minutes before made from fields the model had learned (**Learned**), how
+far it was off, and the likely **cause**:
 
-- **on target**: neither the live forecast nor the evening before's missed. A
+- **on target**: neither the forecast 15 minutes before nor the evening
+  before's missed. A
   forecast misses when it is off by more than 20 % of it and more than 0.2 kWh
   at once, so a dull day's few hundred watt-hours do not count as a miss for
   their percent alone.
-- **weather**: the live forecast hit and the evening before's missed. The live
-  forecast already knows the weather from the satellites, so it was the weather
-  forecast that was off.
-- **model**: the live forecast missed too.
+- **weather forecast**: the forecast 15 minutes before hit and the evening
+  before's missed. The first already knows the weather from the satellites,
+  so it was the weather forecast that was off.
+- **model**: the forecast 15 minutes before missed too.
 - **still learning**: the same, on a day the model made less than 95 % of from
   fields it had learned itself.
 
 The learned share is kept from this version on; earlier days show a dash and
-count in neither of the tile's two figures. Where such a day's live forecast
-missed, the cause reads model: the weather is ruled out, whether the model was
+count in neither of the tile's two figures. Where such a day's forecast 15
+minutes before missed, the cause reads model: the weather is ruled out, whether the model was
 still learning is not known.
 
 ### Plant
@@ -269,7 +272,8 @@ stands where today's did, and says nothing of the rest of the year.
 **PV inputs** compares each input's last 14 days with what it learned to make:
 100 % is just that, a few percent either way is ordinary weather. An input
 that stays well below its own curve while the others do not is marked
-**Below its curve**: soiling, a shadow that is new, or a fault worth a look.
+**Delivers less than usual**: soiling, a shadow that is new, or a fault worth
+a look.
 An input without a panel, or one connected only days ago, is neither listed
 nor offered on the map.
 
@@ -325,8 +329,8 @@ devices' efficiency, **Measured on your devices** offers it with **Use**. The
 inputs stay in this browser.
 
 The answer: the energy the house would have used from it per year (after the
-standby), the savings, its equivalent full cycles (the energy it delivers
-divided by its capacity, so partial cycles add up) and on how many days it was
+standby), the savings, its full charges a year (the energy it delivers
+divided by its capacity, so partial charges add up) and on how many days it was
 full, the payback time and what each stored kWh costs over the battery's lifetime. When
 that cost is above the electricity price, much of the capacity would stay
 empty. The bars below show the same year for sizes from 0.5 to 6 kWh; up to the

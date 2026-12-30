@@ -27,10 +27,12 @@
     ACCURACY_TILES,
     SCORED_FORECASTS,
     CAUSE_KWH,
+    FORECAST_GUIDES,
     CAUSE_PERCENT,
     accuracyCause,
     accuracyCell,
     accuracyKwh,
+    biasWords,
     accuracyRows,
     signedPercent,
     hourlyFlows,
@@ -44,6 +46,8 @@
     weekBars,
   } from "../lib/forecast.js";
   import { forecastView, setForecastView } from "../state/prefs.svelte.js";
+  import { live } from "../state/live.svelte.js";
+  import { keepOpen, keptOpen, readOpenSections } from "../lib/openSections.js";
 
   const f = $derived(fmt());
   let status = $state.raw(null);
@@ -222,10 +226,24 @@
   const accuracySummary = $derived(viewId === "accuracy" ? ready?.summary || {} : {});
   const accuracyDays = $derived(viewId === "accuracy" ? accuracyRows(ready) : []);
   const signed = (value) => signedPercent(f, value);
+  const biasText = (value) => {
+    const words = biasWords(f, value);
+    return words ? t(words.key, words.vars) : f.percent(null);
+  };
   const hourlyLine = (entry) => {
-    if (entry.hourly_percent == null) return t("forecast.accuracy.hourlyNone", { bias: signed(entry.bias_percent) });
-    const values = { value: f.percent(entry.hourly_percent), bias: signed(entry.bias_percent), days: entry.hourly_days };
+    if (entry.hourly_percent == null) return t("forecast.accuracy.hourlyNone", { bias: biasText(entry.bias_percent) });
+    const values = { value: f.percent(entry.hourly_percent), bias: biasText(entry.bias_percent), days: entry.hourly_days };
     return entry.hourly_days === entry.days ? t("forecast.accuracy.hourly", values) : t("forecast.accuracy.hourlyDays", values);
+  };
+  const GUIDE_OWNER = "@forecast";
+  let guideChosen = $state({});
+  const guideKept = $derived(live.rememberSections ? readOpenSections() : {});
+  const guideOpen = (view) => guideChosen[view] ?? keptOpen(guideKept, GUIDE_OWNER, `guide-${view}`) ?? false;
+  const guideToggled = (view, event) => {
+    const open = event.currentTarget.open;
+    if (open === guideOpen(view)) return;
+    guideChosen[view] = open;
+    if (live.rememberSections) keepOpen(GUIDE_OWNER, `guide-${view}`, open);
   };
   const learningLine = (entry) => {
     const learned = entry.learned?.mean_absolute_percent;
@@ -364,6 +382,16 @@
       </span>
     </div>
     {@render publishNote()}
+    {#if FORECAST_GUIDES[viewId]}
+      {#key viewId}
+        <details class="more guide" data-testid="forecast-guide" open={guideOpen(viewId)} ontoggle={(event) => guideToggled(viewId, event)}>
+          <summary><Icon name="chevron-right" />{t("forecast.guide.title")}</summary>
+          <ul class="body guide-list">
+            {#each FORECAST_GUIDES[viewId] as key (key)}<li>{t(key)}</li>{/each}
+          </ul>
+        </details>
+      {/key}
+    {/if}
   </div>
 
   {#if viewId === "today" || viewId === "tomorrow"}
@@ -457,7 +485,7 @@
               <tr>
                 <th>{t("forecast.accuracy.date")}</th>
                 <th class="num">{t("forecast.accuracy.actual")}<span class="unit narrow-only">kWh</span></th>
-                {#each SCORED_FORECASTS as issued (issued)}<th class="num">{t(`forecast.accuracy.${issued}`)}<span class="unit narrow-only">kWh</span></th>{/each}
+                {#each SCORED_FORECASTS as issued (issued)}<th class="num">{t(issued === "latest" ? "forecast.accuracy.latestShort" : `forecast.accuracy.${issued}`)}<span class="unit narrow-only">kWh</span></th>{/each}
               </tr>
             </thead>
             <tbody>
@@ -492,7 +520,7 @@
               <tr>
                 <th>{t("forecast.accuracy.date")}</th>
                 <th class="num">{t("forecast.cause.learned")}</th>
-                <th class="num">{t("forecast.accuracy.latest")}</th>
+                <th class="num">{t("forecast.accuracy.latestShort")}</th>
                 <th>{t("forecast.cause.cause")}</th>
               </tr>
             </thead>
@@ -532,7 +560,7 @@
       </Card>
       {#if plant.learning}
         {@const learning = plant.learning}
-        <Card icon="graduation-cap" tone="c-pv" title={t("forecast.chart.learning")} subtitle={t("forecast.chart.learningSub")} span="span-12" testid="forecast-learning">
+        <Card icon="graduation-cap" tone="c-pv" title={t("forecast.chart.learning")} subtitle={t("forecast.chart.learningSub")} span="span-12" testid="forecast-learned">
           <div class="learning">
             <div class="learning-year">
               <div class="learning-total num" data-testid="learning-total">{t("forecast.learning.total", { learned: f.number(learning.learned, 0), total: f.number(learning.total, 0) })}</div>
@@ -666,6 +694,7 @@
   .string-fill { display: block; height: 100%; background: var(--c); border-radius: var(--m-radius-pill); }
   .string.low .string-fill { background: var(--m-warn); }
   .small { font-size: 12.5px; }
+  .guide-list { margin: var(--s3) 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--m-text); max-width: 72ch; }
   .learning { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s5); }
   .learning-year, .learning-months { display: flex; flex-direction: column; gap: var(--s3); }
   .learning-total { font-size: 21px; font-weight: 650; }
@@ -705,7 +734,7 @@
     .meter { grid-template-columns: minmax(72px, 96px) minmax(48px, 1fr) 56px; gap: var(--s2); }
     .table.cause th, .table.cause td { padding: 6px 4px; }
     .table.cause th { hyphens: auto; }
-    .cause-cell { white-space: normal; }
+    .cause-cell { white-space: normal; hyphens: auto; }
     .cause-cell :global(svg.i) { flex: none; }
     .string .small, .string .status { grid-column: 1 / -1; }
   }
