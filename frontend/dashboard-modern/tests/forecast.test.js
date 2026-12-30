@@ -10,7 +10,7 @@ import {
   ACCURACY_TILES,
   SCORED_FORECASTS,
   accuracyCell,
-  bareKwh,
+  accuracyKwh,
   accuracyRows,
   signedPercent,
   binPath,
@@ -321,16 +321,19 @@ test("the accuracy tiles are each scored forecast of PV and of consumption, a ro
   assert.deepEqual(narrow.map((tile) => tile.key), ["pv_dayahead", "load_dayahead", "pv_intraday", "load_intraday", "pv_latest", "load_latest"]);
 });
 
-test("a bare kWh figure keeps one decimal, carries its sign when asked, and none where it rounds to nothing", () => {
+test("an accuracy figure keeps two decimals, carries its sign when asked, none where it rounds to nothing, and its unit when asked", () => {
   const format = { number: (value, digits) => (typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "—") };
 
-  assert.equal(bareKwh(format, 8.44), "8.4");
-  assert.equal(bareKwh(format, 0.72), "0.7");
-  assert.equal(bareKwh(format, 0.3, { signed: true }), "+0.3");
-  assert.equal(bareKwh(format, -1.06, { signed: true }), "−1.1");
-  assert.equal(bareKwh(format, -0.04, { signed: true }), "0.0");
-  assert.equal(bareKwh(format, null), "—");
-  assert.equal(bareKwh(format, null, { signed: true }), "—");
+  assert.equal(accuracyKwh(format, 8.444), "8.44");
+  assert.equal(accuracyKwh(format, 0.31), "0.31");
+  assert.equal(accuracyKwh(format, 0.36), "0.36");
+  assert.equal(accuracyKwh(format, 0.3, { signed: true }), "+0.30");
+  assert.equal(accuracyKwh(format, -1.056, { signed: true }), "−1.06");
+  assert.equal(accuracyKwh(format, -0.004, { signed: true }), "0.00");
+  assert.equal(accuracyKwh(format, 0.59, { unit: true }), "0.59\u00a0kWh");
+  assert.equal(accuracyKwh(format, -0.06, { signed: true, unit: true }), "−0.06\u00a0kWh");
+  assert.equal(accuracyKwh(format, null), "—");
+  assert.equal(accuracyKwh(format, null, { signed: true, unit: true }), "—");
 });
 
 test("a signed percent carries its sign, and none where it rounds to nothing", () => {
