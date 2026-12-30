@@ -40,6 +40,7 @@
     powerChart,
     publishProblem,
     skyIcon,
+    temperatureBandLabel,
     socChart,
     unusedMonths,
     viewDay,
@@ -577,6 +578,26 @@
               {#if finishLine(learning)}<p class="learning-finish" data-testid="learning-finish">{finishLine(learning)}</p>{/if}
               {#if learning.rare}<p class="muted small" data-testid="learning-rare">{t("forecast.learning.rare", { count: f.number(learning.rare, 0) })}</p>{/if}
               {#if learning.finish}<p class="muted small">{t("forecast.learning.estimate")}</p>{/if}
+              {#if plant.temperature}
+                {@const temperature = plant.temperature}
+                <h3 class="learning-head">{t("forecast.temperature.title")}</h3>
+                {#if temperature.total}
+                  <div class="learning-finish num" data-testid="temperature-total">{t("forecast.temperature.total", { learned: f.number(temperature.learned, 0), total: f.number(temperature.total, 0) })}</div>
+                  <ul class="meters c-pv" data-testid="temperature-bands">
+                    {#each temperature.bands as entry (entry.band)}
+                      {@const label = temperatureBandLabel(entry, temperature)}
+                      <li class="meter band" data-band={entry.band} class:pending={!entry.learned}>
+                        <span class="meter-name num">{t(label.key, { low: f.number(label.vars.low, 0), high: f.number(label.vars.high, 0) })}</span>
+                        <span class="num">{entry.learned ? f.percent(entry.factor * 100) : t("forecast.temperature.tooFew")}</span>
+                        <span class="num small muted samples">{t("forecast.temperature.samples", { n: f.number(entry.n, 0) })}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                  <p class="muted small">{t("forecast.temperature.note")}</p>
+                {:else}
+                  <p class="muted small" data-testid="temperature-empty">{t("forecast.temperature.empty")}</p>
+                {/if}
+              {/if}
             </div>
             <div class="learning-months">
               <h3 class="learning-head">{t("forecast.learning.months")}</h3>
@@ -706,6 +727,8 @@
   .meter-name { display: inline-flex; align-items: center; gap: 6px; }
   .meter-name :global(svg.i) { color: var(--c); }
   .meter .num { text-align: right; }
+  .meter.band { grid-template-columns: minmax(90px, 1fr) 64px 132px; }
+  .meter.band.pending .num:first-of-type { color: var(--m-muted); }
   .table.cause .date { white-space: nowrap; }
   .table.cause tr.excluded td { color: var(--m-muted); }
   .cause-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -731,6 +754,8 @@
     .issued { margin-left: 0; }
     .string { grid-template-columns: minmax(70px, 1fr) minmax(60px, 2fr) 48px; }
     .learning { grid-template-columns: minmax(0, 1fr); }
+    .meter.band { grid-template-columns: minmax(0, 1fr) 48px 96px; }
+    .meter.band .samples { font-size: 11.5px; }
     .meter { grid-template-columns: minmax(72px, 96px) minmax(48px, 1fr) 56px; gap: var(--s2); }
     .table.cause th, .table.cause td { padding: 6px 4px; }
     .table.cause th { hyphens: auto; }

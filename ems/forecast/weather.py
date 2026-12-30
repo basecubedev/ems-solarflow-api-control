@@ -33,6 +33,7 @@ import requests
 ROUND_DEGREES = 0.02
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 SATELLITE_URL = "https://satellite-api.open-meteo.com/v1/archive"
+HISTORICAL_FORECAST_URL = "https://historical-forecast-api.open-meteo.com/v1/forecast"
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 SOURCE_OPEN_METEO = "open-meteo"
@@ -406,6 +407,27 @@ class OpenMeteoClient:
             ARCHIVE_TIMEOUT_SECONDS,
         )
         return parse_block(payload, "hourly")
+
+    def temperature_history(self, start_day, end_day):
+        """The hourly air temperature between two UTC days (both included), as the forecast models had it, from Open-Meteo's historical forecast.
+
+        Only the place, rounded as every request rounds it, and the two days go there.
+        """
+
+        if not isinstance(start_day, date) or not isinstance(end_day, date) or end_day < start_day:
+            raise WeatherError("weather_range_invalid")
+        payload = self._get(
+            HISTORICAL_FORECAST_URL,
+            {
+                "hourly": "temperature_2m",
+                "start_date": start_day.isoformat(),
+                "end_date": end_day.isoformat(),
+                "timeformat": "unixtime",
+                "timezone": "GMT",
+            },
+            ARCHIVE_TIMEOUT_SECONDS,
+        )
+        return [sample for sample in parse_block(payload, "hourly") if sample.temperature is not None]
 
 
 def _split_codes(words):

@@ -72,6 +72,17 @@ class FakeWeather:
         return [Sample(start=t, seconds=1800, ghi=_clear(t, 1800)) for t in range(start, stop, 1800)]
 
 
+    def temperature_history(self, start_day, end_day):
+        self._check("temperature")
+        self.requests.append(("temperature", start_day, end_day))
+        start = calendar.timegm(start_day.timetuple())
+        stop = calendar.timegm(end_day.timetuple()) + 86400
+        return [Sample(start=t, seconds=3600, temperature=self.air(t)) for t in range(start, stop, 3600)]
+
+    def air(self, start):
+        return 15.0
+
+
 class FakeStore:
     """In-memory stand-in for ``ForecastStore`` over a month of an east-facing device."""
 
@@ -159,6 +170,16 @@ class FakeStore:
                 if name == "weather_actual" and start <= sample.start < stop and (sample.ghi or 0) > 0:
                     seconds = days.setdefault(sample.start - sample.start % DAY, {})
                     seconds[source] = seconds.get(source, 0) + sample.seconds
+        return days
+
+    def temperature_days(self, start, stop, place):
+        days = {}
+        for (name, tags), samples in self.weather_written.items():
+            if name != "weather_temperature" or dict(tags).get("place") != place:
+                continue
+            for sample in samples:
+                if start <= sample.start < stop and sample.temperature is not None:
+                    days[sample.start - sample.start % DAY] = days.get(sample.start - sample.start % DAY, 0) + 1
         return days
 
     def device_slots(self, start, stop):
@@ -505,6 +526,70 @@ def test_the_evenings_capture_counts_once_a_day_across_a_restart_but_yesterdays_
     instance.tick()
 
     assert [issued for issued, _snapshot in store.snapshots] == (["latest", "dayahead"] if kept_again else ["latest"])
+
+
+def test_the_history_s_air_temperature_is_fetched_newest_first_in_runs_and_the_model_learned_again_with_it(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    instance, clock, store, weather = _worker(tmp_path, now, store=store, settings={"history_days": 200})
+
+    for _tick in range(4):
+        instance.tick()
+        clock["now"] += 120
+
+    runs = [(first, last) for name, first, last in weather.requests if name == "temperature"]
+    assert runs[0][1] == date(2026, 6, 14)
+    assert all((last - first).days < worker.TEMPERATURE_CHUNK_DAYS for first, last in runs)
+    assert [first for first, _last in runs] == sorted((first for first, _last in runs), reverse=True)
+    written = store.weather_written[("weather_temperature", (("place", instance.place), ("source", worker.TEMPERATURE_SOURCE)))]
+    assert written and all(sample.temperature == 15.0 for sample in written)
+    assert ("weather_temperature", {"place": instance.place}) in store.weather_read
+    assert instance.pv_model.temperature and 15 in next(iter(instance.pv_model.temperature.values()))
+
+
+def test_a_model_learned_before_the_temperatures_came_is_learned_again_once_they_are_all_in(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    weather = FakeWeather(fail={"temperature"})
+    instance, clock, store, weather = _worker(tmp_path, now, weather=weather)
+
+    for _tick in range(8):
+        instance.tick()
+        clock["now"] += 120
+    assert instance.pv_model is not None and instance.pv_model.temperature == {}
+    assert instance._backfill_done and not instance._refit
+    fitted = len(store.models)
+
+    weather.fail = None
+    clock["now"] += 3 * 3600
+    for _tick in range(3):
+        instance.tick()
+        clock["now"] += 120
+
+    assert len(store.models) > fitted
+    assert instance.pv_model.temperature
+
+
+def test_both_half_hours_of_an_hour_take_its_temperature_and_an_hour_without_one_none():
+    hours = [Sample(start=3600, seconds=3600, temperature=21.5), Sample(start=7200, seconds=3600, temperature=None)]
+
+    assert worker.half_hour_temperature(hours) == {3600: 21.5, 5400: 21.5}
+
+
+def test_a_day_the_history_holds_is_not_fetched_again_and_one_that_failed_is_asked_a_day_later(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    instance, clock, store, weather = _worker(tmp_path, now, store=store)
+    held = [Sample(start=t, seconds=3600, temperature=10.0) for t in range(_utc(2026, 6, 14, 0, 0), _utc(2026, 6, 15, 0, 0), 3600)]
+    store.write_weather("weather_temperature", held, {"source": worker.TEMPERATURE_SOURCE, "place": instance.place})
+    weather.air = lambda start: None
+
+    instance.tick()
+    clock["now"] += 120
+    instance.tick()
+
+    runs = [(first, last) for name, first, last in weather.requests if name == "temperature"]
+    assert runs[0][1] == date(2026, 6, 13)
+    assert len(runs) == 1
 
 
 def test_the_kept_forecast_carries_each_step_s_learned_mark_trimmed_to_its_days():
@@ -1542,6 +1627,34 @@ def test_the_past_year_is_read_in_the_night_a_week_per_tick_and_the_days_without
     rewritten = sorted({half_hour.start for (start, modelled), half_hour in store.flows_written.items() if not modelled})
     assert rewritten and rewritten[0] >= next_night - next_night % DAY - worker.HISTORY_REDO_DAYS * DAY - DAY
     assert len([request for request in weather.requests[asked:] if request[0] == worker.HISTORY_MODEL]) <= 2
+
+
+def test_the_past_years_held_back_and_modelled_half_hours_take_the_stored_air_temperature(tmp_path, monkeypatch):
+    now = _utc(2026, 6, 15, 8, 0)
+    instance, clock, store, weather = _worker(tmp_path, now)
+    instance.tick()
+    day = worker._midnight(now, BERLIN, -1)
+    hot = [Sample(start=t, seconds=3600, temperature=31.0) for t in range(day, day + DAY, 3600)]
+    store.write_weather("weather_temperature", hot, {"source": worker.TEMPERATURE_SOURCE, "place": instance.place})
+    handed = {}
+
+    def measured(*args, temperatures=None, **kwargs):
+        handed["measured"] = temperatures
+        return {}
+
+    def modelled(*args):
+        handed["modelled"] = args[6] if len(args) > 6 else None
+        return {}
+
+    monkeypatch.setattr(worker.unused, "measured", measured)
+    monkeypatch.setattr(worker.unused, "modelled", modelled)
+    instance._history_chunk(store, [day])
+    instance._history_empty = [day]
+    instance._model_empty_days(store)
+
+    for name in ("measured", "modelled"):
+        assert handed[name] and set(handed[name].values()) == {31.0}, name
+        assert handed[name][day + 1800] == 31.0
 
 
 def test_the_past_year_is_not_read_by_day(tmp_path):

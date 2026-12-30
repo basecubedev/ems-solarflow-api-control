@@ -68,6 +68,11 @@ BACKFILL_RECHECK_SECONDS = 3600
 COVERED_DAYLIGHT_SHARE = 0.8
 BACKFILL_RETRY_SECONDS = 86400
 HISTORY_SOURCE = "sarah3"
+TEMPERATURE_SOURCE = "historical_forecast"
+TEMPERATURE_CHUNK_DAYS = 92
+TEMPERATURE_DAY_HOURS = 20
+TEMPERATURE_RECHECK_SECONDS = 6 * 3600
+TEMPERATURE_PAUSE_SECONDS = 60
 FIT_LOCAL_HOUR = 2
 DAYAHEAD_LOCAL_HOUR = 20
 ACCURACY_LOCAL_HOUR = 1
@@ -176,6 +181,18 @@ def half_hour_irradiance(samples):
     return {slot: sums[slot] / weights[slot] for slot in sums if weights[slot] >= 1800 * 0.66}
 
 
+def half_hour_temperature(samples):
+    """``{half-hour start: air temperature}`` from hourly samples: both half-hours of an hour take the hour's temperature."""
+
+    temperatures = {}
+    for sample in samples:
+        if sample.temperature is None or sample.seconds <= 0:
+            continue
+        for slot in range(sample.start - sample.start % 1800, sample.start + sample.seconds, 1800):
+            temperatures[slot] = sample.temperature
+    return temperatures
+
+
 def _error_detail(exc):
     """What went wrong, with the answer of a server that refused the request: InfluxDB names a query's fault only there."""
 
@@ -234,6 +251,8 @@ class ForecastWorker:
         self._stored_read = False
         self._refit = False
         self._backfill_fetched = False
+        self._temperature_tried = {}
+        self._temperature_fetched = False
         self._load_day = None
         self._captured = set()
         self._scored_day = None
@@ -358,6 +377,7 @@ class ForecastWorker:
         self._guarded("weather", self._fetch_forecast, store, now)
         self._guarded("actual", self._fetch_actuals, store, now)
         self._guarded("backfill", self._backfill, store, now)
+        self._guarded("temperature", self._backfill_temperature, store, now)
         self._fit(store, now)
         self._guarded("score", self._score, store, now)
         self._guarded("rescore", self._rescore, store, now)
@@ -419,6 +439,50 @@ class ForecastWorker:
         self._solved("forecast_actuals_failed")
         store.write_weather("weather_actual", samples, {"source": "msg", "place": self.place})
         self._done("actual", now, ACTUAL_SECONDS)
+
+    def _backfill_temperature(self, store, now):
+        """Fill the history's hourly air temperature from Open-Meteo's historical forecast, newest days first, at most ``TEMPERATURE_CHUNK_DAYS`` per tick.
+
+        A UTC day counts as held with ``TEMPERATURE_DAY_HOURS`` hours; one that
+        could not be had is asked again a day later. Once the history is full
+        after a fetch and the model holds no bands yet, it is learned again, so
+        they need not wait for the night; a later day waits for it.
+        """
+
+        if not self._is_due("temperature", now):
+            return
+        span = int(self.settings["history_days"]) * 86400
+        first_day = _utc_day(now - span)
+        last_day = _utc_day(now) - 86400
+        held = store.temperature_days(first_day, last_day + 86400, self.place) if first_day <= last_day else {}
+        missing = [
+            day
+            for day in range(last_day, first_day - 1, -86400)
+            if held.get(day, 0) < TEMPERATURE_DAY_HOURS
+            and now - self._temperature_tried.get(day, now - BACKFILL_RETRY_SECONDS) >= BACKFILL_RETRY_SECONDS
+        ]
+        if not missing:
+            if self._temperature_fetched:
+                self._temperature_fetched = False
+                if self.pv_model is None or not self.pv_model.temperature:
+                    self._refit = True
+                log_event(logging.INFO, "forecast_temperature_history_done", since=first_day)
+            self._done("temperature", now, TEMPERATURE_RECHECK_SECONDS)
+            return
+        first, last = _chunks(missing, TEMPERATURE_CHUNK_DAYS)[0]
+        try:
+            samples = self._weather_client().temperature_history(
+                datetime.fromtimestamp(first, timezone.utc).date(), datetime.fromtimestamp(last, timezone.utc).date()
+            )
+        except WeatherError as exc:
+            self._problem("forecast_temperature_failed", exc.reason)
+            self._retry("temperature", now)
+            return
+        self._solved("forecast_temperature_failed")
+        store.write_weather("weather_temperature", samples, {"source": TEMPERATURE_SOURCE, "place": self.place})
+        self._temperature_tried.update((day, now) for day in range(first, last + 1, 86400))
+        self._temperature_fetched = self._temperature_fetched or bool(samples)
+        self._done("temperature", now, TEMPERATURE_PAUSE_SECONDS)
 
     def _backfill(self, store, now):
         if not self._is_due("backfill", now):
@@ -516,16 +580,19 @@ class ForecastWorker:
         configured = {device.name for device in self.devices}
         slots = []
         samples = []
+        hours = []
         cursor = start
         while cursor < now:
             stop = min(now, cursor + FIT_CHUNK_DAYS * 86400)
             slots.extend(slot for slot in store.device_slots(cursor, stop) if slot.device in configured)
             samples.extend(store.weather("weather_actual", cursor, stop, {"place": self.place}))
+            hours.extend(store.weather("weather_temperature", cursor, stop, {"place": self.place}))
             cursor = stop
         irradiance = half_hour_irradiance(samples)
         kwp = {device.name: device.pv_kwp for device in self.devices if device.pv_kwp > 0}
         model = pv_model.fit(
-            slots, irradiance, latitude=self.settings["latitude"], longitude=self.settings["longitude"], now=now, kwp=kwp
+            slots, irradiance, latitude=self.settings["latitude"], longitude=self.settings["longitude"], now=now, kwp=kwp,
+            temperatures=half_hour_temperature(hours),
         )
         store.write_model(model)
         self.pv_model = model
@@ -631,7 +698,8 @@ class ForecastWorker:
         if unlearned and self._lacks_daylight(irradiance, unlearned):
             if self._fetch_history_weather(store, unlearned[0], _midnight(unlearned[-1], self.zone, 1)):
                 irradiance = half_hour_irradiance(store.weather("weather_actual", start, stop, {"place": self.place}))
-        half_hours = unused.measured(slots, irradiance, self.pv_model, grid)
+        temperatures = half_hour_temperature(store.weather("weather_temperature", start, stop, {"place": self.place}))
+        half_hours = unused.measured(slots, irradiance, self.pv_model, grid, temperatures=temperatures)
         store.write_flows(half_hours.values())
         windows = [window for window in store.efficiency_windows(start, stop) if window.device in configured]
         stats = efficiency.day_stats(windows, lambda epoch: str(_midnight(epoch, self.zone)))
@@ -698,7 +766,10 @@ class ForecastWorker:
                 for day in chunk
                 for slot in range(day, _midnight(day, self.zone, 1), unused.SLOT_SECONDS)
             ]
-            half_hours = unused.modelled(starts, self.pv_model, irradiance, lambda slot: self.load_model.power(slot, unused.SLOT_SECONDS), batteries, devices)
+            temperatures = half_hour_temperature(store.weather("weather_temperature", start, stop, {"place": self.place}))
+            half_hours = unused.modelled(
+                starts, self.pv_model, irradiance, lambda slot: self.load_model.power(slot, unused.SLOT_SECONDS), batteries, devices, temperatures
+            )
             written += store.write_flows(half_hours.values())
         return written
 

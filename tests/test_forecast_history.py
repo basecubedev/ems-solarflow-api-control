@@ -132,8 +132,9 @@ class _Model:
         self.watts = watts
         self.charge_ceilings = charge_ceilings or {}
 
-    def power(self, device, input_name, start, seconds, ghi):
-        return (self.watts if ghi else None), "bin"
+    def power(self, device, input_name, start, seconds, ghi, temperature=None):
+        heat = 0.5 if temperature is not None and temperature >= 30 else 1.0
+        return (self.watts * heat if ghi else None), "bin"
 
 
 def test_a_half_hour_that_both_exported_and_imported_keeps_both():
@@ -198,6 +199,30 @@ def test_a_half_hour_the_meter_covered_in_part_is_left_out():
     half_hours = unused.measured([], {}, None, {start: (10.0, 0.0, 1200), start + HALF: (10.0, 0.0, 1500)})
 
     assert list(half_hours) == [start + HALF]
+
+
+def test_what_a_full_battery_held_back_on_a_hot_half_hour_is_what_the_model_gives_at_that_temperature():
+    start = _utc(2026, 6, 1, 12, 0)
+    grid = {start: (0.0, 100.0, HALF), start + HALF: (0.0, 100.0, HALF)}
+    slots = [
+        DeviceSlot(start=start, device="d", solar={pv_model.TOTAL: 200.0}, soc=100.0, max_soc=100.0),
+        DeviceSlot(start=start + HALF, device="d", solar={pv_model.TOTAL: 200.0}, soc=100.0, max_soc=100.0),
+    ]
+
+    half_hours = unused.measured(slots, {slot.start: 700.0 for slot in slots}, _Model(600.0), grid, temperatures={start: 32.0, start + HALF: 18.0})
+
+    assert half_hours[start].unused_full_wh == pytest.approx((300.0 - 220.0) * 0.5)
+    assert half_hours[start + HALF].unused_full_wh == pytest.approx((600.0 - 220.0) * 0.5)
+
+
+def test_a_modelled_hot_half_hour_takes_the_model_at_its_temperature():
+    noon = _utc(2026, 6, 1, 10, 0)
+    store = battery.Battery(name="d", soc=20.0, capacity_kwh=1.0, min_soc=20.0, charge_limit_w=0.0)
+
+    cool = unused.modelled([noon], _Model(1000.0), {noon: 800.0}, lambda start: 0.0, [store], ["d"], {noon: 15.0})
+    hot = unused.modelled([noon], _Model(1000.0), {noon: 800.0}, lambda start: 0.0, [store], ["d"], {noon: 33.0})
+
+    assert hot[noon].surplus_wh == pytest.approx(cool[noon].surplus_wh / 2)
 
 
 def test_a_modelled_half_hour_runs_the_models_through_today_s_batteries_from_their_minimum():
@@ -369,6 +394,33 @@ def test_a_scored_day_keeps_its_learned_share_and_one_without_writes_none():
     first, second = [line for _bucket, line in client.lines]
     assert "learned_share=0.875" in first
     assert "learned_share" not in second
+
+
+def test_the_temperature_bands_a_model_learned_are_kept_with_it_and_a_broken_one_is_left_out():
+    import json
+
+    model = pv_model.PvModel(latitude=52.5, longitude=13.4, fitted_at=_utc(2026, 6, 1, 2, 0))
+    model.temperature[("east", "total")] = {30: pv_model.BandStat(factor=0.92, n=40)}
+    client = _Client()
+    ForecastStore(client, {"bucket_prefix": "ems"}).write_model(model)
+    meta_line = [line for _bucket, line in client.lines if line.startswith("forecast_meta")][0]
+    assert "temperature" in meta_line and "0.92" in meta_line
+
+    meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "temperature": {"east|total": {"30": [0.92, 40], "35": "x"}}})
+    answer = ",result,table,_time,fitted_at,model\n,_result,0,2026-06-01T02:00:00Z," + str(_utc(2026, 6, 1, 2, 0)) + ',"' + meta.replace('"', '""') + '"\n'
+    read = ForecastStore(_Client([answer, ""]), {"bucket_prefix": "ems"}).read_model()
+
+    assert read.temperature == {("east", "total"): {30: pv_model.BandStat(factor=0.92, n=40)}}
+
+
+def test_the_hours_of_air_temperature_held_are_counted_per_utc_day():
+    answer = ",result,table,_start,_stop,_time,_value\n,_result,0,2026-06-01T00:00:00Z,2026-06-03T00:00:00Z,2026-06-01T00:00:00Z,24\n,_result,0,2026-06-01T00:00:00Z,2026-06-03T00:00:00Z,2026-06-02T00:00:00Z,7\n"
+    client = _Client([answer])
+
+    days = ForecastStore(client, {"bucket_prefix": "ems"}).temperature_days(_utc(2026, 6, 1, 0, 0), _utc(2026, 6, 3, 0, 0), "52.50_13.40")
+
+    assert days == {_utc(2026, 6, 1, 0, 0): 24, _utc(2026, 6, 2, 0, 0): 7}
+    assert 'r._measurement == "weather_temperature"' in client.queries[0] and 'r["place"] == "52.50_13.40"' in client.queries[0]
 
 
 def test_a_learned_model_carries_the_most_each_device_charged():

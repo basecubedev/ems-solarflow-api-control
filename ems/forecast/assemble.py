@@ -204,12 +204,12 @@ def build(inputs):
         clear_total = 0.0
         learned = 0
         for device in pv_devices:
-            watts, source = inputs.pv_model.power(device, pv_model_module.TOTAL, start, STEP_SECONDS, ghi)
+            watts, source = inputs.pv_model.power(device, pv_model_module.TOTAL, start, STEP_SECONDS, ghi, weather_steps[index]["temperature"])
             pv_w[device].append(watts)
             if source:
                 sources[source] += 1
             learned += source == pv_model_module.SOURCE_BIN
-            clear_watts, _source = inputs.pv_model.power(device, pv_model_module.TOTAL, start, STEP_SECONDS, clear)
+            clear_watts, _source = inputs.pv_model.power(device, pv_model_module.TOTAL, start, STEP_SECONDS, clear, weather_steps[index]["temperature"])
             clear_total += clear_watts or 0.0
         clear_pv.append(clear_total)
         daylight = pv_devices and ghi is not None and ghi > 0 and position.elevation >= pv_model_module.MIN_ELEVATION_DEG

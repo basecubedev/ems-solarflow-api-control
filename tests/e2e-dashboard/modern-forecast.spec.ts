@@ -295,6 +295,20 @@ test("with the dashboard remembering, a guide the reader opened is open on the n
   await expect(guide).not.toHaveAttribute("open", "");
 });
 
+test("the learning card says how much each band of air temperature leaves of an ordinary day", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
+  const card = page.getByTestId("forecast-learned");
+  await expect(card.getByTestId("temperature-total")).toHaveText(/^\d+ of \d+ temperature bands learned$/);
+  const bands = card.getByTestId("temperature-bands").locator("li");
+  await expect(bands.first()).toContainText(/^\d+ to \d+ °C/);
+  const hot = bands.last();
+  await expect(hot).toHaveText(/^30 to 35 °C\s*\d+\s?%\s*\d+ half-hours$/);
+  const factor = async (band: string) => Number((await card.getByTestId("temperature-bands").locator(`li[data-band="${band}"] span`).nth(1).innerText()).replace(/[^\d]/g, ""));
+  expect(await factor("30")).toBeLessThan(await factor("15"));
+  expect(await factor("15")).toBe(100);
+});
+
 test("model or weather: each day's learned share, the live forecast's deviation and its cause", async ({ page }) => {
   await openForecast(page);
   await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
@@ -621,8 +635,8 @@ test.describe("on a phone", () => {
     });
   }
 
-  test("the learning card fits the width and stacks the months beneath the year", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 780 });
+  for (const width of [360, 320]) test(`at ${width} px the learning card fits the width and stacks the months beneath the year`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
     await openForecast(page);
     await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
     const card = page.getByTestId("forecast-learned");
@@ -632,6 +646,11 @@ test.describe("on a phone", () => {
     expect(overflow).toBeLessThanOrEqual(0);
     const clipped = await card.locator("li > span").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth + 1).length);
     expect(clipped).toBe(0);
+    const outside = await card.evaluate((element) => {
+      const edge = element.getBoundingClientRect().right;
+      return [...element.querySelectorAll("li, li > span")].filter((item) => item.getBoundingClientRect().right > edge + 1).length;
+    });
+    expect(outside).toBe(0);
     const year = await card.getByTestId("learning-total").boundingBox();
     const months = await card.getByTestId("learning-months").boundingBox();
     expect(months!.y).toBeGreaterThan(year!.y + year!.height);

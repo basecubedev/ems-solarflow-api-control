@@ -126,3 +126,20 @@ def test_a_month_missing_from_the_history_borrows_the_mean_of_the_months_it_hold
 
     assert progress["finish"] is not None
     assert progress["rare"] == 0
+
+
+def test_the_temperature_bands_list_each_band_the_history_holds_and_count_those_with_enough_half_hours():
+    table = {
+        30: pv_model.BandStat(factor=0.91, n=40),
+        10: pv_model.BandStat(factor=1.0, n=300),
+        40: pv_model.BandStat(factor=0.8, n=pv_model.TEMPERATURE_MIN_SAMPLES - 1),
+    }
+
+    progress = learning.temperature_progress(table)
+
+    assert [entry["band"] for entry in progress["bands"]] == [10, 30, 40]
+    assert progress["bands"][1] == {"band": 30, "factor": 0.91, "n": 40, "learned": True}
+    assert progress["bands"][2]["factor"] is None and progress["bands"][2]["learned"] is False
+    assert (progress["learned"], progress["total"]) == (2, 3)
+    assert (progress["band_deg"], progress["lowest"], progress["highest"]) == (5, -10, 40)
+    assert learning.temperature_progress({})["total"] == 0

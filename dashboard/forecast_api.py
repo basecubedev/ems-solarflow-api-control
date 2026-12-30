@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ems.forecast import calculator, efficiency, learning, pv_model, sun, unused
 from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST, ForecastStore, epoch_of, flux_time, number_or_none
 from ems.forecast.weather import on_grid, place_tag
-from ems.forecast.worker import HISTORY_DAYS, devices_from_config, half_hour_irradiance
+from ems.forecast.worker import HISTORY_DAYS, devices_from_config, half_hour_irradiance, half_hour_temperature
 from ems.paths import BASE_DIR, configured_forecast_status_path
 
 VIEWS = ("today", "weather", "accuracy", "plant", "unused", "efficiency")
@@ -403,7 +403,9 @@ def plant_series(store, settings, device, input_name, now):
     if device:
         start = now - STRING_CHECK_DAYS * 86400
         slots = [slot for slot in store.device_slots(start, now) if slot.device == device]
-        irradiance = half_hour_irradiance(store.weather("weather_actual", start, now, {"place": place_tag(settings["latitude"], settings["longitude"]) or ""}))
+        place = place_tag(settings["latitude"], settings["longitude"]) or ""
+        irradiance = half_hour_irradiance(store.weather("weather_actual", start, now, {"place": place}))
+        temperatures = half_hour_temperature(store.weather("weather_temperature", start, now, {"place": place}))
         for name in inputs:
             delivered = expected = 0.0
             for slot in slots:
@@ -411,7 +413,7 @@ def plant_series(store, settings, device, input_name, now):
                 ghi = irradiance.get(slot.start)
                 if watts is None or ghi is None or pv_model.learnable(slot, model.charge_ceilings.get(device)) is not None:
                     continue
-                forecast, source = model.power(device, name, slot.start, 1800, ghi)
+                forecast, source = model.power(device, name, slot.start, 1800, ghi, temperatures.get(slot.start))
                 if forecast is None or source == pv_model.SOURCE_KWP:
                     continue
                 delivered += watts / 2000.0
@@ -440,6 +442,7 @@ def plant_series(store, settings, device, input_name, now):
         "strings": strings,
         "excluded_days": sorted(int(day) for day in excluded),
         "learning": progress,
+        "temperature": learning.temperature_progress(model.temperature.get((device, input_name), {})),
     }
 
 

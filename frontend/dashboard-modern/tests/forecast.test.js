@@ -16,6 +16,7 @@ import {
   accuracyKwh,
   biasWords,
   missingPositions,
+  temperatureBandLabel,
   accuracyRows,
   signedPercent,
   binPath,
@@ -404,4 +405,12 @@ test("a forecast's lean in words: more came, less came, or right on average", ()
   assert.deepEqual(biasWords(format, -0.4), { key: "forecast.accuracy.biasNone", vars: {} });
   assert.equal(biasWords(format, null), null);
   assert.equal(biasWords(format, 100), null, "a forecast of nothing has no percent");
+});
+
+test("a temperature band in words: below the lowest, from-to between, and warmer from the highest", () => {
+  const temperature = { band_deg: 5, lowest: -10, highest: 40 };
+
+  assert.deepEqual(temperatureBandLabel({ band: -10 }, temperature), { key: "forecast.temperature.below", vars: { high: -5 } });
+  assert.deepEqual(temperatureBandLabel({ band: 20 }, temperature), { key: "forecast.temperature.band", vars: { low: 20, high: 25 } });
+  assert.deepEqual(temperatureBandLabel({ band: 40 }, temperature), { key: "forecast.temperature.above", vars: { low: 40 } });
 });

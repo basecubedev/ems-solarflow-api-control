@@ -65,6 +65,7 @@ and what it sends where. The user's view is in
 | What the satellites saw, last two days | `satellite-api.open-meteo.com/v1/archive`, `models=eumetsat_lsa_saf_msg`, `temporal_resolution=native` | 15 min, about 2 h late |
 | History for learning | the same, `models=eumetsat_sarah3` | 30 min, 2–3 days late |
 | Daily temperatures for the load | the forecast API, `past_days=56` | 1 h |
+| Air temperature of the history, for the PV model's temperature bands | `historical-forecast-api.open-meteo.com/v1/forecast`, `hourly=temperature_2m`, `start_date`/`end_date` | 1 h |
 | Place search (Admin) | `geocoding-api.open-meteo.com/v1/search`; a postal code alone: `nominatim.openstreetmap.org/search`, `postalcode`, `countrycodes` | — |
 
 Both forecast requests ask the high-resolution models of the place's country
@@ -169,6 +170,26 @@ around it do not count. The curve marks each daylight step (sun at 2° or
 higher, irradiance above zero) with `pv_learned`, the share of the PV devices
 whose own learned bin made it, `null` at night.
 
+**Temperature bands.** With the history's air temperature (`weather_temperature`,
+one value an hour, both half-hours of it taking it) the fit learns, per input,
+a factor for each 5 °C band from −10 °C (all colder) to 40 °C (all warmer): what
+the input delivers there against the band it saw most, measured within the
+same bins: the log of each bin's median in each band (two half-hours at least)
+is split into the bin's own level and the band's, by weighted least squares
+over every bin and band at once, the most-seen band held at 1 and every factor
+kept between 0.5 and 1.25. A sun position seen mostly on hot days so still
+shows what the heat takes, against its own cooler days; a band no bin links to
+the most-seen one stays unlearned. The bins are then learned from what came
+divided by its band's factor: a bin holds what a sun position gives on an
+ordinary day, a band what heat or cold make of it, whatever the cause: the
+modules, the inverter, the rest. A band counts once 12 of its half-hours lie
+in bins that hold another band too, the ones its factor rests on; the forecast
+multiplies each step by the band of its hour's forecast temperature, an unknown
+temperature or a band not counted by 1, and the past year's unused solar and
+its modelled days take each half-hour's temperature the same way. The bands are
+kept in `forecast_meta` (`temperature`, `{band: [factor, half-hours]}`) and
+listed in the Plant view.
+
 **Learning status** (`ems/forecast/learning.py`). A field is one bin's sun
 position under one sky class; the model has learned it once its bin holds
 three half-hours. The year's fields are the positions the sun reaches at 2° or
@@ -259,7 +280,8 @@ PV and irradiance) and the status.
 | Weather forecast | every hour |
 | Satellite actuals, last two days | every hour |
 | History backfill, up to a fortnight of missing days | every minute until the satellites' irradiance covers four fifths of the daylight of every UTC day of `history_days` from the oldest half-hour on; then every hour a look for days still missing (half-hours the schema keeper writes after an upgrade, a gap after an outage); a day the archive did not answer for is asked again a day later |
-| PV and load models | once a night from 02:00 local, at the first start without a model younger than 36 hours, and as soon as a backfill this run fetched is complete |
+| Air temperature of the history | every minute, at most 92 missing UTC days at a time, newest first, until every UTC day of `history_days` holds 20 hourly temperatures; a day that could not be had is asked again a day later; then every six hours, for the day before |
+| PV and load models | once a night from 02:00 local, at the first start without a model younger than 36 hours, as soon as a backfill this run fetched is complete, and when the history's temperatures are first complete and the model holds no bands yet |
 | Forecast | every 15 minutes and after new weather |
 | Day-ahead capture (days after today) | the first forecast from 20:00 local, once a day: a capture stored before a restart counts |
 | Intraday capture (today) | the first forecast from half an hour before sunrise at the place, once a day: before any PV, with the night's latest weather; 06:00 local on a day without sunrise (polar night, or polar day, when it holds the night's PV); a capture stored before a restart counts |
@@ -275,9 +297,10 @@ half-hours the model learns from. `<prefix>_forecast`:
 | Measurement | Tags | Fields |
 | --- | --- | --- |
 | `weather_actual` | `source` (`msg`, `sarah3`) | `ghi`, `direct`, `diffuse`, `seconds` |
+| `weather_temperature` | `source` (`historical_forecast`), `place` | `temperature`, `seconds` (hourly) |
 | `weather_forecast` | `series` (`fine`, `hourly`) | irradiance, `cloud_cover`, `temperature`, `precipitation`, `snowfall`, `snow_depth`, `seconds` |
 | `pv_model` | `device`, `input`, `az`, `el`, `sky` | `k`, `n`, `spread` (at the fit's time) |
-| `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days, `sky_shares` per month) |
+| `forecast_meta` | `kind` = `pv_model` | `fitted_at`, `model` (JSON: maxima, sky medians, kWp, inputs, excluded days, `sky_shares` per month, `temperature` bands per input) |
 | `forecast_curve` | `issued` (`latest`, `dayahead`, `intraday`) | `pv_p10/50/90`, `load_p…`, `soc_p…` per quarter hour, `pv_learned` (daylight steps: the share of PV devices whose own learned bin made the step) |
 | `forecast_day` | `issued`, `date` | `pv_kwh_p…`, `load_kwh_p…`, `import_kwh_p…`, `surplus_kwh_p…`, `full_probability`, `level`, `sky`, `issued_at` |
 | `forecast_accuracy` | `issued`, `kind` (`pv`, `load`), `date`, `sky`, `place` | `forecast_kwh`, `actual_kwh`, `error_percent`, `excluded`, `late_capture` (intraday only: kept more than two hours after half an hour before sunrise), `unscored` (latest only: the day could not be scored live, so the rescoring leaves it; no forecast or actual), `hourly_deviation_kwh` and `hourly_actual_kwh` (the sum of each hour's distance between the kept curve and the readings, and what came, over the hours the curve covers in full and the readings hold; 0 and 0 when there is none), `learned_share` (PV only: the mean `pv_learned` of the day's curve; absent where a daylight step of the curve makes PV without a mark) |
@@ -405,15 +428,15 @@ size.
 ## Log events
 
 `forecast_started`, `forecast_weather_fetched`, `forecast_backfill`,
-`forecast_backfill_done`, `forecast_model_fitted`, `forecast_load_fitted`,
+`forecast_backfill_done`, `forecast_temperature_history_done`, `forecast_model_fitted`, `forecast_load_fitted`,
 `forecast_history_done`,
 `forecast_snapshot`, `forecast_publish_connected`, `forecast_settings_changed`,
 `forecast_stopped` (info);
 `forecast_weather_failed`, `forecast_actuals_failed`,
-`forecast_backfill_failed`, `forecast_history_weather_failed` (Open-Meteo
+`forecast_backfill_failed`, `forecast_temperature_failed`, `forecast_history_weather_failed` (Open-Meteo
 refused or did not answer),
 `forecast_<job>_error` for any other failure of a job (`weather`, `actual`,
-`backfill`, `fit`, `load`, `score`, `rescore`, `history`, `snapshot`; InfluxDB, mostly), each retried
+`backfill`, `temperature`, `fit`, `load`, `score`, `rescore`, `history`, `snapshot`; InfluxDB, mostly), each retried
 after the growing pause, and `forecast_publish_unavailable`,
 `forecast_publish_failed`, `forecast_status_unwritten`, `forecast_failed`,
 `forecast_start_failed`, `forecast_settings_unreadable` (warning, once per

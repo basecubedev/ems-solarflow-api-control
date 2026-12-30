@@ -620,3 +620,25 @@ def test_crossed_level_thresholds_fall_back_to_the_defaults():
 
     assert section["level_full_probability"] == FORECAST_DEFAULTS["level_full_probability"]
     assert section["level_unlikely_probability"] == FORECAST_DEFAULTS["level_unlikely_probability"]
+
+
+def test_the_past_years_temperature_comes_hourly_from_the_historical_forecast_with_only_the_rounded_place_and_the_days():
+    payload = {"hourly": {"time": [1790000000 + hour * 3600 for hour in range(1, 4)], "temperature_2m": [4.5, None, 6.0]}}
+    session = _Session(payload)
+
+    samples = weather.OpenMeteoClient(52.51734, 13.38886, session=session).temperature_history(date(2026, 6, 1), date(2026, 8, 31))
+
+    assert [(sample.seconds, sample.temperature) for sample in samples] == [(3600, 4.5), (3600, 6.0)]
+    call = session.calls[0]
+    assert call["url"] == weather.HISTORICAL_FORECAST_URL
+    assert call["params"] == {
+        "latitude": "52.52",
+        "longitude": "13.38",
+        "hourly": "temperature_2m",
+        "start_date": "2026-06-01",
+        "end_date": "2026-08-31",
+        "timeformat": "unixtime",
+        "timezone": "GMT",
+    }
+    with pytest.raises(weather.WeatherError):
+        weather.OpenMeteoClient(52.5, 13.4, session=session).temperature_history(date(2026, 6, 2), date(2026, 6, 1))

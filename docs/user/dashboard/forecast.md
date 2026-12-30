@@ -75,7 +75,7 @@ What leaves the EMS, and to whom:
 
 | When | To | What |
 | --- | --- | --- |
-| The weather: every hour, and once a minute while the history fills | Open-Meteo (OpenMeteo GmbH, Switzerland): `api.open-meteo.com`, `satellite-api.open-meteo.com` | The place's coordinates, **rounded to about two kilometres** (0.02 degrees, the weather model's own grid) |
+| The weather: every hour, and once a minute while the history fills; the past year's air temperature once, then each day the day before | Open-Meteo (OpenMeteo GmbH, Switzerland): `api.open-meteo.com`, `satellite-api.open-meteo.com`, `historical-forecast-api.open-meteo.com` | The place's coordinates, **rounded to about two kilometres** (0.02 degrees, the weather model's own grid) |
 | You search for the place by name in the Admin | Open-Meteo's place search, `geocoding-api.open-meteo.com` | The text you type, the country chosen and the console's language |
 | You search for a postal code (alone or with a country beside it) | OpenStreetMap's Nominatim (OpenStreetMap Foundation), `nominatim.openstreetmap.org`, or the server set in `forecast.nominatim_url`; none with `forecast.nominatim_enabled` off | The postal code, the country (without one chosen, the countries of the console's language, then none) and the console's language |
 
@@ -262,6 +262,14 @@ when the rest will be learned, from the days the sun reaches each missing field
 and how often its sky came in that month over the past year; fields so rare
 that they likely take longer than two years are counted apart. Hours in which
 a full battery holds the modules back teach nothing, so they make it later.
+**Temperature** in the same card lists, for each 5 °C band of air temperature,
+what the plant delivers there against an ordinary day at the same sun position:
+100 % is just that, 94 % at 30 to 35 °C means heat takes 6 %, whether through
+the modules, the inverter or the rest. A band counts once it holds 12
+half-hours; the forecast then takes each hour's forecast temperature through
+it. The past year's temperatures come once from Open-Meteo when the forecast
+starts, so the warm bands are there in winter too.
+
 **Next 2 days from learned positions** among the model's figures, and
 *next 2 days … learned* beside the forecast's time above every view, is the
 share of the coming two days' daylight the model makes from fields it has

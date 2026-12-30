@@ -133,3 +133,25 @@ def progress(table, latitude, longitude, now, sky_shares):
         "rare": rare,
         "estimated": bool(sky_shares),
     }
+
+
+def temperature_progress(table):
+    """One input's temperature bands (``PvModel.temperature[(device, input)]``): each band the history holds, lowest first, with its factor once it holds ``pv_model.TEMPERATURE_MIN_SAMPLES`` half-hours, and how many do."""
+
+    bands = [
+        {
+            "band": band,
+            "factor": stat.factor if stat.n >= pv_model.TEMPERATURE_MIN_SAMPLES else None,
+            "n": stat.n,
+            "learned": stat.n >= pv_model.TEMPERATURE_MIN_SAMPLES,
+        }
+        for band, stat in sorted(table.items())
+    ]
+    return {
+        "bands": bands,
+        "learned": sum(1 for band in bands if band["learned"]),
+        "total": len(bands),
+        "band_deg": pv_model.TEMPERATURE_BAND_DEG,
+        "lowest": pv_model.TEMPERATURE_BANDS[0],
+        "highest": pv_model.TEMPERATURE_BANDS[-1],
+    }

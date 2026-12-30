@@ -28,7 +28,7 @@ import math
 from datetime import datetime, timezone
 
 from ems.forecast.efficiency import DayStats, Window
-from ems.forecast.pv_model import INPUTS, TOTAL, BinStat, DeviceSlot, PvModel
+from ems.forecast.pv_model import INPUTS, TOTAL, BandStat, BinStat, DeviceSlot, PvModel
 from ems.forecast.unused import ENERGY_FIELDS, HalfHour
 from ems.forecast.weather import Sample
 from ems.history.schema import FORECAST_KEY, HALF_HOUR_KEY, bucket_name
@@ -284,6 +284,20 @@ union(tables: [pv, load, imported, exported, house])'''
             samples.append(Sample(start=epoch_of(row["_time"]), seconds=int(seconds or SLOT_SECONDS), **values))
         return sorted(samples, key=lambda sample: sample.start)
 
+    def temperature_days(self, start, stop, place):
+        """``{utc_day_start: hours}``: how many hourly air temperatures ``weather_temperature`` holds per UTC day at ``place``."""
+
+        flux = f'''from(bucket: "{self.forecast_bucket}")
+  |> range(start: {flux_time(start)}, stop: {flux_time(stop)})
+  |> filter(fn: (r) => r._measurement == "weather_temperature" and r["place"] == "{place}" and r._field == "temperature")
+  |> aggregateWindow(every: 1d, fn: count, createEmpty: false, timeSrc: "_start")'''
+        days = {}
+        for row in self.query(flux):
+            if row.get("_time"):
+                stamp = epoch_of(row["_time"])
+                days[stamp - stamp % 86400] = int(number_or_none(row.get("_value")) or 0)
+        return days
+
     def weather_daylight_seconds(self, start, stop, place):
         """``{utc_day_start: {source: seconds}}``: how much time each source's irradiance above zero covers per UTC day at ``place``."""
 
@@ -329,6 +343,10 @@ union(tables: [pv, load, imported, exported, house])'''
             "charge_ceilings": model.charge_ceilings,
             "samples": model.samples,
             "sky_shares": {str(month): shares for month, shares in model.sky_shares.items()},
+            "temperature": {
+                f"{device}|{input_name}": {str(band): [stat.factor, stat.n] for band, stat in table.items()}
+                for (device, input_name), table in model.temperature.items()
+            },
         }
         lines.append(build_line_protocol("forecast_meta", {"kind": "pv_model"}, {"fitted_at": int(model.fitted_at), "model": json.dumps(meta, sort_keys=True)}, stamp))
         self._write(lines)
@@ -355,6 +373,16 @@ union(tables: [pv, load, imported, exported, house])'''
         model.charge_ceilings = {device: float(value) for device, value in (meta.get("charge_ceilings") or {}).items() if number_or_none(value)}
         model.samples = int(meta.get("samples", 0))
         model.sky_shares = {int(month): shares for month, shares in (meta.get("sky_shares") or {}).items()}
+        model.temperature = {}
+        for key, table in (meta.get("temperature") or {}).items():
+            bands = {}
+            for band, value in (table or {}).items():
+                try:
+                    factor, count = value
+                    bands[int(band)] = BandStat(factor=float(factor), n=int(count))
+                except (TypeError, ValueError):
+                    continue
+            model.temperature[tuple(key.rsplit("|", 1))] = bands
         stamp = flux_time(fitted_at)
         flux = f'''from(bucket: "{self.forecast_bucket}")
   |> range(start: {stamp}, stop: {flux_time(fitted_at + 1)})
