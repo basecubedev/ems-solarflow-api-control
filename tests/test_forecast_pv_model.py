@@ -10,6 +10,7 @@ allowed to export, a battery at its charge limit, a snowed-in day.
 """
 
 import calendar
+import math
 
 import pytest
 
@@ -238,3 +239,131 @@ def test_the_model_keeps_each_month_s_share_of_daylight_half_hours_it_could_lear
     assert set(shares) == {6}
     assert shares[6] == {sun.SKY_CLEAR: 0.25, sun.SKY_MIXED: 0.25, sun.SKY_OVERCAST: 0.25}
     assert _fit(*_history(3, east)).sky_shares[4][sun.SKY_CLEAR] > 0.9
+
+
+def _warm_history(days=60, heat=lambda celsius: 1.0 if celsius < 25 else 1.0 - 0.012 * (celsius - 25)):
+    slots, irradiance, temperatures = [], {}, {}
+    for day in range(days):
+        for index in range(48):
+            start = START + day * DAY + index * SLOT
+            ghi = _ghi(start)
+            if ghi < 25:
+                continue
+            celsius = 12 + 10 * math.sin((index - 12) / 48 * 2 * math.pi) + (12 if day % 7 == 3 else 0) + day % 5
+            irradiance[start] = ghi
+            temperatures[start] = celsius
+            watts = 0.9 * ghi * heat(celsius)
+            slots.append(DeviceSlot(start=start, device="east", solar={pv_model.TOTAL: watts}, soc=50.0, max_soc=100.0, available=1.0, pack_out=watts * 0.5))
+    return slots, irradiance, temperatures
+
+
+def test_the_model_learns_what_heat_takes_from_the_plant_in_five_degree_bands():
+    slots, irradiance, temperatures = _warm_history()
+
+    model = _fit(slots, irradiance, now=START + 61 * DAY, temperatures=temperatures)
+    bands = model.temperature[("east", pv_model.TOTAL)]
+
+    assert all(bands[band].factor == pytest.approx(1.0, abs=0.01) for band in (10, 15, 20))
+    assert bands[30].factor == pytest.approx(0.91, abs=0.03)
+    assert bands[35].factor == pytest.approx(0.85, abs=0.03)
+    assert all(stat.n >= pv_model.TEMPERATURE_MIN_SAMPLES for stat in bands.values())
+
+
+def test_a_hot_half_hour_is_forecast_lower_and_an_unknown_temperature_as_an_ordinary_one():
+    slots, irradiance, temperatures = _warm_history()
+    model = _fit(slots, irradiance, now=START + 61 * DAY, temperatures=temperatures)
+    noon = START + 61 * DAY + 11 * 3600
+    ghi = _ghi(noon) * 0.8
+
+    ordinary, _ = model.power("east", pv_model.TOTAL, noon, SLOT, ghi, 18.0)
+    hot, _ = model.power("east", pv_model.TOTAL, noon, SLOT, ghi, 33.0)
+    unknown, _ = model.power("east", pv_model.TOTAL, noon, SLOT, ghi)
+
+    assert hot == pytest.approx(ordinary * model.temperature_factor("east", pv_model.TOTAL, 33.0) / model.temperature_factor("east", pv_model.TOTAL, 18.0), rel=1e-6)
+    assert hot < ordinary
+    assert unknown == pytest.approx(ordinary, rel=0.02)
+
+
+def test_without_temperatures_the_model_learns_no_bands_and_forecasts_as_before():
+    slots, irradiance, _temperatures = _warm_history(days=20)
+
+    model = _fit(slots, irradiance, now=START + 21 * DAY)
+
+    assert model.temperature == {}
+    assert model.temperature_factor("east", pv_model.TOTAL, 35.0) == 1.0
+
+
+def test_a_band_with_too_few_half_hours_does_not_count_and_the_outermost_bands_take_all_beyond():
+    model = pv_model.PvModel(latitude=LAT, longitude=LON)
+    model.temperature[("east", pv_model.TOTAL)] = {30: pv_model.BandStat(factor=0.8, n=pv_model.TEMPERATURE_MIN_SAMPLES - 1), 40: pv_model.BandStat(factor=0.7, n=40)}
+
+    assert model.temperature_factor("east", pv_model.TOTAL, 31.0) == 1.0
+    assert model.temperature_factor("east", pv_model.TOTAL, 47.0) == 0.7
+    assert pv_model.temperature_band(-23.0) == pv_model.TEMPERATURE_BANDS[0]
+    assert pv_model.temperature_band(24.9) == 20
+    assert pv_model.temperature_band(None) is None
+
+
+def test_a_sun_position_seen_mostly_on_hot_days_still_learns_what_it_gives_on_an_ordinary_one():
+    slots, irradiance, temperatures = [], {}, {}
+    for day in range(45):
+        for index in range(48):
+            start = START + day * DAY + index * SLOT
+            ghi = _ghi(start)
+            if ghi < 25:
+                continue
+            celsius = (30.0 if day % 3 else 15.0) if index >= 26 else 15.0
+            irradiance[start] = ghi
+            temperatures[start] = celsius
+            watts = 0.9 * ghi * (0.85 if celsius >= 25 else 1.0)
+            slots.append(DeviceSlot(start=start, device="east", solar={pv_model.TOTAL: watts}, soc=50.0, max_soc=100.0, available=1.0, pack_out=watts * 0.5))
+
+    model = _fit(slots, irradiance, now=START + 46 * DAY, temperatures=temperatures)
+    late = START + 46 * DAY + 30 * SLOT
+    ghi = _ghi(late) * 0.9
+
+    ordinary, _ = model.power("east", pv_model.TOTAL, late, SLOT, ghi, 15.0)
+    hot, _ = model.power("east", pv_model.TOTAL, late, SLOT, ghi, 31.0)
+
+    assert ordinary == pytest.approx(0.9 * ghi, rel=0.02)
+    assert hot == pytest.approx(0.9 * 0.85 * ghi, rel=0.02)
+
+
+def test_a_band_no_sun_position_shares_with_the_others_stays_unlearned():
+    def rows(cell, band, ratio, count):
+        return [("east", pv_model.TOTAL, cell, 30, sun.SKY_CLEAR, ratio, 1.0, 0, 100.0, 100.0, band) for _ in range(count)]
+
+    factors = pv_model._temperature_factors(rows(100, 15, 0.9, 30) + rows(100, 30, 0.8, 14) + rows(200, 40, 0.5, 14))[("east", pv_model.TOTAL)]
+
+    assert factors[15].factor == 1.0
+    assert factors[30].factor == pytest.approx(0.8 / 0.9, abs=1e-3)
+    assert 40 not in factors
+
+
+def test_a_hot_sunny_day_that_gave_little_is_judged_against_what_its_temperature_lets_the_plant_give():
+    slots, irradiance, temperatures = _warm_history()
+    dull = START + 24 * DAY
+    assert any(dull <= at < dull + DAY and celsius >= 30 for at, celsius in temperatures.items())
+    kept = []
+    for slot in slots:
+        if dull <= slot.start < dull + DAY:
+            watts = slot.solar[pv_model.TOTAL] * 0.27
+            slot = DeviceSlot(start=slot.start, device=slot.device, solar={pv_model.TOTAL: watts}, soc=50.0, max_soc=100.0, available=1.0, pack_out=watts * 0.5)
+        kept.append(slot)
+
+    with_temperature = _fit(kept, irradiance, now=START + 61 * DAY, temperatures=temperatures)
+    without = _fit(kept, irradiance, now=START + 61 * DAY)
+
+    assert dull not in with_temperature.excluded_days.get("east", {})
+    assert dull in without.excluded_days.get("east", {})
+
+
+def test_a_band_counts_only_the_half_hours_its_factor_rests_on():
+    def rows(cell, band, ratio, count):
+        return [("east", pv_model.TOTAL, cell, 30, sun.SKY_CLEAR, ratio, 1.0, 0, 100.0, 100.0, band) for _ in range(count)]
+
+    factors = pv_model._temperature_factors(rows(100, 15, 0.9, 30) + rows(100, 30, 0.8, 2) + rows(200, 30, 0.8, 40))[("east", pv_model.TOTAL)]
+
+    assert factors[30].n == 2
+    assert factors[30].n < pv_model.TEMPERATURE_MIN_SAMPLES
+    assert factors[15].n == 30

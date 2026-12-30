@@ -21,6 +21,7 @@ import requests
 
 from docker_e2e_utils import docker_compose_ready
 from ems.forecast.store import ForecastStore
+from ems.forecast.weather import Sample
 from scripts.influx_utils import InfluxHTTPClient
 
 pytestmark = [
@@ -195,3 +196,19 @@ def test_the_days_scored_before_their_hours_are_named(influx):
     store.write_accuracy("2020-01-03", day + 2 * 86400, "dayahead", "clear", 8.0, 7.0, kind="load")
 
     assert store.accuracy_days_without_hours(7 * 86400) == {"2020-01-01": False, "2020-01-03": True}
+
+
+def test_the_hours_of_air_temperature_are_counted_per_utc_day_as_influxdb_holds_them(influx):
+    influx.ensure_bucket("ems_forecast")
+    day = (int(time.time()) // 86400 - 3) * 86400
+    store = ForecastStore(influx, {"bucket_prefix": "ems"})
+    hours = [Sample(start=day + hour * 3600, seconds=3600, temperature=10.0 + hour) for hour in range(24)]
+    hours += [Sample(start=day + 86400 + hour * 3600, seconds=3600, temperature=5.0) for hour in range(7)]
+    store.write_weather("weather_temperature", hours, {"source": "historical_forecast", "place": "52.52_13.38"})
+    store.write_weather("weather_temperature", hours[:3], {"source": "historical_forecast", "place": "elsewhere"})
+
+    days = store.temperature_days(day, day + 3 * 86400, "52.52_13.38")
+    back = store.weather("weather_temperature", day, day + 86400, {"place": "52.52_13.38"})
+
+    assert days == {day: 24, day + 86400: 7}
+    assert [sample.temperature for sample in back[:3]] == [10.0, 11.0, 12.0]

@@ -40,6 +40,14 @@ INPUTS = ("solar1", "solar2", "solar3", "solar4")
 SLOT_SECONDS = 1800
 DAY_SECONDS = 86400
 
+TEMPERATURE_BAND_DEG = 5
+TEMPERATURE_BANDS = tuple(range(-10, 41, TEMPERATURE_BAND_DEG))
+TEMPERATURE_MIN_SAMPLES = 12
+TEMPERATURE_CELL_SAMPLES = 2
+TEMPERATURE_FIT_ROUNDS = 200
+TEMPERATURE_FACTOR_MIN = 0.5
+TEMPERATURE_FACTOR_MAX = 1.25
+
 SOURCE_BIN = "bin"
 SOURCE_NEIGHBOURS = "neighbours"
 SOURCE_SKY = "sky"
@@ -71,6 +79,23 @@ class BinStat:
     spread: float
 
 
+@dataclass(frozen=True)
+class BandStat:
+    """What an input delivers in one temperature band against its bins (``factor``), from ``n`` half-hours."""
+
+    factor: float
+    n: int
+
+
+def temperature_band(celsius):
+    """The ``TEMPERATURE_BAND_DEG`` band an air temperature falls in, named by its lower end; the outermost bands take everything beyond them."""
+
+    if celsius is None:
+        return None
+    band = int(math.floor(float(celsius) / TEMPERATURE_BAND_DEG)) * TEMPERATURE_BAND_DEG
+    return max(TEMPERATURE_BANDS[0], min(TEMPERATURE_BANDS[-1], band))
+
+
 @dataclass
 class PvModel:
     """The learned table, the largest power each input delivered, and what each device falls back to."""
@@ -87,6 +112,7 @@ class PvModel:
     fitted_at: int | None = None
     samples: int = 0
     sky_shares: dict = field(default_factory=dict)
+    temperature: dict = field(default_factory=dict)
 
     def series(self):
         """Every learned ``(device, input)`` and every device known only by its kWp."""
@@ -126,8 +152,15 @@ class PvModel:
             return kwp * FALLBACK_PERFORMANCE_RATIO, SOURCE_KWP
         return None, None
 
-    def power(self, device, input_name, start, seconds, ghi):
-        """``(watts, source)`` an input is expected to deliver over an interval with mean irradiance ``ghi``."""
+    def temperature_factor(self, device, input_name, celsius):
+        """What the input delivers at this air temperature against its bins: its band's learned factor, else 1."""
+
+        band = temperature_band(celsius)
+        stat = self.temperature.get((device, input_name), {}).get(band) if band is not None else None
+        return stat.factor if stat is not None and stat.n >= TEMPERATURE_MIN_SAMPLES else 1.0
+
+    def power(self, device, input_name, start, seconds, ghi, temperature=None):
+        """``(watts, source)`` an input is expected to deliver over an interval with mean irradiance ``ghi`` and, where known, air ``temperature``."""
 
         if ghi is None:
             return None, None
@@ -140,7 +173,7 @@ class PvModel:
         k, source = self.lookup(device, input_name, position.azimuth, position.elevation, sky_class)
         if k is None:
             return None, None
-        watts = k * ghi
+        watts = k * ghi * self.temperature_factor(device, input_name, temperature)
         ceiling = self.max_power.get((device, input_name))
         if ceiling:
             watts = min(watts, ceiling)
@@ -230,8 +263,8 @@ def charge_ceilings(slots):
     return {device: _quantile(values, MAX_POWER_QUANTILE) for device, values in by_device.items() if len(values) >= 20}
 
 
-def _observations(slots, irradiance, latitude, longitude, now, ceilings, excluded_days):
-    """``(device, input, az_bin, el_bin, sky, ratio, weight, day, watts, ghi)`` for every learnable half-hour."""
+def _observations(slots, irradiance, latitude, longitude, now, ceilings, excluded_days, temperatures=None):
+    """``(device, input, az_bin, el_bin, sky, ratio, weight, day, watts, ghi, band)`` for every learnable half-hour; ``band`` is its air temperature's band, ``None`` where none is known."""
 
     decay = math.log(2) / (HALF_LIFE_DAYS * DAY_SECONDS)
     positions = {}
@@ -259,18 +292,25 @@ def _observations(slots, irradiance, latitude, longitude, now, ceilings, exclude
         weight = math.exp(-decay * max(0.0, now - slot.start))
         az_bin = sun.azimuth_bin(position.azimuth)
         el_bin = sun.elevation_bin(position.elevation)
+        band = temperature_band((temperatures or {}).get(slot.start))
         for input_name, watts in slot.solar.items():
             watts = _number(watts)
             if watts is None or watts < 0:
                 continue
-            rows.append((slot.device, input_name, az_bin, el_bin, sky_class, watts / ghi, weight, day, watts, ghi))
+            rows.append((slot.device, input_name, az_bin, el_bin, sky_class, watts / ghi, weight, day, watts, ghi, band))
     return rows, dict(reasons)
 
 
-def _tabulate(rows):
+def _factor(factors, device, input_name, band):
+    stat = factors.get((device, input_name), {}).get(band) if band is not None else None
+    return stat.factor if stat is not None and stat.n >= TEMPERATURE_MIN_SAMPLES else 1.0
+
+
+def _tabulate(rows, factors=None):
     grouped = defaultdict(list)
     by_sky = defaultdict(list)
-    for device, input_name, az_bin, el_bin, sky_class, ratio, weight, *_rest in rows:
+    for device, input_name, az_bin, el_bin, sky_class, ratio, weight, *_rest, band in rows:
+        ratio = ratio / _factor(factors or {}, device, input_name, band)
         grouped[(device, input_name)].append(((az_bin, el_bin, sky_class), ratio, weight))
         by_sky[(device, input_name, sky_class)].append((ratio, weight))
     bins = {}
@@ -289,6 +329,95 @@ def _tabulate(rows):
         if len(pairs) >= MIN_SAMPLES:
             sky_k[(device, input_name)][sky_class] = _weighted_median(pairs)
     return bins, dict(sky_k)
+
+
+def _connected(reference, cell_bands):
+    """The bands the cells link to ``reference``: two bands are linked where one cell holds both."""
+
+    reached = {reference}
+    frontier = [reference]
+    while frontier:
+        band = frontier.pop()
+        for bands in cell_bands:
+            if band in bands:
+                for other in bands:
+                    if other not in reached:
+                        reached.add(other)
+                        frontier.append(other)
+    return reached
+
+
+def _temperature_factors(rows):
+    """``{(device, input): {band: BandStat}}``: what each band of air temperature leaves of the band the input saw most, measured within the same bins.
+
+    The log of each bin's median in each band (``TEMPERATURE_CELL_SAMPLES``
+    half-hours at least) is split into the bin's own level and the band's,
+    by weighted least squares over every bin and band at once (weights the
+    half-hours), the most-seen band held at 1. So a sun position seen mostly
+    on hot days still shows what the heat takes, against its own cooler
+    days; a band no bin links to the most-seen one stays unlearned. A band's
+    ``n`` counts its half-hours in the bins that hold another band too, the
+    ones its factor rests on.
+    """
+
+    cells = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    counts = defaultdict(lambda: defaultdict(int))
+    for device, input_name, az_bin, el_bin, sky_class, ratio, weight, _day, _watts, _ghi, band in rows:
+        if band is None:
+            continue
+        cells[(device, input_name)][(az_bin, el_bin, sky_class)][band].append((ratio, weight))
+        counts[(device, input_name)][band] += 1
+    factors = {}
+    for key, by_cell in cells.items():
+        held = {}
+        for cell, by_band in by_cell.items():
+            levels = {}
+            for band, pairs in by_band.items():
+                median = _weighted_median(pairs) if len(pairs) >= TEMPERATURE_CELL_SAMPLES else None
+                if median and median > 0:
+                    levels[band] = (math.log(median), len(pairs))
+            if levels:
+                held[cell] = levels
+        if not held:
+            continue
+        reference = max(counts[key], key=lambda band: (counts[key][band], -abs(band)))
+        linked = _connected(reference, [set(levels) for levels in held.values()])
+        bands = {band: 0.0 for band in linked}
+        level = {cell: 0.0 for cell in held}
+        for _round in range(TEMPERATURE_FIT_ROUNDS):
+            for cell, levels in held.items():
+                pairs = [(value - bands[band], weight) for band, (value, weight) in levels.items() if band in bands]
+                if pairs:
+                    level[cell] = sum(value * weight for value, weight in pairs) / sum(weight for _value, weight in pairs)
+            moved = 0.0
+            for band in bands:
+                pairs = [(levels[band][0] - level[cell], levels[band][1]) for cell, levels in held.items() if band in levels]
+                if pairs:
+                    value = sum(item * weight for item, weight in pairs) / sum(weight for _item, weight in pairs)
+                    moved = max(moved, abs(value - bands[band]))
+                    bands[band] = value
+            offset = bands[reference]
+            bands = {band: value - offset for band, value in bands.items()}
+            if moved < 1e-7:
+                break
+        compared = defaultdict(int)
+        for levels in held.values():
+            if len(levels) > 1:
+                for band, (_value, weight) in levels.items():
+                    compared[band] += weight
+        factors[key] = {
+            band: BandStat(factor=round(min(TEMPERATURE_FACTOR_MAX, max(TEMPERATURE_FACTOR_MIN, math.exp(value))), 4), n=compared[band])
+            for band, value in bands.items()
+        }
+    return factors
+
+
+def _learn(rows):
+    """Bins, sky medians and temperature bands: the bands from what came within each bin (``_temperature_factors``), then the bins from what came divided by its band's factor."""
+
+    factors = _temperature_factors(rows) if any(row[-1] is not None for row in rows) else {}
+    bins, sky_k = _tabulate(rows, factors)
+    return bins, sky_k, factors
 
 
 def sky_shares(irradiance, latitude, longitude):
@@ -314,31 +443,39 @@ def sky_shares(irradiance, latitude, longitude):
     return {month: {sky: round(counts[month][sky] / total, 4) for sky in sun.SKY_CLASSES} for month, total in sorted(daylight.items())}
 
 
-def fit(slots, irradiance, *, latitude, longitude, now, kwp=None):
+def fit(slots, irradiance, *, latitude, longitude, now, kwp=None, temperatures=None):
     """Learn the model from half-hours and the irradiance of each half-hour's start.
 
     ``irradiance`` maps a half-hour's start to the mean global horizontal
-    irradiance the satellites saw in it. ``kwp`` gives each device's peak
-    power for the fallback before anything is learned.
+    irradiance the satellites saw in it, ``temperatures`` to its air
+    temperature where known. ``kwp`` gives each device's peak power for the
+    fallback before anything is learned.
+
+    With temperatures each band of air temperature is learned against the
+    band the input saw most, within the same bins (``_temperature_factors``),
+    and the bins from what came divided by its band's factor. So a bin holds
+    what a sun position gives on an ordinary day, and a band what heat or cold
+    make of it, whatever the cause: the modules, the inverter or anything
+    else. A band counts once it holds ``TEMPERATURE_MIN_SAMPLES`` half-hours.
     """
 
     slots = list(slots)
     model = PvModel(latitude=latitude, longitude=longitude, kwp=dict(kwp or {}), fitted_at=int(now))
     ceilings = charge_ceilings(slots)
     model.charge_ceilings = dict(ceilings)
-    rows, _reasons = _observations(slots, irradiance, latitude, longitude, now, ceilings, {})
-    model.bins, model.sky_k = _tabulate(rows)
+    rows, _reasons = _observations(slots, irradiance, latitude, longitude, now, ceilings, {}, temperatures)
+    model.bins, model.sky_k, model.temperature = _learn(rows)
 
     expected = defaultdict(float)
     delivered = defaultdict(float)
     sunny = defaultdict(list)
-    for device, input_name, az_bin, el_bin, sky_class, _ratio, _weight, day, watts, ghi in rows:
+    for device, input_name, az_bin, el_bin, sky_class, _ratio, _weight, day, watts, ghi, band in rows:
         if input_name != TOTAL:
             continue
         stat = model.bins.get((device, input_name), {}).get((az_bin, el_bin, sky_class))
         if stat is None or stat.n < MIN_SAMPLES:
             continue
-        expected[(device, day)] += stat.k * ghi * SLOT_SECONDS / 3600
+        expected[(device, day)] += stat.k * _factor(model.temperature, device, input_name, band) * ghi * SLOT_SECONDS / 3600
         delivered[(device, day)] += watts * SLOT_SECONDS / 3600
         sunny[(device, day)].append(sky_class != sun.SKY_OVERCAST)
     excluded = defaultdict(dict)
@@ -350,15 +487,15 @@ def fit(slots, irradiance, *, latitude, longitude, now, kwp=None):
             device, day = key
             excluded[device][day] = round(delivered[key] / wh, 3)
     if excluded:
-        rows, _reasons = _observations(slots, irradiance, latitude, longitude, now, ceilings, excluded)
-        model.bins, model.sky_k = _tabulate(rows)
+        rows, _reasons = _observations(slots, irradiance, latitude, longitude, now, ceilings, excluded, temperatures)
+        model.bins, model.sky_k, model.temperature = _learn(rows)
     model.excluded_days = {device: dict(days) for device, days in excluded.items()}
 
     peaks = defaultdict(list)
     inputs = defaultdict(set)
     for device, input_name, *_rest in rows:
         inputs[device].add(input_name)
-    for device, input_name, _az, _el, _sky, _ratio, _weight, _day, watts, _ghi in rows:
+    for device, input_name, _az, _el, _sky, _ratio, _weight, _day, watts, _ghi, _band in rows:
         peaks[(device, input_name)].append(watts)
     model.max_power = {key: _quantile(values, MAX_POWER_QUANTILE) for key, values in peaks.items() if values}
     model.inputs = {device: sorted(names) for device, names in inputs.items()}

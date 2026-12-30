@@ -335,6 +335,48 @@ def test_the_plant_view_estimates_when_the_rest_will_be_learned_from_the_skies_t
     assert learned["finish"] is not None and learned["finish"] > NOW
 
 
+def test_the_plant_view_lists_the_inputs_temperature_bands_from_the_stored_model(tmp_path):
+    meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "sky_k": {}, "max_power": {}, "kwp": {}, "inputs": {"a": ["total"]}, "excluded_days": {}, "samples": 400, "temperature": {"a|total": {"30": [0.91, 40], "35": [0.8, 3]}}})
+    meta_row = ",result,table,_time,fitted_at,model\n" + f',_result,0,2026-06-15T09:00:00Z,{NOW - 3600},"{meta.replace(chr(34), chr(34) * 2)}"\n'
+    cells = ",result,table,_time,device,input,az,el,sky,k,n,spread\n,_result,0,2026-06-15T09:00:00Z,a,total,100,30,clear,1.1,5,0.05\n"
+    client = Client([("forecast_meta", meta_row), ('r._measurement == "pv_model"', cells)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["plant"]}, now=NOW)
+
+    assert data["temperature"]["bands"] == [{"band": 30, "factor": 0.91, "n": 40, "learned": True}, {"band": 35, "factor": None, "n": 3, "learned": False}]
+    assert (data["temperature"]["learned"], data["temperature"]["total"]) == (1, 2)
+    assert any('r._measurement == "weather_temperature"' in flux for flux in client.queries)
+
+
+def test_the_plant_view_s_string_check_takes_each_half_hours_air_temperature_through_the_learned_band(tmp_path):
+    meta = json.dumps(
+        {
+            "latitude": 52.5,
+            "longitude": 13.4,
+            "sky_k": {"a|total": {"clear": 1.0, "mixed": 1.0, "overcast": 1.0}},
+            "max_power": {},
+            "kwp": {},
+            "inputs": {"a": ["total"]},
+            "excluded_days": {},
+            "samples": 400,
+            "temperature": {"a|total": {"30": [0.5, 40]}},
+        }
+    )
+    meta_row = ",result,table,_time,fitted_at,model\n" + f',_result,0,2026-06-15T09:00:00Z,{NOW - 3600},"{meta.replace(chr(34), chr(34) * 2)}"\n'
+    halves = ["10:00", "10:30", "11:00", "11:30"]
+    ends = ["10:30", "11:00", "11:30", "12:00"]
+    slots = ",result,table,_time,device,solar,soc,max_soc,pack_out,available\n" + "".join(f",_result,0,2026-06-14T{at}:00Z,a,300,50,100,100,1\n" for at in ends)
+    seen = ",result,table,_time,ghi,seconds\n" + "".join(f",_result,0,2026-06-14T{at}:00Z,600,1800\n" for at in halves)
+    hot = ",result,table,_time,temperature,seconds\n,_result,0,2026-06-14T10:00:00Z,32,3600\n,_result,0,2026-06-14T11:00:00Z,32,3600\n"
+    client = Client([("forecast_meta", meta_row), ('r._measurement == "pv_model"', ""), ("weather_actual", seen), ("weather_temperature", hot), ("zendure_device", slots)])
+
+    data = forecast_api.series_payload(Provider(client), _config(tmp_path), _status(tmp_path), {"view": ["plant"], "device": ["a"]}, now=NOW)
+
+    [entry] = data["strings"]
+    assert entry["expected_kwh"] == pytest.approx(0.6)
+    assert entry["share"] == pytest.approx(1.0)
+
+
 def test_the_plant_view_leaves_out_an_input_without_a_panel(tmp_path):
     peaks = {"a|total": 900.0, "a|solar1": 0.0, "a|solar2": 450.0}
     meta = json.dumps({"latitude": 52.5, "longitude": 13.4, "sky_k": {}, "max_power": peaks, "kwp": {}, "inputs": {"a": ["solar1", "solar2", "total"]}, "excluded_days": {}, "samples": 400})

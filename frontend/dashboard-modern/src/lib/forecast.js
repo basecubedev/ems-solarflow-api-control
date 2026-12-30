@@ -27,7 +27,7 @@ export const FORECAST_GUIDES = Object.freeze({
   week: Object.freeze(["forecast.guide.week.1", "forecast.guide.week.2", "forecast.guide.day.2"]),
   weather: Object.freeze(["forecast.guide.weather.1", "forecast.guide.weather.2", "forecast.guide.weather.3"]),
   accuracy: Object.freeze(["forecast.guide.accuracy.1", "forecast.guide.accuracy.2", "forecast.guide.accuracy.3", "forecast.guide.accuracy.4", "forecast.guide.accuracy.5", "forecast.guide.accuracy.6", "forecast.guide.accuracy.7"]),
-  plant: Object.freeze(["forecast.guide.plant.1", "forecast.guide.plant.2", "forecast.guide.plant.3", "forecast.guide.plant.4", "forecast.guide.plant.5"]),
+  plant: Object.freeze(["forecast.guide.plant.1", "forecast.guide.plant.2", "forecast.guide.plant.3", "forecast.guide.plant.4", "forecast.guide.plant.6", "forecast.guide.plant.5"]),
   unused: Object.freeze(["forecast.guide.unused.1", "forecast.guide.unused.2", "forecast.guide.unused.3", "forecast.guide.unused.4"]),
 });
 
@@ -487,6 +487,14 @@ export function sunCells(plant, sky) {
     strong = values[low] + (values[high] - values[low]) * (position - low);
   }
   return cells.map((cell) => ({ ...cell, share: strong > 0 ? Math.min(1, cell.k / strong) : 0 }));
+}
+
+/** A temperature band in words, ``{key, vars}``: the lowest band reads "below", the highest "and warmer", the others "from to". */
+export function temperatureBandLabel(entry, temperature) {
+  const deg = temperature?.band_deg ?? 5;
+  if (entry.band <= (temperature?.lowest ?? -Infinity)) return { key: "forecast.temperature.below", vars: { high: entry.band + deg } };
+  if (entry.band >= (temperature?.highest ?? Infinity)) return { key: "forecast.temperature.above", vars: { low: entry.band } };
+  return { key: "forecast.temperature.band", vars: { low: entry.band, high: entry.band + deg } };
 }
 
 /** The year's sun positions (``plant.learning.positions``) the input has not learned under ``sky``: those without a learned cell. */

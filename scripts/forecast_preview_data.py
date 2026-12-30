@@ -64,23 +64,34 @@ def _facing_factor(start, facing):
     return max(0.15, 0.75 + 0.55 * math.cos(difference))
 
 
+def _air_temperature(start):
+    """A spring day's air temperature, warmest mid-afternoon, a little warmer or cooler from day to day, with a hot day every fifth."""
+
+    hour = (start % DAY) / 3600
+    day = start // DAY
+    hot = 13.0 if day % 5 == 2 else 0.0
+    return round(11.0 + 2.5 * (day % 4) + 7.0 * math.sin((hour - 9.0) / 24 * 2 * math.pi) + hot, 1)
+
+
 def _history(now):
-    slots, irradiance = [], {}
+    slots, irradiance, temperatures = [], {}, {}
     first = now - now % DAY - 40 * DAY
     for start in range(first, now - now % 1800, 1800):
         ghi = _ghi(start, 1800)
         if ghi < 1:
             continue
         irradiance[start] = ghi
+        temperatures[start] = _air_temperature(start)
+        heat = 1.0 - 0.01 * max(0.0, temperatures[start] - 25.0)
         for name, kwp, _kwh, facing in DEVICES:
-            watts = kwp * 0.8 * _facing_factor(start, facing) * ghi
+            watts = kwp * 0.8 * _facing_factor(start, facing) * ghi * heat
             share = 0.6 if name == "Roof East" else 1.0
             solar = {pv_model.TOTAL: watts}
             if name == "Roof East":
                 solar["solar1"] = watts * share
                 solar["solar2"] = watts * (1 - share) * (0.7 if start > now - 10 * DAY else 1.0)
             slots.append(pv_model.DeviceSlot(start=start, device=name, solar=solar, soc=55.0, max_soc=100.0, available=1.0))
-    return slots, irradiance
+    return slots, irradiance, temperatures
 
 
 def _load_samples(now):
@@ -107,9 +118,9 @@ def forecast_answers(now=None):
     if hour in _CACHE:
         return _CACHE[hour]
     zone = _zone()
-    slots, irradiance = _history(hour)
+    slots, irradiance, temperatures = _history(hour)
     kwp = {name: value for name, value, _kwh, _facing in DEVICES}
-    model = pv_model.fit(slots, irradiance, latitude=LATITUDE, longitude=LONGITUDE, now=hour, kwp=kwp)
+    model = pv_model.fit(slots, irradiance, latitude=LATITUDE, longitude=LONGITUDE, now=hour, kwp=kwp, temperatures=temperatures)
     loads = load_model.fit(_load_samples(hour), zone=zone, now=hour)
     start = hour - hour % DAY - DAY
     quarter = [Sample(start=t, seconds=STEP, model="dwd_icon_d2", ghi=_ghi(t)) for t in range(start, hour + 2 * DAY, STEP)]
@@ -278,6 +289,7 @@ def forecast_series(query, now=None):
             "strings": strings,
             "excluded_days": [],
             "learning": learning.progress(model.bins.get((device, input_name), {}), LATITUDE, LONGITUDE, now, model.sky_shares),
+            "temperature": learning.temperature_progress(model.temperature.get((device, input_name), {})),
         }
     return {"available": False, "reason": "unknown_view"}
 

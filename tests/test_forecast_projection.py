@@ -386,6 +386,18 @@ def test_a_fully_learned_day_s_curve_scores_a_learned_share_of_one_although_its_
     assert worker.learned_share(day, LAT, LON) == 1.0
 
 
+def test_the_forecast_takes_each_hours_air_temperature_through_the_learned_band():
+    now = _utc(2026, 6, 15, 4, 0)
+    plain = assemble.build(_inputs(now, runs=10))["curve"]["pv_w"]["p50"]
+    inputs = _inputs(now, runs=10)
+    inputs.pv_model.temperature[("a", pv_model.TOTAL)] = {15: pv_model.BandStat(factor=0.5, n=pv_model.TEMPERATURE_MIN_SAMPLES)}
+
+    halved = assemble.build(inputs)["curve"]["pv_w"]["p50"]
+
+    pairs = [(before, after) for before, after in zip(plain, halved) if before and before > 50]
+    assert pairs and all(after == pytest.approx(before * 0.5, rel=0.02) for before, after in pairs)
+
+
 def test_the_curves_split_each_quarter_hour_into_where_the_energy_goes():
     now = _utc(2026, 6, 15, 4, 0)
 

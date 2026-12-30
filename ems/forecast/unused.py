@@ -85,14 +85,14 @@ def _measured_pv(slot):
     return sum(value for name, value in slot.solar.items() if value is not None)
 
 
-def held_back_w(slot, model, irradiance, ceilings):
-    """``(field, watts)`` a device held back in a half-hour, or ``None`` when it held nothing back or the model cannot say."""
+def held_back_w(slot, model, irradiance, ceilings, temperatures=None):
+    """``(field, watts)`` a device held back in a half-hour, or ``None`` when it held nothing back or the model cannot say; ``temperatures`` the half-hours' air temperature where known."""
 
     reason = pv_model.learnable(slot, ceilings.get(slot.device))
     target = HELD_BACK.get(reason)
     if target is None or model is None:
         return None
-    potential, _source = model.power(slot.device, pv_model.TOTAL, slot.start, SLOT_SECONDS, irradiance.get(slot.start))
+    potential, _source = model.power(slot.device, pv_model.TOTAL, slot.start, SLOT_SECONDS, irradiance.get(slot.start), (temperatures or {}).get(slot.start))
     if potential is None:
         return None
     measured = max(0.0, _measured_pv(slot))
@@ -100,8 +100,8 @@ def held_back_w(slot, model, irradiance, ceilings):
     return (target, missing) if missing > 0 else None
 
 
-def measured(slots, irradiance, model, grid, min_grid_share=0.8):
-    """``{start: HalfHour}`` for every half-hour the grid meter covered at least ``min_grid_share`` of."""
+def measured(slots, irradiance, model, grid, min_grid_share=0.8, temperatures=None):
+    """``{start: HalfHour}`` for every half-hour the grid meter covered at least ``min_grid_share`` of; ``temperatures`` the half-hours' air temperature where known."""
 
     result = {}
     for start, (imported, exported, seconds) in grid.items():
@@ -117,15 +117,15 @@ def measured(slots, irradiance, model, grid, min_grid_share=0.8):
         half_hour.output_wh += max(0.0, slot.output or 0.0) * hours
         half_hour.charge_wh += max(0.0, slot.pack_out or 0.0) * hours
         half_hour.ac_charge_wh += max(0.0, slot.grid_input or 0.0) * hours
-        held = held_back_w(slot, model, irradiance, ceilings)
+        held = held_back_w(slot, model, irradiance, ceilings, temperatures)
         if held is not None:
             name, watts = held
             setattr(half_hour, name, getattr(half_hour, name) + watts * hours)
     return result
 
 
-def modelled(starts, model, irradiance, load_w, batteries, devices):
-    """``{start: HalfHour}`` for half-hours without readings, from the models; ``load_w(start)`` is the load model's power.
+def modelled(starts, model, irradiance, load_w, batteries, devices, temperatures=None):
+    """``{start: HalfHour}`` for half-hours without readings, from the models; ``load_w(start)`` is the load model's power, ``temperatures`` the half-hours' air temperature where known.
 
     A night half-hour needs no irradiance; a daylight one without it, or any
     without a load, is left out.
@@ -145,7 +145,7 @@ def modelled(starts, model, irradiance, load_w, batteries, devices):
     pv_w = defaultdict(list)
     for start, ghi, _load in usable:
         for device in devices:
-            watts, _source = model.power(device, pv_model.TOTAL, start, SLOT_SECONDS, ghi) if model is not None else (None, None)
+            watts, _source = model.power(device, pv_model.TOTAL, start, SLOT_SECONDS, ghi, (temperatures or {}).get(start)) if model is not None else (None, None)
             pv_w[device].append(watts or 0.0)
     starts_used = [start for start, _ghi, _load in usable]
     runs = battery_module.project(
