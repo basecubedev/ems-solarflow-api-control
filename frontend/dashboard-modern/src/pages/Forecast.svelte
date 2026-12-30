@@ -26,6 +26,9 @@
     WEATHER_SERIES,
     ACCURACY_TILES,
     SCORED_FORECASTS,
+    CAUSE_KWH,
+    CAUSE_PERCENT,
+    accuracyCause,
     accuracyCell,
     accuracyKwh,
     accuracyRows,
@@ -221,6 +224,26 @@
     const values = { value: f.percent(entry.hourly_percent), bias: signed(entry.bias_percent), days: entry.hourly_days };
     return entry.hourly_days === entry.days ? t("forecast.accuracy.hourly", values) : t("forecast.accuracy.hourlyDays", values);
   };
+  const learningLine = (entry) => {
+    const learned = entry.learned?.mean_absolute_percent;
+    const learning = entry.learning?.mean_absolute_percent;
+    const shown = (value) => `± ${f.percent(value)}`;
+    if (learned != null && learning != null) return t("forecast.learning.split", { learned: shown(learned), learning: shown(learning) });
+    if (learned != null) return t("forecast.learning.splitLearned", { learned: shown(learned) });
+    if (learning != null) return t("forecast.learning.splitLearning", { learning: shown(learning) });
+    return "";
+  };
+  const CAUSE_ICONS = Object.freeze({ weather: "cloud-sun", model: "target", learning: "graduation-cap" });
+  const SKIES = ["clear", "mixed", "overcast"];
+  const shareOf = (part, whole) => (whole ? Math.min(100, (part / whole) * 100) : 0);
+  const finishLine = (learning) => {
+    if (learning.learned >= learning.total) return t("forecast.learning.complete");
+    if (learning.finish) {
+      const day = new Date(learning.finish * 1000);
+      return t("forecast.learning.finish", { date: f.monthYear(day.getUTCFullYear(), day.getUTCMonth() + 1) });
+    }
+    return learning.estimated ? "" : t("forecast.learning.unknown");
+  };
   const plant = $derived(viewId === "plant" && ready?.model ? ready : null);
   const unusedYear = $derived(viewId === "unused" && ready?.months ? ready : null);
   const unusedBars = $derived(unusedMonths(unusedYear));
@@ -415,6 +438,7 @@
           {#if entry}
             <div class="kpi-sub muted num" data-testid="accuracy-energy">{t("forecast.accuracy.energy", { deviation: f.energy(entry.deviation_kwh), actual: f.energy(entry.actual_kwh), days: entry.days })}</div>
             <div class="kpi-sub muted num" data-testid="accuracy-hourly">{hourlyLine(entry)}</div>
+            {#if tile.kind === "pv" && learningLine(entry)}<div class="kpi-sub muted num" data-testid="accuracy-learning">{learningLine(entry)}</div>{/if}
           {:else}
             <div class="kpi-sub muted">{t("forecast.accuracy.noDays")}</div>
           {/if}
@@ -457,6 +481,36 @@
         <Empty icon={loading ? "loader" : "target"} text={t(loading ? "chart.loading" : "forecast.accuracy.empty")} />
       {/if}
     </Card>
+    {#if accuracyDays.length}
+      <Card icon="crosshair" tone="c-pv" title={t("forecast.chart.cause")} subtitle={t("forecast.chart.causeSub")} span="span-12" testid="forecast-cause">
+        <div class="table-wrap">
+          <table class="table cause">
+            <thead>
+              <tr>
+                <th>{t("forecast.accuracy.date")}</th>
+                <th class="num">{t("forecast.cause.learned")}</th>
+                <th class="num">{t("forecast.accuracy.latest")}</th>
+                <th>{t("forecast.cause.cause")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each accuracyDays as row (row.date)}
+                {@const cause = accuracyCause(row, ready?.learned_day_share)}
+                <tr class:excluded={row.excluded}>
+                  <td class="date">{f.date(row.date, { short: true })}</td>
+                  <td class="num">{row.pv_latest_learned == null ? "—" : f.percent(row.pv_latest_learned * 100)}</td>
+                  <td class="num">{row.excluded || row.pv_latest_error_percent == null ? "—" : signed(row.pv_latest_error_percent)}</td>
+                  <td data-cause={cause || ""}>
+                    {#if cause}<span class="cause-cell" class:muted={cause === "fine" || cause === "excluded"} class:warn={cause === "model" || cause === "learning"}>{#if CAUSE_ICONS[cause]}<Icon name={CAUSE_ICONS[cause]} size="sm" />{/if}{cause === "excluded" ? t("forecast.accuracy.excluded") : t(`forecast.cause.${cause}`)}</span>{:else}—{/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted small cause-note" data-testid="forecast-cause-note">{t("forecast.cause.note", { limit: f.percent(CAUSE_PERCENT), kwh: accuracyKwh(f, CAUSE_KWH, { unit: true }), share: f.percent((ready?.learned_day_share ?? 0) * 100) })}</p>
+      </Card>
+    {/if}
   {:else if viewId === "plant"}
     {#if plant}
       <Card icon="compass" tone="c-pv" title={t("forecast.chart.plant")} subtitle={t("forecast.chart.plantSub")} span="span-8" testid="forecast-plant">
@@ -473,6 +527,42 @@
         </div>
         <p class="muted small">{t("forecast.model.note")}</p>
       </Card>
+      {#if plant.learning}
+        {@const learning = plant.learning}
+        <Card icon="graduation-cap" tone="c-pv" title={t("forecast.chart.learning")} subtitle={t("forecast.chart.learningSub")} span="span-12" testid="forecast-learning">
+          <div class="learning">
+            <div class="learning-year">
+              <div class="learning-total num" data-testid="learning-total">{t("forecast.learning.total", { learned: f.number(learning.learned, 0), total: f.number(learning.total, 0) })}</div>
+              <ul class="meters c-pv" data-testid="learning-skies">
+                {#each SKIES as sky (sky)}
+                  {@const entry = learning.by_sky[sky]}
+                  <li class="meter" data-sky={sky}>
+                    <span class="meter-name"><Icon name={skyIcon(sky)} size="sm" />{t(`forecast.sky.${sky}`)}</span>
+                    <span class="string-track"><span class="string-fill" style:width={`${shareOf(entry.learned, entry.total)}%`}></span></span>
+                    <span class="num small">{f.number(entry.learned, 0)} / {f.number(entry.total, 0)}</span>
+                  </li>
+                {/each}
+              </ul>
+              {#if finishLine(learning)}<p class="learning-finish" data-testid="learning-finish">{finishLine(learning)}</p>{/if}
+              {#if learning.rare}<p class="muted small" data-testid="learning-rare">{t("forecast.learning.rare", { count: f.number(learning.rare, 0) })}</p>{/if}
+              {#if learning.finish}<p class="muted small">{t("forecast.learning.estimate")}</p>{/if}
+            </div>
+            <div class="learning-months">
+              <h3 class="learning-head">{t("forecast.learning.months")}</h3>
+              <ul class="meters c-pv" data-testid="learning-months">
+                {#each learning.months as entry (entry.month)}
+                  <li class="meter" data-month={entry.month}>
+                    <span class="meter-name">{f.month(entry.month)}</span>
+                    <span class="string-track"><span class="string-fill" style:width={`${shareOf(entry.learned, entry.total)}%`}></span></span>
+                    <span class="num small">{f.percent(shareOf(entry.learned, entry.total))}</span>
+                  </li>
+                {/each}
+              </ul>
+              <p class="muted small">{t("forecast.learning.monthsNote")}</p>
+            </div>
+          </div>
+        </Card>
+      {/if}
       <Card icon="activity" tone="c-pv" title={t("forecast.chart.strings")} subtitle={t("forecast.chart.stringsSub")} span="span-12" testid="forecast-strings">
         {#if plant.strings.length}
           <ul class="strings c-pv">
@@ -573,6 +663,22 @@
   .string-fill { display: block; height: 100%; background: var(--c); border-radius: var(--m-radius-pill); }
   .string.low .string-fill { background: var(--m-warn); }
   .small { font-size: 12.5px; }
+  .learning { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s5); }
+  .learning-year, .learning-months { display: flex; flex-direction: column; gap: var(--s3); }
+  .learning-total { font-size: 21px; font-weight: 650; }
+  .learning-head { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--m-muted); }
+  .learning-finish { margin: 0; font-weight: 600; }
+  .learning p { margin: 0; }
+  .meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .meter { display: grid; grid-template-columns: minmax(90px, 120px) minmax(60px, 1fr) 64px; align-items: center; gap: var(--s3); font-size: 13px; }
+  .meter-name { display: inline-flex; align-items: center; gap: 6px; }
+  .meter-name :global(svg.i) { color: var(--c); }
+  .meter .num { text-align: right; }
+  .table.cause .date { white-space: nowrap; }
+  .table.cause tr.excluded td { color: var(--m-muted); }
+  .cause-cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .cause-cell.warn { color: var(--m-warn); }
+  .cause-note { margin: var(--s3) 0 0; }
   .attribution { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; margin: 0; }
   .attribution a { color: var(--m-text); }
   @container content (max-width: 720px) {
@@ -592,6 +698,12 @@
     .table.accuracy .unit { display: block; font-weight: 400; color: var(--m-muted); }
     .issued { margin-left: 0; }
     .string { grid-template-columns: minmax(70px, 1fr) minmax(60px, 2fr) 48px; }
+    .learning { grid-template-columns: minmax(0, 1fr); }
+    .meter { grid-template-columns: minmax(72px, 96px) minmax(48px, 1fr) 56px; gap: var(--s2); }
+    .table.cause th, .table.cause td { padding: 6px 4px; }
+    .table.cause th { hyphens: auto; }
+    .cause-cell { white-space: normal; }
+    .cause-cell :global(svg.i) { flex: none; }
     .string .small, .string .status { grid-column: 1 / -1; }
   }
 </style>

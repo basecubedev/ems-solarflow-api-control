@@ -23,7 +23,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from ems.forecast import calculator, efficiency, pv_model, sun, unused
+from ems.forecast import calculator, efficiency, learning, pv_model, sun, unused
 from ems.forecast.store import ISSUED_DAYAHEAD, ISSUED_INTRADAY, ISSUED_LATEST, ForecastStore, epoch_of, flux_time, number_or_none
 from ems.forecast.weather import on_grid, place_tag
 from ems.forecast.worker import HISTORY_DAYS, devices_from_config, half_hour_irradiance
@@ -297,16 +297,29 @@ def accuracy_series(store, range_name, now):
         entry[f"{kind}_{issued}_error_percent"] = number_or_none(row.get("error_percent"))
         entry[f"{kind}_{issued}_hourly_deviation_kwh"] = number_or_none(row.get("hourly_deviation_kwh"))
         entry[f"{kind}_{issued}_hourly_actual_kwh"] = number_or_none(row.get("hourly_actual_kwh"))
+        entry[f"{kind}_{issued}_learned"] = number_or_none(row.get("learned_share"))
         if row.get("excluded") == "true":
             entry["excluded"] = True
     rows = sorted(by_date.values(), key=lambda item: item["date"])[-days:]
+    return {"range": range_name, "days": rows, "summary": accuracy_summary(rows), "learned_day_share": learning.LEARNED_DAY_SHARE}
+
+
+def accuracy_summary(rows):
+    """Each scored forecast's range over the days not left out; a PV forecast's also apart over the days it had learned (``learning.LEARNED_DAY_SHARE`` or more of the day from its own bins) and the days it was still learning."""
+
+    kept = [row for row in rows if not row["excluded"]]
     summary = {}
     for kind in ("pv", "load"):
         for issued in SCORED_FORECASTS:
-            entry = weighted_errors([row for row in rows if not row["excluded"]], kind, issued)
-            if entry is not None:
-                summary[f"{kind}_{issued}"] = entry
-    return {"range": range_name, "days": rows, "summary": summary}
+            entry = weighted_errors(kept, kind, issued)
+            if entry is None:
+                continue
+            if kind == "pv":
+                shares = [(row, row.get(f"pv_{issued}_learned")) for row in kept]
+                entry["learned"] = weighted_errors([row for row, share in shares if share is not None and share >= learning.LEARNED_DAY_SHARE], kind, issued)
+                entry["learning"] = weighted_errors([row for row, share in shares if share is not None and share < learning.LEARNED_DAY_SHARE], kind, issued)
+            summary[f"{kind}_{issued}"] = entry
+    return summary
 
 
 def _percent_of(part, whole):
@@ -379,7 +392,9 @@ def plant_series(store, settings, device, input_name, now):
         if stat.n >= pv_model.MIN_SAMPLES
     ]
     paths = {}
+    progress = None
     if settings["latitude"] is not None and settings["longitude"] is not None:
+        progress = learning.progress(table, settings["latitude"], settings["longitude"], now, model.sky_shares)
         year = datetime.fromtimestamp(now, tz=timezone.utc).year
         for name, (month, day) in (("summer", (6, 21)), ("winter", (12, 21))):
             paths[name] = _sun_path(settings, int(datetime(year, month, day, tzinfo=timezone.utc).timestamp()))
@@ -424,6 +439,7 @@ def plant_series(store, settings, device, input_name, now):
         "paths": paths,
         "strings": strings,
         "excluded_days": sorted(int(day) for day in excluded),
+        "learning": progress,
     }
 
 

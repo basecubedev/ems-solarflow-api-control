@@ -211,6 +211,37 @@ test("the accuracy view lists the scored days and marks a left-out day", async (
   await expect(newest.locator("td.date .sr-only")).toHaveText(/^, (Clear|Mixed|Overcast)$/);
   await expect(table).toContainText("left out");
   await expect(table.locator("tr.excluded .cell-note")).toHaveText(["left out"]);
+
+  for (const issued of ["dayahead", "intraday", "latest"]) {
+    await expect(page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="pv_${issued}"]`).getByTestId("accuracy-learning")).toHaveText(/^fully learned ± \d+(\.\d+)?\s?% · still learning ± \d+(\.\d+)?\s?%$/);
+    await expect(page.getByTestId("forecast-accuracy-kpis").locator(`[data-tile="load_${issued}"]`).getByTestId("accuracy-learning")).toHaveCount(0);
+  }
+});
+
+test("model or weather: each day's learned share, the live forecast's deviation and its cause", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Accuracy" }).click();
+  const card = page.getByTestId("forecast-cause");
+  await expect(card.locator("thead th")).toHaveText(["Day", "Learned", "Live", "Cause"], { useInnerText: true });
+  await expect(card.locator("tbody tr")).toHaveCount(30);
+
+  const rows = await card.locator("tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => {
+      const cells = [...tr.querySelectorAll("td")].map((td) => (td as HTMLElement).innerText.trim());
+      return { learned: cells[1], live: cells[2], cause: (tr.querySelector("td[data-cause]") as HTMLElement).dataset.cause, text: cells[3] };
+    }),
+  );
+  expect(new Set(rows.map((row) => row.cause))).toEqual(new Set(["fine", "weather", "model", "learning", "excluded"]));
+  const share = (text: string) => Number(text.replace(/[^\d]/g, ""));
+  const off = (text: string) => Math.abs(Number(text.replace("−", "-").replace(/[^\d-]/g, "")));
+  for (const row of rows) {
+    if (row.cause === "learning") expect(row.learned !== "—" && share(row.learned) < 95 && off(row.live) > 20).toBe(true);
+    if (row.cause === "model") expect((row.learned === "—" || share(row.learned) >= 95) && off(row.live) > 20).toBe(true);
+    if (row.cause === "excluded") expect(row.text).toBe("left out");
+  }
+  expect(rows.find((row) => row.cause === "learning")!.text).toBe("still learning");
+  await expect(card.getByTestId("forecast-cause-note")).toContainText(/more than 20\s?% and more than 0\.20\s?kWh at once/);
+  await expect(card.getByTestId("forecast-cause-note")).toContainText(/less than 95\s?%/);
 });
 
 async function dropNewestPercent(page) {
@@ -240,6 +271,31 @@ test("the plant view maps the learned sky and flags an input below its curve", a
   await cells.first().focus();
   await expect(page.getByTestId("forecast-plant").getByRole("status")).toContainText("W per W/m²");
   await expect(page.getByTestId("forecast-strings")).toContainText("Below its curve");
+});
+
+test("the plant view says how much of the sun's year the model has learned, by sky and by month, and when the rest likely follows", async ({ page }) => {
+  await openForecast(page);
+  await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
+
+  const card = page.getByTestId("forecast-learning");
+  await expect(card.getByTestId("learning-total")).toHaveText(/^\d+ of \d+ learned$/);
+  const [learned, total] = (await card.getByTestId("learning-total").innerText()).match(/\d+/g)!.map(Number);
+  expect(learned).toBeGreaterThan(0);
+  expect(learned).toBeLessThan(total);
+  const skies = card.getByTestId("learning-skies").locator("li");
+  await expect(skies).toHaveCount(3);
+  await expect(skies.first()).toContainText("Clear");
+  const perSky = await skies.evaluateAll((rows) => rows.map((row) => (row.textContent || "").match(/(\d+) \/ (\d+)/)!.slice(1).map(Number)));
+  expect(perSky.reduce((sum, [part]) => sum + part, 0)).toBe(learned);
+  expect(perSky.every(([, whole]) => whole * 3 === total)).toBe(true);
+  await expect(card.getByTestId("learning-months").locator("li")).toHaveCount(12);
+  await expect(card.getByTestId("learning-months").locator("li").first()).toHaveText(/^Jan\s*\d+\s?%$/);
+  await expect(card.getByTestId("learning-finish")).toHaveText(/^All likely learned by \w+ \d{4}$/);
+
+  const map = page.getByTestId("forecast-plant");
+  await expect(map.getByTestId("sunmap-missing")).toHaveText("Not learned yet");
+  const missing = await map.locator("path.missing").count();
+  expect(missing).toBe(total / 3 - perSky[0][0]);
 });
 
 test("the view chosen last opens again", async ({ page }) => {
@@ -479,12 +535,30 @@ test.describe("on a phone", () => {
       await expect(table.locator("tbody tr")).toHaveCount(30);
       await expect(table.locator("tr.excluded")).toHaveCount(1);
 
-      const scroll = await table.locator(".table-wrap").evaluate((element) => element.scrollWidth - element.clientWidth);
-      expect(scroll).toBeLessThanOrEqual(0);
-      const clipped = await table.locator("th, td").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).length);
-      expect(clipped).toBe(0);
+      for (const card of [table, page.getByTestId("forecast-cause")]) {
+        const scroll = await card.locator(".table-wrap").evaluate((element) => element.scrollWidth - element.clientWidth);
+        expect(scroll).toBeLessThanOrEqual(0);
+        const clipped = await card.locator("th, td").evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).length);
+        expect(clipped).toBe(0);
+      }
     });
   }
+
+  test("the learning card fits the width and stacks the months beneath the year", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    await openForecast(page);
+    await page.getByTestId("forecast-controls").getByRole("button", { name: "Plant" }).click();
+    const card = page.getByTestId("forecast-learning");
+    await expect(card.getByTestId("learning-months").locator("li")).toHaveCount(12);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    const clipped = await card.locator("li > span").evaluateAll((spans) => spans.filter((span) => span.scrollWidth > span.clientWidth + 1).length);
+    expect(clipped).toBe(0);
+    const year = await card.getByTestId("learning-total").boundingBox();
+    const months = await card.getByTestId("learning-months").boundingBox();
+    expect(months!.y).toBeGreaterThan(year!.y + year!.height);
+  });
 
   test("the accuracy tiles pair PV with consumption, a row for each forecast", async ({ page }) => {
     await openForecast(page);

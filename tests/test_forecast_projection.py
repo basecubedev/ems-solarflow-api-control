@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from ems.config import FORECAST_DEFAULTS, normalize_forecast_config
-from ems.forecast import assemble, battery, load_model, pv_model, scenarios, sun
+from ems.forecast import assemble, battery, load_model, pv_model, scenarios, sun, worker
 from ems.forecast.weather import Sample
 
 pytestmark = pytest.mark.unit
@@ -341,6 +341,49 @@ def test_a_full_chance_below_half_counts_as_excellent_when_the_settings_say_so()
     settings = normalize_forecast_config({"level_full_probability": 0.3, "level_unlikely_probability": 0.1, "level_surplus_kwh": 2})
 
     assert assemble._level(0.4, [3.0, 3.0], settings) == assemble.LEVEL_EXCELLENT
+
+
+def test_the_curve_marks_each_daylight_step_by_the_share_of_devices_whose_own_learned_bin_made_it():
+    now = _utc(2026, 6, 15, 4, 0)
+    inputs = _inputs(now, runs=10)
+
+    unlearned = assemble.build(inputs)["curve"]
+    inputs.pv_model.bins[("a", pv_model.TOTAL)] = {
+        (az, el, sky): pv_model.BinStat(k=1.5, n=pv_model.MIN_SAMPLES, spread=0.0)
+        for az in range(0, 360, sun.AZIMUTH_BIN_DEG)
+        for el in range(0, 90, sun.ELEVATION_BIN_DEG)
+        for sky in sun.SKY_CLASSES
+    }
+    learned = assemble.build(inputs)["curve"]
+
+    marks = list(zip(unlearned["times"], unlearned["pv_learned"], learned["pv_learned"]))
+    daylight = [(before, after) for at, before, after in marks if sun.solar_position(at + assemble.STEP_SECONDS / 2, LAT, LON).elevation >= pv_model.MIN_ELEVATION_DEG]
+    night = [(before, after) for at, before, after in marks if sun.solar_position(at + assemble.STEP_SECONDS / 2, LAT, LON).elevation < 0]
+    assert len(unlearned["pv_learned"]) == len(unlearned["times"])
+    assert daylight and all(pair == (0.0, 1.0) for pair in daylight)
+    assert night and all(pair == (None, None) for pair in night)
+    dark = assemble.build(_inputs(now, sky=0.0, runs=10))["curve"]["pv_learned"]
+    assert all(mark is None for mark in dark)
+
+
+def test_a_fully_learned_day_s_curve_scores_a_learned_share_of_one_although_its_dawn_makes_pv_unmarked():
+    now = _utc(2026, 6, 15, 0, 30)
+    inputs = _inputs(now, runs=10)
+    inputs.pv_model.bins[("a", pv_model.TOTAL)] = {
+        (az, el, sky): pv_model.BinStat(k=1.5, n=pv_model.MIN_SAMPLES, spread=0.0)
+        for az in range(0, 360, sun.AZIMUTH_BIN_DEG)
+        for el in range(0, 90, sun.ELEVATION_BIN_DEG)
+        for sky in sun.SKY_CLASSES
+    }
+    curve = assemble.build(inputs)["curve"]
+    day = {
+        at: {"pv_w": curve["pv_w"]["p50"][index], "pv_learned": curve["pv_learned"][index]}
+        for index, at in enumerate(curve["times"])
+        if now - now % 86400 <= at < now - now % 86400 + 86400
+    }
+
+    assert any(values["pv_w"] and values["pv_learned"] is None for values in day.values())
+    assert worker.learned_share(day, LAT, LON) == 1.0
 
 
 def test_the_curves_split_each_quarter_hour_into_where_the_energy_goes():

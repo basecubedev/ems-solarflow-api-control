@@ -192,6 +192,7 @@ def build(inputs):
     clear_ghi = []
     sky_sums = defaultdict(lambda: [0.0, 0.0])
     sources = defaultdict(int)
+    learned_steps = []
     for index, start in enumerate(starts):
         ghi = weather_steps[index]["ghi"]
         position = sun.solar_position(start + STEP_SECONDS / 2, inputs.latitude, inputs.longitude)
@@ -201,14 +202,18 @@ def build(inputs):
             sky_sums[day_of_step[index]][0] += ghi
             sky_sums[day_of_step[index]][1] += clear
         clear_total = 0.0
+        learned = 0
         for device in pv_devices:
             watts, source = inputs.pv_model.power(device, pv_model_module.TOTAL, start, STEP_SECONDS, ghi)
             pv_w[device].append(watts)
             if source:
                 sources[source] += 1
+            learned += source == pv_model_module.SOURCE_BIN
             clear_watts, _source = inputs.pv_model.power(device, pv_model_module.TOTAL, start, STEP_SECONDS, clear)
             clear_total += clear_watts or 0.0
         clear_pv.append(clear_total)
+        daylight = pv_devices and ghi is not None and ghi > 0 and position.elevation >= pv_model_module.MIN_ELEVATION_DEG
+        learned_steps.append(round(learned / len(pv_devices), 3) if daylight else None)
     load_w = [
         inputs.load_model.power(start, STEP_SECONDS, day_temperature.get(day_of_step[index]))
         for index, start in enumerate(starts)
@@ -257,6 +262,7 @@ def build(inputs):
 
     curve_end = min(len(starts), CURVE_HOURS * 3600 // STEP_SECONDS)
     curve = _curves(ensemble, starts[:curve_end], pv_w, load_w, clear_pv, clear_ghi, weather_steps, curve_end)
+    curve["pv_learned"] = learned_steps[:curve_end]
     now_index = 0
     surplus_now = None
     if starts and has_load:

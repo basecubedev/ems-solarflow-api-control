@@ -20,6 +20,7 @@ Import-side-effect-free.
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from ems.forecast import sun
 
@@ -85,6 +86,7 @@ class PvModel:
     charge_ceilings: dict = field(default_factory=dict)
     fitted_at: int | None = None
     samples: int = 0
+    sky_shares: dict = field(default_factory=dict)
 
     def series(self):
         """Every learned ``(device, input)`` and every device known only by its kWp."""
@@ -145,14 +147,14 @@ class PvModel:
         return max(0.0, watts), source
 
     def coverage(self, device, input_name, positions):
-        """The share of ``(azimuth, elevation, sky)`` positions a learned bin answers."""
+        """The share of ``(azimuth, elevation, sky)`` positions the input's own learned bin answers; a neighbours' estimate is not learned."""
 
         if not positions:
             return 0.0
         hits = 0
         for azimuth, elevation, sky_class in positions:
             _k, source = self.lookup(device, input_name, azimuth, elevation, sky_class)
-            hits += source in (SOURCE_BIN, SOURCE_NEIGHBOURS)
+            hits += source == SOURCE_BIN
         return hits / len(positions)
 
 
@@ -289,6 +291,29 @@ def _tabulate(rows):
     return bins, dict(sky_k)
 
 
+def sky_shares(irradiance, latitude, longitude):
+    """``{month: {sky: share}}``: of each UTC month's daylight half-hours in ``irradiance``, the share the model can learn under each sky.
+
+    Daylight is ``MIN_ELEVATION_DEG`` or higher; a half-hour below
+    ``MIN_GHI_W_M2`` is daylight the model cannot learn from.
+    """
+
+    daylight = defaultdict(int)
+    counts = defaultdict(lambda: defaultdict(int))
+    for start, ghi in irradiance.items():
+        if ghi is None:
+            continue
+        position = sun.solar_position(start + SLOT_SECONDS / 2, latitude, longitude)
+        if position.elevation < MIN_ELEVATION_DEG:
+            continue
+        month = datetime.fromtimestamp(start, tz=timezone.utc).month
+        daylight[month] += 1
+        if ghi < MIN_GHI_W_M2:
+            continue
+        counts[month][sun.sky_class(sun.clear_sky_index(ghi, sun.clear_sky_ghi(position.elevation))) or sun.SKY_OVERCAST] += 1
+    return {month: {sky: round(counts[month][sky] / total, 4) for sky in sun.SKY_CLASSES} for month, total in sorted(daylight.items())}
+
+
 def fit(slots, irradiance, *, latitude, longitude, now, kwp=None):
     """Learn the model from half-hours and the irradiance of each half-hour's start.
 
@@ -338,4 +363,5 @@ def fit(slots, irradiance, *, latitude, longitude, now, kwp=None):
     model.max_power = {key: _quantile(values, MAX_POWER_QUANTILE) for key, values in peaks.items() if values}
     model.inputs = {device: sorted(names) for device, names in inputs.items()}
     model.samples = len(rows)
+    model.sky_shares = sky_shares(irradiance, latitude, longitude)
     return model

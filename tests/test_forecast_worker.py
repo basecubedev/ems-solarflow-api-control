@@ -92,6 +92,7 @@ class FakeStore:
         self.accuracy_places = []
         self.accuracy_hourly = {}
         self.accuracy_late = {}
+        self.accuracy_learned = {}
         self.accuracy_sky = {}
         self.curves = {}
         self.hours = {}
@@ -201,6 +202,7 @@ class FakeStore:
             self.curves.setdefault(issued, {})[start] = {
                 "pv_w": ((curve.get("pv_w") or {}).get("p50") or [None] * (index + 1))[index],
                 "load_w": ((curve.get("load_w") or {}).get("p50") or [None] * (index + 1))[index],
+                "pv_learned": (curve.get("pv_learned") or [None] * (index + 1))[index],
             }
         for day in snapshot["days"]:
             self.days.setdefault(issued, {})[day["date"]] = {
@@ -219,8 +221,9 @@ class FakeStore:
             if self.day_starts.get((issued, date)) is None or start <= self.day_starts[(issued, date)] < stop
         }
 
-    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None):
+    def write_accuracy(self, date, start, issued, sky, forecast_kwh, actual_kwh, kind="pv", excluded=False, place=None, hourly=None, late_capture=None, learned=None):
         self.accuracy_written.append((date, issued, kind, forecast_kwh, actual_kwh, excluded))
+        self.accuracy_learned[(date, issued, kind)] = learned
         self.accuracy_places.append(place)
         self.accuracy_hourly[(date, issued, kind)] = hourly
         self.accuracy_late[(date, issued, kind)] = late_capture
@@ -502,6 +505,19 @@ def test_the_evenings_capture_counts_once_a_day_across_a_restart_but_yesterdays_
     instance.tick()
 
     assert [issued for issued, _snapshot in store.snapshots] == (["latest", "dayahead"] if kept_again else ["latest"])
+
+
+def test_the_kept_forecast_carries_each_step_s_learned_mark_trimmed_to_its_days():
+    times = [1000, 1900, 2800, 3700]
+    snapshot = {
+        "days": [{"date": "2026-06-16", "start": 1900, "end": 3700}],
+        "curve": {"times": times, "pv_w": {"p50": [0.0, 300.0, 400.0, 0.0]}, "pv_learned": [None, 1.0, 0.5, None]},
+    }
+
+    kept = worker._only_dates(snapshot, {"2026-06-16"})["curve"]
+
+    assert kept["times"] == [1900, 2800]
+    assert kept["pv_learned"] == [1.0, 0.5]
 
 
 def test_yesterdays_morning_forecast_is_scored_although_its_day_starts_when_it_was_made(tmp_path):
@@ -1806,6 +1822,52 @@ def test_yesterdays_live_forecast_is_its_quarter_hours_scored_as_the_kept_ones_a
     assert store.accuracy_sky[("2026-06-14", "latest", "pv")] == "mixed"
     assert store.accuracy_places[store.accuracy_written.index(pv)] == "52.52,13.40"
     assert store.accuracy_late[("2026-06-14", "latest", "pv")] is None
+
+
+def test_each_scored_pv_forecast_keeps_the_share_of_its_daylight_steps_the_model_had_learned(tmp_path):
+    now = _utc(2026, 6, 15, 8, 0)
+    store = FakeStore(now)
+    store.days = {"dayahead": {"2026-06-14": {"pv_kwh_p50": 4.0, "load_kwh_p50": 8.0, "sky": "clear"}}}
+    start = int(datetime(2026, 6, 14, tzinfo=BERLIN).timestamp())
+    _kept_curve(store, "dayahead", start, 700.0)
+    _kept_curve(store, "latest", start, 500.0)
+    for at in store.curves["dayahead"]:
+        if not start + 6 * 3600 <= at < start + 20 * 3600:
+            store.curves["dayahead"][at]["pv_w"] = store.curves["latest"][at]["pv_w"] = 0.0
+    for index, at in enumerate(range(start + 6 * 3600, start + 20 * 3600, 900)):
+        store.curves["dayahead"][at]["pv_learned"] = 1.0 if index % 4 else 0.0
+        store.curves["latest"][at]["pv_learned"] = 1.0
+    instance, _clock, _store, _weather = _worker(tmp_path, now, store=store)
+
+    instance.tick()
+
+    assert store.accuracy_learned[("2026-06-14", "dayahead", "pv")] == 0.75
+    assert store.accuracy_learned[("2026-06-14", "latest", "pv")] == 1.0
+    assert store.accuracy_learned[("2026-06-14", "dayahead", "load")] is None
+    assert store.accuracy_learned[("2026-06-14", "latest", "load")] is None
+
+
+NOON = _utc(2026, 6, 14, 10, 0)
+
+
+def test_a_curve_kept_before_its_steps_were_marked_gives_no_learned_share():
+    assert worker.learned_share({NOON: {"pv_w": 0.0}, NOON + 900: {"pv_w": 300.0, "pv_learned": None}}, 52.52, 13.40) is None
+    marked = {NOON: {"pv_w": 0.0, "pv_learned": None}, NOON + 900: {"pv_w": 300.0, "pv_learned": 0.5}, NOON + 1800: {"pv_w": 300.0, "pv_learned": 1.0}}
+    assert worker.learned_share(marked, 52.52, 13.40) == 0.75
+
+
+def test_the_day_the_marks_began_gives_no_learned_share_rather_than_one_of_its_later_hours():
+    curve = {NOON: {"pv_w": 200.0}, NOON + 900: {"pv_w": 300.0}, NOON + 1800: {"pv_w": 300.0, "pv_learned": 1.0}, NOON + 2700: {"pv_w": 0.0, "pv_learned": None}}
+
+    assert worker.learned_share(curve, 52.52, 13.40) is None
+
+
+def test_dawn_steps_below_the_lowest_learned_elevation_make_pv_without_a_mark_and_do_not_void_the_share():
+    dawn = _utc(2026, 6, 14, 2, 45)
+    curve = {dawn: {"pv_w": 0.4, "pv_learned": None}, NOON: {"pv_w": 300.0, "pv_learned": 1.0}, NOON + 900: {"pv_w": 300.0, "pv_learned": 0.5}}
+
+    assert 0 < sun.solar_position(dawn + 450, 52.52, 13.40).elevation < pv_model.MIN_ELEVATION_DEG
+    assert worker.learned_share(curve, 52.52, 13.40) == 0.75
 
 
 def test_a_live_curve_missing_a_quarter_hour_scores_no_live_day_and_the_kept_ones_still_count(tmp_path):
