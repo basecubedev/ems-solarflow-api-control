@@ -25,6 +25,9 @@
   <div class="head">
     <div class="icon-tile c-grid"><Icon name="gauge" /></div>
     <h2 class="name">{t("device.meter")}</h2>
+    {#if live.deviceLinks.grid}
+      <a class="icon-btn" href={live.deviceLinks.grid} target="_blank" rel="noopener noreferrer" title={t("flow.opens", { address: live.deviceLinks.grid })} aria-label={t("device.meterWebPage")} data-testid="grid-meter-link"><Icon name="external-link" size="sm" /></a>
+    {/if}
     {#if valid}
       <Status tone="c-ok" icon="circle-check" text={t("device.online")} />
     {:else}

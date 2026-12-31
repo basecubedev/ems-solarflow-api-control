@@ -37,7 +37,7 @@ from ems.retired_defaults import (
     stored_revision,
 )
 from ems.template_addresses import is_template_address
-from ems.value_rules import CONNECTION_RULES, FALSE_WORDS, TRUE_WORDS
+from ems.value_rules import CONNECTION_RULES, FALSE_WORDS, TRUE_WORDS, web_address
 from ems.winter_policies import MAX_RAISE_ABOVE_SOC, configurable_class_defaults
 
 LATEST_CONFIG_SCHEMA_VERSION = 3
@@ -180,6 +180,7 @@ DASHBOARD_DEFAULTS = {
 
 DASHBOARD_ANIMATION_MODES = ("normal", "reduced", "off")
 DASHBOARD_FLOW_LINK_NODES = ("solar", "battery", "grid", "home")
+DEVICE_LINK_SCOPES = ("both", "inverter", "battery")
 
 
 def dashboard_flow_links(value):
@@ -190,17 +191,37 @@ def dashboard_flow_links(value):
     """
 
     links = value if isinstance(value, dict) else {}
+    return {node: web_address(links.get(node)) or "" for node in DASHBOARD_FLOW_LINK_NODES}
+
+
+def device_links(devices, grid_meter=None):
+    """The web pages the dashboard links, for everyone who sees it: each device's, by its name, and the grid meter's.
+
+    A device entry's ``link`` stands behind its inverter, its battery or both,
+    as ``link_scope`` says (``both`` when it says nothing the EMS knows); its
+    ``battery_link``, where it has one, stands behind its battery instead.
+    Each address is read as ``ems.value_rules.web_address`` reads it, so
+    nothing but an ``http`` or ``https`` page ever becomes a link. A device
+    without a link, without a name, or with a name an earlier entry took, is
+    left out.
+    """
+
     result = {}
-    for node in DASHBOARD_FLOW_LINK_NODES:
-        text = links.get(node)
-        text = text.strip() if isinstance(text, str) else ""
-        try:
-            parsed = urlparse(text)
-            usable = parsed.scheme in ("http", "https") and bool(parsed.hostname)
-        except ValueError:
-            usable = False
-        result[node] = text if usable else ""
-    return result
+    for entry in devices if isinstance(devices, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "").strip()
+        if not name or name in result:
+            continue
+        link = web_address(entry.get("link")) or ""
+        scope = entry.get("link_scope")
+        scope = scope if scope in DEVICE_LINK_SCOPES else "both"
+        battery = web_address(entry.get("battery_link")) or (link if scope != "inverter" else "")
+        inverter = link if scope != "battery" else ""
+        if inverter or battery:
+            result[name] = {"inverter": inverter, "battery": battery}
+    meter = grid_meter if isinstance(grid_meter, dict) else {}
+    return {"devices": result, "grid": web_address(meter.get("link")) or ""}
 
 ENERGY_SAVINGS_DEFAULTS = {
     "enabled": True,

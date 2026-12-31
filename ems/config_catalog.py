@@ -12,6 +12,7 @@ from ems.config import (
     BATTERY_CARE_MAX_PERCENT,
     BATTERY_CARE_MAX_POINTS,
     BATTERY_CARE_MAX_WATTS,
+    DEVICE_LINK_SCOPES,
     GRID_TARGET_MAX_W,
 )
 from ems.frost_recorder import DEFAULT_LOCATION as FROST_RECORDER_DEFAULT_LOCATION
@@ -1518,6 +1519,15 @@ _SECTIONS = [
                 level="advanced",
                 unit="seconds",
             ),
+            _field(
+                "grid_meter.link",
+                "Web page",
+                "The grid meter's own web page, which the dashboard opens from the grid meter for everyone who sees it. "
+                "Only http:// and https:// addresses; empty for none.",
+                "web_address",
+                level="advanced",
+                connection=True,
+            ),
         ],
         collapsible=False,
         setup_group="hardware",
@@ -1676,6 +1686,34 @@ _SECTIONS = [
                 minimum=0,
                 maximum=100,
                 risk="control_stability",
+            ),
+            _field(
+                "devices[].link",
+                "Web page",
+                "The device's own web page, which the dashboard opens from the device for everyone who sees it, "
+                "for example its inverter's or its battery's page in your network. Only http:// and https:// "
+                "addresses; empty for none.",
+                "web_address",
+                level="advanced",
+                connection=True,
+            ),
+            _field(
+                "devices[].link_scope",
+                "Web page belongs to",
+                "Whether the web page belongs to the inverter and the battery, to the inverter only or to the "
+                "battery only: the dashboard opens it from there.",
+                "select",
+                level="advanced",
+                options=DEVICE_LINK_SCOPES,
+            ),
+            _field(
+                "devices[].battery_link",
+                "Battery web page",
+                "A web page of the battery's own, for example its battery management's, which the dashboard opens "
+                "from the battery instead. Only http:// and https:// addresses; empty for none.",
+                "web_address",
+                level="advanced",
+                connection=True,
             ),
         ],
         collapsible=False,
@@ -3328,6 +3366,7 @@ _field_overrides = {
         "type": "path",
     },
     "storage.frost_trace_location": {"default": FROST_RECORDER_DEFAULT_LOCATION},
+    "devices[].link_scope": {"default": DEVICE_LINK_SCOPES[0]},
     "storage.frost_trace_dir": {
         "level": "advanced",
         "scope": "maintenance",
@@ -3568,6 +3607,7 @@ def build_default_template(device_count=2):
 
 
 DEVICE_IDENTITY_FIELD_KEYS = ("name", "ip", "sn")
+DEVICE_LINK_FIELD_KEYS = ("link", "link_scope", "battery_link")
 
 
 def device_common_field_keys():
@@ -3576,7 +3616,9 @@ def device_common_field_keys():
     Derived from the central catalog field index, so a future common device
     field reaches every Admin flow without another hand-written list.
     Identity/connection keys (``name``/``ip``/``sn``) stay explicitly mapped by
-    each transport and are never part of the common set.
+    each transport and are never part of the common set, nor are the web page
+    keys (``DEVICE_LINK_FIELD_KEYS``): every kind of device holds them, and no
+    default fills them.
     """
 
     keys = []
@@ -3584,7 +3626,7 @@ def device_common_field_keys():
         if not path.startswith("devices[]."):
             continue
         key = path[len("devices[].") :]
-        if key not in DEVICE_IDENTITY_FIELD_KEYS:
+        if key not in DEVICE_IDENTITY_FIELD_KEYS and key not in DEVICE_LINK_FIELD_KEYS:
             keys.append(key)
     return tuple(keys)
 

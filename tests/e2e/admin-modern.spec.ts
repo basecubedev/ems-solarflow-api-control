@@ -1413,6 +1413,59 @@ test.describe("Modern Admin: settings", { tag: ["@smoke"] }, () => {
     ]);
   });
 
+  test("every kind of device and the grid meter take a web page under Advanced, and one with a password is refused as it is typed", async ({ page, seedAdminScenario }) => {
+    await seededAt(page, seedAdminScenario, "#/settings/devices");
+    const editor = page.getByTestId("devices-editor");
+    const advanced = (card) => card.locator("details.level > summary", { hasText: "Advanced" }).click();
+
+    const inverter = editor.locator('[data-device="inverter-0"]');
+    await inverter.locator(".summary").click();
+    await advanced(inverter);
+    const link = inverter.locator('[data-path="devices[].link"]');
+    await link.locator("input").fill("http://admin:pw@192.168.50.10/");
+    await expect(link).toContainText("with a host and no user name or password");
+    await link.locator("input").fill("http://192.168.50.10/");
+    await expect(link).not.toContainText("with a host and no user name or password");
+    const scope = inverter.locator('[data-path="devices[].link_scope"]');
+    await expect(scope.getByRole("button", { name: "Inverter and battery" })).toHaveAttribute("aria-pressed", "true");
+    await scope.getByRole("button", { name: "Inverter only" }).click();
+    await inverter.locator('[data-path="devices[].battery_link"] input').fill("https://bms.local/");
+
+    await addDevice(page, "opendtu");
+    const dtu = editor.locator('[data-device="opendtu-3"]');
+    await dtu.locator('[data-path="opendtuHost"] input').fill("192.168.50.70");
+    await dtu.locator('[data-path="opendtuSerial"] input').fill("116491234567");
+    await advanced(dtu);
+    await dtu.locator('[data-path="devices[].link"] input').fill("http://192.168.50.70/");
+    await expect(dtu.locator('[data-path="devices[].link_scope"], [data-path="devices[].battery_link"]')).toHaveCount(0);
+
+    await addDevice(page, "marstek");
+    const marstek = editor.locator('[data-device="marstek-4"]');
+    await marstek.locator('[data-path="batteryHost"] input').fill("192.168.50.60");
+    await advanced(marstek);
+    await marstek.locator('[data-path="devices[].link_scope"]').getByRole("button", { name: "Battery only" }).click();
+    await marstek.locator('[data-path="devices[].link"] input').fill("http://192.168.50.60/");
+
+    const meter = editor.locator('[data-device="grid-meter"]');
+    await meter.locator(".summary").click();
+    await advanced(meter);
+    await meter.locator('[data-path="grid_meter.link"] input').fill("http://192.168.50.2/");
+
+    await page.getByTestId("review").click();
+    await expect(page.getByTestId("settings-review")).toContainText("Settings are valid");
+    await page.getByTestId("apply").click();
+    await page.getByRole("dialog", { name: "Save the checked changes?" }).getByTestId("confirm").click();
+    await expect(page.getByTestId("settings-applied")).toBeVisible();
+
+    const saved = await (await page.request.get("/api/admin/maintenance/config")).json();
+    const written = JSON.parse(readFileSync(saved.config_path, "utf8"));
+    const pages = (device) => ({ link: device.link, link_scope: device.link_scope, battery_link: device.battery_link });
+    expect(pages(written.devices[0])).toEqual({ link: "http://192.168.50.10/", link_scope: "inverter", battery_link: "https://bms.local/" });
+    expect(pages(written.devices.find((device) => device.type === "opendtu_http"))).toEqual({ link: "http://192.168.50.70/", link_scope: undefined, battery_link: undefined });
+    expect(pages(written.devices.find((device) => device.type === "marstek_venus"))).toEqual({ link: "http://192.168.50.60/", link_scope: "battery", battery_link: undefined });
+    expect(written.grid_meter.link).toBe("http://192.168.50.2/");
+  });
+
   test("a Marstek Venus is added from Add a device, read only until its control is switched on, and saved as a Marstek entry", async ({ page, seedAdminScenario }) => {
     await seededAt(page, seedAdminScenario, "#/settings/devices");
     const editor = page.getByTestId("devices-editor");

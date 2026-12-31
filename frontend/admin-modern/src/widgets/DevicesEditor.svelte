@@ -26,6 +26,7 @@
     d0Serial,
     deviceFallbacks,
     deviceFields,
+    linkFields,
     deviceKind,
     E3DC_DEFAULTS,
     SUNSPEC_DEFAULTS,
@@ -375,6 +376,7 @@
       <SettingField field={{ ...own(`${key}Unit`), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={defaults.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
       <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
     </div>
+    {@render levelled(linkFields(fields.links, device), { device, index })}
   </DeviceCard>
 {/snippet}
 
@@ -393,6 +395,7 @@
       <SettingField field={{ ...own("batteryMaxSoc"), type: "number", min: 0, max: 100, step: 1 }} lang={null} value={device.max_soc ?? ""} defaultValue={MARSTEK_DEFAULTS.max_soc} onchange={(value) => update(index, { ...device, max_soc: value })} />
       <SettingField field={{ ...own("marstekControl"), type: "boolean" }} lang={null} value={device.control === true} onchange={(value) => update(index, { ...device, control: value === true })} />
     </div>
+    {@render levelled(linkFields(fields.links, device), { device, index })}
   </DeviceCard>
 {/snippet}
 
@@ -412,6 +415,7 @@
       <SettingField field={{ ...own("batteryMaxSoc"), type: "number", min: 0, max: 100, step: 1 }} lang={null} value={device.max_soc ?? ""} defaultValue={ANKER_DEFAULTS.max_soc} onchange={(value) => update(index, { ...device, max_soc: value })} />
       <SettingField field={{ ...own("ankerControl"), type: "boolean" }} lang={null} value={device.control === true} onchange={(value) => update(index, { ...device, control: value === true })} />
     </div>
+    {@render levelled(linkFields(fields.links, device), { device, index })}
   </DeviceCard>
 {/snippet}
 
@@ -427,6 +431,7 @@
       <SettingField field={{ ...own(`${key}MaxAge`), type: "number", ...CONNECTION_RULES.opendtu_max_age_seconds }} lang={null} value={device.max_age_seconds ?? ""} defaultValue={defaults.max_age_seconds} onchange={(value) => update(index, { ...device, max_age_seconds: value })} />
       <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
     </div>
+    {@render levelled(linkFields(fields.links, device), { device, index })}
   </DeviceCard>
 {/snippet}
 
@@ -491,7 +496,7 @@
         {@render inputHints(device, index)}
         <div class="fields">{@render enabledField(device, index, "local")}</div>
         {@render levelled(fields.identity, { device, index })}
-        {@render levelled(fields.common, { device, index })}
+        {@render levelled([...fields.common, ...fields.links], { device, index })}
       </DeviceCard>
     {:else if kind === "zendure_mqtt"}
       {@const control = mqttControl(device, catalog)}
@@ -531,7 +536,7 @@
           {@render fact(t("devices.mqtt.control"), control.shouldControl ? t("devices.mqtt.available") : t("devices.mqtt.unavailable", { reason: t(reasonKey(control.blockReason)) }), t("devices.mqtt.controlHint"), false)}
         </div>
         <p class="note"><Icon name="info" />{t(`devices.mqtt.note.${control.state === "routeMissing" ? "routeMissing" : control.shouldControl ? "controlled" : control.supported ? "completeRoute" : "telemetryOnly"}`)}</p>
-        {@render levelled(fields.common, { device, index })}
+        {@render levelled([...fields.common, ...fields.links], { device, index })}
       </DeviceCard>
     {:else if kind === "external_mqtt"}
       {@const mqtt = device.mqtt || device.entry?.mqtt || {}}
@@ -568,6 +573,7 @@
           <SettingField field={{ ...own("ez1Port"), type: "number", ...CONNECTION_RULES.port }} lang={null} value={device.port ?? ""} defaultValue={EZ1_DEFAULTS.port} onchange={(value) => update(index, { ...device, port: value })} />
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
+        {@render levelled(linkFields(fields.links, device), { device, index })}
       </DeviceCard>
     {:else if kind === "e3dc_modbus"}
       <DeviceCard id={`e3dc-${index}`} icon="battery" tone="c-bat" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.e3dc")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
@@ -580,6 +586,7 @@
           <SettingField field={{ ...own("e3dcUnit"), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={E3DC_DEFAULTS.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
+        {@render levelled(linkFields(fields.links, device), { device, index })}
       </DeviceCard>
     {:else if kind === "sunspec_modbus"}
       <DeviceCard id={`sunspec-${index}`} icon="solar-panel" tone="c-pv" title={t("devices.readOnlyDevice", { n: index + 1 })} model={t("devices.model.sunspec")} meta={[device.name || t("settings.unnamed"), endpoint(device), t("devices.readOnly")].join(" · ")} enabled={device.enabled !== false} onenable={(value) => switchDevice(index, device, value)} connection={sourceLabel(device)} flag={hintFlag(device)} open={added === index} onremove={() => remove(index)}>
@@ -592,6 +599,7 @@
           <SettingField field={{ ...own("sunspecUnit"), type: "number", ...CONNECTION_RULES.modbus_unit_id }} lang={null} value={device.unit_id ?? ""} defaultValue={SUNSPEC_DEFAULTS.unit_id} onchange={(value) => update(index, { ...device, unit_id: value })} />
           <PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />
         </div>
+        {@render levelled(linkFields(fields.links, device), { device, index })}
       </DeviceCard>
     {/if}
   {/each}

@@ -225,7 +225,7 @@ def test_ui_config_reports_animation_mode():
         status, headers, payload = json_response(f"{base_url}/api/ui-config")
         assert status == 200
         assert "application/json" in headers["Content-Type"]
-        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "remember_open_sections": False, "console_operator": False, "time_zone": None}
+        assert payload == {"animation_mode": "reduced", "flow_links": NO_FLOW_LINKS, "device_links": {"devices": {}, "grid": ""}, "remember_open_sections": False, "console_operator": False, "time_zone": None}
     finally:
         server.shutdown()
         server.server_close()
@@ -236,7 +236,7 @@ def test_ui_config_defaults_to_normal_and_sanitizes_invalid():
     server, base_url = with_server(store, animation_mode="bogus")
     try:
         _, _, payload = json_response(f"{base_url}/api/ui-config")
-        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "remember_open_sections": False, "console_operator": False, "time_zone": None}
+        assert payload == {"animation_mode": "normal", "flow_links": NO_FLOW_LINKS, "device_links": {"devices": {}, "grid": ""}, "remember_open_sections": False, "console_operator": False, "time_zone": None}
     finally:
         server.shutdown()
         server.server_close()
@@ -289,6 +289,28 @@ def test_ui_config_sends_the_flow_links_that_are_web_addresses_only():
             "grid": "",
             "home": "https://home.example:8123/lovelace",
         }
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_ui_config_sends_the_device_links_to_everyone_who_opens_the_page():
+    from ems.config import device_links
+
+    links = device_links([{"name": "WR1", "link": "http://192.168.1.100/", "link_scope": "inverter"}], {"link": "http://192.168.1.3/"})
+    server, base_url = with_server(StoreStub(), device_links=links)
+    try:
+        status, _, payload = json_response(f"{base_url}/api/ui-config")
+        assert status == 200
+        assert payload["device_links"] == {"devices": {"WR1": {"inverter": "http://192.168.1.100/", "battery": ""}}, "grid": "http://192.168.1.3/"}
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    server, base_url = with_server(StoreStub())
+    try:
+        _, _, payload = json_response(f"{base_url}/api/ui-config")
+        assert payload["device_links"] == {"devices": {}, "grid": ""}
     finally:
         server.shutdown()
         server.server_close()

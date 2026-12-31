@@ -113,6 +113,32 @@ CASES = [
     ({"type": "web_address"}, "https://" + "a" * 249, "https://" + "a" * 249, ("web_address", {})),
     ({"type": "web_address"}, "https://" + "a" * 248, "https://" + "a" * 248, None),
     ({"type": "web_address"}, 5, 5, ("web_address", {})),
+    ({"type": "web_address"}, "http://192.168.1.20", "http://192.168.1.20", None),
+    ({"type": "web_address"}, "https://[fd00::1]:8443/ui?x=1#top", "https://[fd00::1]:8443/ui?x=1#top", None),
+    ({"type": "web_address"}, "http://opendtu.local:80/", "http://opendtu.local:80/", None),
+    ({"type": "web_address"}, "https://", "https://", ("web_address", {})),
+    ({"type": "web_address"}, "https:///path", "https:///path", ("web_address", {})),
+    ({"type": "web_address"}, "http://:8080/", "http://:8080/", ("web_address", {})),
+    ({"type": "web_address"}, "http://admin:secret@10.0.0.5/", "http://admin:secret@10.0.0.5/", ("web_address", {})),
+    ({"type": "web_address"}, "http://user@10.0.0.5/", "http://user@10.0.0.5/", ("web_address", {})),
+    ({"type": "web_address"}, "https://a.example\\@b.example/", "https://a.example\\@b.example/", None),
+    ({"type": "web_address"}, "https://a@b.example\\c", "https://a@b.example\\c", ("web_address", {})),
+    ({"type": "web_address"}, "http://host:port/", "http://host:port/", ("web_address", {})),
+    ({"type": "web_address"}, "http://host:123456/", "http://host:123456/", ("web_address", {})),
+    ({"type": "web_address"}, "http://host:65535/", "http://host:65535/", None),
+    ({"type": "web_address"}, "http://host:65536/", "http://host:65536/", ("web_address", {})),
+    ({"type": "web_address"}, "http://host:/", "http://host:/", ("web_address", {})),
+    ({"type": "web_address"}, "https://a/" + "\U0001F600" * 123, "https://a/" + "\U0001F600" * 123, None),
+    ({"type": "web_address"}, "https://a/" + "\U0001F600" * 124, "https://a/" + "\U0001F600" * 124, ("web_address", {})),
+    ({"type": "web_address"}, "https://a/\ud83d", "https://a/\ud83d", None),
+    ({"type": "web_address"}, "https://a/" + "\ud83d" * 247, "https://a/" + "\ud83d" * 247, ("web_address", {})),
+    ({"type": "web_address"}, "http://host:\u0661/", "http://host:\u0661/", ("web_address", {})),
+    ({"type": "web_address"}, "http://my host/", "http://my host/", ("web_address", {})),
+    ({"type": "web_address"}, "http://host/a\tb", "http://host/a\tb", ("web_address", {})),
+    ({"type": "web_address"}, "javascript:alert(1)", "javascript:alert(1)", ("web_address", {})),
+    ({"type": "web_address"}, "HTTP://host/", "HTTP://host/", None),
+    ({"type": "web_address"}, "httpſ://host/", "httpſ://host/", ("web_address", {})),
+    ({"type": "web_address"}, "\u212attp://host/", "\u212attp://host/", ("web_address", {})),
     ({"type": "web_address"}, " ", None, None),
     ({"type": "time_zone"}, " Europe/Berlin ", "Europe/Berlin", None),
     ({"type": "time_zone"}, "UTC", "UTC", None),
@@ -187,7 +213,7 @@ def _agrees(browser, server):
 def test_the_browser_knows_the_servers_kinds_words_and_ranges():
     browser = js_run(
         VALUE_RULES_JS,
-        "process.stdout.write(JSON.stringify({kinds: m.KINDS, aliases: m.KIND_ALIASES, on: m.TRUE_WORDS, off: m.FALSE_WORDS, months: m.MONTH_RANGE, connections: m.CONNECTION_RULES, blanks: m.BLANKS, longest: m.LONGEST_NUMBER_TEXT, schemes: m.WEB_ADDRESS_SCHEMES, longestAddress: m.LONGEST_WEB_ADDRESS, longestZone: m.LONGEST_ZONE_NAME, legacyZones: m.LEGACY_ZONE_NAMES}));",
+        "process.stdout.write(JSON.stringify({kinds: m.KINDS, aliases: m.KIND_ALIASES, on: m.TRUE_WORDS, off: m.FALSE_WORDS, months: m.MONTH_RANGE, connections: m.CONNECTION_RULES, blanks: m.BLANKS, longest: m.LONGEST_NUMBER_TEXT, longestAddress: m.LONGEST_WEB_ADDRESS, largestPort: m.LARGEST_PORT, longestZone: m.LONGEST_ZONE_NAME, legacyZones: m.LEGACY_ZONE_NAMES}));",
     )
 
     assert set(browser["kinds"]) == value_rules.KINDS
@@ -198,8 +224,8 @@ def test_the_browser_knows_the_servers_kinds_words_and_ranges():
     assert browser["connections"] == value_rules.CONNECTION_RULES
     assert browser["blanks"] == value_rules.BLANKS
     assert browser["longest"] == value_rules.LONGEST_NUMBER_TEXT
-    assert tuple(browser["schemes"]) == value_rules.WEB_ADDRESS_SCHEMES
     assert browser["longestAddress"] == value_rules.LONGEST_WEB_ADDRESS
+    assert browser["largestPort"] == value_rules.LARGEST_PORT
     from ems.time_zone import LEGACY_NAMES, LONGEST_NAME
 
     assert browser["longestZone"] == LONGEST_NAME
@@ -375,6 +401,7 @@ def _loader_choices():
         "grid_meter.type": config_catalog.grid_meter_types(),
         "grid_meter.mqtt.payload_format": PAYLOAD_FORMATS,
         "devices[].winter_policy": winter_policies.device_policy_options(),
+        "devices[].link_scope": cfg.DEVICE_LINK_SCOPES,
         "winter.policies.pv_battery": winter_policies.policy_names_for(winter_policies.PV_BATTERY),
         "winter.policies.battery_only": winter_policies.policy_names_for(winter_policies.BATTERY_ONLY),
         "storage.frost_trace_location": frost_recorder.LOCATIONS,

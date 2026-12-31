@@ -338,6 +338,12 @@ def test_device_kinds_are_the_ones_the_settings_view_draws():
     assert set(js_list("lib/settings.js", "DEVICE_KINDS")) == kinds
 
 
+def test_the_console_draws_the_link_fields_the_catalogue_declares():
+    from ems.config_catalog import DEVICE_LINK_FIELD_KEYS
+
+    assert js_list("lib/devices.js", "LINK_KEYS") == list(DEVICE_LINK_FIELD_KEYS)
+
+
 def test_the_read_only_kinds_the_console_draws_are_the_ones_the_ems_only_reads():
     from ems.read_only_devices import READ_ONLY_DEVICE_TYPES
 

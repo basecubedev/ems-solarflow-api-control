@@ -62,8 +62,12 @@ KINDS = frozenset(
 )
 MONTH_RANGE = (1, 12)
 LARGEST_WHOLE_NUMBER = 2**53 - 1
-WEB_ADDRESS_SCHEMES = ("https://", "http://")
 LONGEST_WEB_ADDRESS = 256
+_WEB_SCHEME = re.compile(r"https?://", re.IGNORECASE | re.ASCII)
+_UNSAFE_IN_ADDRESS = re.compile(r"[\x00-\x20\x7f]")
+_AUTHORITY_END = re.compile(r"[/\\?#]")
+_AUTHORITY = re.compile(r"(?:\[[0-9A-Fa-f:.]+\]|[^:\[\]@]+)(?::([0-9]{1,5}))?")
+LARGEST_PORT = 65535
 
 CONNECTION_RULES = {
     "port": {"type": "integer", "min": 1, "max": 65535},
@@ -201,7 +205,7 @@ _TEXTS = {
     "time": "must be a time of day as HH:MM",
     "integer_list": "must be a list of whole numbers",
     "string_list": "must be a list of texts",
-    "web_address": "must be an http(s) address",
+    "web_address": "must be an http(s) address with a host and no user name or password",
     "time_zone": "must be a time zone such as Europe/Berlin",
 }
 
@@ -377,13 +381,29 @@ def _string_list(rule, raw):
     return Checked(raw, Problem("string_list"))
 
 
-def _web_address(rule, raw):
+def web_address(raw):
+    """``raw`` trimmed when it is a web address a page may open, else ``None``.
+
+    ``http://`` or ``https://`` in any case, then a host, an optional port, and no user
+    name or password before the host; no blank or control character inside,
+    at most ``LONGEST_WEB_ADDRESS`` characters, counted in UTF-16 units as a
+    browser counts them. The flow's links, the device links and every
+    ``web_address`` field are read by it.
+    """
+
     if not isinstance(raw, str):
-        return Checked(raw, Problem("web_address"))
+        return None
     text = trimmed(raw)
-    if len(text) > LONGEST_WEB_ADDRESS or not text.startswith(WEB_ADDRESS_SCHEMES):
-        return Checked(raw, Problem("web_address"))
-    return Checked(text)
+    scheme = _WEB_SCHEME.match(text)
+    if scheme is None or len(text.encode("utf-16-le", "surrogatepass")) // 2 > LONGEST_WEB_ADDRESS or _UNSAFE_IN_ADDRESS.search(text):
+        return None
+    authority = _AUTHORITY.fullmatch(_AUTHORITY_END.split(text[scheme.end() :], maxsplit=1)[0])
+    return text if authority and int(authority.group(1) or 0) <= LARGEST_PORT else None
+
+
+def _web_address(rule, raw):
+    text = web_address(raw)
+    return Checked(raw, Problem("web_address")) if text is None else Checked(text)
 
 
 def _time_zone(rule, raw):

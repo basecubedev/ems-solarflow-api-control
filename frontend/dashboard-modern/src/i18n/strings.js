@@ -329,6 +329,9 @@ export const STRINGS = {
   "device.telemetryNote": s("Read-only device: the EMS shows its values and never writes to it.", "Nur-Lese-Gerät: Das EMS zeigt seine Werte und schreibt nie darauf.", "Alleen-lezen apparaat: het EMS toont de waarden en schrijft er nooit naar.", "Appareil en lecture seule : l’EMS affiche ses valeurs sans jamais y écrire."),
   "device.none": s("Waiting for EMS telemetry", "Warte auf EMS-Messwerte", "Wachten op EMS-telemetrie", "En attente de la télémesure EMS"),
   "device.meter": s("Grid meter", "Netzzähler", "Netmeter", "Compteur réseau"),
+  "device.meterWebPage": s("Open the grid meter's web page", "Webseite des Netzzählers öffnen", "Webpagina van de netmeter openen", "Ouvrir la page web du compteur réseau"),
+  "device.webPage": s("Open the web page of {name}", "Webseite von {name} öffnen", "Webpagina van {name} openen", "Ouvrir la page web de {name}"),
+  "device.batteryWebPage": s("Open the battery web page of {name}", "Webseite des Akkus von {name} öffnen", "Webpagina van de batterij van {name} openen", "Ouvrir la page web de la batterie de {name}"),
   "device.meterOffline": s("The grid meter does not answer.", "Der Netzzähler antwortet nicht.", "De netmeter antwoordt niet.", "Le compteur réseau ne répond pas."),
 
   "fw.label.acPath": s("AC path", "AC-Pfad", "AC-pad", "Chemin AC"),

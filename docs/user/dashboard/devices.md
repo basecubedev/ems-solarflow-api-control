@@ -35,7 +35,10 @@ The device's EMS name (`WR1`, `INV_1`, …) and a status:
 | **Offline** | Not reporting, or older than the stale threshold |
 | **Disabled** | Switched off in the configuration; the EMS does not control it |
 
-A device the EMS only reads carries **Telemetry only** under its name.
+A device the EMS only reads carries **Telemetry only** under its name. A
+device with a web page of its own carries a button beside its status that
+opens the page in a new tab, for everyone who opens the dashboard: set it in
+the Admin console on the device's card under **Advanced** (**Web page**).
 
 ### 2 — Battery
 
@@ -43,6 +46,9 @@ The state of charge as a large figure and a bar, with *charging +880 W*,
 *discharging* or *idle* beside it and the configured **SoC range** underneath.
 A read-only device that reports no charge level — an external inverter without
 a battery — shows no battery, and the average state of charge leaves it out.
+If the battery has a web page of its own (**Battery web page**, or a **Web
+page** that belongs to the battery only), a small button beside **Battery**
+opens it.
 
 ### 3 — The facts
 
@@ -155,7 +161,9 @@ The **Grid meter** card shows **Grid** (negative while exporting), **Home
 use**, **Grid import today** and **Grid export today**, and this year's grid
 import and export from the energy statistics, named by the year (*Grid import
 2026*), once the year has a figure. If the meter does not answer, its status
-reads **Offline** and the card says *The grid meter does not answer.*
+reads **Offline** and the card says *The grid meter does not answer.* A
+grid meter with a web page (**Web page** under **Advanced** on its card in the
+Admin console) carries a button beside its status that opens it.
 
 Below the cards, the **Energy flow** shows each inverter's solar and battery
 running into it and its output joining the line into the home. The chart

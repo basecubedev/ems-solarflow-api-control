@@ -124,13 +124,30 @@ function hardwareSection(catalog, id) {
   return (mapping(catalog).hardware_sections || []).find((section) => section?.id === id) || null;
 }
 
-/** The catalogue's device fields, split into the identity a Local API device shows and the tuning every inverter shares. */
+/** The web page keys every kind of device holds (ems/config_catalog.py ``DEVICE_LINK_FIELD_KEYS``). */
+export const LINK_KEYS = Object.freeze(["link", "link_scope", "battery_link"]);
+
+/** The kinds without a battery: their card offers the web page alone, which belongs to the inverter. */
+export const PV_ONLY_KINDS = Object.freeze(["opendtu_http", "ahoydtu_http", "apsystems_ez1", "sunspec_modbus"]);
+
+/**
+ * The catalogue's device fields, split into the identity a Local API device
+ * shows, the tuning every inverter shares, and the web page fields every kind
+ * of device shows (``LINK_KEYS``).
+ */
 export function deviceFields(catalog) {
   const fields = hardwareSection(catalog, "devices")?.fields || [];
+  const keyOf = (field) => fieldKey(field.path);
   return {
-    identity: fields.filter((field) => IDENTITY_KEYS.includes(fieldKey(field.path))),
-    common: fields.filter((field) => !IDENTITY_KEYS.includes(fieldKey(field.path))),
+    identity: fields.filter((field) => IDENTITY_KEYS.includes(keyOf(field))),
+    common: fields.filter((field) => !IDENTITY_KEYS.includes(keyOf(field)) && !LINK_KEYS.includes(keyOf(field))),
+    links: fields.filter((field) => LINK_KEYS.includes(keyOf(field))),
   };
+}
+
+/** The web page fields a device's card shows: a device without a battery shows the web page alone. */
+export function linkFields(fields, device) {
+  return PV_ONLY_KINDS.includes(deviceKind(device)) ? fields.filter((field) => fieldKey(field.path) === "link") : fields;
 }
 
 export function commonDefaults(catalog) {
@@ -468,7 +485,10 @@ export function gridIsMqtt(catalog, type) {
   return (gridVariant(catalog, type)?.fields || []).some((path) => path.startsWith(GRID_MQTT_PREFIX));
 }
 
-/** The grid meter's fields for its type, without what a named broker profile owns; a D0 topic is advanced. */
+/** The grid meter's web page, which every type of meter holds. */
+export const GRID_LINK_FIELD = "grid_meter.link";
+
+/** The grid meter's fields for its type, without what a named broker profile owns, and its web page; a D0 topic is advanced. */
 export function gridFields(catalog, meter) {
   const type = String(meter?.type || "");
   const variant = gridVariant(catalog, type);
@@ -478,7 +498,7 @@ export function gridFields(catalog, meter) {
   let fields = (section.fields || []).filter((field) => allowed.has(field.path));
   if (gridIsMqtt(catalog, type) && meter?.mqtt?.broker_ref) fields = fields.filter((field) => !GRID_MQTT_CONNECTION.has(field.path));
   if (type === "zendure_smartmeter_d0") fields = fields.map((field) => (field.path === "grid_meter.mqtt.topic" ? { ...field, level: "advanced" } : field));
-  return fields;
+  return [...fields, ...(section.fields || []).filter((field) => field.path === GRID_LINK_FIELD)];
 }
 
 export function gridValue(meter, path) {

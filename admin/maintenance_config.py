@@ -57,6 +57,8 @@ from admin.connection_planner import (
 )
 from admin.device_common_fields import (
     apply_common_device_values,
+    device_link_draft_values,
+    device_link_fields,
     operating_device_value_fields,
     common_device_value_fields,
 )
@@ -889,14 +891,14 @@ def _paced_battery_draft(device):
     for key in number_keys:
         if device.get(key) is not None:
             draft[key] = device[key]
-    return draft
+    return {**draft, **device_link_draft_values(device)}
 
 
 def _is_paced_battery_draft_item(item):
     return item.get("kind") in _PACED_BATTERIES
 
 
-def _materialize_paced_battery(original, item):
+def _materialize_paced_battery(original, item, issues=None):
     """Write a Marstek or Anker draft item back onto its stored entry, keeping custom keys; ``control`` is ``capabilities.write_output_limit``.
 
     Like a read-only entry it gets no Zendure defaults and no serial, and an
@@ -929,10 +931,20 @@ def _materialize_paced_battery(original, item):
             device["capabilities"] = capabilities
         else:
             device.pop("capabilities", None)
+    _apply_device_links(device, item, issues)
     enabled = bool(item.get("enabled", True))
     if enabled != config_entry_enabled(device) or ("enabled" not in device and item.get("has_enabled_key")):
         device["enabled"] = enabled
     return device
+
+
+def _apply_device_links(device, item, issues):
+    """Write a draft item's web page values onto a device entry of any kind; one the EMS would not open is refused into ``issues``."""
+
+    refused = []
+    apply_common_device_values(device, item, device_link_fields(), issues=refused)
+    if issues is not None:
+        _refused_values(issues, refused, str(device.get("name") or item.get("name") or "Device").strip())
 
 
 def _read_only_device_draft(device):
@@ -954,7 +966,7 @@ def _read_only_device_draft(device):
             draft[key] = device[key]
     if spec.pv_inputs:
         draft.update(_pv_inputs_draft(device))
-    return draft
+    return {**draft, **device_link_draft_values(device)}
 
 
 def _reads_pv_inputs(device):
@@ -969,7 +981,7 @@ def _is_read_only_draft_item(item):
     return isinstance(kind, str) and kind in READ_ONLY_DEVICE_TYPES
 
 
-def _materialize_read_only_device(original, item):
+def _materialize_read_only_device(original, item, issues=None):
     """Write a read-only draft item back onto its stored entry, keeping custom keys.
 
     A read-only device gets no Zendure defaults, no Zendure serial and no
@@ -997,6 +1009,7 @@ def _materialize_read_only_device(original, item):
             device[key] = value.strip() if isinstance(value, str) else value
     if spec.pv_inputs:
         _apply_pv_inputs(device, item)
+    _apply_device_links(device, item, issues)
     enabled = bool(item.get("enabled", True))
     if enabled != config_entry_enabled(device) or ("enabled" not in device and item.get("has_enabled_key")):
         device["enabled"] = enabled
@@ -1123,6 +1136,8 @@ def _grid_meter_draft(grid_meter, *, source=None):
         draft["has_token"] = bool(grid_meter.get("token"))
     if draft["type"] in _MQTT_GRID_METER_TYPES:
         draft["mqtt"] = _grid_meter_mqtt_draft(grid_meter)
+    if grid_meter.get("link") is not None:
+        draft["link"] = copy.deepcopy(grid_meter["link"])
     return draft
 
 
@@ -2386,10 +2401,10 @@ def _merge_devices(
             if name:
                 allocation_names.append(name)
         if _is_read_only_draft_item(item):
-            result.append(_materialize_read_only_device(original, item))
+            result.append(_materialize_read_only_device(original, item, issues))
             continue
         if _is_paced_battery_draft_item(item):
-            result.append(_materialize_paced_battery(original, item))
+            result.append(_materialize_paced_battery(original, item, issues))
             continue
         if _is_mqtt_draft_item(item):
             was_mqtt = is_zendure_mqtt_device_config(original)
@@ -2678,7 +2693,7 @@ _GRID_METER_MODBUS_KEYS = ("unit_id",)
 _GRID_METER_BRIDGE_KEYS = TIBBER_PULSE_BRIDGE_KEYS
 _GRID_METER_DRAFT_KEYS = (
     "type", "ip", "port", "url", "power_path", "export_path", "channels", *_GRID_METER_MODBUS_KEYS,
-    *HOMEWIZARD_P1_PAIRING_KEYS, *_GRID_METER_BRIDGE_KEYS,
+    *HOMEWIZARD_P1_PAIRING_KEYS, *_GRID_METER_BRIDGE_KEYS, "link",
 )
 _GRID_METER_OPTIONAL_NUMBER_KEYS = frozenset({"port", "node_id", *_GRID_METER_MODBUS_KEYS})
 _GRID_METER_MQTT_VIEW_KEYS = frozenset({"has_password", "tls"})
