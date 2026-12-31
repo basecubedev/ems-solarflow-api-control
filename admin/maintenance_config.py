@@ -749,6 +749,7 @@ def _external_device_draft(device, entry_ref, catalog_ids=(None, None)):
         CATALOG_CONNECTION_ID_FIELD: catalog_ids[1],
         "entry": copy.deepcopy(device),
         **_pv_inputs_draft(device),
+        **device_link_draft_values(device),
     }
 
 
@@ -2134,6 +2135,7 @@ def _adopted_external_device(merged, item, name, issues):
     if item.get("enabled") is False:
         device["enabled"] = False
     _apply_pv_inputs(device, item)
+    _apply_device_links(device, item, issues)
     _resolve_draft_broker_ref(
         merged, item.get("broker"), device["mqtt"], name, issues, local_only=True
     )
@@ -2167,8 +2169,8 @@ def _same_catalog_device(installed, item):
 def _edited_external_device(merged, installed, item, issues):
     """The installed entry with the edits a catalog device allows.
 
-    Its name, whether it is enabled and its empty PV inputs are the
-    operator's; its broker changes only to one the server resolved from
+    Its name, whether it is enabled, its web page and its empty PV inputs
+    are the operator's; its broker changes only to one the server resolved from
     current discovery for this very device, and a retired family with it to
     its successor. Everything else --
     type, device id, any key the entry carries -- is the installed entry's,
@@ -2187,6 +2189,7 @@ def _edited_external_device(merged, installed, item, issues):
     if isinstance(enabled, bool) and enabled != config_entry_enabled(installed):
         device["enabled"] = enabled
     _apply_pv_inputs(device, item)
+    _apply_device_links(device, item, issues)
     if item.get(TRUSTED_CONNECTION_SELECTION_FIELD) is True:
         label = str(device.get("name") or "External device").strip()
         if not _same_catalog_device(installed, item):

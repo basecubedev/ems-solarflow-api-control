@@ -145,9 +145,9 @@ export function deviceFields(catalog) {
   };
 }
 
-/** The web page fields a device's card shows: a device without a battery shows the web page alone. */
-export function linkFields(fields, device) {
-  return PV_ONLY_KINDS.includes(deviceKind(device)) ? fields.filter((field) => fieldKey(field.path) === "link") : fields;
+/** The web page fields a device's card shows: a device without a battery, a consumer above all, shows the web page alone. */
+export function linkFields(fields, device, { consumer = false } = {}) {
+  return consumer || PV_ONLY_KINDS.includes(deviceKind(device)) ? fields.filter((field) => fieldKey(field.path) === "link") : fields;
 }
 
 export function commonDefaults(catalog) {

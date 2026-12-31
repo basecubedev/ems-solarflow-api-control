@@ -550,6 +550,7 @@
           {@render enabledField(device, index, "external")}
           {#if !consumer}<PvInputsField {device} onchange={(number, empty) => markInput(index, device, number, empty)} />{/if}
         </div>
+        {@render levelled(linkFields(fields.links, device, { consumer }), { device, index })}
         <div class="facts-list">
           {@render fact(t("devices.external.profile"), String(mqtt.broker_ref || "default"), t("devices.external.profileHint"), true)}
           {@render fact(t("devices.external.deviceId"), String(mqtt.device_id || "") || t("devices.external.missing"), t("devices.external.deviceIdHint"), Boolean(mqtt.device_id))}

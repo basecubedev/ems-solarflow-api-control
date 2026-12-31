@@ -180,3 +180,40 @@ def test_the_admin_keeps_the_grid_meter_s_page_across_a_change_of_type(tmp_path)
     refused = _apply(tmp_path, lambda draft: draft["grid_meter"].update({"link": "http://user:pw@192.168.1.3/"}))
     assert refused["status"] != "ok"
     assert "config_value_invalid" in json.dumps(refused)
+
+
+_IDENTITY_KEY = b"external-mqtt-identity-key-32byt"
+
+
+@pytest.mark.parametrize("family", ["ems_solarflow", "ems_consumer"])
+def test_the_admin_gives_an_external_device_and_a_consumer_a_web_page(tmp_path, family):
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    external = {"name": "Garage", "type": "external_mqtt", "mqtt": {"broker_ref": "house", "topic_family": family, "device_id": "EXAMPLE0000001"}, "link": "http://192.168.1.120/"}
+    (config_dir / "config.json").write_text(
+        json.dumps(
+            {
+                "devices": [dict(_ZENDURE), external],
+                "zendure_mqtt": {"brokers": {"house": {"enabled": True, "source": "local_mqtt", "host": "10.0.0.5"}}},
+                "grid_meter": {"type": "shelly", "ip": "192.168.1.3"},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    loaded = load_maintenance_config(base_dir=str(tmp_path), identity_token_key=_IDENTITY_KEY)
+    assert loaded["draft"]["devices"][1]["link"] == "http://192.168.1.120/"
+
+    def apply(change):
+        draft = load_maintenance_config(base_dir=str(tmp_path), identity_token_key=_IDENTITY_KEY)
+        change(draft["draft"]["devices"][1])
+        return prepare_maintenance_config_apply(draft["draft"], draft["revision"], base_dir=str(tmp_path), identity_token_key=_IDENTITY_KEY)
+
+    prepared = apply(lambda item: item.update({"link": "https://garage.local/", "link_scope": "inverter"}))
+    assert prepared["status"] == "ok", prepared
+    written = json.loads(prepared["payload"])["devices"][1]
+    assert written == {**external, "link": "https://garage.local/", "link_scope": "inverter"}
+
+    refused = apply(lambda item: item.update({"link": "http://user:pw@garage.local/"}))
+    assert refused["status"] != "ok"
+    assert "config_value_invalid" in json.dumps(refused)

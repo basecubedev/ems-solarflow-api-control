@@ -792,7 +792,8 @@ Like the other installation values they take effect after the EMS restarts.
 
 Each device and the grid meter can name a web page of their own as well, which
 the **Devices** page opens from their cards: `link` in a `devices[]` entry of
-any kind, and `grid_meter.link`. A device's `link_scope` says what its page
+any kind, an external MQTT device and a consumer included, and
+`grid_meter.link`; the **Consumers** page opens a consumer's from its row. A device's `link_scope` says what its page
 belongs to: `both` (the default, also for a value the EMS does not know), the
 `inverter` only or the `battery` only. A card opens the inverter's page from
 its head and the battery's from its battery part; a page for both is opened
@@ -802,7 +803,7 @@ links are, exposed at `/api/ui-config` under `device_links` without a sign-in,
 so like those a page's address must not carry a password or a token, and they
 take effect after the EMS restarts. The Admin console offers them under
 **Advanced** on every device card and on the grid meter's; a card of an
-inverter without a battery offers the page alone.
+inverter without a battery, or of a consumer, offers the page alone.
 
 ```json
 "devices": [
