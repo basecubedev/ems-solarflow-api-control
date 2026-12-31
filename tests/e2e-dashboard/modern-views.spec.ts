@@ -416,6 +416,32 @@ test.describe("Modern dashboard views: each device's own web page @smoke", () =>
     await expect(page.getByTestId("grid-meter-link")).toHaveCount(0);
   });
 
+  test("on the Overview each device's solar and battery open its pages per device, and grid the grid meter's in both views", async ({ page }) => {
+    await withDeviceLinks(page, LINKS);
+    await openModern(page, "#/overview");
+    const flow = page.getByTestId("energy-flow");
+
+    await expect(flow.locator("[data-node=grid]")).toHaveAttribute("href", "http://192.168.1.3/");
+    for (const node of ["pv", "bat"]) await expect(flow.locator(`[data-node=${node}]`)).not.toHaveAttribute("href");
+    await page.getByRole("button", { name: "Per device" }).click();
+    await expect(flow.locator("[data-node=pv0]")).toContainText("WR1");
+    await expect(flow.locator("[data-node=pv0]")).toHaveAttribute("href", "http://192.168.1.100/");
+    await expect(flow.locator("[data-node=pv0]")).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(flow.locator("[data-node=bat0]")).toHaveAttribute("href", "https://bms.local/");
+    await expect(flow.locator("a[data-node=pv1], a[data-node=bat1]")).toHaveCount(0);
+    await expect(flow.locator("[data-node=grid]")).toHaveAttribute("href", "http://192.168.1.3/");
+  });
+
+  test("in the System view a node without a link of its own opens the page of the one device behind it", async ({ page }) => {
+    await shapeLive(page, withHardware((name) => (name === "WR1" ? { pv: true, battery: true } : BATTERY_ONLY)));
+    await withDeviceLinks(page, LINKS);
+    await openModern(page, "#/overview");
+    const flow = page.getByTestId("energy-flow");
+
+    await expect(flow.locator("[data-node=pv]")).toHaveAttribute("href", "http://192.168.1.100/");
+    await expect(flow.locator("[data-node=bat]")).not.toHaveAttribute("href");
+  });
+
   test("on a phone the link sits in the card's head beside the name and the status", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await withDeviceLinks(page, LINKS);

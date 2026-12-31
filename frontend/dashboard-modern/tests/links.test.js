@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardLinks, deviceLinks } from "../src/lib/links.js";
+import { cardLinks, deviceLinks, flowNodeLinks } from "../src/lib/links.js";
 
 test("only a web page with a host and no password becomes a device's link", () => {
   const links = deviceLinks({
@@ -39,4 +39,16 @@ test("a card opens the inverter's page from its head and the battery's from its 
   assert.deepEqual(cardLinks(batteryOnly, false), { head: "http://b/", battery: "" });
   assert.deepEqual(cardLinks(own, false), { head: "http://a/", battery: "" });
   assert.deepEqual(cardLinks(undefined, true), { head: "", battery: "" });
+});
+
+test("a flow node without a link of its own takes the page of the one device behind it, and grid the grid meter's", () => {
+  const pages = { devices: { WR1: { inverter: "http://a/", battery: "http://b/" }, WR2: { inverter: "http://c/", battery: "" } }, grid: "http://g/" };
+  const one = [{ name: "WR1", hasPv: true, hasBattery: true }];
+  const two = [...one, { name: "WR2", hasPv: true, hasBattery: false }];
+
+  assert.deepEqual(flowNodeLinks({}, pages, one), { solar: "http://a/", battery: "http://b/", grid: "http://g/" });
+  assert.deepEqual(flowNodeLinks({}, pages, two), { battery: "http://b/", grid: "http://g/" });
+  assert.deepEqual(flowNodeLinks({ solar: "http://s/", battery: "http://x/", grid: "http://m/", home: "http://h/" }, pages, one), { solar: "http://s/", battery: "http://x/", grid: "http://m/", home: "http://h/" });
+  assert.deepEqual(flowNodeLinks({ home: "http://h/" }, { devices: {}, grid: "" }, one), { home: "http://h/" });
+  assert.deepEqual(flowNodeLinks({}, { devices: { WR1: { inverter: "", battery: "http://b/" } }, grid: "" }, one), { battery: "http://b/" });
 });

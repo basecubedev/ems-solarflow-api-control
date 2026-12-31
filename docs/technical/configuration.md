@@ -774,7 +774,11 @@ password before the host, becomes a link; any other value is read as none, so
 no other kind of address ever reaches the page. A blank or a control character
 inside the address makes it none too: write a space in a path as `%20`.
 A link opens in a new tab. The **Per device** view keeps the links of home and
-grid; its solar and battery belong to each device, so they take none. The
+grid; its solar and battery belong to each device, so they open the device's
+own pages (below) and never these. A node without a link of its own takes
+the page of the one device behind it: solar the inverter's page of the one
+device with solar, battery the battery's page of the one device with a
+battery, and grid the grid meter's page. The
 values are exposed read-only at `/api/ui-config`, which answers without a
 sign-in like the live values, so a link must not carry a password or a token.
 Like the other installation values they take effect after the EMS restarts.

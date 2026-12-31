@@ -23,6 +23,7 @@
   import { flowConsumers } from "../lib/consumers.js";
   import { href } from "../app/router.svelte.js";
   import { createFlowActivity, createFlowScale, createHouseLines, createFleetLine, busFlows, ribbonWidth, batteryDirection, gridDirection, flowBucket, FLOW_BUCKETS } from "../lib/flow.js";
+  import { flowNodeLinks } from "../lib/links.js";
   import { box, elbow, vertical, roundedPath, runs } from "../lib/wires.js";
   import { flowDashes, dashTexture, dashPhase, DASH_PERIOD_PX } from "../lib/flowAnim.js";
   import { channelKwh } from "../lib/energy.js";
@@ -50,7 +51,8 @@
   const stale = $derived(isStale());
   const deviceList = $derived(flowDevices(allDevices()));
   const hardware = $derived(hardwareOf(deviceList));
-  const links = $derived(live.flowLinks);
+  const links = $derived(flowNodeLinks(live.flowLinks, live.deviceLinks, deviceList));
+  const pageOf = (device) => live.deviceLinks.devices[device.name] || { inverter: "", battery: "" };
 
   /** A node's link to the operator's own page, opened beside the dashboard; nothing without one. */
   function opens(url) {
@@ -408,14 +410,14 @@
       {:else}
         {#each deviceList as device, index (device.name)}
           {#if device.hasPv}
-            <div class="node c-pv col-l" class:offline={!device.online} data-node={`pv${index}`} style:grid-row={leftRow(index, 0, !device.hasBattery)}>
+            <svelte:element this={pageOf(device).inverter ? "a" : "div"} class="node c-pv col-l" class:offline={!device.online} data-node={`pv${index}`} style:grid-row={leftRow(index, 0, !device.hasBattery)} {...opens(pageOf(device).inverter)}>
               <div class="icon-tile sm"><Icon name="solar-panel" /></div>
               <div class="node-label ellipsis" title={`${device.name} · ${t("flow.solar")}`}>{device.name} · {t("flow.solar")}</div>
               <div class="node-value num">{device.online ? f.power(device.pvW) : "—"}</div>
-            </div>
+            </svelte:element>
           {/if}
           {#if device.hasBattery}
-            <div class="node c-bat col-l" class:offline={!device.online} data-node={`bat${index}`} style:grid-row={leftRow(index, 1, !device.hasPv)}>
+            <svelte:element this={pageOf(device).battery ? "a" : "div"} class="node c-bat col-l" class:offline={!device.online} data-node={`bat${index}`} style:grid-row={leftRow(index, 1, !device.hasPv)} {...opens(pageOf(device).battery)}>
               <div class="icon-tile sm"><Icon name="battery-charging" /></div>
               <div class="node-label ellipsis" title={`${device.name} · ${device.online ? batteryWord(device.batteryW) : t("device.offline")}`}><span class="node-name">{device.name}</span><span class="node-state"><span class="sep">{" · "}</span>{device.online ? batteryWord(device.batteryW) : t("device.offline")}</span></div>
               <div class="node-value num">{device.online ? f.power(device.batteryW, { signed: true }) : "—"}</div>
@@ -425,7 +427,7 @@
                 {/if}
                 <b class="soc-value num ellipsis">{socText(device)}</b>
               </div>
-            </div>
+            </svelte:element>
           {/if}
           <div class="hub small c-inv" class:offline={!device.online} data-node={`hub${index}`} style:grid-row={`${index * 2 + 1} / span 2`}>
             <div>

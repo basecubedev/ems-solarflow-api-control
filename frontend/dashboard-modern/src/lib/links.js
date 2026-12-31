@@ -34,3 +34,21 @@ export function cardLinks(links, withBattery) {
   if (!withBattery) return { head: inverter || battery, battery: "" };
   return { head: inverter, battery: battery !== inverter ? battery : "" };
 }
+
+/**
+ * The links behind the System view's nodes. The operator's flow links come
+ * first; a node without one takes the page of the device that stands behind
+ * it alone: solar the inverter's page of the one device the flow draws with
+ * solar, battery the battery's page of the one it draws with a battery. Grid
+ * falls back to the grid meter's page, home use to nothing.
+ */
+export function flowNodeLinks(flowLinks, pages, devices) {
+  const only = (list) => (list.length === 1 ? pages?.devices?.[list[0].name] : null);
+  const solar = only(devices.filter((device) => device.hasPv))?.inverter;
+  const battery = only(devices.filter((device) => device.hasBattery))?.battery;
+  const links = { ...flowLinks };
+  if (!links.solar && solar) links.solar = solar;
+  if (!links.battery && battery) links.battery = battery;
+  if (!links.grid && pages?.grid) links.grid = pages.grid;
+  return links;
+}
