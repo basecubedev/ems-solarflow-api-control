@@ -360,36 +360,46 @@ def test_an_ac_charge_band_tuned_by_hand_stays(section):
     assert refresh_retired_defaults(data, TEMPLATE, 5) == (data, [])
 
 
-def test_a_standby_floor_left_at_35_w_moves_to_10_w():
-    data = {"system": {"min_output_limit": 35}}
+def test_a_standby_floor_left_at_10_w_moves_to_35_w():
+    data = {"system": {"min_output_limit": 10}}
+
+    refreshed, changes = refresh_retired_defaults(data, TEMPLATE, 7)
+
+    assert refreshed["system"]["min_output_limit"] == 35
+    assert changes == [{"path": "system.min_output_limit", "from": 10, "to": 35}]
+
+
+def test_a_standby_floor_of_10_w_a_file_recorded_before_v0_11_1_moves_as_well():
+    data = {"system": {"min_output_limit": 10}}
 
     refreshed, changes = refresh_retired_defaults(data, TEMPLATE, 5)
 
-    assert refreshed["system"]["min_output_limit"] == 10
-    assert changes == [{"path": "system.min_output_limit", "from": 35, "to": 10}]
+    assert refreshed["system"]["min_output_limit"] == 35
+    assert changes == [{"path": "system.min_output_limit", "from": 10, "to": 35}]
 
 
-@pytest.mark.parametrize("floor", [0, 20, 50])
-def test_a_standby_floor_set_by_hand_stays(floor):
+@pytest.mark.parametrize("after_revision", [5, 7])
+@pytest.mark.parametrize("floor", [0, 20, 35, 50])
+def test_a_standby_floor_at_any_other_value_stays(floor, after_revision):
     data = {"system": {"min_output_limit": floor}}
 
-    assert refresh_retired_defaults(data, TEMPLATE, 5) == (data, [])
+    assert refresh_retired_defaults(data, TEMPLATE, after_revision) == (data, [])
 
 
-def test_a_standby_floor_set_to_35_after_the_refresh_stays():
-    data = {"system": {"min_output_limit": 35}}
+def test_a_standby_floor_set_to_10_after_the_refresh_stays():
+    data = {"system": {"min_output_limit": 10}}
 
-    assert refresh_retired_defaults(data, TEMPLATE, 7) == (data, [])
+    assert refresh_retired_defaults(data, TEMPLATE, 8) == (data, [])
 
 
-def test_a_file_already_at_revision_6_still_moves_the_standby_floor():
-    data = {"system": {"min_output_limit": 35}, "ac_charge_control": {"charge_start_w": 150, "charge_hysteresis_w": 50}}
+def test_a_file_already_at_revision_7_still_moves_the_standby_floor():
+    data = {"system": {"min_output_limit": 10}, "ac_charge_control": {"charge_start_w": 150, "charge_hysteresis_w": 50}}
 
-    refreshed, changes = refresh_retired_defaults(data, TEMPLATE, 6)
+    refreshed, changes = refresh_retired_defaults(data, TEMPLATE, 7)
 
-    assert refreshed["system"]["min_output_limit"] == 10
+    assert refreshed["system"]["min_output_limit"] == 35
     assert refreshed["ac_charge_control"]["charge_hysteresis_w"] == 50
-    assert changes == [{"path": "system.min_output_limit", "from": 35, "to": 10}]
+    assert changes == [{"path": "system.min_output_limit", "from": 10, "to": 35}]
 
 
 def _ramp_config(revision, **output_control):

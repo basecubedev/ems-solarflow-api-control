@@ -185,7 +185,7 @@ def test_no_operating_value_is_asked_once_a_runtime_state_holds_them(monkeypatch
         "Live files directory",
         "InfluxDB analytics enabled?",
     ]
-    assert "emsctl set system.min_output_limit 10" in capsys.readouterr().out
+    assert "emsctl set system.min_output_limit 50" in capsys.readouterr().out
 
 
 def test_a_fresh_config_still_asks_the_operating_starting_values(monkeypatch):
