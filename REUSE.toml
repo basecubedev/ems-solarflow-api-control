@@ -31,14 +31,13 @@ precedence = "override"
 SPDX-FileCopyrightText = [
   "2026 basecubedev",
   "2016-2026 Svelte Contributors",
-  "Luke Edwards",
 ]
 SPDX-License-Identifier = "AGPL-3.0-or-later AND MIT"
 
 [[annotations]]
 path = ["admin/static/modern/assets/vendor.js", "dashboard/static/modern/assets/vendor.js", "*/static/modern/licenses.json"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2016-2026 Svelte Contributors", "Luke Edwards"]
+SPDX-FileCopyrightText = "2016-2026 Svelte Contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]

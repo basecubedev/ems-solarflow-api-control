@@ -232,7 +232,6 @@ the table.
 |---|---|---|---|:---:|:---:|---|---|
 | `uPlot` | 1.6.31 | MIT | Canvas charts on the Dashboard History and Analytics tabs | ✅ | ✅ | https://github.com/leeoniya/uPlot | `dashboard/static/uPlot.iife.min.js`, `dashboard/static/uPlot.min.css`, `dashboard/static/uPlot.LICENSE` |
 | `svelte` | 5.63.0 (runtime) | MIT | Component runtime bundled into the Modern dashboard, Admin console and Appliance Manager | ✅ | ✅ | https://github.com/sveltejs/svelte | `dashboard/static/modern/assets/vendor.js`, `admin/static/modern/assets/vendor.js`, `appliance/static/modern/assets/appliance.js`, notices in `dashboard/static/modern/licenses.json`, `admin/static/modern/licenses.json` and `appliance/static/modern/licenses.json` |
-| `clsx` | 2.1.1 | MIT | Class-name helper the Svelte runtime bundles | ✅ | ✅ | https://github.com/lukeed/clsx | `dashboard/static/modern/assets/vendor.js`, `admin/static/modern/assets/vendor.js`, `appliance/static/modern/assets/appliance.js`, notices in `dashboard/static/modern/licenses.json`, `admin/static/modern/licenses.json` and `appliance/static/modern/licenses.json` |
 | `vite` (module-preload helper) | 8.4.6 | MIT | The few lines Vite writes into the Admin console's and the dashboard's entry chunks to preload the page chunks they import | ✅ | ✅ | https://github.com/vitejs/vite | `admin/static/modern/assets/admin.js`, `dashboard/static/modern/assets/modern.js` (Copyright (c) 2019-present, VoidZero Inc. and Vite contributors), notice in `admin/static/modern/Vite.LICENSE`, `dashboard/static/modern/Vite.LICENSE` |
 | `Inter` (`@fontsource-variable/inter`) | 4.1 via 5.3.0 | OFL-1.1 | The Modern front ends' typeface, latin subset | ✅ | ✅ | https://github.com/rsms/inter | `dashboard/static/modern/assets/inter-latin-wght-normal.woff2`, `dashboard/static/modern/assets/modern.css` (`@font-face`), `dashboard/static/modern/Inter.LICENSE`, `admin/static/modern/assets/inter-latin-wght-normal.woff2`, `admin/static/modern/assets/admin.css` (`@font-face`), `admin/static/modern/Inter.LICENSE`, `appliance/static/modern/assets/inter-latin-wght-normal.woff2`, `appliance/static/modern/assets/appliance.css` (`@font-face`), `appliance/static/modern/Inter.LICENSE` |
 | `Lucide` (`lucide-static`) | 1.96.0 | ISC AND MIT (Feather-derived icons) | Icon paths of the Modern front ends' inline sprites and the centre of seven chat icons | ✅ | ✅ | https://github.com/lucide-icons/lucide | `dashboard/static/modern/index.html`, `admin/static/modern/index.html` and `appliance/static/modern/index.html` (the `<svg class="icon-sprite">` block), `dashboard/static/modern/Lucide.LICENSE`, `admin/static/modern/Lucide.LICENSE`, `appliance/static/modern/Lucide.LICENSE`, `docs/assets/brand/chat/{welcome,releases,testing,ideas,devices,off-topic,developer}*` (REUSE.toml) |
@@ -268,9 +267,9 @@ hand-written source. Every stylesheet combines the project's own
 AGPL-3.0-or-later code (in `frontend/shared/`, `frontend/dashboard-modern/`,
 `frontend/admin-modern/` and `frontend/appliance-modern/`) with the Inter
 font; the Appliance Manager's bundle
-(`appliance/static/modern/assets/appliance.js`) carries the Svelte runtime and
-`clsx`, as its `licenses.json` says. The dashboard and the Admin console load
-their pages as separate chunks: the Svelte runtime and `clsx` are all in
+(`appliance/static/modern/assets/appliance.js`) carries the Svelte runtime,
+as its `licenses.json` says. The dashboard and the Admin console load
+their pages as separate chunks: the Svelte runtime is all in
 `dashboard/static/modern/assets/vendor.js` and
 `admin/static/modern/assets/vendor.js` (their entry chunks `modern.js` and
 `admin.js` load them), and every other chunk is the project's own code and

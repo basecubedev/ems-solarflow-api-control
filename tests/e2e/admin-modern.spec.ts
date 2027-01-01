@@ -2658,7 +2658,7 @@ test.describe("Modern Admin: About & licenses", () => {
     await expect(page.getByTestId("about-device-report")).toHaveAttribute("href", "https://github.com/basecubedev/ems-solarflow-api-control/issues/new?template=device_compatibility_report.yml");
     await expect(page.getByTestId("about-supported-setups")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/supported-setups.html");
     const notices = page.getByTestId("about-notices");
-    for (const name of ["clsx", "svelte", "Inter", "Lucide", "Vite"]) {
+    for (const name of ["svelte", "Inter", "Lucide", "Vite"]) {
       await expect(notices.getByTestId("about-notice").filter({ hasText: name })).toHaveCount(1);
     }
     await expect(page.getByText("could not be read")).toHaveCount(0);

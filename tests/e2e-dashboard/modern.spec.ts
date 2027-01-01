@@ -1479,7 +1479,7 @@ test.describe("Modern dashboard: About & licenses", () => {
     await expect(page.getByTestId("about-supported-setups")).toHaveAttribute("href", "https://basecubedev.github.io/ems-solarflow-api-control/user/supported-setups.html");
     await expect(page.getByTestId("about-source")).toHaveAttribute("href", /^https:\/\/github\.com\/basecubedev\/ems-solarflow-api-control\/tree\/\S+$/);
     const notices = page.getByTestId("about-notices");
-    for (const name of ["clsx", "svelte", "Inter", "Lucide", "uPlot"]) {
+    for (const name of ["svelte", "Inter", "Lucide", "uPlot"]) {
       await expect(notices.getByTestId("about-notice").filter({ hasText: name })).toHaveCount(1);
     }
     await expect(page.getByText("could not be read")).toHaveCount(0);
