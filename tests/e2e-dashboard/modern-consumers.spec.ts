@@ -117,6 +117,7 @@ test.describe("Modern dashboard consumers @smoke", () => {
   });
 
   test("a consumer has the same colour in the month chart and in the power chart", async ({ page, baseURL }) => {
+    await page.clock.setFixedTime(new Date("2026-10-15T12:00:00Z"));
     await open(page, baseURL, "#/consumers", "many-consumers");
     const legend = page.locator(".legend li", { hasText: "Heat pump" }).locator(".dot");
     const series = page.getByTestId("consumer-history").locator(".legend-item", { hasText: "Heat pump" }).locator(".swatch, .dot, i").first();
