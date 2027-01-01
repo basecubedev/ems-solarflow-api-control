@@ -1258,7 +1258,7 @@ def apply_system_basics(
         print("Control on or off, the minimum output limit, winter mode and the full-charge assist run from runtime-state.json;")
         print(
             "change them on the dashboard or with emsctl (emsctl settings lists them, emsctl set changes one, "
-            "for example: emsctl set system.min_output_limit 10)."
+            "for example: emsctl set system.min_output_limit 50)."
         )
     if forecast_on and config_mod.resolve_influxdb_config({"influxdb": influxdb})["enabled"]:
         print("InfluxDB analytics stays on while the forecast is; switch the forecast off first (emsctl forecast disable).")

@@ -22,9 +22,10 @@ charge kept charging; v0.11.0 cannot go back to v0.10 and ships it off, with a
 window of 2 and an EMA of 0.85 for whoever switches it on. The AC charge's
 hysteresis moves from 50 to 115 W only beside the start threshold it shipped
 with, 150 W, so a charge then ends at 35 W of surplus left instead of 100 W.
-The standby floor moves from 35 to 10 W (owner, 2026-12-01): a SolarFlow 800
-Pro 2 delivered 10 W and followed a step to 300 W in about 2 s, as from 35 W,
-while from 0 W it needed 7 to 9 s to start.
+The standby floor went from 35 to 10 W in v0.11.1, measured on a SolarFlow 800
+Pro 2 alone, and is 35 W again (owner, 2027-01-01): the Zendure app sets no
+output below 35 W, and a SolarFlow 2400 Pro delivered nothing at 10 W. Every
+floor at 10 W moves to 35 W once, one set by hand among them (owner's call).
 Each entry was the template's value in the releases it names. Two are the
 owner's call (2026-11-13): battery
 care's first points, which main carried that day only, its PV-only 0 among
@@ -43,7 +44,7 @@ Import-side-effect-free.
 import copy
 from dataclasses import dataclass
 
-DEFAULTS_REVISION = 7
+DEFAULTS_REVISION = 8
 CONFIG_REVISION_KEY = "config_defaults_revision"
 RUNTIME_REVISION_KEY = "defaults_revision"
 
@@ -151,7 +152,7 @@ RETIRED_DEFAULTS = (
         "ac_charge_control.charge_hysteresis_w", (50,), "v0.8.13-v0.11.0", revision=6,
         shipped_with=(("ac_charge_control.charge_start_w", (150,)),),
     ),
-    RetiredDefault("system.min_output_limit", (35,), "v0.4.2-v0.11.0", revision=7),
+    RetiredDefault("system.min_output_limit", (10,), "v0.11.1-v0.11.14", revision=8),
 )
 
 
