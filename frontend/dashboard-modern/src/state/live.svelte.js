@@ -8,6 +8,7 @@ import { auth } from "./auth.svelte.js";
 import { normalizedDevices } from "../lib/devices.js";
 import { packsSeen } from "../lib/cells.js";
 import { flowLinks } from "../lib/flow.js";
+import { deviceLinks } from "../lib/links.js";
 import { forgetOpenSections } from "../lib/openSections.js";
 
 /**
@@ -27,6 +28,7 @@ class Live {
   cellPacks = $state.raw({});
   /** The web pages behind the energy flow's nodes, from /api/ui-config. */
   flowLinks = $state.raw({});
+  deviceLinks = $state.raw(deviceLinks(null));
   /** The zone the EMS keeps its hours in and where it came from, from /api/ui-config (ems.time_zone.running_zone). */
   timeZone = $state.raw(null);
   /** Whether the device cards keep the sections this browser opened (dashboard.remember_open_sections), from /api/ui-config. */
@@ -92,6 +94,7 @@ export async function loadRuntime() {
 
 function applyUiConfig(config) {
   live.flowLinks = flowLinks(config?.flow_links);
+  live.deviceLinks = deviceLinks(config?.device_links);
   live.timeZone = config?.time_zone && typeof config.time_zone === "object" ? config.time_zone : null;
   live.rememberSections = config?.remember_open_sections === true;
   if (config && !live.rememberSections) forgetOpenSections();

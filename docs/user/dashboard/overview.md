@@ -90,7 +90,11 @@ behind **Grid**: set it in the Admin console under **Settings** → **Dashboard*
 (*Link behind solar* and the three beside it; `dashboard.flow_links`, see
 [configuration](../../technical/configuration.md)). A box with a link names its
 address when you point at it. **Per device** keeps the links of **Home use**
-and **Grid**.
+and **Grid**, and each device's solar and battery open that device's own web
+page, set on its card in the Admin console (see [devices](devices.md)). A box
+without a link of its own opens the page of the one device behind it — **Solar**
+the inverter's page of the only device with solar, **Battery** the battery's
+page of the only device with a battery — and **Grid** the grid meter's page.
 
 The switch above the diagram chooses how it is drawn, and the browser
 remembers the choice:

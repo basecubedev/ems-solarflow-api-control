@@ -376,6 +376,93 @@ test.describe("Modern dashboard views: links behind the energy flow @smoke", () 
   });
 });
 
+test.describe("Modern dashboard views: each device's own web page @smoke", () => {
+  /** /api/ui-config as the EMS sends it to a visitor who is not signed in, with the devices' and the grid meter's pages. */
+  async function withDeviceLinks(page, deviceLinks) {
+    await page.route("**/api/ui-config", (route) => route.fulfill({ json: { animation_mode: "normal", console_operator: false, flow_links: {}, device_links: deviceLinks } }));
+  }
+
+  const LINKS = {
+    devices: { WR1: { inverter: "http://192.168.1.100/", battery: "https://bms.local/" }, WR2: { inverter: "javascript:alert(1)", battery: "http://admin:pw@192.168.1.5/" } },
+    grid: "http://192.168.1.3/",
+  };
+
+  test("a card opens its inverter's page from its head, its battery's own page from the battery, and the grid meter its own", async ({ page }) => {
+    await withDeviceLinks(page, LINKS);
+    await openModern(page, "#/devices");
+    const wr1 = page.locator('[data-testid="device-card"][data-device="WR1"]');
+
+    const head = wr1.getByRole("link", { name: "Open the web page of WR1" });
+    await expect(head).toHaveAttribute("href", "http://192.168.1.100/");
+    await expect(head).toHaveAttribute("target", "_blank");
+    await expect(head).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(head).toHaveAttribute("title", "Opens http://192.168.1.100/");
+    const battery = wr1.getByRole("link", { name: "Open the battery web page of WR1" });
+    await expect(battery).toHaveAttribute("href", "https://bms.local/");
+    await expect(battery).toHaveAttribute("rel", "noopener noreferrer");
+    const wr2 = page.locator('[data-testid="device-card"][data-device="WR2"]');
+    await expect(wr2.getByTestId("device-link")).toHaveCount(0);
+    await expect(wr2.getByTestId("device-battery-link")).toHaveCount(0);
+    await expect(page.getByTestId("grid-meter").getByRole("link", { name: "Open the grid meter's web page" })).toHaveAttribute("href", "http://192.168.1.3/");
+  });
+
+  test("one page for inverter and battery is opened from the head alone, and no page means no link", async ({ page }) => {
+    await withDeviceLinks(page, { devices: { WR1: { inverter: "http://192.168.1.100/", battery: "http://192.168.1.100/" } }, grid: "" });
+    await openModern(page, "#/devices");
+    const wr1 = page.locator('[data-testid="device-card"][data-device="WR1"]');
+
+    await expect(wr1.getByTestId("device-link")).toHaveAttribute("href", "http://192.168.1.100/");
+    await expect(wr1.getByTestId("device-battery-link")).toHaveCount(0);
+    await expect(page.getByTestId("grid-meter-link")).toHaveCount(0);
+  });
+
+  test("on the Overview each device's solar and battery open its pages per device, and grid the grid meter's in both views", async ({ page }) => {
+    await withDeviceLinks(page, LINKS);
+    await openModern(page, "#/overview");
+    const flow = page.getByTestId("energy-flow");
+
+    await expect(flow.locator("[data-node=grid]")).toHaveAttribute("href", "http://192.168.1.3/");
+    for (const node of ["pv", "bat"]) await expect(flow.locator(`[data-node=${node}]`)).not.toHaveAttribute("href");
+    await page.getByRole("button", { name: "Per device" }).click();
+    await expect(flow.locator("[data-node=pv0]")).toContainText("WR1");
+    await expect(flow.locator("[data-node=pv0]")).toHaveAttribute("href", "http://192.168.1.100/");
+    await expect(flow.locator("[data-node=pv0]")).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(flow.locator("[data-node=bat0]")).toHaveAttribute("href", "https://bms.local/");
+    await expect(flow.locator("a[data-node=pv1], a[data-node=bat1]")).toHaveCount(0);
+    await expect(flow.locator("[data-node=grid]")).toHaveAttribute("href", "http://192.168.1.3/");
+  });
+
+  test("in the System view a node without a link of its own opens the page of the one device behind it", async ({ page }) => {
+    await shapeLive(page, withHardware((name) => (name === "WR1" ? { pv: true, battery: true } : BATTERY_ONLY)));
+    await withDeviceLinks(page, LINKS);
+    await openModern(page, "#/overview");
+    const flow = page.getByTestId("energy-flow");
+
+    await expect(flow.locator("[data-node=pv]")).toHaveAttribute("href", "http://192.168.1.100/");
+    await expect(flow.locator("[data-node=bat]")).not.toHaveAttribute("href");
+  });
+
+  test("on a phone the link sits in the card's head beside the name and the status", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await withDeviceLinks(page, LINKS);
+    await openModern(page, "#/devices");
+    const wr1 = page.locator('[data-testid="device-card"][data-device="WR1"]');
+    await expect(wr1.getByTestId("device-link")).toBeVisible();
+
+    const [card, name, link, status] = await Promise.all([
+      wr1.boundingBox(),
+      wr1.locator(".head .name").boundingBox(),
+      wr1.getByTestId("device-link").boundingBox(),
+      wr1.locator(".head > :last-child").boundingBox(),
+    ]);
+    expect(link.x).toBeGreaterThanOrEqual(name.x + name.width);
+    expect(status.x).toBeGreaterThanOrEqual(link.x + link.width);
+    expect(status.x + status.width).toBeLessThanOrEqual(card.x + card.width);
+    expect(Math.abs(middle(link) - middle(status))).toBeLessThan(2);
+    expect(name.width).toBeGreaterThan(20);
+  });
+});
+
 test.describe("Modern dashboard views: only the parts a system has @smoke", () => {
   test("batteries without PV: no solar in the flow, the figures, the day or the chart, and the battery level with the inverter", async ({ page }) => {
     await shapeLive(page, withHardware(() => BATTERY_ONLY));

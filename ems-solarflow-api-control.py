@@ -521,6 +521,10 @@ def main():
                     time_zone.read_config(cfg.config_path()), paths.resolve_data_dir(base_dir=cfg.BASE_DIR)
                 ),
                 flow_links=cfg.DASHBOARD_CONFIG.get("flow_links"),
+                device_links=cfg.device_links(
+                    cfg.CONFIG.get("devices"),
+                    cfg.CONFIG.get("grid_meter")
+                ),
                 remember_open_sections=cfg.safe_bool(
                     cfg.DASHBOARD_CONFIG.get("remember_open_sections", False),
                     False

@@ -505,6 +505,25 @@ def test_maintenance_takes_nothing_but_the_selection_from_the_browser(
     _assert_the_runtime_reads_it(config)
 
 
+def test_an_adopted_device_takes_the_web_page_its_row_names_and_no_other_address(tmp_path_factory, monkeypatch):
+    def linked(link):
+        def item(proposal, name):
+            return {**_external_draft_item(proposal, name), "link": link}
+
+        return item
+
+    status, payload, config = _run_maintenance(tmp_path_factory.mktemp("page"), monkeypatch, item=linked(" http://192.168.1.120/ "))
+    assert status == 200 and payload.get("ok") is True, payload
+    (entry,) = _external_entries(config)
+    assert entry["link"] == "http://192.168.1.120/"
+    assert set(entry) == {"name", "type", "enabled", "mqtt", "link"}
+
+    status, payload, config = _run_maintenance(tmp_path_factory.mktemp("password"), monkeypatch, item=linked("http://user:pw@192.168.1.120/"))
+    assert payload.get("ok") is not True
+    assert "config_value_invalid" in json.dumps(payload)
+    assert _external_entries(config) == []
+
+
 def test_maintenance_refuses_a_row_naming_another_device(tmp_path, monkeypatch):
     def other_device(proposal, name):
         item = _external_draft_item(proposal, name)

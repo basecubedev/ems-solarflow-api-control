@@ -621,6 +621,7 @@ class DashboardHTTPServer(ThreadingHTTPServer):
         log_redaction=False,
         animation_mode="normal",
         flow_links=None,
+        device_links=None,
         remember_open_sections=False,
         sse_max_connections=MAX_SSE_CONNECTIONS,
         sse_max_connections_per_ip=MAX_SSE_CONNECTIONS_PER_IP,
@@ -645,8 +646,10 @@ class DashboardHTTPServer(ThreadingHTTPServer):
             else "normal"
         )
         from ems.config import dashboard_flow_links
+        from ems.config import device_links as read_device_links
 
         self.flow_links = dashboard_flow_links(flow_links)
+        self.device_links = device_links if isinstance(device_links, dict) else read_device_links(None)
         self.remember_open_sections = remember_open_sections is True
         self.auth_file = auth_file or resolve_auth_path(BASE_DIR)
         self.https_active = bool(https_active)
@@ -1987,11 +1990,12 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         return None
 
     def _ui_config_payload(self):
-        """The page's start-up hints: the animation choice, the energy flow's links, whether the device cards keep their open sections, and whether the Admin console's word counts here."""
+        """The page's start-up hints: the animation choice, the energy flow's links, the devices' and the grid meter's web pages, whether the device cards keep their open sections, and whether the Admin console's word counts here."""
 
         return {
             "animation_mode": self.server.animation_mode,
             "flow_links": self.server.flow_links,
+            "device_links": getattr(self.server, "device_links", None) or {"devices": {}, "grid": ""},
             "remember_open_sections": getattr(self.server, "remember_open_sections", False),
             "console_operator": self._console_may_vouch(),
             "time_zone": self._time_zone(),
@@ -2229,6 +2233,7 @@ def start_dashboard_server(
     log_redaction=False,
     animation_mode="normal",
     flow_links=None,
+    device_links=None,
     remember_open_sections=False,
     sse_max_connections=MAX_SSE_CONNECTIONS,
     sse_max_connections_per_ip=MAX_SSE_CONNECTIONS_PER_IP,
@@ -2255,6 +2260,7 @@ def start_dashboard_server(
         log_redaction=log_redaction,
         animation_mode=animation_mode,
         flow_links=flow_links,
+        device_links=device_links,
         remember_open_sections=remember_open_sections,
         sse_max_connections=sse_max_connections,
         sse_max_connections_per_ip=sse_max_connections_per_ip,

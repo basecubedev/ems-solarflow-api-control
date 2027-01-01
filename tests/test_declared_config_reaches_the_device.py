@@ -20,7 +20,7 @@ import inspect
 import pytest
 
 from ems.clients import ZendureClient
-from ems.config_catalog import _SECTIONS
+from ems.config_catalog import _SECTIONS, DEVICE_LINK_FIELD_KEYS
 from ems.zendure_mqtt.device_client import ZendureMqttDeviceClient
 from tests.helpers.controller import controller_sources
 
@@ -49,6 +49,7 @@ NOT_A_CONSTRUCTOR_ARGUMENT = {
     # config entry by name, never by a client, so the control path reads the
     # report as it is; tests/test_unused_pv_inputs.py holds both ends.
     "unused_pv_inputs": {"http", "mqtt"},
+    **{key: {"http", "mqtt"} for key in DEVICE_LINK_FIELD_KEYS},
 }
 
 

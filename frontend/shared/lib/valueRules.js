@@ -34,8 +34,12 @@ export const LEGACY_ZONE_NAMES = Object.freeze({ "America/Buenos_Aires": "Americ
 export function currentZoneName(name) {
   return LEGACY_ZONE_NAMES[name] ?? name;
 }
-export const WEB_ADDRESS_SCHEMES = Object.freeze(["https://", "http://"]);
 export const LONGEST_WEB_ADDRESS = 256;
+const WEB_SCHEME = /^https?:\/\//i;
+const UNSAFE_IN_ADDRESS = /[\u0000-\u0020\u007f]/;
+const AUTHORITY_END = /[/\\?#]/;
+const AUTHORITY = /^(?:\[[0-9A-Fa-f:.]+\]|[^:[\]@]+)(?::([0-9]{1,5}))?$/;
+export const LARGEST_PORT = 65535;
 export const MONTH_RANGE = Object.freeze([1, 12]);
 /** How a device is reached, as the server's config loading bounds it (CONNECTION_RULES there). */
 export const CONNECTION_RULES = Object.freeze({
@@ -239,11 +243,22 @@ function readStringList(rule, raw) {
   return checked(raw, problem("string_list"));
 }
 
-function readWebAddress(rule, raw) {
-  if (typeof raw !== "string") return checked(raw, problem("web_address"));
+/**
+ * ``raw`` trimmed when it is a web address a page may open, else ``null``:
+ * ems/value_rules.py ``web_address``, character for character.
+ */
+export function webAddress(raw) {
+  if (typeof raw !== "string") return null;
   const text = trimmed(raw);
-  if (text.length > LONGEST_WEB_ADDRESS || !WEB_ADDRESS_SCHEMES.some((scheme) => text.startsWith(scheme))) return checked(raw, problem("web_address"));
-  return checked(text);
+  const scheme = WEB_SCHEME.exec(text);
+  if (!scheme || text.length > LONGEST_WEB_ADDRESS || UNSAFE_IN_ADDRESS.test(text)) return null;
+  const authority = AUTHORITY.exec(text.slice(scheme[0].length).split(AUTHORITY_END, 1)[0]);
+  return authority && Number(authority[1] ?? 0) <= LARGEST_PORT ? text : null;
+}
+
+function readWebAddress(rule, raw) {
+  const text = webAddress(raw);
+  return text === null ? checked(raw, problem("web_address")) : checked(text);
 }
 
 function readTimeZone(rule, raw) {

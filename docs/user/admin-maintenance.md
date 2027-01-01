@@ -385,6 +385,11 @@ This page edits an existing installation.
   away. The grid-meter card shows the connection fields for the selected meter
   type (for example Tasmota URL and power path, MQTT broker/topic settings, or
   the Zendure SmartMeter D0 serial that generates its MQTT topic automatically).
+  Under **Advanced**, every device card and the grid meter's take a **Web
+  page** the dashboard opens from their cards; a device's page belongs to its
+  inverter and its battery, the inverter only or the battery only, and a
+  **Battery web page** gives the battery one of its own (`devices[].link`,
+  see [configuration](../technical/configuration.md)).
 
   Adding hardware works like the guided setup: **Search my network** runs
   discovery (plus a **Scan** of one address or range), lists what it found as

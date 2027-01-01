@@ -5,6 +5,8 @@
  * the scale ladder that follows the installation, and thickness as magnitude.
  */
 
+import { webAddress } from "../../../shared/lib/valueRules.js";
+
 export const FLOW_ACTIVATE_W = 8;
 export const FLOW_DEACTIVATE_W = 3;
 export const FLOW_SCALE_LADDER = Object.freeze([250, 500, 1000, 2000, 3000, 5000, 8000, 12000]);
@@ -188,20 +190,15 @@ export const FLOW_LINK_NODES = Object.freeze(["solar", "battery", "grid", "home"
 /**
  * The links /api/ui-config sends, by node, each kept only as an ``http`` or
  * ``https`` address with a host, as the EMS reads them (ems/config.py
- * ``dashboard_flow_links``): no other kind of address, a script above all,
- * becomes a link here even if one arrives.
+ * ``dashboard_flow_links``, frontend/shared/lib/valueRules.js ``webAddress``):
+ * no other kind of address, a script above all, becomes a link here even if
+ * one arrives.
  */
 export function flowLinks(value) {
   const links = {};
   for (const node of FLOW_LINK_NODES) {
-    const text = typeof value?.[node] === "string" ? value[node].trim() : "";
-    let url = null;
-    try {
-      url = text ? new URL(text) : null;
-    } catch {
-      url = null;
-    }
-    if (url && (url.protocol === "http:" || url.protocol === "https:") && url.hostname) links[node] = text;
+    const url = webAddress(value?.[node]);
+    if (url) links[node] = url;
   }
   return links;
 }

@@ -12,6 +12,7 @@ import pytest
 
 from ems.config_catalog import (
     DEVICE_IDENTITY_FIELD_KEYS,
+    DEVICE_LINK_FIELD_KEYS,
     build_default_template,
     default_device_config,
     device_common_defaults,
@@ -74,10 +75,12 @@ def test_common_field_keys_come_from_catalog_metadata():
         for path in get_config_feature_field_index()
         if path.startswith("devices[].")
         and path[len("devices[].") :] not in DEVICE_IDENTITY_FIELD_KEYS
+        and path[len("devices[].") :] not in DEVICE_LINK_FIELD_KEYS
     ]
     assert list(keys) == index_keys
-    for identity_key in DEVICE_IDENTITY_FIELD_KEYS:
+    for identity_key in (*DEVICE_IDENTITY_FIELD_KEYS, *DEVICE_LINK_FIELD_KEYS):
         assert identity_key not in keys
+    assert {f"devices[].{key}" for key in DEVICE_LINK_FIELD_KEYS} <= set(get_config_feature_field_index())
 
 
 def test_catalog_and_template_agree_on_common_fields():

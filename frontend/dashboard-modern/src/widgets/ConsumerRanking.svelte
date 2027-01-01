@@ -6,12 +6,14 @@
 
 <script>
   import Card from "../../../shared/ui/Card.svelte";
+  import Icon from "../../../shared/ui/Icon.svelte";
   import Segmented from "../../../shared/ui/Segmented.svelte";
   import { t, fmt } from "../i18n/i18n.svelte.js";
   import { live } from "../state/live.svelte.js";
   import { CONSUMER_ORDERS, consumerOrder, setConsumerOrder } from "../state/prefs.svelte.js";
   import { channelKwh } from "../lib/energy.js";
   import { consumerEnergy, consumerList, ordered } from "../lib/consumers.js";
+  import { cardLinks } from "../lib/links.js";
   import { finite } from "../../../shared/lib/format.js";
 
   /**
@@ -25,7 +27,9 @@
   const today = $derived(snapshot?.energy_stats?.today);
   const currency = $derived(snapshot?.energy_stats?.currency || "EUR");
   const homeW = $derived(finite(snapshot?.home_load_w));
-  const consumers = $derived(consumerList(snapshot).map((item) => ({ ...item, today: consumerEnergy(today, item.key) })));
+  const consumers = $derived(
+    consumerList(snapshot).map((item) => ({ ...item, today: consumerEnergy(today, item.key), link: cardLinks(live.deviceLinks.devices[item.name], false).head })),
+  );
   const unmeasured = $derived({
     key: "",
     name: t("consumers.unmeasured"),
@@ -66,7 +70,11 @@
         data-testid={row.unmeasured ? "consumer-row-unmeasured" : "consumer-row"}
         data-consumer={row.unmeasured ? undefined : row.name}
       >
-        <span class="name ellipsis">{row.name}{#if !row.online}<span class="badge">{t("device.offline")}</span>{/if}</span>
+        <span class="name">
+          <span class="ellipsis">{row.name}</span>
+          {#if row.link}<a class="page" href={row.link} target="_blank" rel="noopener noreferrer" title={t("flow.opens", { address: row.link })} aria-label={t("device.webPage", { name: row.name })} data-testid="consumer-link"><Icon name="external-link" size="sm" /></a>{/if}
+          {#if !row.online}<span class="badge">{t("device.offline")}</span>{/if}
+        </span>
         <span class="track"><span class="fill c-out" style:width={`${((row.powerW ?? 0) / largest) * 100}%`}></span></span>
         <span class="r num value" data-testid="consumer-power">{row.powerW === null ? "—" : f.power(row.powerW)}</span>
         <span class="r num c-share">{share(row.powerW)}</span>
@@ -87,8 +95,10 @@
   .ranking { list-style: none; margin: 0; padding: 0; }
   .ranking li { padding: 7px 0; border-bottom: 1px solid var(--m-line); font-size: 13.5px; }
   .ranking li:last-child { border-bottom: 0; }
-  .name { min-width: 0; font-weight: 600; }
-  .badge { margin-left: 8px; }
+  .name { min-width: 0; font-weight: 600; display: flex; align-items: center; gap: 2px; }
+  .badge { margin-left: 8px; flex: none; }
+  .page { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; color: var(--m-muted); }
+  .page:hover { color: var(--m-text); background: var(--m-surface-1); }
   .track { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--m-muted-2) 18%, transparent); overflow: hidden; }
   .fill { display: block; height: 100%; min-width: 2px; border-radius: 4px; background: var(--c); }
   .unmeasured .name { color: var(--m-muted); font-weight: 500; }

@@ -769,10 +769,16 @@ visit. It is purely visual, read at each start and exposed read-only at
 `dashboard.flow_links` puts a web page of your own behind the energy flow on the
 Overview: `solar`, `battery`, `grid` and `home`, each a web address, for
 example an OpenDTU behind solar and a Shelly behind grid. None is set by
-default, and a link cleared in the Admin console is removed from the file. Only an `http://` or `https://` address with a host becomes a link; any
-other value is read as none, so no other kind of address ever reaches the page.
+default, and a link cleared in the Admin console is removed from the file. Only an `http://` or `https://` address with a host, and no user name or
+password before the host, becomes a link; any other value is read as none, so
+no other kind of address ever reaches the page. A blank or a control character
+inside the address makes it none too: write a space in a path as `%20`.
 A link opens in a new tab. The **Per device** view keeps the links of home and
-grid; its solar and battery belong to each device, so they take none. The
+grid; its solar and battery belong to each device, so they open the device's
+own pages (below) and never these. A node without a link of its own takes
+the page of the one device behind it: solar the inverter's page of the one
+device with solar, battery the battery's page of the one device with a
+battery, and grid the grid meter's page. The
 values are exposed read-only at `/api/ui-config`, which answers without a
 sign-in like the live values, so a link must not carry a password or a token.
 Like the other installation values they take effect after the EMS restarts.
@@ -786,6 +792,29 @@ Like the other installation values they take effect after the EMS restarts.
     "home": ""
   }
 }
+```
+
+Each device and the grid meter can name a web page of their own as well, which
+the **Devices** page opens from their cards: `link` in a `devices[]` entry of
+any kind, an external MQTT device and a consumer included, and
+`grid_meter.link`; the **Consumers** page opens a consumer's from its row. A device's `link_scope` says what its page
+belongs to: `both` (the default, also for a value the EMS does not know), the
+`inverter` only or the `battery` only. A card opens the inverter's page from
+its head and the battery's from its battery part; a page for both is opened
+from the head alone. `battery_link` gives the battery a page of its own, for
+example its battery management's, instead. The addresses are read as the flow
+links are, exposed at `/api/ui-config` under `device_links` without a sign-in,
+so like those a page's address must not carry a password or a token, and they
+take effect after the EMS restarts. The Admin console offers them under
+**Advanced** on every device card and on the grid meter's; a card of an
+inverter without a battery, or of a consumer, offers the page alone.
+
+```json
+"devices": [
+  {"name": "WR1", "ip": "192.168.1.100", "sn": "…", "link": "http://192.168.1.100/", "link_scope": "inverter", "battery_link": "http://192.168.1.101/"},
+  {"name": "Balcony", "type": "opendtu_http", "ip": "192.168.1.70", "serial": "…", "link": "http://192.168.1.70/"}
+],
+"grid_meter": {"type": "shelly", "ip": "192.168.1.40", "link": "http://192.168.1.40/"}
 ```
 
 Dashboard and Admin runtime writes are constrained by the configured system and

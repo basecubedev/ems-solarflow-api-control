@@ -47,7 +47,10 @@ the house, its energy today and what that cost. All bars share one scale, the
 largest part at full length, so thirty consumers still compare at a glance.
 **Ranking** lists the highest draw first, **A–Z** by name; the dashboard
 remembers the choice, and the energy table below follows it too. A consumer that
-stopped reporting says **Offline** and shows a dash rather than 0 W.
+stopped reporting says **Offline** and shows a dash rather than 0 W. A consumer
+with a web page of its own (**Web page** under **Advanced** on its card in the
+Admin console's **Devices** tab) carries a button beside its name that opens
+the page in a new tab, for everyone who opens the dashboard.
 
 **Not measured** is the part of the home use no consumer measured: the house
 load the grid meter sees, minus every consumer. It is never negative; a consumer

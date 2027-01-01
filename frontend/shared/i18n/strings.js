@@ -260,7 +260,7 @@ export const SHARED_STRINGS = {
   "value.integerList": s("Whole numbers, separated by commas", "Ganze Zahlen, durch Kommas getrennt", "Gehele getallen, gescheiden door komma’s", "Nombres entiers, séparés par des virgules"),
   "value.stringList": s("Texts, separated by commas", "Texte, durch Kommas getrennt", "Teksten, gescheiden door komma’s", "Textes, séparés par des virgules"),
   "value.timeZone": s("A time zone such as Europe/Berlin", "Eine Zeitzone wie Europe/Berlin", "Een tijdzone zoals Europe/Berlin", "Un fuseau horaire comme Europe/Berlin"),
-  "value.webAddress": s("An address starting with http:// or https://", "Eine Adresse mit http:// oder https:// am Anfang", "Een adres dat begint met http:// of https://", "Une adresse commençant par http:// ou https://"),
+  "value.webAddress": s("A web address starting with http:// or https://, with a host and no user name or password", "Eine Webadresse mit http:// oder https:// am Anfang, mit Host und ohne Benutzername oder Passwort", "Een webadres dat begint met http:// of https://, met een host en zonder gebruikersnaam of wachtwoord", "Une adresse web commençant par http:// ou https://, avec un hôte et sans nom d’utilisateur ni mot de passe"),
   "value.fieldProblem": s("{field}: {problem}", "{field}: {problem}", "{field}: {problem}", "{field} : {problem}"),
   "common.stepDown": s("Less", "Weniger", "Minder", "Moins"),
   "common.stepUp": s("More", "Mehr", "Meer", "Plus"),

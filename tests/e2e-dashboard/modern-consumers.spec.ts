@@ -44,6 +44,21 @@ test.describe("Modern dashboard consumers @smoke", () => {
     await expect(page).toHaveURL(/#\/consumers$/);
   });
 
+  test("a consumer with a web page of its own opens it from its row, for a visitor who is not signed in", async ({ page, baseURL }) => {
+    await page.route("**/api/ui-config", (route) =>
+      route.fulfill({ json: { animation_mode: "normal", console_operator: false, flow_links: {}, device_links: { devices: { "Washing machine": { inverter: "http://192.168.1.120/", battery: "http://192.168.1.120/" }, Fridge: { inverter: "javascript:alert(1)", battery: "" } }, grid: "" } } }),
+    );
+    await open(page, baseURL, "#/consumers");
+    const washer = page.locator('[data-testid="consumer-row"][data-consumer="Washing machine"]');
+
+    const link = washer.getByRole("link", { name: "Open the web page of Washing machine" });
+    await expect(link).toHaveAttribute("href", "http://192.168.1.120/");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(page.getByTestId("consumer-link")).toHaveCount(1);
+    await expect(washer.locator(".name")).toHaveText("Washing machine");
+  });
+
   test("an installation without consumers draws no consumer node and an empty page", async ({ page, baseURL }) => {
     await open(page, baseURL, "#/overview", "normal");
     await expect(page.getByTestId("energy-flow").locator("[data-node=home]")).toBeVisible();

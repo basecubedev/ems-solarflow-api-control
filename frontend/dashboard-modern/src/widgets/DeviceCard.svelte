@@ -16,6 +16,7 @@
   import { MINUS } from "../../../shared/lib/format.js";
   import { cellRange, cellText, chargeText, packChargeRange, packFlowTotal, packReadings, reportedCells, temperatureRange, temperatureText } from "../lib/cells.js";
   import { batteryDirection } from "../lib/flow.js";
+  import { cardLinks } from "../lib/links.js";
   import { keepOpen, keptOpen, readOpenSections } from "../lib/openSections.js";
   import { live } from "../state/live.svelte.js";
 
@@ -112,6 +113,7 @@
     return f.number(row.value);
   }
   const show = (value) => (d.online ? value : "—");
+  const links = $derived(cardLinks(live.deviceLinks.devices[d.name], d.hasBattery && d.socReported));
 </script>
 
 <article class="card device" class:offline={state !== "online"} data-testid="device-card" data-device={d.name} data-state={state}>
@@ -121,6 +123,9 @@
       <h2 class="name ellipsis">{d.name}</h2>
       {#if d.readOnly}<div class="sub">{t("device.telemetryOnly")}</div>{/if}
     </div>
+    {#if links.head}
+      <a class="icon-btn" href={links.head} target="_blank" rel="noopener noreferrer" title={t("flow.opens", { address: links.head })} aria-label={t("device.webPage", { name: d.name })} data-testid="device-link"><Icon name="external-link" size="sm" /></a>
+    {/if}
     {#if state === "online"}
       <Status tone="c-ok" icon="circle-check" text={t("device.online")} />
     {:else if state === "offline"}
@@ -133,7 +138,12 @@
   {#if d.hasBattery && d.socReported}
     <div class="soc">
       <div>
-        <div class="label">{t("device.battery")}</div>
+        <div class="label">
+          {t("device.battery")}
+          {#if links.battery}
+            <a class="battery-link" href={links.battery} target="_blank" rel="noopener noreferrer" title={t("flow.opens", { address: links.battery })} aria-label={t("device.batteryWebPage", { name: d.name })} data-testid="device-battery-link"><Icon name="external-link" size="sm" /></a>
+          {/if}
+        </div>
         <div class="soc-value num">{d.online ? f.percent(d.soc) : "—"}</div>
       </div>
       <div class="soc-meta num">
@@ -272,6 +282,8 @@
   .facts.packs { grid-template-columns: minmax(0, 1fr); }
   .device.offline { border-style: dashed; }
   .head { display: flex; gap: var(--s3); align-items: center; }
+  .battery-link { display: inline-grid; place-items: center; vertical-align: middle; width: 24px; height: 24px; margin-left: 2px; border-radius: 8px; color: var(--m-muted); }
+  .battery-link:hover { color: var(--m-text); background: var(--m-surface-1); }
   .title { flex: 1; min-width: 0; }
   .name { font-weight: 640; font-size: 16px; margin: 0; }
   .sub { color: var(--m-muted); font-size: 12.5px; }

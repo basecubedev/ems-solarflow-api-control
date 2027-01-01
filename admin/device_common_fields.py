@@ -15,6 +15,7 @@ import copy
 
 from ems.config_catalog import (
     DEVICE_IDENTITY_FIELD_KEYS,
+    DEVICE_LINK_FIELD_KEYS,
     config_field_index,
     device_common_defaults,
     is_editable_catalog_field,
@@ -49,6 +50,18 @@ def common_device_value_fields():
         prefix="devices[].",
         exclude_keys=DEVICE_IDENTITY_FIELD_KEYS,
     )
+
+
+def device_link_fields():
+    """The web page fields every kind of device entry holds (``DEVICE_LINK_FIELD_KEYS``), keyed by their device key."""
+
+    return {key: field for key, field in common_device_value_fields().items() if key in DEVICE_LINK_FIELD_KEYS}
+
+
+def device_link_draft_values(device):
+    """The web page values a stored device entry holds, for the editable draft of any kind."""
+
+    return {key: copy.deepcopy(device[key]) for key in device_link_fields() if key in device}
 
 
 def installation_device_value_fields():
