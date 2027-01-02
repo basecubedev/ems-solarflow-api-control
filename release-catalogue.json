@@ -1,11 +1,11 @@
 {
-  "generated_at": "2027-01-01T15:59:41Z",
+  "generated_at": "2027-01-02T00:07:55Z",
   "latest": {
-    "build_serial": 436,
+    "build_serial": 437,
     "contains_release": "v0.11.14",
-    "created_at": "2027-01-01T15:54:54.939Z",
-    "digest": "sha256:3ce68007dbc459001ec85bceb185dfdad495efca8701a5143d571ed7db3388d1",
-    "revision": "f76d8ed77b9e6ea112112c3702da061da0c62905"
+    "created_at": "2027-01-02T00:02:59.879Z",
+    "digest": "sha256:74abea0bba5a0689871b5f51e67f6f77c8ac257679766867a538e67a6f133705",
+    "revision": "5fe396c587f610517f882b399682ef988e9e78d2"
   },
   "main_resources_present": true,
   "releases": [
