@@ -237,7 +237,6 @@ test.describe("signing in @smoke", () => {
   test("an expired session returns to the sign-in and says why", async ({ page, request }) => {
     await createPassword(page);
     await request.post("/api/test/reset", { data: { expire_sessions: true } });
-    await page.getByTestId("refresh").click();
     await expect(page.getByTestId("sign-in-notice")).toContainText("session ended", { timeout: 15_000 });
   });
 
